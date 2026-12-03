@@ -15,8 +15,14 @@ parameters and executor are created from it. Use the sections below for other ki
    - `inputs` / `outputs`: list of `PortSpec(name=..., dtype=...)`
    - `params`: list of `ParamSpec(...)` (supports `string`, `int`, `float`, `bool`, `select`, `path`, `formula`)
 2. **Register it** in `backend/latentflow/nodes/registry.py`.
-3. **Frontend rendering is automatic** via `GET /api/nodes/catalog` → `CustomNode.tsx` + `NodeInspector.tsx`.
+3. **Frontend rendering is automatic** via `GET /api/nodes` → `CustomNode.tsx` + `NodeInspector.tsx`.
 4. **Add a test** in `backend/tests/` verifying catalog presence, compilation, and execution.
+
+The docs workflow captures every registered node from the built Studio on pushes to `main`.
+The generated images are included in GitHub Pages when enabled, or in the workflow's
+`docs-preview` artifact. To regenerate from a running Studio, install Playwright and its
+Chromium browser, then run `python scripts/capture_node_screenshots.py --url http://127.0.0.1:8000`.
+The script uses a temporary browser workspace and writes the images to `docs_site/node-screenshots/`.
 
 ---
 

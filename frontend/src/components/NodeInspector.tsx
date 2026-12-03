@@ -395,7 +395,15 @@ export function NodeInspector({
   // Dynamically evaluate visible_when conditions (and hide raw prompt/ref textareas replaced by Visual Builder)
   // the Target and references editor fills these for a local folder; they stay reachable under "Show as settings"
   const layoutManaged = spec.type === 'dataset_loader' && !showLayoutFields;
+  const backbone = spec.type === 'dit_model';
+  const referenceBackbone = backbone && [
+    'MiniMax-H3-Image', 'MiniMax-H3-Video-Ref2VA', 'MiniMax-H3-Video-FL2VA',
+    'FLUX.2-Klein-4B', 'FLUX.2-Klein-9B', 'Qwen-Image-2.1',
+  ].includes(String(params.architecture));
   const visibleParams = spec.params.filter((p) => {
+    if (backbone && p.name === 'control_latent_only') return params.architecture === 'MiniMax-H3-Video-Ref2VA';
+    if (backbone && (p.name === 'is_edit_training' || p.name === 'reference_phase_scale'
+      || p.visible_when?.is_edit_training)) return false;
     if (spec.type === 'sample_generator' && (p.name === 'test_prompts' || p.name === 'control_input_paths')) {
       return false;
     }
@@ -629,7 +637,7 @@ export function NodeInspector({
                         Validation Samples ({valSamples.length})
                       </div>
                       <div className="text-[10px] text-slate-400">
-                        Upload 0–10+ references (image/video/audio) + prompt per sample
+                        {t('references.validation_help')}
                       </div>
                     </div>
                     <button
@@ -679,7 +687,7 @@ export function NodeInspector({
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between">
                             <span className="text-[9.5px] font-mono text-slate-400">
-                              References (N refs per sample)
+                              {t('references.validation')}
                             </span>
                             <label className="px-2 py-0.5 rounded-md bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/40 text-[10px] font-medium text-indigo-200 cursor-pointer">
                               + Upload Ref(s)
@@ -939,6 +947,12 @@ export function NodeInspector({
             )}
 
             {/* Dynamic Parameters List with Tooltips */}
+            {referenceBackbone && (
+              <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2 text-[11px] text-slate-400">
+                <div className="font-semibold text-slate-200">{t('references.training')}</div>
+                <p>{t('references.training_help')}</p>
+              </div>
+            )}
             <div className="space-y-3">
               {visibleParams.map((p) => {
                 const val = params[p.name] ?? p.default;

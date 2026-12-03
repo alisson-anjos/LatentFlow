@@ -2429,7 +2429,8 @@ function StudioCanvas() {
             const forgeN = nodes.find((n) => (n.data as FlowNodeData)?.spec?.type === 'save_to_disk');
             const ditArch = ditN ? String((ditN.data as FlowNodeData).params?.architecture || '') : '';
             const ditQuant = ditN ? String((ditN.data as FlowNodeData).params?.quantization || '') : '';
-            const isEdit = Boolean(ditN && (ditN.data as FlowNodeData).params?.is_edit_training);
+            const hasTrainingReferences = Boolean(ditN && dsN &&
+              String((dsN.data as FlowNodeData).params?.guide_mode || 'none') !== 'none');
             const adapterType = loraN ? String((loraN.data as FlowNodeData).params?.adapter_type || 'LoRA') : '';
             const adapterRank = loraN ? Number((loraN.data as FlowNodeData).params?.rank || 0) : 0;
             const modality = dsN ? String((dsN.data as FlowNodeData).params?.modality || '') : '';
@@ -2455,9 +2456,9 @@ function StudioCanvas() {
                     {ditQuant}
                   </span>
                 )}
-                {isEdit && (
+                {hasTrainingReferences && (
                   <span className="px-2 py-0.5 rounded-lg bg-[#0d1220]/90 border border-pink-400/35 text-[10px] font-mono text-pink-200 backdrop-blur-md shadow">
-                    Guide / Edit
+                    {t('references.training')}
                   </span>
                 )}
                 {forgeN && (

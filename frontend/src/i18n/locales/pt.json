@@ -1,4 +1,8 @@
 {
+  "references.training": "Referências de treino",
+  "references.training_help": "Defina as mídias de referência e a ordem no Dataset Loader. O Backbone usa as referências fornecidas para cada alvo.",
+  "references.validation": "Referências de validação",
+  "references.validation_help": "Estas referências são usadas nas amostras geradas para validação.",
   "node.preview_open": "Abrir prévia",
   "node.preview_target_short": "Alvo",
   "node.preview_input": "Entrada {number}",

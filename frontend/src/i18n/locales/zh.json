@@ -1,4 +1,8 @@
 {
+  "references.training": "训练参考",
+  "references.training_help": "在 Dataset Loader 中设置参考媒体及其顺序。主干模型使用为每个目标提供的参考。",
+  "references.validation": "验证参考",
+  "references.validation_help": "这些参考用于生成验证样本。",
   "node.preview_open": "打开预览",
   "node.preview_target_short": "目标",
   "node.preview_input": "输入 {number}",

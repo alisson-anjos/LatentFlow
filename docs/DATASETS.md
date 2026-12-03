@@ -11,6 +11,17 @@ to see its file name, or select **Open preview** to compare the media side by si
 the card updates to the current item. The dialog shows image thumbnails, still frames for video,
 and file names for audio.
 
+For models that support reference conditioning, configure the training inputs and their order in
+the Dataset Loader. Connect its guide output to the VAE Encoder's guide input. The backbone uses
+the references provided for each target. MiniMax-H3 Video FL2VA can derive its anchors from the
+target clip, while Ref2VA also offers a backbone setting to pass guides as latents only.
+References added to a **Validation Sample** are used for that sample's generation.
+
+The Backbone's **Guide / Ref Latent** port describes an input for already-encoded conditioning.
+Native training obtains references from the dataset and encodes them internally. For native H3
+training, use the Dataset Loader's guide connection to the VAE Encoder and leave the Backbone
+port empty.
+
 ## What you train
 
 | Task | Target folder | Extra folders | Models |

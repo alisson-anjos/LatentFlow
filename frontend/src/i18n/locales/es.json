@@ -1,4 +1,8 @@
 {
+  "references.training": "Referencias de entrenamiento",
+  "references.training_help": "Define los archivos de referencia y su orden en Dataset Loader. El modelo usa las referencias proporcionadas para cada objetivo.",
+  "references.validation": "Referencias de validación",
+  "references.validation_help": "Estas referencias se usan en las muestras generadas para validación.",
   "node.preview_open": "Abrir vista previa",
   "node.preview_target_short": "Objetivo",
   "node.preview_input": "Entrada {number}",

@@ -37,7 +37,6 @@ def unsupported_nodes(nodes: list[GraphNode]) -> list[str]:
 def unsupported_settings(nodes: list[GraphNode]) -> list[str]:
     """Options that would change what is learned but that no backend honours yet."""
     found = []
-    guided = any(n.type == "dataset_loader" and str(n.params.get("guide_mode", "none")) != "none" for n in nodes)
     for node in nodes:
         p = node.params
         anchored = any(n.type == "dit_model" and str(n.params.get("architecture", "")).endswith("FL2VA") for n in nodes)
@@ -49,8 +48,6 @@ def unsupported_settings(nodes: list[GraphNode]) -> list[str]:
         if node.type == "dit_model" and (p.get("control_latent_only") or p.get("align_video_refs")) \
                 and not str(p.get("architecture", "")).startswith("MiniMax-H3-Video"):
             found.append("control-latent-only / video reference alignment")
-        if node.type == "dit_model" and p.get("is_edit_training") and not guided:
-            found.append("edit training without guide images (set the Dataset Loader 'Guide Mode')")
         if node.type == "perceptual_loss":
             if str(p.get("backbone", "")) == "DreamSim":
                 found.append("the DreamSim perceptual backbone (pick DINOv3, DINOv2, SigLIP, LPIPS or FFT)")

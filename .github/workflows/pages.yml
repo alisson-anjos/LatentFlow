@@ -3,31 +3,17 @@ name: Deploy LatentFlow Docs to GitHub Pages
 on:
   push:
     branches: ["main"]
-    paths:
-      - "docs_site/**"
-      - "scripts/build_docs_site.py"
-      - "backend/latentflow/nodes/**"
-      - "templates/**"
-      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: "pages"
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
-    # Skipped until GitHub Pages is enabled: turn it on (Settings > Pages > Source: GitHub Actions) and add the
-    # repository variable PAGES_ENABLED=true. A manual start always runs.
-    if: vars.PAGES_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -46,13 +32,59 @@ jobs:
           pip install -q safetensors ./backend
           python scripts/build_docs_site.py
 
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build Studio
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Capture the registered nodes
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          LATENTFLOW_DB_PATH="$RUNNER_TEMP/node-docs.db" python -m uvicorn latentflow.main:app --app-dir backend --port 8000 > "$RUNNER_TEMP/node-docs.log" 2>&1 &
+          studio_pid=$!
+          trap 'kill "$studio_pid" 2>/dev/null || true' EXIT
+          if ! curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent http://127.0.0.1:8000/api/health; then
+            tail -80 "$RUNNER_TEMP/node-docs.log"
+            exit 1
+          fi
+          python scripts/capture_node_screenshots.py
+
+      - name: Upload docs preview artifact
+        if: vars.PAGES_ENABLED != 'true' && github.event_name != 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-preview
+          path: ./docs_site
 
       - name: Upload Pages artifact
+        if: vars.PAGES_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-pages-artifact@v4
         with:
           path: ./docs_site
+
+  deploy:
+    needs: build
+    if: vars.PAGES_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
 
       - name: Deploy to GitHub Pages
         id: deployment

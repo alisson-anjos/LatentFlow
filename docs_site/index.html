@@ -546,6 +546,8 @@ Env     LATENTFLOW_AUTH_ENABLED=true
           <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill">${esc(n.type)}</span>${n.implemented ? '' : '<span class="pill warn">planned: not executed yet</span>'}</div>
           <p class="muted">${esc(n.description)}</p>
         </div>
+        <img src="./node-screenshots/${encodeURIComponent(n.type)}.png" alt="${esc(n.title)} node in LatentFlow Studio"
+          loading="lazy" style="display:block;max-width:min(100%, 360px);height:auto;margin:0 auto 1rem" onerror="this.remove()">
         ${n.inputs.length || n.outputs.length ? `<div class="ports">
           <div class="port-col"><span class="eyebrow">In</span>${n.inputs.map(port).join('') || '<span class="muted">Nothing</span>'}</div>
           <div class="port-col"><span class="eyebrow">Out</span>${n.outputs.map(port).join('') || '<span class="muted">Nothing</span>'}</div>

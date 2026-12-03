@@ -10,6 +10,7 @@ venv/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+docs_site/node-screenshots/
 
 # Training outputs & datasets
 workspace/

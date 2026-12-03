@@ -1,4 +1,8 @@
 {
+  "references.training": "Референсы для обучения",
+  "references.training_help": "Настройте референсы и их порядок в Dataset Loader. Модель использует референсы для каждой цели.",
+  "references.validation": "Референсы для проверки",
+  "references.validation_help": "Эти референсы используются при генерации проверочных примеров.",
   "node.preview_open": "Открыть предпросмотр",
   "node.preview_target_short": "Цель",
   "node.preview_input": "Вход {number}",
