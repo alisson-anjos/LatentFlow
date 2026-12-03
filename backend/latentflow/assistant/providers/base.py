@@ -14,6 +14,10 @@ TIMEOUT = httpx.Timeout(180.0, connect=8.0)
 
 
 class Provider(ABC):
+    #: set from the assistant settings by make_provider
+    reply_tokens: int = 2048
+    context_tokens: int = 0
+
     @abstractmethod
     async def reply(self, system: str, messages: list[dict[str, Any]], tools: list[ToolSpec]) -> Reply:
         """``messages``: user / assistant (with ``calls``) / tool (with ``call_id`` and ``name``) entries."""

@@ -73,7 +73,11 @@ async def _loop(thread: str, context: dict[str, Any], provider: Provider, tools:
         messages = store.history(thread)
         if messages and messages[-1]["role"] == "assistant" and not pending(messages):
             return
-        reply = await provider.reply(system, store.window(messages), specs)
+        recent = store.window(messages)
+        if provider.context_tokens:  # about 4 characters a token; the instructions, tools and the reply need room too
+            used = len(system) + len(str([s.schema for s in specs])) + 4 * provider.reply_tokens
+            recent = store.fit(recent, max(2000, 4 * provider.context_tokens - used))
+        reply = await provider.reply(system, recent, specs)
         calls = [{**c.as_dict(), "action": bool(tools.get(c.name) and tools[c.name].action)} for c in reply.calls]
         store.append(thread, {"role": "assistant", "content": reply.text, "calls": calls})
         if not calls:

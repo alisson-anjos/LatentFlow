@@ -78,7 +78,7 @@ class LocalProvider(Provider):
                 self.model = NativeSession({"model_name": self.source, "model_precision": precision})
         from latentflow.assistant.tools.pictures import open_data_url
 
-        return self.model.model.generate([open_data_url(u).convert("RGB") for u in pictures], text, system, max_new_tokens=900)
+        return self.model.model.generate([open_data_url(u).convert("RGB") for u in pictures], text, system, max_new_tokens=self.reply_tokens)
 
     async def close(self) -> None:
         if self.model is not None:

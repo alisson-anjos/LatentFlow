@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.11] - 2026-12-03
+
+### Added
+- Assistant: insert a node on a wire of a template or tab (for example Add Noise after the Dataset Loader); read LatentFlow's guides on demand; context and longest-reply settings, older messages dropped to fit the context.
+
+### Fixed
+- Assistant: it now sees what every choice of a setting does (it described LoKr wrongly), is told to read ids before using them and to act instead of narrating.
+- The Docker image includes docs/ for the assistant's guides.
+
 ## [1.0.10] - 2026-12-03
 
 ### Added

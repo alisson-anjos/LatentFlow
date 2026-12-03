@@ -24,6 +24,10 @@ _DEFAULTS: dict[str, Any] = {
     "search_url": "",  # SearXNG address
     "search_key": "",
     "search_cx": "",  # Google programmable search engine id
+    #: context window of the model in tokens (0: send the usual recent history); older messages are dropped to fit
+    "context_tokens": 0,
+    #: longest reply the model may write, in tokens
+    "reply_tokens": 2048,
 }
 
 
@@ -48,6 +52,10 @@ def save(updates: dict[str, Any]) -> dict[str, Any]:
     for key, allowed in (("provider", PROVIDERS), ("search_engine", SEARCH_ENGINES), ("history_scope", SCOPES), ("approval", APPROVAL)):
         if data[key] not in allowed:
             raise AssistantSettingsError(f"{key} must be one of: {', '.join(allowed)}.")
+    if data["context_tokens"] and data["context_tokens"] < 2048:
+        raise AssistantSettingsError("context_tokens must be 0 (automatic) or at least 2048.")
+    if not 128 <= data["reply_tokens"] <= 32768:
+        raise AssistantSettingsError("reply_tokens must be between 128 and 32768.")
     db_set_config("assistant", data)
     return public()
 

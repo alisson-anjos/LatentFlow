@@ -14,6 +14,8 @@ export interface ThreadState { thread: string; messages: AssistantMessage[]; pen
 export interface ModelList { models: string[]; default: string; error: string | null }
 
 export interface AssistantSettings {
+  context_tokens?: number;
+  reply_tokens?: number;
   enabled: boolean;
   provider: 'ollama' | 'lmstudio' | 'openai' | 'anthropic' | 'local' | 'local_transformers';
   model: string;

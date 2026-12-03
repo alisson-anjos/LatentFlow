@@ -45,6 +45,21 @@ export function SettingsForm({ settings, save }: { settings: AssistantSettings; 
         </button>
       )}
       <ProviderHelp provider={settings.provider} />
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block space-y-1"><span className="text-slate-400">{t('assistant.context_tokens')}</span>
+          <select value={String(settings.context_tokens ?? 0)} onChange={(e) => put({ context_tokens: Number(e.target.value) })} className={FIELD}>
+            {[0, 4096, 8192, 16384, 32768, 65536, 131072].map((n) => (
+              <option key={n} value={n}>{n ? `${n / 1024}K` : t('assistant.context_auto')}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block space-y-1"><span className="text-slate-400">{t('assistant.reply_tokens')}</span>
+          <select value={String(settings.reply_tokens ?? 2048)} onChange={(e) => put({ reply_tokens: Number(e.target.value) })} className={FIELD}>
+            {[512, 1024, 2048, 4096, 8192].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+      </div>
+      {['ollama', 'lmstudio'].includes(settings.provider) && <p className="text-slate-500">{t('assistant.context_server_note')}</p>}
       <label className="block space-y-1"><span className="text-slate-400">{t('assistant.history')}</span>
         <select value={settings.history_scope} onChange={(e) => put({ history_scope: e.target.value as 'tab' | 'global' })} className={FIELD}>
           <option value="tab">{t('assistant.history_tab')}</option>

@@ -604,5 +604,9 @@
   "layout.cursor_reset": "Volver al primer archivo",
   "layout.cursor_reset_hint": "El cargador recuerda dónde se detuvo; esto lo devuelve al primer archivo.",
   "layout.naming_qwen_image": "Qwen-Image 2.1 etiqueta los inputs como <image1>, <image2>… úsalo en las descripciones.",
-  "layout.zip_legacy": "Este workflow lee un .zip directamente. Extráelo en el gestor de archivos (Extraer en el .zip) y elige Este equipo y la carpeta."
+  "layout.zip_legacy": "Este workflow lee un .zip directamente. Extráelo en el gestor de archivos (Extraer en el .zip) y elige Este equipo y la carpeta.",
+  "assistant.context_tokens": "Contexto (tokens)",
+  "assistant.context_auto": "Automático",
+  "assistant.reply_tokens": "Respuesta máxima (tokens)",
+  "assistant.context_server_note": "Usa el mismo tamaño donde se carga el modelo (Ollama: num_ctx / OLLAMA_CONTEXT_LENGTH; LM Studio: Context Length al cargar). Aquí decide cuánto de la conversación se envía."
 }

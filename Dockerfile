@@ -29,6 +29,7 @@ COPY backend/ ./backend/
 COPY templates/ ./templates/
 COPY custom_modules/ ./custom_modules/
 COPY scripts/ ./scripts/
+COPY docs/ ./docs/
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
 RUN mkdir -p /app/workspace/datasets /app/workspace/models /app/workspace/cache /app/workspace/runs /app/workspace/validation_refs

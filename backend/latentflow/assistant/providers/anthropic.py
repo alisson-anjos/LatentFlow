@@ -39,7 +39,7 @@ class AnthropicProvider(Provider):
         self.model, self.key = model, key
 
     async def reply(self, system: str, messages: list[dict[str, Any]], tools: list[ToolSpec]) -> Reply:
-        payload = {"model": self.model, "max_tokens": 4096, "system": system, "messages": to_wire(messages),
+        payload = {"model": self.model, "max_tokens": self.reply_tokens, "system": system, "messages": to_wire(messages),
                    "tools": [{"name": t.name, "description": t.description, "input_schema": t.schema} for t in tools]}
         data = await post(URL, payload, {"x-api-key": self.key, "anthropic-version": "2023-06-01"}, f"Claude ({self.model})")
         text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")

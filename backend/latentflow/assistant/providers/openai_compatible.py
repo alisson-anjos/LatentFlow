@@ -41,6 +41,8 @@ class OpenAICompatibleProvider(Provider):
 
     async def reply(self, system: str, messages: list[dict[str, Any]], tools: list[ToolSpec]) -> Reply:
         payload: dict[str, Any] = {"model": self.model, "messages": to_wire(system, messages)}
+        # OpenAI's newer models only take max_completion_tokens; Ollama, LM Studio and vLLM read max_tokens
+        payload["max_completion_tokens" if self.name == "openai" else "max_tokens"] = self.reply_tokens
         if tools:
             payload["tools"] = [{"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.schema}}
                                 for t in tools]

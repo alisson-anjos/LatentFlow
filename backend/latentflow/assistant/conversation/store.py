@@ -50,6 +50,18 @@ def carry(source: str, target: str) -> None:
         append(target, message)
 
 
+def fit(messages: list[dict[str, Any]], budget_chars: int) -> list[dict[str, Any]]:
+    """Drops whole exchanges from the start until the text fits; always keeps the last request of the person."""
+    size = lambda ms: sum(len(str(m.get("content") or "")) + len(str(m.get("calls") or "")) for m in ms)  # noqa: E731
+    out = list(messages)
+    while size(out) > budget_chars:
+        nxt = next((i for i, m in enumerate(out) if i > 0 and m["role"] == "user"), None)
+        if nxt is None:
+            break
+        out = out[nxt:]
+    return out
+
+
 def window(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The recent past, starting at something the person said so no tool result loses its request."""
     recent = messages[-KEEP:]

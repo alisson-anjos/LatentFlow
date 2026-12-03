@@ -604,5 +604,9 @@
   "layout.cursor_reset": "从第一个文件开始",
   "layout.cursor_reset_hint": "加载器会记住停在哪里；这会让它回到第一个文件。",
   "layout.naming_qwen_image": "Qwen-Image 2.1 将输入标记为 <image1>、<image2>……请在描述中使用。",
-  "layout.zip_legacy": "此工作流直接读取 .zip。请在文件管理器中解压，然后选择“本机”和该文件夹。"
+  "layout.zip_legacy": "此工作流直接读取 .zip。请在文件管理器中解压，然后选择“本机”和该文件夹。",
+  "assistant.context_tokens": "上下文（tokens）",
+  "assistant.context_auto": "自动",
+  "assistant.reply_tokens": "最长回复（tokens）",
+  "assistant.context_server_note": "请在加载模型处设置相同的上下文长度（Ollama：num_ctx / OLLAMA_CONTEXT_LENGTH；LM Studio：加载时的 Context Length）。此处决定发送多少对话内容。"
 }

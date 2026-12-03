@@ -14,6 +14,8 @@ Open **Studio Settings → Assistant**, or open the orb and use its settings but
 | Provider | Ollama, LM Studio, OpenAI, Claude, native Qwen3-VL, or optional Transformers inference (including Qwen3.5). Keys and addresses for remote providers are set under **Integrations**, which has a "How to set this up" note with the official page for each |
 | Model | Picked from the provider's own list, or typed |
 | History | One conversation per workflow tab, or one for everything |
+| Context (tokens) | How much the model can read. Older messages are dropped to fit. With Ollama or LM Studio, set the same length where the model is loaded (Ollama `num_ctx` or `OLLAMA_CONTEXT_LENGTH`, LM Studio Context Length) |
+| Longest reply (tokens) | Upper limit of each answer |
 | Approvals | Ask before every change (default); change workflows without asking but ask for the rest; approve everything |
 | Let it look at pictures | Dataset images, run samples and workflow drawings are sent to the chosen model |
 | Research tools | Papers, models, code and web pages. Queries leave your machine |
@@ -28,7 +30,8 @@ For Transformers inference, install `pip install -e '.[inference]'` from `backen
 | :--- | :--- |
 | Read node types, templates, tabs; whole workflow as JSON (hidden defaults included); validate | no |
 | Draw a workflow with the problem nodes outlined; look at dataset pictures and run samples | no (pictures must be allowed) |
-| Create a workflow from a template, change settings of a tab, organise it, show a hand built one | yes |
+| Create a workflow from a template, change settings of a tab, insert a node on a wire (for example noise after the dataset), organise it, show a hand built one | yes |
+| Read LatentFlow's guides (datasets, models, nodes, deployment) | no |
 | Find datasets, browse and read workspace files; GPU and disk status; run history and logs | no |
 | Write a file, start or stop a run | yes |
 | arXiv, Hugging Face Papers and Hub, GitHub, read a public page, web search (SearXNG, Brave, Tavily, Google) | no (research must be enabled) |
