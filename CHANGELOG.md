@@ -70,6 +70,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A window with every file of a training step for large batches.
 
 ### Changed
+- Uploads (dataset node, file manager, drag and drop) show in the progress bar at the top of the canvas: percent, megabytes, speed, time left and the zip extraction. The dataset node now uploads in 16 MB parts, so large zips pass reverse proxy limits.
 - The documentation site deploy is skipped until GitHub Pages is enabled (repository variable `PAGES_ENABLED`).
 - Tagline: PyTorch first, our own training code and as few wrappers as possible (README, banner, documentation site, interface).
 - Documentation: new assistant guide; index, agent guide, deployment guide and documentation site brought up to date.

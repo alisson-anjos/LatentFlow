@@ -503,5 +503,13 @@
   "assistant.mcp_delete": "Удалить MCP-сервер",
   "assistant.mcp_builtin": "Встроенный",
   "assistant.mcp_remote": "HTTP",
-  "assistant.mcp_file": "Файл"
+  "assistant.mcp_file": "Файл",
+  "upload.files": "Файлов: {count}",
+  "upload.select": "Выбрать .zip / файлы",
+  "upload.done": "Загружено файлов: {count} → {path}",
+  "upload.done_zip": "Извлечено файлов: {count} → {path}",
+  "upload.failed": "Загрузка не удалась.",
+  "upload.stage_upload": "Загрузка",
+  "upload.stage_extract": "Распаковка",
+  "upload.extracting": "Распаковка zip на сервере..."
 }

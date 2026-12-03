@@ -21,6 +21,8 @@ import {
 import FamilyFilter from './FamilyFilter';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
+import { beginTransfer } from '../lib/transfers';
+import { uploadFile } from '../lib/upload';
 import { NodeHistory } from './NodeHistory';
 import type { FlowNodeData, NodeMetricSnapshot, NodeValidationState } from '../types/graph';
 import { CustomSelect } from './CustomSelect';
@@ -351,25 +353,33 @@ export function NodeInspector({
 
   const handleDatasetUpload = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const name = (uploadName.trim() || 'my_dataset').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const transfer = beginTransfer(
+      files.length === 1 ? files[0].name : t('upload.files', { count: files.length }),
+      files.reduce((sum, f) => sum + f.size, 0),
+    );
     setUploading(true);
     setUploadStatus(null);
+    let extracted = 0;
     try {
-      const form = new FormData();
-      form.append('dataset_name', uploadName.trim() || 'my_dataset');
-      Array.from(fileList).forEach((f) => form.append('files', f));
-      const res = await fetch('/api/datasets/upload', { method: 'POST', body: form });
-      const data = await res.json();
-      if (res.ok && data.ok) {
-        onParamChange(nodeId, 'source_type', 'local_folder');
-        onParamChange(nodeId, 'source_uri', data.path);
-        setUploadStatus(`Uploaded ${data.images} imgs, ${data.videos} vids, ${data.captions} .txt → ${data.path}`);
-        setTimeout(() => onValidateNode(nodeId), 150);
-      } else {
-        setUploadStatus(data.detail || 'Upload failed.');
+      for (const file of files) {
+        await uploadFile(file, `datasets/${name}`, {
+          extractZip: true,
+          onBytes: transfer.advance,
+          onServerWork: () => /\.zip$/i.test(file.name) && transfer.extracting(),
+          onDone: (result) => (extracted += result.extracted),
+        });
       }
-    } catch {
-      setUploadStatus('Upload network error.');
+      const path = `./workspace/datasets/${name}`;
+      onParamChange(nodeId, 'source_type', 'local_folder');
+      onParamChange(nodeId, 'source_uri', path);
+      setUploadStatus(extracted ? t('upload.done_zip', { count: extracted, path }) : t('upload.done', { count: files.length, path }));
+      setTimeout(() => onValidateNode(nodeId), 150);
+    } catch (error) {
+      setUploadStatus((error as Error).message || t('upload.failed'));
     } finally {
+      transfer.end();
       setUploading(false);
     }
   };
@@ -779,7 +789,7 @@ export function NodeInspector({
                     onClick={() => uploadInputRef.current?.click()}
                     className="shrink-0 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
                   >
-                    {uploading ? 'Uploading...' : 'Select .zip / Files'}
+                    {uploading ? t('fm.uploading') : t('upload.select')}
                   </button>
                   <input
                     ref={uploadInputRef}

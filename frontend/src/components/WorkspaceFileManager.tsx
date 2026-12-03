@@ -31,6 +31,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { beginTransfer } from '../lib/transfers';
 import { uploadFile } from '../lib/upload';
 import { useI18n } from '../i18n';
 import { MODEL_FILES, ModelFileView } from './ModelFileView';
@@ -490,6 +491,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
     const totalBytes = files.reduce((s, f) => s + Math.max(1, f.size), 0);
     let uploadedBytes = 0;
     setUploadPct(0);
+    const transfer = beginTransfer(files.length === 1 ? files[0].name : t('upload.files', { count: files.length }), totalBytes);
 
     try {
       for (const file of files) {
@@ -497,8 +499,10 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
           extractZip,
           onBytes: (bytes) => {
             uploadedBytes += bytes;
+            transfer.advance(bytes);
             setUploadPct(Math.min(100, Math.round((uploadedBytes / totalBytes) * 100)));
           },
+          onServerWork: () => extractZip && /\.zip$/i.test(file.name) && transfer.extracting(),
         });
       }
       showBanner('ok', t('fm.msg_uploaded').replace('{count}', String(files.length)));
@@ -506,6 +510,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
     } catch (err) {
       showBanner('err', String(err));
     } finally {
+      transfer.end();
       setUploadPct(null);
     }
   };

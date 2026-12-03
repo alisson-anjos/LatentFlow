@@ -503,5 +503,13 @@
   "assistant.mcp_delete": "删除 MCP 服务器",
   "assistant.mcp_builtin": "内置",
   "assistant.mcp_remote": "HTTP",
-  "assistant.mcp_file": "文件"
+  "assistant.mcp_file": "文件",
+  "upload.files": "{count} 个文件",
+  "upload.select": "选择 .zip / 文件",
+  "upload.done": "已上传 {count} 个文件 → {path}",
+  "upload.done_zip": "已解压 {count} 个文件 → {path}",
+  "upload.failed": "上传失败。",
+  "upload.stage_upload": "上传中",
+  "upload.stage_extract": "解压中",
+  "upload.extracting": "正在服务器上解压 zip..."
 }

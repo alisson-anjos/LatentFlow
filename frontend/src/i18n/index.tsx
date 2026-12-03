@@ -21,6 +21,11 @@ import templatesRu from './locales/templates_ru.json';
 import templatesZh from './locales/templates_zh.json';
 import zh from './locales/zh.json';
 
+/** Replaces {name} placeholders in a message. */
+function fill(text: string, vars?: Record<string, string | number>): string {
+  return vars ? text.replace(/\{(\w+)\}/g, (all, name) => (name in vars ? String(vars[name]) : all)) : text;
+}
+
 export type Locale = 'en' | 'es' | 'pt' | 'zh' | 'ru';
 
 export const LOCALE_OPTIONS: Array<{ id: Locale; label: string; native: string }> = [
@@ -74,7 +79,7 @@ const VALID_LOCALES = new Set<Locale>(Object.keys(MESSAGES) as Locale[]);
 interface I18nContextValue {
   locale: Locale;
   setLocale: (loc: Locale) => void;
-  t: (key: string) => string;
+  t: (key: string, vars?: Record<string, string | number>) => string;
   tNodeTitle: (type: string, fallbackTitle: string) => string;
   tNodeDesc: (type: string, fallbackDesc: string) => string;
   tPortLabel: (label: string) => string;
@@ -88,7 +93,7 @@ interface I18nContextValue {
 const I18nContext = createContext<I18nContextValue>({
   locale: 'en',
   setLocale: () => {},
-  t: (k) => MESSAGES.en[k] || k,
+  t: (k, vars) => fill(MESSAGES.en[k] || k, vars),
   tNodeTitle: (_type, fallback) => fallback,
   tNodeDesc: (_type, fallback) => fallback,
   tPortLabel: (label) => label,
@@ -122,7 +127,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('latentflow_locale', loc);
   };
 
-  const t = (key: string) => MESSAGES[locale][key] || MESSAGES.en[key] || key;
+  const t = (key: string, vars?: Record<string, string | number>) => fill(MESSAGES[locale][key] || MESSAGES.en[key] || key, vars);
 
   const tNodeTitle = (type: string, fallbackTitle: string) =>
     pluginLocales[locale]?.nodes?.[type]?.title || NODE_TRANSLATIONS[locale]?.[type]?.title || fallbackTitle;

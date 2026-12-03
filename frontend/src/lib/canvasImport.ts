@@ -1,3 +1,4 @@
+import { beginTransfer } from './transfers';
 /** Turns files dragged from the user's computer onto the canvas into an uploaded data source node. */
 import { uploadFile } from './upload';
 
@@ -58,34 +59,32 @@ export function readDrop(transfer: DataTransfer): Promise<DroppedFile[]> {
 
 const safeDir = (dir: string) => dir.split('/').map((p) => p.replace(/[^a-zA-Z0-9._-]+/g, '_')).filter((p) => p && p !== '..').join('/');
 
-export async function importFiles(dropped: DroppedFile[], onProgress: (percent: number) => void): Promise<ImportedSource> {
+export async function importFiles(dropped: DroppedFile[]): Promise<ImportedSource> {
   const usable = dropped.filter(({ file }) => !file.name.startsWith('.') && [IMAGE, VIDEO, TEXT, ZIP].some((r) => r.test(file.name)));
   if (!usable.length) throw new Error('Nothing to import: drop images, videos, text files, a folder or a .zip.');
+  if (usable.length > 1 && !usable.some(({ file }) => IMAGE.test(file.name) || VIDEO.test(file.name))) {
+    throw new Error('Drop a single text file, or text files together with their images / videos.');
+  }
 
   const root = `datasets/uploads/${new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}_${Math.random().toString(36).slice(2, 6)}`;
   const total = usable.reduce((sum, f) => sum + Math.max(1, f.file.size), 0);
-  let sent = 0;
+  // the progress shows in the bar at the top of the canvas
+  const transfer = beginTransfer(usable.length === 1 ? usable[0].file.name : `${usable.length} files`, total);
   const send = ({ file, dir }: DroppedFile) =>
-    uploadFile(file, dir ? `${root}/${safeDir(dir)}` : root, {
-      onBytes: (bytes) => {
-        sent += bytes;
-        onProgress(Math.min(100, Math.round((sent / total) * 100)));
-      },
-    });
-
-  if (usable.length === 1) {
-    const { file } = usable[0];
-    const path = await send(usable[0]);
-    if (IMAGE.test(file.name)) return { nodeType: 'load_image', params: { image_path: path }, summary: file.name };
-    if (VIDEO.test(file.name)) return { nodeType: 'load_video', params: { video_path: path }, summary: file.name };
-    if (ZIP.test(file.name)) return { nodeType: 'dataset_loader', params: { source_type: 'zip_archive', source_uri: path }, summary: file.name };
-    return { nodeType: 'load_text', params: { text_source: 'file_path', file_path: path }, summary: file.name };
+    uploadFile(file, dir ? `${root}/${safeDir(dir)}` : root, { onBytes: transfer.advance });
+  try {
+    if (usable.length === 1) {
+      const { file } = usable[0];
+      const path = await send(usable[0]);
+      if (IMAGE.test(file.name)) return { nodeType: 'load_image', params: { image_path: path }, summary: file.name };
+      if (VIDEO.test(file.name)) return { nodeType: 'load_video', params: { video_path: path }, summary: file.name };
+      if (ZIP.test(file.name)) return { nodeType: 'dataset_loader', params: { source_type: 'zip_archive', source_uri: path }, summary: file.name };
+      return { nodeType: 'load_text', params: { text_source: 'file_path', file_path: path }, summary: file.name };
+    }
+    for (const item of usable) await send(item);
+  } finally {
+    transfer.end();
   }
-
-  if (!usable.some(({ file }) => IMAGE.test(file.name) || VIDEO.test(file.name))) {
-    throw new Error('Drop a single text file, or text files together with their images / videos.');
-  }
-  for (const item of usable) await send(item);
   const hasMetadata = usable.some(({ file, dir }) => !dir && file.name === 'metadata.jsonl');
   return {
     nodeType: 'dataset_loader',

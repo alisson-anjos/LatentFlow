@@ -65,3 +65,6 @@ Design rule: data nodes (transforms, captions, dataset operations) stay independ
 - **VLM / LLM inference through transformers (optional backend):** captioner, curator, reward judge and the local
   assistant can run any model transformers supports (Qwen3.5 sizes included), isolated from training; see the rule in
   `AGENTS.md`. The native PyTorch implementations stay as an option beside it.
+- **Building blocks and macros:** a menu of partial workflows added to the current canvas (the data part, the core of an
+  image training, of a video training, a sampler with metrics), so a beginner does not have to know which nodes to place;
+  later, select nodes and save them as your own block (a macro). Templates stay the way to start a whole workflow.

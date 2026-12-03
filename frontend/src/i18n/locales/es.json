@@ -503,5 +503,13 @@
   "assistant.mcp_delete": "Eliminar servidor MCP",
   "assistant.mcp_builtin": "Integrado",
   "assistant.mcp_remote": "HTTP",
-  "assistant.mcp_file": "Archivo"
+  "assistant.mcp_file": "Archivo",
+  "upload.files": "{count} archivos",
+  "upload.select": "Seleccionar .zip / archivos",
+  "upload.done": "{count} archivo(s) subido(s) → {path}",
+  "upload.done_zip": "{count} archivos extraídos → {path}",
+  "upload.failed": "La subida falló.",
+  "upload.stage_upload": "Subiendo",
+  "upload.stage_extract": "Extrayendo",
+  "upload.extracting": "Descomprimiendo el zip en el servidor..."
 }

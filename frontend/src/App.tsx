@@ -40,6 +40,7 @@ import { WorkflowSummaryFlyout } from './components/WorkflowSummaryFlyout';
 import { WorkspaceFileManager } from './components/WorkspaceFileManager';
 import { THEME_META, useStudioSettings } from './hooks/useStudioSettings';
 import { I18nProvider, useI18n } from './i18n';
+import { TopProgress, TransferProgress } from './components/TopProgress';
 import { WORKFLOW_TEMPLATES } from './templates/workflows';
 import type {
   DraggingPortInfo,
@@ -1773,7 +1774,7 @@ function StudioCanvas() {
     async (pending: Promise<DroppedFile[]>, position: { x: number; y: number }) => {
       try {
         setBanner({ kind: 'ok', text: 'Reading dropped files...' });
-        const source = await importFiles(await pending, (pct) => setBanner({ kind: 'ok', text: `Uploading... ${pct}%` }));
+        const source = await importFiles(await pending);
         const spec = specsByType[source.nodeType];
         if (!spec) throw new Error(`Node '${source.nodeType}' is not available.`);
         addNodeAt(spec, position, source.params);
@@ -2478,33 +2479,18 @@ function StudioCanvas() {
             </div>
           )}
 
-          {phaseProgress && !draggingPort && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 w-full max-w-xl rounded-2xl bg-[#0b1324]/95 border border-sky-400/50 backdrop-blur-xl shadow-2xl shadow-sky-950/60 p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="px-2 py-0.5 rounded-md bg-sky-500/25 border border-sky-400/50 text-[10px] font-mono font-bold uppercase tracking-wider text-sky-200 animate-pulse shrink-0">
-                    {phaseProgress.phase}
-                  </span>
-                  <span className="text-xs font-semibold text-white truncate" title={phaseProgress.label}>
-                    {phaseProgress.label}
-                  </span>
-                </div>
-                <span className="text-sm font-mono font-bold text-sky-300 shrink-0">
-                  {Math.round(phaseProgress.percent)}%
-                </span>
-              </div>
-              <div className="w-full h-2.5 rounded-full bg-slate-800/90 overflow-hidden border border-slate-700/60">
-                <div
-                  className="h-full bg-gradient-to-r from-sky-500 via-cyan-400 to-indigo-400 transition-all duration-300"
-                  style={{ width: `${Math.max(4, Math.min(100, phaseProgress.percent))}%` }}
+          {!draggingPort && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 w-full max-w-xl flex flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto">
+              {phaseProgress && (
+                <TopProgress
+                  stage={phaseProgress.phase}
+                  label={phaseProgress.label}
+                  percent={phaseProgress.percent}
+                  left={phaseProgress.detail}
+                  right={phaseProgress.detail ? 'Preparing before Step 1...' : undefined}
                 />
-              </div>
-              {phaseProgress.detail && (
-                <div className="flex items-center justify-between text-[11px] font-mono text-sky-200/85">
-                  <span>{phaseProgress.detail}</span>
-                  <span className="text-slate-400">Preparing before Step 1...</span>
-                </div>
               )}
+              <TransferProgress />
             </div>
           )}
 
