@@ -166,9 +166,16 @@ def _require_space(folder: Path, needed: int) -> None:
         raise RuntimeError(f"Not enough disk space: needs {needed / 1024**3:.1f} GB, {free / 1024**3:.1f} GB free in {folder}.")
 
 
+def caption_metadata_path(folder: Path, params: dict[str, Any]) -> Path:
+    raw = str(params.get("caption_json_file", "metadata.jsonl"))
+    if raw.startswith("./workspace/"):  # workspace file picker
+        return Path(__file__).resolve().parents[3] / raw
+    return folder / raw
+
+
 def read_captions(folder: Path, params: dict[str, Any]) -> dict[str, str]:
     """Captions from a metadata JSONL file, keyed by media file name."""
-    meta = folder / str(params.get("caption_json_file", "metadata.jsonl"))
+    meta = caption_metadata_path(folder, params)
     if not meta.is_file():
         return {}
     key = str(params.get("caption_json_key", "caption"))

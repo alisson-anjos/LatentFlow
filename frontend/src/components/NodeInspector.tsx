@@ -38,11 +38,34 @@ const TEXT_PICK_EXTS = ['.txt', '.json', '.jsonl', '.md', '.yaml', '.yml', '.csv
 const WEIGHT_PICK_EXTS = ['.safetensors', '.pt', '.pth', '.ckpt', '.bin', '.gguf'];
 
 function getPathFieldConfig(
-  paramName: string
+  nodeType: string,
+  paramName: string,
+  params: Record<string, unknown>,
 ): { mode: PickerMode; initialDir: string; acceptExts?: string[] } | null {
   const n = paramName.toLowerCase();
   if (n === 'hf_path_prefix') return null;
 
+  if ((nodeType === 'model_file' && n === 'path') || (nodeType === 'model_save' && n === 'output_path')) {
+    return { mode: 'file', initialDir: 'models', acceptExts: ['.safetensors'] };
+  }
+
+  if (n === 'model_name' && (params.provider === 'local_native' || params.provider === 'local_transformers')) {
+    return { mode: 'folder', initialDir: 'models' };
+  }
+  if (n === 'source_uri') {
+    if (params.source_type === 'zip_archive') {
+      return { mode: 'file', initialDir: 'datasets', acceptExts: ['.zip'] };
+    }
+    return !params.source_type || params.source_type === 'local_folder'
+      ? { mode: 'folder', initialDir: 'datasets' }
+      : null;
+  }
+  if (n === 'caption_json_file') {
+    const initialDir = !params.source_type || params.source_type === 'local_folder'
+      ? String(params.source_uri || 'datasets')
+      : 'datasets';
+    return { mode: 'file', initialDir, acceptExts: ['.json', '.jsonl'] };
+  }
   if (n === 'image_path') {
     return { mode: 'file', initialDir: 'datasets', acceptExts: IMAGE_PICK_EXTS };
   }
@@ -53,7 +76,7 @@ function getPathFieldConfig(
     return { mode: 'file', initialDir: 'datasets', acceptExts: TEXT_PICK_EXTS };
   }
   if (
-    n === 'source_uri' ||
+    n === 'vision_dataset_path' ||
     n.includes('folder') ||
     n.endsWith('_dir') ||
     n === 'output_dir' ||
@@ -691,40 +714,59 @@ export function NodeInspector({
                             <span className="text-[9.5px] font-mono text-slate-400">
                               {t('references.validation')}
                             </span>
-                            <label className="px-2 py-0.5 rounded-md bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/40 text-[10px] font-medium text-indigo-200 cursor-pointer">
-                              + Upload Ref(s)
-                              <input
-                                type="file"
-                                multiple
-                                accept="image/*,video/*,audio/*"
-                                className="hidden"
-                                onChange={async (e) => {
-                                  const files = Array.from(e.target.files || []);
-                                  if (files.length === 0) return;
-                                  const uploaded: string[] = [];
-                                  for (const file of files) {
-                                    const fd = new FormData();
-                                    fd.append('file', file);
-                                    try {
-                                      const res = await fetch('/api/validation/upload-ref', { method: 'POST', body: fd });
-                                      if (res.ok) {
-                                        const data = await res.json();
-                                        if (data.path) uploaded.push(String(data.path));
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                title={t('fp.title')}
+                                aria-label={t('fp.title')}
+                                className="p-1 rounded-md bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/40 text-cyan-200 cursor-pointer"
+                                onClick={() => setFsPicker({
+                                  paramName: '',
+                                  label: t('references.validation'),
+                                  mode: 'file',
+                                  initialPath: activeDatasetPath || 'datasets',
+                                  acceptExts: [...IMAGE_PICK_EXTS, ...VIDEO_PICK_EXTS, '.wav', '.mp3', '.flac', '.ogg', '.m4a'],
+                                  onPicked: (path) => commitSamples(valSamples.map((sample, index) =>
+                                    index === sIdx ? { ...sample, refs: [...sample.refs, path] } : sample)),
+                                })}
+                              >
+                                <FolderOpen className="w-3.5 h-3.5" />
+                              </button>
+                              <label className="px-2 py-0.5 rounded-md bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/40 text-[10px] font-medium text-indigo-200 cursor-pointer">
+                                + Upload Ref(s)
+                                <input
+                                  type="file"
+                                  multiple
+                                  accept="image/*,video/*,audio/*"
+                                  className="hidden"
+                                  onChange={async (e) => {
+                                    const files = Array.from(e.target.files || []);
+                                    if (files.length === 0) return;
+                                    const uploaded: string[] = [];
+                                    for (const file of files) {
+                                      const fd = new FormData();
+                                      fd.append('file', file);
+                                      try {
+                                        const res = await fetch('/api/validation/upload-ref', { method: 'POST', body: fd });
+                                        if (res.ok) {
+                                          const data = await res.json();
+                                          if (data.path) uploaded.push(String(data.path));
+                                        }
+                                      } catch {
+                                        // ignore single failed upload
                                       }
-                                    } catch {
-                                      // ignore single failed upload
                                     }
-                                  }
-                                  if (uploaded.length > 0) {
-                                    const next = valSamples.map((item, idx) =>
-                                      idx === sIdx ? { ...item, refs: [...item.refs, ...uploaded] } : item
-                                    );
-                                    commitSamples(next);
-                                  }
-                                  e.target.value = '';
-                                }}
-                              />
-                            </label>
+                                    if (uploaded.length > 0) {
+                                      const next = valSamples.map((item, idx) =>
+                                        idx === sIdx ? { ...item, refs: [...item.refs, ...uploaded] } : item
+                                      );
+                                      commitSamples(next);
+                                    }
+                                    e.target.value = '';
+                                  }}
+                                />
+                              </label>
+                            </div>
                           </div>
 
                           {s.refs.length > 0 && (
@@ -1017,7 +1059,7 @@ export function NodeInspector({
                     )}
 
                     {p.kind === 'string' && (() => {
-                      const pathCfg = getPathFieldConfig(p.name);
+                      const pathCfg = getPathFieldConfig(spec.type, p.name, params);
                       if (!pathCfg) {
                         return (
                           <input
@@ -1032,6 +1074,11 @@ export function NodeInspector({
                           />
                         );
                       }
+                      const currentPath = String(val || '').trim();
+                      const multipleFolders = p.name === 'guide_folder' && params.guide_mode === 'multi_control_folders';
+                      const folders = multipleFolders ? currentPath.split(',').map((path) => path.trim()).filter(Boolean) : [];
+                      const datasetRelative = p.name === 'caption_json_file' && !/^(?:\.\/workspace\/|\/)/.test(currentPath);
+                      const initialPath = (datasetRelative ? '' : multipleFolders ? folders[folders.length - 1] : currentPath) || pathCfg.initialDir;
                       return (
                         <div className="flex items-center gap-1.5">
                           <input
@@ -1048,12 +1095,15 @@ export function NodeInspector({
                                 paramName: p.name,
                                 label: localizedLabel,
                                 mode: pathCfg.mode,
-                                initialPath: String(val || '').trim() || pathCfg.initialDir,
+                                initialPath,
                                 acceptExts: pathCfg.acceptExts,
+                                onPicked: multipleFolders
+                                  ? (path) => onParamChange(nodeId, p.name, [...new Set([...folders, path])].join(', '))
+                                  : undefined,
                               })
                             }
                             className="shrink-0 p-2 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/40 text-cyan-200 cursor-pointer transition-colors"
-                            title="Browse workspace or upload files directly from browser"
+                            title={t('fp.title')}
                             aria-label={`Browse or upload for ${p.label}`}
                           >
                             <FolderOpen className="w-3.5 h-3.5" />
@@ -1062,7 +1112,7 @@ export function NodeInspector({
                             <button
                               type="button"
                               onClick={() =>
-                                onOpenFileManager(String(val || '').trim() || pathCfg.initialDir)
+                                onOpenFileManager(initialPath)
                               }
                               className="shrink-0 p-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 cursor-pointer transition-colors"
                               title="Open this folder in full Workspace File Manager (view images, copy/edit captions & manage files)"

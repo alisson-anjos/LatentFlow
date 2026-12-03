@@ -7,8 +7,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.9]
+
+### Added
+- Undo and redo for canvas edits within a workflow tab, including deleted nodes and connections.
+- Workspace file selection for Model File, local VLM model folders, dataset archives, caption metadata, and validation references.
+- MCP can run a workflow up to a selected node using `target_node_id`.
+
 ### Changed
+- Standalone graph runs reuse unchanged VAE and text encoder outputs and VAE decodes in the same tab.
 - Input ports accept one connection. Data Preview has A and B inputs, and Merge Signals combines lists explicitly.
+
+### Fixed
+- Data Preview pages through each decoded image and shows the actual ordered references from Guide / Edit Ref.
 
 ## [1.0.8]
 

@@ -172,13 +172,14 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "latentflow_start_training",
-        "description": "Start a training run or Plato's Key calibration immediately (streams live progress & telemetry to the browser UI).",
+        "description": "Start training, Plato's Key calibration, or execute a graph up to a selected node. Progress streams to the Studio.",
         "inputSchema": {
             "type": "object",
             "required": ["name", "nodes", "edges"],
             "properties": {
                 "tab_id": {"type": "string", "default": "tab_1"},
                 "name": {"type": "string"},
+                "target_node_id": {"type": "string", "description": "Optional node ID for Run Up To Here. Keep the same tab_id across runs to reuse eligible model results."},
                 "modality": {"type": "string", "enum": ["image", "video", "mixed", "text", "vlm_image_text"], "default": "image"},
                 "allow_synthetic_demo": {"type": "boolean", "default": False},
                 "nodes": {"type": "array", "items": {"type": "object"}},
@@ -260,7 +261,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "latentflow_browse_workspace",
-        "description": "Browse folders and files inside the LatentFlow workspace (datasets, models, runs, cache, custom_modules).",
+        "description": "Browse folders and files in the server workspace. Use a returned workspace_path to configure local node inputs, such as a .safetensors file for Model File.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -355,7 +356,10 @@ def dispatch_tool(client: LatentFlowClient, name: str, args: dict[str, Any]) -> 
     if name == "latentflow_upload_ref_image":
         return client.upload_multipart_file("/api/validation/upload-ref", args["file_path"])
     if name == "latentflow_start_training":
-        return client.request_json("POST", "/api/train/start", _normalize_graph_payload(args))
+        payload = _normalize_graph_payload(args)
+        if "target_node_id" in args:
+            payload["target_node_id"] = args["target_node_id"]
+        return client.request_json("POST", "/api/train/start", payload)
     if name == "latentflow_enqueue_training":
         return client.request_json("POST", "/api/queue/enqueue", _normalize_graph_payload(args))
     if name == "latentflow_stop_training":

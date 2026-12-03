@@ -79,3 +79,28 @@ def test_mcp_push_workflow_to_ui_persists_and_lists() -> None:
         # Verify it was persisted in SQLite workspaces
         ws = tc.get("/api/workspaces").json()
         assert any(w["tab_id"] == "mcp_demo_tab" and w["name"] == "MCP Live Workflow" for w in ws)
+
+
+def test_mcp_start_training_forwards_target_node() -> None:
+    class RecordingClient(LatentFlowClient):
+        def request_json(self, method, path, payload=None, timeout=30):
+            assert (method, path) == ("POST", "/api/train/start")
+            return payload
+
+    tool = next(tool for tool in MCP_TOOLS if tool["name"] == "latentflow_start_training")
+    assert "target_node_id" in tool["inputSchema"]["properties"]
+    response = handle_jsonrpc_message({
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+            "name": tool["name"],
+            "arguments": {
+                "name": "Inspect image", "tab_id": "mcp_preview", "target_node_id": "probe",
+                "nodes": [{"id": "probe", "type": "data_preview"}], "edges": [],
+            },
+        },
+    }, RecordingClient(base_url="http://testserver", password=""))
+    assert response is not None and not response["result"]["isError"]
+    payload = json.loads(response["result"]["content"][0]["text"])
+    assert payload["target_node_id"] == "probe" and payload["tab_id"] == "mcp_preview"

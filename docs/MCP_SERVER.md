@@ -5,8 +5,8 @@
 LatentFlow ships with a **100% standalone MCP Server** ([`backend/latentflow/mcp_server.py`](../backend/latentflow/mcp_server.py)) over stdio (JSON-RPC 2.0, zero extra dependencies).  
 Any MCP-compatible AI coding agent (**Claude Code**, **Cursor**, **Antigravity**, **Windsurf**, **Codex**, etc.) can:
 
-- Inspect all **31 visual nodes**, ports, `visible_when` parameters, and model tensor contracts
-- Load any of the **14 built-in templates** (MiniMax-H3, FLUX.2, Qwen-2.1, MOSS, LTX, Plato's Key)
+- Inspect the visual node catalog, ports, `visible_when` parameters, and model tensor contracts
+- Load any of the built-in templates (MiniMax-H3, FLUX.2, Qwen-2.1, MOSS, LTX, Plato's Key)
 - Validate graphs (tensor contracts, local paths, loss formulas) before launching
 - **Push workflows LIVE to the user's browser canvas** via `latentflow_push_workflow_to_ui` (`POST /api/workspaces/push` → WebSocket `workspace_pushed`) so you literally watch the AI build and edit the graph in real time!
 - Upload reference images for `Validation Sampler` (`latentflow_upload_ref_image`)
@@ -50,14 +50,14 @@ Just point `LATENTFLOW_URL` to your pod proxy URL and set `LATENTFLOW_PASSWORD`:
 | Tool | Purpose |
 | :--- | :--- |
 | `latentflow_health` | Check Studio health, active trainer status, and live GPU/VRAM telemetry |
-| `latentflow_list_nodes` | Return the full catalog of all 31 visual nodes, ports, and parameters |
+| `latentflow_list_nodes` | Return the full catalog of visual nodes, ports, and parameters |
 | `latentflow_list_architectures` | Return canonical DiT, VAE, and LLM/VLM/Text Encoder tensor contracts |
-| `latentflow_list_templates` | List all 15 validated workflow templates |
+| `latentflow_list_templates` | List the validated workflow templates |
 | `latentflow_list_datasets` | List datasets inside the LatentFlow workspace |
 | `latentflow_validate_graph` | Pre-flight DAG, tensor-contract, disk-path, and loss-formula validation |
 | `latentflow_push_workflow_to_ui` | Create or update a workflow tab in SQLite and render it **LIVE** in the browser UI |
 | `latentflow_upload_ref_image` | Upload a local image to Validation Sampler storage and return its path |
-| `latentflow_start_training` | Start a training run or Plato's Key calibration immediately |
+| `latentflow_start_training` | Start training, Plato's Key calibration, or run up to an optional `target_node_id` |
 | `latentflow_enqueue_training` | Enqueue a workflow onto the FIFO queue |
 | `latentflow_stop_training` | Stop an active run (by `tab_id` or all) |
 | `latentflow_list_runs` | List recent runs from SQLite history |
@@ -70,3 +70,15 @@ Just point `LATENTFLOW_URL` to your pod proxy URL and set `LATENTFLOW_PASSWORD`:
 | `latentflow_read_text_file` | Read any text/caption/JSON/YAML/Python file inside the workspace (up to 256 KB) |
 | `latentflow_write_text_file` | Create or edit a text/caption/JSON/YAML/config file inside the workspace (max 2 MB) |
 | `latentflow_list_custom_modules` | List all installed ComfyUI-style custom modules (nodes, templates, locales, and assets) |
+
+
+## Select a workspace file and run up to a node
+
+1. Call `latentflow_browse_workspace` with `{"path":"models"}`. Use a file's returned
+   `workspace_path` in the workflow payload. For **Model File**, set `params.path` to a
+   `.safetensors` file from the server workspace.
+2. Call `latentflow_start_training` with the workflow's `name`, `nodes`, `edges` and `tab_id`.
+   Set `target_node_id` to the graph node you want to run, such as a **Data Preview / Probe**.
+3. Use the same `tab_id` for repeated runs of the workflow. Standalone runs can reuse unchanged
+   VAE encodes, text encodes and VAE decodes during the server session. Read the resulting
+   logs and per-node preview data with `latentflow_get_run_detail`.

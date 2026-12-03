@@ -9,6 +9,7 @@ import httpx
 
 from latentflow.core.loss_parser import LossExpressionError, compile_loss_expression
 from latentflow.engine.calibration_prompts import has_local_prompt_source
+from latentflow.engine.dataset_sources import caption_metadata_path
 from latentflow.engine.gpu import detect_hardware
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"}
@@ -111,7 +112,7 @@ async def validate_node_config(node_type: str, params: dict[str, Any]) -> dict[s
 
             caption_note = f"{txts}/{total} sidecar .txt"
             if caption_mode == "metadata_json":
-                meta_file = p / str(params.get("caption_json_file", "metadata.jsonl"))
+                meta_file = caption_metadata_path(p, params)
                 if not meta_file.exists():
                     return {
                         "valid": False,

@@ -39,6 +39,13 @@ class RemoteSession:
         pass
 
 
+def _model_source(params: dict[str, Any], default: str) -> str:
+    source = str(params.get("model_name", "") or "").strip() or default
+    if source.startswith("./workspace/"):
+        return str(Path(__file__).resolve().parents[3] / source)
+    return source
+
+
 class NativeSession:
     """Qwen3-VL inside this process, in plain PyTorch."""
 
@@ -47,7 +54,7 @@ class NativeSession:
 
         from latentflow.models.qwen3_vl.weights import DEFAULT_REPO, load_qwen3_vl
 
-        source = str(params.get("model_name", "") or "").strip() or DEFAULT_REPO
+        source = _model_source(params, DEFAULT_REPO)
         if "qwen3-vl" not in source.lower() and not Path(source).expanduser().is_dir():
             raise RuntimeError(f"Provider '{NATIVE}' runs Qwen3-VL checkpoints; set Model ID to for example '{DEFAULT_REPO}' "
                                f"(got '{source}').")
@@ -95,7 +102,7 @@ class TransformersSession(NativeSession):
         if params.get("model_precision", "bf16") != "bf16":
             raise RuntimeError("The transformers backend currently supports bf16 weights; choose bf16 or native int8.")
         self.frames = max(1, int(params.get("video_frames_to_sample", 4) or 4))
-        self.model = TransformersModel(str(params.get("model_name", "") or "Qwen/Qwen3.5-0.8B"))
+        self.model = TransformersModel(_model_source(params, "Qwen/Qwen3.5-0.8B"))
 
     def close(self) -> None:
         if self.model is not None:

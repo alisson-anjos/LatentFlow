@@ -159,7 +159,7 @@ HELP = {
     "lora_resize": {"params": {"rank": "Fixed rank, or the largest allowed for the automatic methods."},
                     "options": {"method": _RANKS}},
     "lora_merge": {"params": {"strength": "Multiplier of the LoRA when written into the model (1: as trained)."}},
-    "model_file": {"params": {"path": "A .safetensors file on this machine (ComfyUI files work)."}},
+    "model_file": {"params": {"path": "Select a .safetensors file with the folder icon, or enter its server path. ComfyUI files are supported."}},
     "model_quantize": {
         "options": {"format": {
             "int8 ConvRot (ComfyUI)": "int8 with a rotation that spreads outliers: about half the size, very close to bf16.",
