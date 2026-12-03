@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-03
+
 ### Fixed
 - Min-SNR gamma was never applied; it now weights the loss (default 0, off; templates keep their behaviour).
 - Duration Mode 'epochs' and Save Every N Epochs now work.
