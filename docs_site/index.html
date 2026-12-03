@@ -136,10 +136,15 @@
     .tpl { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
     .tpl-head { display: flex; gap: 10px; align-items: flex-start; }
     .tpl-num { font: 700 0.8rem var(--mono); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 6px; padding: 3px 6px; }
-    .tpl p { color: var(--muted); font-size: 0.86rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-    .tpl.open p { -webkit-line-clamp: unset; }
+    .tpl-description { color: var(--muted); font-size: 0.86rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .tpl.open .tpl-description { -webkit-line-clamp: unset; }
     .tpl .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; min-width: 0; }
-    .tpl .meta .pill { white-space: normal; overflow-wrap: anywhere; }
+    .tpl-requirements { display: grid; gap: 5px; border-top: 1px solid var(--line); padding-top: 9px; margin: 0; font-size: 0.8rem; line-height: 1.45; }
+    .tpl-requirements > div { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); gap: 8px; }
+    .tpl-requirements dt { font-weight: 600; }
+    .tpl-requirements dd { margin: 0; color: var(--muted); overflow-wrap: break-word; }
+    .tpl-requirements ul { margin: 0; padding-left: 1em; }
+    .node-capture { display: block; max-width: min(100%, 360px); height: auto; margin: 0 auto 1rem; border-radius: 10px; }
     .linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: 500 0.8rem var(--body); align-self: flex-start; }
 
     /* node explorer */
@@ -482,14 +487,16 @@ Env     LATENTFLOW_AUTH_ENABLED=true
       $('#tpl-grid').innerHTML = list.length ? list.map((t) => `
         <article class="tpl" id="tpl-${esc(t.number)}">
           <div class="tpl-head"><span class="tpl-num">${esc(t.number)}</span><div><h3>${esc(t.name)}</h3><span class="tag">${esc(FAMILY_OF(t))} · ${esc(t.modality)} · ${t.node_count} nodes</span></div></div>
-          <p>${esc(t.description)}</p>
-          ${t.description.length > 180 ? '<button class="linkish" type="button" data-more>Read more</button>' : ''}
+          <p class="tpl-description">${esc(t.description)}</p>
+          ${t.description.length > 180 ? '<button class="linkish" type="button" data-more aria-expanded="false">Read more</button>' : ''}
           <div class="meta">
             ${t.badge ? `<span class="pill">${esc(t.badge)}</span>` : ''}
-            ${t.vram ? `<span class="pill">${esc(t.vram)}</span>` : ''}
             ${t.runnable ? '' : '<span class="pill warn">needs parts not available yet</span>'}
-            ${t.needs.map((n) => `<span class="pill">needs ${esc(n)}</span>`).join('')}
           </div>
+          ${t.vram || t.needs.length ? `<dl class="tpl-requirements">
+            ${t.vram ? `<div><dt>VRAM</dt><dd>${esc(t.vram)}</dd></div>` : ''}
+            ${t.needs.length ? `<div><dt>Setup</dt><dd>${t.needs.length === 1 ? esc(t.needs[0]) : `<ul>${t.needs.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`}</dd></div>` : ''}
+          </dl>` : ''}
         </article>`).join('') : '<div class="empty">No template matches these filters.</div>';
     }
 
@@ -546,8 +553,8 @@ Env     LATENTFLOW_AUTH_ENABLED=true
           <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill">${esc(n.type)}</span>${n.implemented ? '' : '<span class="pill warn">planned: not executed yet</span>'}</div>
           <p class="muted">${esc(n.description)}</p>
         </div>
-        <img src="./node-screenshots/${encodeURIComponent(n.type)}.png" alt="${esc(n.title)} node in LatentFlow Studio"
-          loading="lazy" style="display:block;max-width:min(100%, 360px);height:auto;margin:0 auto 1rem" onerror="this.remove()">
+        <img class="node-capture" src="./node-screenshots/${encodeURIComponent(n.type)}.png"
+          alt="${esc(n.title)} node in LatentFlow Studio" loading="lazy" onerror="this.remove()">
         ${n.inputs.length || n.outputs.length ? `<div class="ports">
           <div class="port-col"><span class="eyebrow">In</span>${n.inputs.map(port).join('') || '<span class="muted">Nothing</span>'}</div>
           <div class="port-col"><span class="eyebrow">Out</span>${n.outputs.map(port).join('') || '<span class="muted">Nothing</span>'}</div>
@@ -584,7 +591,7 @@ Env     LATENTFLOW_AUTH_ENABLED=true
     function openTemplate(t) {
       state.family = 'All'; state.modality = 'All'; state.q = '';
       $('#tpl-q').value = ''; renderTemplateFilters(DATA); renderTemplates(DATA);
-      const card = $('#tpl-' + t.number); if (card) { card.classList.add('open'); card.scrollIntoView({ block: 'center' }); }
+      const card = $('#tpl-' + t.number); if (card) { setTemplateExpanded(card, true); card.scrollIntoView({ block: 'center' }); }
     }
     let hits = [], active = -1;
     function showResults() {
@@ -607,12 +614,21 @@ Env     LATENTFLOW_AUTH_ENABLED=true
     $('#search').addEventListener('blur', () => setTimeout(() => ($('#results').hidden = true), 120));
     document.addEventListener('keydown', (e) => { if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); $('#search').focus(); } });
 
+    function setTemplateExpanded(card, expanded) {
+      card.classList.toggle('open', expanded);
+      const button = card.querySelector('[data-more]');
+      if (button) {
+        button.textContent = expanded ? 'Show less' : 'Read more';
+        button.setAttribute('aria-expanded', String(expanded));
+      }
+    }
+
     document.addEventListener('click', (e) => {
       const fam = e.target.closest('[data-family]'), mod = e.target.closest('[data-modality]'), more = e.target.closest('[data-more]');
       const fromModel = e.target.closest('[data-family-from]'), node = e.target.closest('[data-node]');
       if (fam) { state.family = fam.dataset.family; renderTemplateFilters(DATA); renderTemplates(DATA); }
       if (mod) { state.modality = mod.dataset.modality; renderTemplateFilters(DATA); renderTemplates(DATA); }
-      if (more) { const card = more.closest('.tpl'); card.classList.toggle('open'); more.textContent = card.classList.contains('open') ? 'Show less' : 'Read more'; }
+      if (more) { const card = more.closest('.tpl'); setTemplateExpanded(card, !card.classList.contains('open')); }
       if (fromModel) {
         const m = DATA.models.find((x) => x.name === fromModel.dataset.familyFrom);
         state.family = 'All'; state.modality = 'All'; state.q = '';

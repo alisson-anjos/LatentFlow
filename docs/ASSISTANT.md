@@ -7,7 +7,7 @@ you write in. It is optional: switch it off in its settings or in Studio Setting
 
 ## Setting it up
 
-Open the orb, then the settings button.
+Open **Studio Settings → Assistant**, or open the orb and use its settings button.
 
 | Setting | Meaning |
 | :--- | :--- |

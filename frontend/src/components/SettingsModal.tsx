@@ -71,7 +71,7 @@ interface SettingsModalProps {
   onStorageChanged?: () => void;
 }
 
-type SettingsTab = 'appearance' | 'workflow' | 'storage' | 'about';
+type SettingsTab = 'appearance' | 'workflow' | 'assistant' | 'storage' | 'about';
 
 function formatSize(mb: number): string {
   if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
@@ -237,6 +237,7 @@ export function SettingsModal({
   const navItems: { id: SettingsTab; label: string; icon: typeof Palette }[] = [
     { id: 'appearance', label: t('settings.tab.appearance'), icon: Palette },
     { id: 'workflow', label: t('settings.tab.workflow'), icon: Sliders },
+    { id: 'assistant', label: t('assistant.title'), icon: Sparkles },
     { id: 'storage', label: t('settings.tab.storage'), icon: HardDrive },
     { id: 'about', label: t('settings.tab.about'), icon: Heart },
   ];
@@ -302,6 +303,7 @@ export function SettingsModal({
                 <button
                   key={item.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setTab(item.id)}
                   className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                     active
@@ -430,7 +432,7 @@ export function SettingsModal({
               </>
             )}
 
-            {tab === 'workflow' && <AssistantSettingsSection />}
+            {tab === 'assistant' && <AssistantSettingsSection />}
 
             {tab === 'workflow' && (
               <>
