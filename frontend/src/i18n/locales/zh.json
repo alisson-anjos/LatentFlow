@@ -1,4 +1,12 @@
 {
+  "issue.dataset_prompts_missing": "数据集加载器：{path} 必须是提示词文件或含有 .txt 提示词的目录。",
+  "layout.calibration": "校准模式",
+  "layout.calibration_text": "仅文本",
+  "layout.calibration_multimodal": "文本 + 图像",
+  "layout.calibration_prompts": "此数据源提供对齐提示词。请选择 Hugging Face 数据集、本地提示词文件或含有 .txt 文件的目录。",
+  "layout.calibration_choose_file": "选择文件",
+  "layout.calibration_vision": "视觉校准图像",
+  "layout.calibration_vision_help": "请选择至少包含四张图像的本地目录。两个视觉编码器使用相同的图像。",
   "samples.training_caption": "训练描述",
   "samples.no_training_caption": "此样本没有记录训练描述。",
   "samples.file_caption": "文件描述（.txt）",

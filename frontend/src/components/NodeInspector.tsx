@@ -21,7 +21,7 @@ import FamilyFilter from './FamilyFilter';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { beginTransfer } from '../lib/transfers';
-import { DATASET_LAYOUT_FIELDS, DatasetLayout } from './DatasetLayout';
+import { DATASET_LAYOUT_FIELDS, DatasetLayout, type DatasetCalibration } from './DatasetLayout';
 import { uploadFile } from '../lib/upload';
 import { NodeHistory } from './NodeHistory';
 import type { FlowNodeData, NodeMetricSnapshot, NodeValidationState } from '../types/graph';
@@ -113,6 +113,7 @@ interface NodeInspectorProps {
   activeDatasetPath?: string;
   /** Model family of the backbone in this graph. */
   graphFamily?: string;
+  datasetCalibration?: DatasetCalibration;
   onOpenFileManager?: (initialPath?: string) => void;
 }
 
@@ -237,6 +238,7 @@ export function NodeInspector({
   onRunUpToNode,
   onClose,
   graphFamily,
+  datasetCalibration,
   activeDatasetPath = '',
   onOpenFileManager,
 }: NodeInspectorProps) {
@@ -790,6 +792,7 @@ export function NodeInspector({
             {spec.type === 'dataset_loader' && (
               <DatasetLayout
                 family={graphFamily}
+                calibration={datasetCalibration}
                 upload={{
                   name: uploadName,
                   setName: setUploadName,

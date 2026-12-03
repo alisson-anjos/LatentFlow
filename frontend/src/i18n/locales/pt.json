@@ -1,4 +1,12 @@
 {
+  "issue.dataset_prompts_missing": "Carregador de Dataset: {path} deve ser um arquivo de prompts ou uma pasta com prompts em .txt.",
+  "layout.calibration": "Modo de calibração",
+  "layout.calibration_text": "Somente texto",
+  "layout.calibration_multimodal": "Texto + imagens",
+  "layout.calibration_prompts": "Esta fonte fornece os prompts de alinhamento. Escolha um dataset do Hugging Face, um arquivo de prompts ou uma pasta com arquivos .txt.",
+  "layout.calibration_choose_file": "Escolher arquivo",
+  "layout.calibration_vision": "Imagens de calibração visual",
+  "layout.calibration_vision_help": "Escolha uma pasta local com pelo menos quatro imagens. Os dois encoders visuais usam as mesmas imagens.",
   "samples.training_caption": "Legenda de treino",
   "samples.no_training_caption": "Nenhuma legenda de treino foi registrada para esta amostra.",
   "samples.file_caption": "Legenda do arquivo (.txt)",

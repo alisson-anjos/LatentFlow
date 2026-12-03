@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 
 from latentflow.core.loss_parser import LossExpressionError, compile_loss_expression
+from latentflow.engine.calibration_prompts import has_local_prompt_source
 from latentflow.engine.gpu import detect_hardware
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"}
@@ -69,6 +70,11 @@ async def validate_node_config(node_type: str, params: dict[str, Any]) -> dict[s
 
         if source_type == "local_folder":
             p = _resolve_local_path(uri)
+            if params.get("modality") == "text":
+                valid = has_local_prompt_source(p)
+                return {"valid": valid, "status": "valid" if valid else "error",
+                        "message": f"Prompt source ready: {p.name}." if valid else
+                        "Choose a prompt file (.txt, .json, .jsonl, .parquet) or a folder containing .txt prompts."}
             if not p.exists():
                 return {
                     "valid": False,

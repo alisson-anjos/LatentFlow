@@ -2713,6 +2713,20 @@ function StudioCanvas() {
               onRunUpToNode={(nid) => handleStart(nid)}
               onClose={() => setSelectedNodeId(null)}
               activeDatasetPath={activeDatasetPath}
+              datasetCalibration={(() => {
+                if ((selectedNode.data as FlowNodeData).spec?.type !== 'dataset_loader') return undefined;
+                const calibrator = nodes.find((node) =>
+                  (node.data as FlowNodeData).spec?.type === 'platos_key' &&
+                  edges.some((edge) => edge.source === selectedNode.id && edge.target === node.id && edge.targetHandle === 'text'));
+                if (!calibrator) return undefined;
+                const params = (calibrator.data as FlowNodeData).params;
+                return params.export_variant === 'pk_lora_vision' ? {
+                  vision: {
+                    folder: String(params.vision_dataset_path || ''),
+                    onChange: (path: string) => handleParamChange(calibrator.id, 'vision_dataset_path', path),
+                  },
+                } : {};
+              })()}
               graphFamily={(() => {
                 const dit = nodes.find((n) => (n.data as FlowNodeData).spec?.type === 'dit_model');
                 const data = dit?.data as FlowNodeData | undefined;

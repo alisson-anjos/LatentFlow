@@ -6,6 +6,11 @@ The Dataset Loader asks four things, in order, in its **Training data** panel: w
 which folders play which part, and where the captions come from. Everything it sets is an ordinary setting of the
 node, so "Show these as plain settings" shows the same values.
 
+When the Dataset Loader feeds Plato's Key, the panel shows calibration inputs. **Text only** uses
+prompts from Hugging Face, a local prompt file, or a folder of `.txt` files. **Text + images**
+appears for the PK-LoRA Vision variant and adds a local image folder. The same images are sent
+to both vision encoders. The image picker writes the calibrator's **Vision Calibration Folder** setting.
+
 The Dataset Loader card shows the current target and matching Inputs as live thumbnails in folder
 order. Use its preview controls to show both, only the target, only the inputs, or neither. Video
 inputs show a still frame and audio inputs show the file name.

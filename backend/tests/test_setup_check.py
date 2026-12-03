@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
+from latentflow.core.node_validator import validate_node_config
 from latentflow.core.setup_check import MESSAGES, setup_issues
 from latentflow.core.types import GraphNode
 
@@ -21,6 +23,16 @@ def test_an_unconfigured_workflow_says_what_to_do(tmp_path: Path) -> None:
                                            _node("dit_model", model_source="local_safetensors_or_folder", local_model_path="/no/model.safetensors"),
                                            _node("dit_model", model_source="huggingface_auto")])]
     assert codes == ["model_unset", "media_missing", "model_missing"]
+
+
+def test_platos_key_accepts_local_prompt_files_and_folders(tmp_path: Path) -> None:
+    prompt_file = tmp_path / "prompts.txt"
+    prompt_file.write_text("A red fox\nA blue bird\n", encoding="utf-8")
+    for path in (prompt_file, tmp_path):
+        loader = _node("dataset_loader", source_type="local_folder", source_uri=str(path), modality="text")
+        assert not setup_issues([loader, _node("platos_key")])
+        assert setup_issues([loader])
+        assert asyncio.run(validate_node_config("dataset_loader", loader.params))["valid"]
 
 
 def test_every_message_is_translated_in_every_language() -> None:

@@ -1,4 +1,12 @@
 {
+  "issue.dataset_prompts_missing": "Dataset Loader: {path} должен быть файлом промптов или папкой с промптами в .txt.",
+  "layout.calibration": "Режим калибровки",
+  "layout.calibration_text": "Только текст",
+  "layout.calibration_multimodal": "Текст + изображения",
+  "layout.calibration_prompts": "Здесь задаются промпты для выравнивания. Выберите датасет Hugging Face, файл промптов или папку с файлами .txt.",
+  "layout.calibration_choose_file": "Выбрать файл",
+  "layout.calibration_vision": "Изображения для калибровки",
+  "layout.calibration_vision_help": "Выберите локальную папку минимум с четырьмя изображениями. Оба визуальных энкодера используют одни и те же изображения.",
   "samples.training_caption": "Подпись для обучения",
   "samples.no_training_caption": "Подпись для обучения этого примера не сохранена.",
   "samples.file_caption": "Подпись из файла (.txt)",

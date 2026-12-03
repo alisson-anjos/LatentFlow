@@ -14,7 +14,14 @@ from latentflow.core.hf_auth import hf_token
 from latentflow.models.common.downloads import fetch_file
 
 COLUMNS = ("prompt", "text", "caption", "instruction", "content")
+PROMPT_EXTENSIONS = {".txt", ".json", ".jsonl", ".parquet"}
 _ROOT = Path(__file__).resolve().parents[3]
+
+
+def has_local_prompt_source(path: Path) -> bool:
+    if path.is_file():
+        return path.suffix.lower() in PROMPT_EXTENSIONS
+    return path.is_dir() and any(file.is_file() for file in path.rglob("*.txt"))
 
 
 def spread(values: list[str], count: int) -> list[str]:

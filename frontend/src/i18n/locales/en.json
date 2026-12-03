@@ -1,4 +1,12 @@
 {
+  "issue.dataset_prompts_missing": "Dataset Loader: {path} must be a prompt file or a folder containing .txt prompts.",
+  "layout.calibration": "Calibration mode",
+  "layout.calibration_text": "Text only",
+  "layout.calibration_multimodal": "Text + images",
+  "layout.calibration_prompts": "This source supplies alignment prompts. Choose a Hugging Face dataset, a local prompt file, or a folder of .txt files.",
+  "layout.calibration_choose_file": "Choose file",
+  "layout.calibration_vision": "Vision calibration images",
+  "layout.calibration_vision_help": "Choose a local folder with at least four images. Both vision encoders use the same images.",
   "samples.training_caption": "Training caption",
   "samples.no_training_caption": "No training caption was recorded for this sample.",
   "samples.file_caption": "File caption (.txt)",

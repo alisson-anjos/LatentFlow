@@ -87,9 +87,14 @@ interface Upload {
   status: string | null;
 }
 
+export interface DatasetCalibration {
+  vision?: { folder: string; onChange: (path: string) => void };
+}
+
 interface Props {
   /** model family of the workflow's backbone, which decides how captions name the inputs */
   family?: string;
+  calibration?: DatasetCalibration;
   upload: Upload;
   params: Record<string, unknown>;
   onChange: (key: string, value: unknown) => void;
@@ -103,7 +108,7 @@ interface Props {
  * The data a training needs, asked in order: where it is, what is trained, which folders play which part, and the
  * captions. Writes the Dataset Loader's own settings, which stay editable as plain settings.
  */
-export function DatasetLayout({ params, onChange, pickFolder, showingFields, onToggleFields, family, upload }: Props) {
+export function DatasetLayout({ params, onChange, pickFolder, showingFields, onToggleFields, family, upload, calibration }: Props) {
   const { t } = useI18n();
   const source = String(params.source_type ?? 'local_folder');
   const target = String(params.source_uri ?? '');
@@ -133,9 +138,9 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
   const task = TASKS.find((x) => x.id === taskId) ?? TASKS[0];
 
   useEffect(() => {
-    if (source !== 'local_folder') return;
+    if (source !== 'local_folder' || calibration) return;
     [target, ...refs].filter((p) => p && !info[p]).forEach((p) => void inspect(p).then((i) => setInfo((prev) => ({ ...prev, [p]: i }))));
-  }, [source, target, refs, info]);
+  }, [source, target, refs, info, calibration]);
 
   const targetInfo = info[target];
 
@@ -164,6 +169,11 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
   const chooseTask = (next: Task) => {
     setTaskId(next.id);
     write(target, refs, next);
+  };
+
+  const choosePromptSource = (path: string) => {
+    onChange('source_uri', path);
+    onChange('modality', 'text');
   };
 
   /** Reads a folder's subfolders: target* (or the first) becomes the target, the others references in name order. */
@@ -312,7 +322,31 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
         )}
       </div>
 
-      <div className="space-y-1.5">
+      {calibration ? (
+        <div className="space-y-1.5">
+          {step(2, t('layout.calibration'))}
+          <p className="text-[11px] font-medium text-violet-200">
+            {t(calibration.vision ? 'layout.calibration_multimodal' : 'layout.calibration_text')}
+          </p>
+          <p className="text-[10.5px] text-slate-400">{t('layout.calibration_prompts')}</p>
+          {source === 'local_folder' && (
+            <div className="flex items-center gap-1.5">
+              {folderButton(target, choosePromptSource)}
+              <button type="button" className="shrink-0 rounded border border-slate-700 px-2 py-1 text-[10px] text-violet-200"
+                onClick={() => pickFolder('./workspace/datasets', choosePromptSource, 'file')}>
+                {t('layout.calibration_choose_file')}
+              </button>
+            </div>
+          )}
+          {calibration.vision && (
+            <div className="space-y-1.5 pt-1.5">
+              {step(3, t('layout.calibration_vision'))}
+              {folderButton(calibration.vision.folder, calibration.vision.onChange)}
+              <p className="text-[10.5px] text-slate-400">{t('layout.calibration_vision_help')}</p>
+            </div>
+          )}
+        </div>
+      ) : <div className="space-y-1.5">
         {step(2, t('layout.task'))}
         <div className="flex flex-wrap gap-1">
           {TASKS.map((x) => (
@@ -329,9 +363,9 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
         </div>
         <p className="text-[10.5px] text-slate-300">{t(`layout.task_${task.id}`)}</p>
         <p className="text-[10px] text-slate-500">{task.models}</p>
-      </div>
+      </div>}
 
-      {source === 'local_folder' && (
+      {!calibration && source === 'local_folder' && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             {step(3, t('layout.folders'))}
@@ -396,7 +430,7 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
         </div>
       )}
 
-      <div className="space-y-1.5">
+      {!calibration && <div className="space-y-1.5">
         {step(source === 'local_folder' ? 4 : 3, t('layout.captions'))}
         {(['files', 'missing', 'all'] as const).map((choice) => (
           <label key={choice} className="flex items-start gap-2 text-[11px] text-slate-300 cursor-pointer">
@@ -415,7 +449,7 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
             className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-[11px] text-slate-200"
           />
         )}
-      </div>
+      </div>}
 
       <button type="button" onClick={onToggleFields} className="text-[10px] text-slate-500 hover:text-slate-300 cursor-pointer">
         {showingFields ? t('layout.hide_fields') : t('layout.show_fields')}
