@@ -11,12 +11,12 @@ node, so "Show these as plain settings" shows the same values.
 | Task | Target folder | Extra folders | Models |
 | :--- | :--- | :--- | :--- |
 | T2I, text to image | pictures | none | FLUX.2 Klein, Qwen-Image 2.1, MOSS-Image, MiniMax-H3 Image |
-| Edit / R2I, reference to image | pictures | one per reference picture: `<Picture 1>`, `<Picture 2>`… | FLUX.2 Klein, Qwen-Image 2.1, MiniMax-H3 Image |
+| Edit / R2I, reference to image | pictures | one per input picture: Input 1, Input 2… | FLUX.2 Klein, Qwen-Image 2.1, MiniMax-H3 Image |
 | T2V, text to video | clips (pictures may be mixed in) | none | LTX-2.5 |
 | FL2V, first and last frame to video | clips | none: the frames come from each clip | MiniMax-H3 Video FL2VA |
-| R2V, references to video | clips | pictures, clips or sounds: `<Picture N>`, `<Video N>`, `<Audio N>` | MiniMax-H3 Video Ref2VA |
+| R2V, references to video | clips | pictures, clips or sounds | MiniMax-H3 Video Ref2VA |
 | V2V, video to video | clips | a folder whose name starts with `guide`, laid on the timeline | MiniMax-H3 Video Ref2VA |
-| A2V, audio to video | clips | a folder of sounds: `<Audio 1>` | MiniMax-H3 Video Ref2VA |
+| A2V, audio to video | clips | a folder of sounds | MiniMax-H3 Video Ref2VA |
 
 First frame only (I2V) is not available yet: FL2VA training always gives the first and last frames.
 
@@ -28,19 +28,31 @@ and the panel says how many of each it found.
 ```
 datasets/HeadSwap/
 ├── target/  001.png 002.png …   the pictures the model learns to produce
-├── body/    001.png 002.png …   <Picture 1>
-└── face/    001.png 002.png …   <Picture 2>
+├── body/    001.png 002.png …   Input 1
+└── face/    001.png 002.png …   Input 2
 ```
 
 Choose **Fill from a folder** and pick `HeadSwap`: `target` (or the first subfolder) becomes the target and the
 others become references in name order; reorder or remove them with the arrows and ×. A reference folder can also
 hold one subfolder per reference (`refs/ref_1`, `refs/ref_2`): it then counts as several references.
 
+## How captions name the inputs
+
+The panel calls every extra folder Input 1, Input 2… in order. Whether a caption can name them depends on the model,
+and the panel shows the name beside each input:
+
+| Model | In the caption |
+| :--- | :--- |
+| MiniMax-H3 Image | `Picture 1`, `Picture 2`… |
+| MiniMax-H3 Video Ref2VA | per kind, in folder order: `<Picture N>`, `<Video N>`, `<Audio N>`; guide folders are not named |
+| Qwen-Image 2.1 | `<image1>`, `<image2>`… |
+| FLUX.2 Klein, MOSS-Image | not named: the model takes the inputs in order |
+
 ## Captions
 
 - **From the .txt files**: `001.png` takes `001.txt`.
 - **From the .txt files, and a default where a file has none.**
-- **The same caption for every item**: the .txt files are ignored. Write the references the way the prompt names
-  them, for example `replace the head of the person with the head from <Picture 2>`.
+- **The same caption for every item**: the .txt files are ignored. Write the inputs the way the model names them (see
+  above), for example `replace the head of the person with the head from Picture 2` for MiniMax-H3 Image.
 
 A trigger word is added in front of every caption when set.

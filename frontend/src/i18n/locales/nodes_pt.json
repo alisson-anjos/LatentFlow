@@ -1,7 +1,7 @@
 {
   "dataset_loader": {
     "title": "Carregador de Dataset",
-    "desc": "Carrega imagens, vídeos, legendas (.txt/.json) e pares de referência/guia de pastas locais ou HuggingFace."
+    "desc": "Carrega datasets de imagem, vídeo ou mistos (imagem + vídeo) de uma pasta ou do Hugging Face, com legendas e pastas de referência ou guia pareadas pelo nome do arquivo."
   },
   "dataset_augment": {
     "title": "Augmentação & Buckets",
