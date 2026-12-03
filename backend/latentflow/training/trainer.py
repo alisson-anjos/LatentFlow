@@ -41,7 +41,8 @@ from latentflow.training.diagnostics import BlockGradients
 from latentflow.training.stages import StageReporter
 from latentflow.models.common.download_watch import listen
 from latentflow.models.common.adapters import AdapterSpec
-from latentflow.models.common.lora import load_lora
+from latentflow.models.common.lora import load_lora, lora_disabled
+from latentflow.training.sample_compare import side_by_side
 from latentflow.training.encode_cache import item_identity
 from latentflow.training.encoding import Encoders, build_cache
 from latentflow.training.node_history import NodeHistory
@@ -82,6 +83,7 @@ class TrainingRun:
         self.parallel: Any = None
         metrics_params = next((n.params for n in plan.nodes_by_id.values() if n.type == "metrics_monitor"), {})
         self.tracker = ExperimentTracker(metrics_params, plan.workflow_name, plan.summary)
+        self.base_samples: dict[tuple[int, int], Any] = {}
 
     async def log(self, message: str, level: str = "info") -> None:
         await self._emit(self.session, level, message)
@@ -220,15 +222,26 @@ class TrainingRun:
             with sdpa_context(attention):
                 return self.backend.sample(*args)
 
+        compare = bool(cfg.get("compare_base", False))
         for number, (prompt, cond) in enumerate(zip(prompts, conditioning)):
             seed = int(cfg.get("seed", 42)) + (0 if cfg.get("fixed_seed", True) else step)
-            image = await in_thread(
-                generate_sample, cond, negative, width, height,
-                int(cfg.get("inference_steps", 28)), float(cfg.get("cfg_scale", 4.0)), seed,
-                *([self.sample_references] if self.sample_references else []))
+            arguments = (cond, negative, width, height, int(cfg.get("inference_steps", 28)), float(cfg.get("cfg_scale", 4.0)), seed,
+                         *([self.sample_references] if self.sample_references else []))
+            image = await in_thread(generate_sample, *arguments)
             folder = self.config.output_dir / "samples"
             folder.mkdir(parents=True, exist_ok=True)
             image.save(folder / f"step{step:06d}_{number}.png")
+            if compare and not getattr(self.backend, "last_video", None):
+                # with a fixed seed the base picture never changes, so it is made once per prompt
+                key = (number, seed)
+                if key not in self.base_samples:
+                    def without_adapter():
+                        with lora_disabled(self.backend.transformer):
+                            return generate_sample(*arguments)
+                    self.base_samples[key] = await in_thread(without_adapter)
+                    self.base_samples[key].save(folder / f"base_{number}_seed{seed}.png")
+                image = side_by_side(self.base_samples[key], image, step)
+                image.save(folder / f"step{step:06d}_{number}_compare.png")
             if getattr(self.backend, "last_video", None):
                 await in_thread(self.backend.save_video, folder / f"step{step:06d}_{number}.mp4")
             event = {"step": step, "image": image_data_url(image), "prompt": prompt}

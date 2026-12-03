@@ -171,6 +171,14 @@ class ValidationSamplerNode(BaseNode):
                 description="Random seed for reproducible side-by-side comparison across steps.",
             ),
             ParamSpec(
+                name="compare_base",
+                label="Compare With Base Model",
+                kind="boolean",
+                default=False,
+                description="Also draws each prompt with the adapter switched off, same seed, and shows the two side by side. "
+                            "The base picture is made once per prompt (with a fixed seed), so it costs one extra sample each.",
+            ),
+            ParamSpec(
                 name="fixed_seed",
                 label="Keep Seed Fixed",
                 kind="boolean",
