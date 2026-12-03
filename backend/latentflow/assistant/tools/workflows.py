@@ -104,7 +104,10 @@ def _new_tab() -> str:
 async def _changed(graph: dict[str, Any], changes: dict | None, remove_nodes: list[str] | None, demo: bool,
                    insert: list[dict] | None = None, add_nodes: list[dict] | None = None, connect: list[dict] | None = None,
                    disconnect: list[dict] | None = None) -> dict[str, Any]:
-    changed = insert_nodes(apply_changes(graph, changes or {}, remove_nodes or []), insert or [])
+    # an insert without 'after' is a new node that the wires in connect place
+    placed = [i for i in insert or [] if i.get("after")]
+    add_nodes = [*(add_nodes or []), *(i for i in insert or [] if not i.get("after"))]
+    changed = insert_nodes(apply_changes(graph, changes or {}, remove_nodes or []), placed)
     if add_nodes or connect or disconnect:
         changed = rewire(changed, add_nodes or [], connect or [], disconnect or [])
     refuse_fake_training(changed["nodes"], demo)

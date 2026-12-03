@@ -25,7 +25,29 @@ Available tools:
 """
 
 
+#: where a model that keeps writing starts inventing the next turns
+_RUNAWAY = re.compile(r"(<\|im_start\|>|<\|im_end\|>|\n\s*(user|assistant|PERSON:|RESULT of )\b|\n\s*<think>)", re.IGNORECASE)
+
+
+def own_turn(text: str) -> str:
+    """The model's own reply: up to its first tool block, without invented turns or results after it."""
+    first = _BLOCK.search(text)
+    if first:
+        following = list(_BLOCK.finditer(text, first.start()))
+        last = first
+        for block in following[1:]:  # several calls written one after the other are kept together
+            if text[last.end():block.start()].strip():
+                break
+            last = block
+        text = text[:last.end()]
+    runaway = _RUNAWAY.search(text)
+    if runaway and (not first or runaway.start() > first.end() or runaway.start() < first.start()):
+        text = text[:runaway.start()] if not first or runaway.start() < first.start() else text
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+
+
 def parse(text: str) -> Reply:
+    text = own_turn(text)
     calls = []
     for found in _BLOCK.finditer(text):
         data = arguments(found[1])

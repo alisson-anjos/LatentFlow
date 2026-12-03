@@ -31,7 +31,16 @@ def apply_changes(graph: dict[str, Any], changes: dict[str, dict[str, Any]], rem
     """A copy of ``graph`` with only the named settings changed and the named nodes (and their wires) removed."""
     nodes = {n["id"]: {**n, "params": dict(n.get("params") or {})} for n in graph["nodes"]}
     specs = {s.type: s for s in NodeRegistry.list_specs()}
+    grouped: dict[str, dict[str, Any]] = {}
     for key, params in (changes or {}).items():
+        # models also write "node.setting" or "node.params.setting" as one key
+        if "." in key and not isinstance(params, dict):
+            node_key, _, setting = key.partition(".")
+            setting = setting.removeprefix("params.")
+            grouped.setdefault(node_key, {})[setting] = params
+        else:
+            grouped.setdefault(key, {}).update(params if isinstance(params, dict) else {})
+    for key, params in grouped.items():
         of_type = [i for i, n in nodes.items() if n["type"] == key]
         node_id = key if key in nodes else of_type[0] if len(of_type) == 1 else key  # a type names its only node
         if node_id not in nodes:

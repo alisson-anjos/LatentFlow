@@ -69,3 +69,28 @@ def test_a_branch_makes_the_references_from_the_targets() -> None:
     assert ("ds_h3", "media", "aug_h3", "media") not in wires
     with pytest.raises(RuntimeError, match="has no input"):
         rewire(graph, [], [{"source": "ds_h3", "source_handle": "media", "target": "aug_h3", "target_handle": "nope"}], [])
+
+
+def test_a_local_model_cannot_invent_the_rest_of_the_conversation() -> None:
+    from latentflow.assistant.providers.local import parse
+
+    runaway = ("Vou verificar o dataset.\n```tool\n{\"name\": \"find_data\", \"arguments\": {\"words\": \"HeadSwap\"}}\n```\n"
+               "\nuser\n\nassistant\n<think>\n\n</think>\n\nPerfeito! O workflow foi criado com sucesso.")
+    reply = parse(runaway)
+    assert [c.name for c in reply.calls] == ["find_data"] and "criado" not in reply.text
+    plain = parse("Pronto.\nuser\nobrigado\nassistant\nde nada")
+    assert plain.text == "Pronto." and not plain.calls
+
+
+def test_dotted_changes_and_unplaced_inserts_are_understood() -> None:
+    import asyncio
+
+    from latentflow.assistant.tools.edits import apply_changes
+
+    graph = _graph()
+    out = apply_changes(graph, {"ds_h3.params.source_uri": "./x", "lora_h3.adapter_type": "LoKr"}, [])
+    nodes = {n["id"]: n for n in out["nodes"]}
+    assert nodes["ds_h3"]["params"]["source_uri"] == "./x" and nodes["lora_h3"]["params"]["adapter_type"] == "LoKr"
+    made = asyncio.run(workflows._changed(graph, {}, [], False, insert=[{"id": "gray", "type": "image_grayscale"}],
+                                          connect=[{"source": "ds_h3", "source_handle": "media", "target": "gray", "target_handle": "media"}]))
+    assert any(n["id"] == "gray" for n in made["nodes"])

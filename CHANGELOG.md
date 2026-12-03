@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.13] - 2026-12-03
+
+### Fixed
+- Assistant with a local model (transformers): generation now stops at the end of the model's turn, and anything it writes after a tool request or as an invented next turn is dropped. Before, it could write a whole fake conversation and claim a workflow was built without calling any tool.
+- Assistant edits accept 'node.setting' keys and inserts without a place (they become new nodes for the wires to connect).
+
 ## [1.0.12] - 2026-12-03
 
 ### Added

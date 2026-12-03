@@ -42,8 +42,14 @@ class TransformersModel:
         inputs = self.processor.apply_chat_template(
             messages, tokenize=True, add_generation_prompt=True, return_dict=True, return_tensors="pt", enable_thinking=False,
         ).to(self.device)
+        # stop at the end of the model's own turn: chat models otherwise go on writing the next turns themselves
+        tokenizer = getattr(self.processor, "tokenizer", self.processor)
+        stops = [i for i in {getattr(tokenizer, "eos_token_id", None),
+                             *(tokenizer.convert_tokens_to_ids(t) for t in ("<|im_end|>", "<|endoftext|>", "<end_of_turn>")
+                               if t in getattr(tokenizer, "get_vocab", lambda: {})())} if isinstance(i, int) and i >= 0]
         with torch.inference_mode():
-            output = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+            output = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
+                                         **({"eos_token_id": stops} if stops else {}))
         return self.processor.batch_decode(output[:, inputs["input_ids"].shape[-1]:], skip_special_tokens=True)[0].strip()
 
     def close(self) -> None:
