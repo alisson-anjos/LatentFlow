@@ -7,6 +7,7 @@ export type DefaultNodeState = 'expanded' | 'collapsed' | 'auto';
 export type AnimationMode = 'full' | 'subtle' | 'off';
 export type EdgeStyleMode = 'bezier' | 'smoothstep' | 'straight';
 export type NodeVisualMode = 'artwork' | 'reactive_3d' | 'off';
+export type NewTabStart = 'starter' | 'empty';
 
 export interface StudioSettings {
   theme: StudioTheme;
@@ -19,6 +20,8 @@ export interface StudioSettings {
   showMinimap: boolean;
   showPalette: boolean;
   showNodeArtwork: boolean;
+  /** what a new tab (+) opens with */
+  newTabStart: NewTabStart;
 }
 
 export const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
@@ -32,6 +35,7 @@ export const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
   showMinimap: true,
   showPalette: true,
   showNodeArtwork: true,
+  newTabStart: 'starter',
 };
 
 export const THEME_META: Record<

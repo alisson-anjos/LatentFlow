@@ -933,9 +933,21 @@ function StudioCanvas() {
     [activeTabId, nodes, edges, tabs, hydrateTabGraph, specsByType, persistWorkspacesNow]
   );
 
+  /** The generic image training a new tab starts from (Settings: "New tabs start with"). */
+  const STARTER_TEMPLATE = 'minimal_image_lora';
+
   const handleAddTab = useCallback(() => {
     const currentSer = serializeGraph(nodes, edges);
     const newId = `tab_${Date.now().toString(36)}`;
+    const starter = settings.newTabStart === 'starter' ? templates.find((tpl) => tpl.id === STARTER_TEMPLATE) : undefined;
+    const savedTabs = tabs.map((t) =>
+      t.id === activeTabId ? { ...t, nodes: currentSer.nodes, edges: currentSer.edges } : t
+    );
+    if (starter) {
+      setTabs(savedTabs);
+      loadTemplate(starter, specsByType, newId);
+      return;
+    }
     const newTab: WorkspaceTab = {
       id: newId,
       name: `Workflow ${tabs.length + 1}`,
@@ -944,17 +956,12 @@ function StudioCanvas() {
       nodes: [],
       edges: [],
     };
-    const nextTabs = [
-      ...tabs.map((t) =>
-        t.id === activeTabId ? { ...t, nodes: currentSer.nodes, edges: currentSer.edges } : t
-      ),
-      newTab,
-    ];
+    const nextTabs = [...savedTabs, newTab];
     setTabs(nextTabs);
     setActiveTabId(newId);
     hydrateTabGraph(newTab, specsByType);
     persistWorkspacesNow(nextTabs, newId);
-  }, [activeTabId, nodes, edges, tabs, hydrateTabGraph, specsByType, persistWorkspacesNow]);
+  }, [activeTabId, nodes, edges, tabs, templates, settings.newTabStart, loadTemplate, hydrateTabGraph, specsByType, persistWorkspacesNow]);
 
   const handleRenameTab = useCallback(
     (tabId: string, name: string) => {

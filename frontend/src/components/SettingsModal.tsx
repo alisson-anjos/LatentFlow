@@ -27,6 +27,7 @@ import {
   type AnimationMode,
   type CanvasBgVariant,
   type DefaultNodeState,
+  type NewTabStart,
   type EdgeStyleMode,
   type NodeVisualMode,
   type StudioAccent,
@@ -456,6 +457,35 @@ export function SettingsModal({
                         onClick={() => onUpdate({ defaultNodeState: opt.id })}
                         className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
                           settings.defaultNodeState === opt.id
+                            ? 'bg-indigo-500/15 border-indigo-400/60'
+                            : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold text-slate-100">{opt.title}</div>
+                        <div className="text-[10.5px] text-slate-400 mt-0.5">{opt.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="space-y-2.5">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">{t('settings.new_tab')}</h3>
+                    <p className="text-[11px] text-slate-500">{t('settings.new_tab_desc')}</p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: 'starter', title: t('settings.new_tab.starter'), desc: t('settings.new_tab.starter_desc') },
+                        { id: 'empty', title: t('settings.new_tab.empty'), desc: t('settings.new_tab.empty_desc') },
+                      ] as { id: NewTabStart; title: string; desc: string }[]
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdate({ newTabStart: opt.id })}
+                        className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
+                          settings.newTabStart === opt.id
                             ? 'bg-indigo-500/15 border-indigo-400/60'
                             : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
                         }`}

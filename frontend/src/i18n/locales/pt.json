@@ -511,5 +511,11 @@
   "upload.failed": "O envio falhou.",
   "upload.stage_upload": "Enviando",
   "upload.stage_extract": "Extraindo",
-  "upload.extracting": "Descompactando o zip no servidor..."
+  "upload.extracting": "Descompactando o zip no servidor...",
+  "settings.new_tab": "Abas novas começam com",
+  "settings.new_tab_desc": "O que o botão + abre.",
+  "settings.new_tab.starter": "Um treino de imagem genérico",
+  "settings.new_tab.starter_desc": "Dataset, encoders, modelo, LoRA, loss, optimizer e trainer já ligados: escolha seus dados e rode.",
+  "settings.new_tab.empty": "Um canvas vazio",
+  "settings.new_tab.empty_desc": "Monte do zero ou pela paleta de nodes."
 }

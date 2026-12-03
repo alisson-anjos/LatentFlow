@@ -511,5 +511,11 @@
   "upload.failed": "上传失败。",
   "upload.stage_upload": "上传中",
   "upload.stage_extract": "解压中",
-  "upload.extracting": "正在服务器上解压 zip..."
+  "upload.extracting": "正在服务器上解压 zip...",
+  "settings.new_tab": "新标签页的初始内容",
+  "settings.new_tab_desc": "+ 按钮打开的内容。",
+  "settings.new_tab.starter": "通用图像训练",
+  "settings.new_tab.starter_desc": "数据集、编码器、模型、LoRA、损失、优化器和训练器已连接：选择数据即可运行。",
+  "settings.new_tab.empty": "空白画布",
+  "settings.new_tab.empty_desc": "从零开始或使用节点面板构建。"
 }

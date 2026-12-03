@@ -210,15 +210,6 @@ class DiTModelNode(BaseNode):
                 description="Auto-download from Hugging Face Hub (uses your HF Token) or load directly from a local folder or .safetensors checkpoint on disk.",
             ),
             ParamSpec(
-                name="model_id",
-                label="HF Repo ID",
-                kind="string",
-                default="MiniMaxAI/MiniMax-H3-Image",
-                placeholder="org/model-name",
-                visible_when={"model_source": ["huggingface_auto"]},
-                description="Hugging Face Hub repository ID to auto-download into your HF cache.",
-            ),
-            ParamSpec(
                 name="local_model_path",
                 label="Local Folder / .safetensors Path",
                 kind="string",

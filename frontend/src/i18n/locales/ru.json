@@ -511,5 +511,11 @@
   "upload.failed": "Загрузка не удалась.",
   "upload.stage_upload": "Загрузка",
   "upload.stage_extract": "Распаковка",
-  "upload.extracting": "Распаковка zip на сервере..."
+  "upload.extracting": "Распаковка zip на сервере...",
+  "settings.new_tab": "Новые вкладки начинаются с",
+  "settings.new_tab_desc": "Что открывает кнопка +.",
+  "settings.new_tab.starter": "Общей тренировки изображений",
+  "settings.new_tab.starter_desc": "Датасет, энкодеры, модель, LoRA, loss, оптимизатор и тренер уже соединены: выберите данные и запустите.",
+  "settings.new_tab.empty": "Пустого холста",
+  "settings.new_tab.empty_desc": "Соберите с нуля или из палитры узлов."
 }

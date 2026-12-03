@@ -511,5 +511,11 @@
   "upload.failed": "Upload failed.",
   "upload.stage_upload": "Uploading",
   "upload.stage_extract": "Extracting",
-  "upload.extracting": "Unpacking the zip on the server..."
+  "upload.extracting": "Unpacking the zip on the server...",
+  "settings.new_tab": "New tabs start with",
+  "settings.new_tab_desc": "What the + button opens.",
+  "settings.new_tab.starter": "A generic image training",
+  "settings.new_tab.starter_desc": "Dataset, encoders, model, LoRA, loss, optimizer and trainer already wired: set your data and run.",
+  "settings.new_tab.empty": "An empty canvas",
+  "settings.new_tab.empty_desc": "Build from scratch or from the node palette."
 }

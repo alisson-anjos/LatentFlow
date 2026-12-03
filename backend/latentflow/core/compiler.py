@@ -392,8 +392,7 @@ class GraphCompiler:
                 summary["dataset_source"] = node.params.get("source_type", "local_folder")
                 summary["modality"] = node.params.get("modality", graph.modality)
             elif node.type == "dit_model":
-                summary["model_arch"] = node.params.get("architecture", "Flux.1-dev (DiT)")
-                summary["model_id"] = node.params.get("model_id", "black-forest-labs/FLUX.1-dev")
+                summary["model_arch"] = node.params.get("architecture", "")
             elif node.type == "optimizer":
                 summary["optimizer"] = node.params.get("optimizer_type", "AdamW8bit")
                 summary["learning_rate"] = node.params.get("learning_rate", 1e-4)

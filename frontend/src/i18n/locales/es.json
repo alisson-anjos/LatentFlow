@@ -511,5 +511,11 @@
   "upload.failed": "La subida falló.",
   "upload.stage_upload": "Subiendo",
   "upload.stage_extract": "Extrayendo",
-  "upload.extracting": "Descomprimiendo el zip en el servidor..."
+  "upload.extracting": "Descomprimiendo el zip en el servidor...",
+  "settings.new_tab": "Las pestañas nuevas empiezan con",
+  "settings.new_tab_desc": "Lo que abre el botón +.",
+  "settings.new_tab.starter": "Un entrenamiento de imagen genérico",
+  "settings.new_tab.starter_desc": "Dataset, encoders, modelo, LoRA, loss, optimizador y trainer ya conectados: elige tus datos y ejecuta.",
+  "settings.new_tab.empty": "Un lienzo vacío",
+  "settings.new_tab.empty_desc": "Construye desde cero o con la paleta de nodos."
 }

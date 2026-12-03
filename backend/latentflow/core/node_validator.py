@@ -236,12 +236,9 @@ async def validate_node_config(node_type: str, params: dict[str, Any]) -> dict[s
                 }
             return {"valid": False, "status": "warning", "message": f"Path exists but is not a folder or .safetensors file: {p}"}
 
-        model_id = str(params.get("model_id", "")).strip()
-        if not model_id:
-            return {"valid": False, "status": "error", "message": "Hugging Face Repo ID is required."}
-        if re.match(r"^[\w.-]+/[\w.-]+$", model_id):
-            return {"valid": True, "status": "valid", "message": f"Valid Hugging Face repo: {model_id} (auto-download ready)"}
-        return {"valid": False, "status": "error", "message": f"Invalid Hugging Face repo ID: {model_id}"}
+        architecture = str(params.get("architecture", "") or "the chosen model")
+        return {"valid": True, "status": "valid",
+                "message": f"The official {architecture} files download on first use (or come from your ComfyUI models when mapped)."}
 
     if node_type in ("vae_encoder", "vae_decoder"):
         from latentflow.ai_loop.integrations import load_raw_config
