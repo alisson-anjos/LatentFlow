@@ -22,3 +22,14 @@
   modality mixed. Point people to docs/DATASETS.md for layouts.
 - Match memory settings to the GPU (studio_status): there are low memory templates. Say what each choice costs.
 - Check disk space before anything that downloads a model.
+
+## Recipes
+- References made from the targets themselves (grayscale, blur, low resolution, noise, edges, a crop): keep the
+  template, then add_nodes [{id: "ref_op", type: <image operation>}, {id: "pair", type: "dataset_pair"}],
+  disconnect the loader's media wire into the next data node, and connect: loader.media -> pair.media,
+  loader.media -> ref_op.media, ref_op.media -> pair.guide, pair.media -> the node the loader fed before. The pair
+  carries each target with its made reference (same file name). No extra folder is needed.
+- Noise, blur or another change on the training pictures themselves: insert the operation after the loader.
+- A different adapter (LoKr, LoHa, DoRA, OFT): change lora_adapter.adapter_type; get_node_type lists them with what
+  they do. tensor_adapter is unrelated: it reshapes latents between models.
+- Folders on disk that already hold the pairs: Dataset Loader with guide_folder (see docs DATASETS), no Pair Builder.

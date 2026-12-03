@@ -30,7 +30,7 @@ For Transformers inference, install `pip install -e '.[inference]'` from `backen
 | :--- | :--- |
 | Read node types, templates, tabs; whole workflow as JSON (hidden defaults included); validate | no |
 | Draw a workflow with the problem nodes outlined; look at dataset pictures and run samples | no (pictures must be allowed) |
-| Create a workflow from a template, change settings of a tab, insert a node on a wire (for example noise after the dataset), organise it, show a hand built one | yes |
+| Create a workflow from a template, change settings of a tab, insert a node on a wire (for example noise after the dataset), add nodes and rewire them (for example references made from the targets: Grayscale into a Pair Builder), organise it, show a hand built one | yes |
 | Read LatentFlow's guides (datasets, models, nodes, deployment) | no |
 | Find datasets, browse and read workspace files; GPU and disk status; run history and logs | no |
 | Write a file, start or stop a run | yes |

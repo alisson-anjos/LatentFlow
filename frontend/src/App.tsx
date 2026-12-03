@@ -1833,6 +1833,8 @@ function StudioCanvas() {
       const TENSOR_TYPES = new Set(['TENSOR', 'LATENT', 'CONDITIONING', 'PREDICTION', 'MEDIA_BATCH', 'GUIDE_BATCH']);
       if (srcPort.port_type === tgtPort.port_type) return true;
       if (srcPort.port_type === 'ANY' || tgtPort.port_type === 'ANY') return true;
+      // pictures made by a branch (grayscale, blur, edges of the targets) can serve as the references of a pair
+      if (srcPort.port_type === 'MEDIA_BATCH' && tgtPort.port_type === 'GUIDE_BATCH') return true;
       if (
         (srcPort.port_type === 'TENSOR' && TENSOR_TYPES.has(tgtPort.port_type)) ||
         (tgtPort.port_type === 'TENSOR' && TENSOR_TYPES.has(srcPort.port_type))

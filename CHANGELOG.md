@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.12] - 2026-12-03
+
+### Added
+- Assistant: add nodes and connect or disconnect wires, so it can build branches such as references made from the targets (Grayscale into a Pair Builder); recipes for common data setups; it replies in the person's language without showing its deliberation and creates no files nobody asked for.
+- A picture stream can feed a guide input: the output of an image operation can be the references of a Pair Builder.
+
 ## [1.0.11] - 2026-12-03
 
 ### Added

@@ -88,6 +88,46 @@ def insert_nodes(graph: dict[str, Any], inserts: list[dict[str, Any]]) -> dict[s
     return {**graph, "nodes": nodes, "edges": edges}
 
 
+def rewire(graph: dict[str, Any], add_nodes: list[dict[str, Any]], connect: list[dict[str, Any]],
+           disconnect: list[dict[str, Any]]) -> dict[str, Any]:
+    """Adds nodes, removes wires and adds wires, checking every node type, setting and port name."""
+    specs = {s.type: s for s in NodeRegistry.list_specs()}
+    nodes = [dict(n) for n in graph["nodes"]]
+    by_id = {n["id"]: n for n in nodes}
+    for number, item in enumerate(add_nodes or [], 1):
+        kind = str(item.get("type", ""))
+        spec = specs.get(kind)
+        if spec is None:
+            raise RuntimeError(f"add_nodes: no node type '{kind}'. Use list_node_types.")
+        node_id = str(item.get("id") or f"{kind}_{number}")
+        if node_id in by_id:
+            raise RuntimeError(f"add_nodes: id '{node_id}' is taken.")
+        params = real_names(kind, dict(item.get("params") or {}))
+        check_settings(spec, node_id, params, {})
+        node = {"id": node_id, "type": kind, "params": params, "position": item.get("position") or {"x": 80 * number, "y": 520}}
+        nodes.append(node)
+        by_id[node_id] = node
+
+    def port(wire: dict[str, Any], side: str) -> tuple[str, str]:
+        node_id, handle = str(wire.get(side, "")), str(wire.get(f"{side}_handle") or "")
+        node = by_id.get(node_id)
+        if node is None:
+            raise RuntimeError(f"No node '{node_id}'. Nodes: " + ", ".join(f"{i} ({n['type']})" for i, n in by_id.items()))
+        ports = specs[node["type"]].outputs if side == "source" else specs[node["type"]].inputs
+        if handle not in {p.id for p in ports}:
+            raise RuntimeError(f"{node_id} ({node['type']}) has no {'output' if side == 'source' else 'input'} '{handle}'. "
+                               f"It has: {', '.join(p.id for p in ports)}.")
+        return node_id, handle
+
+    gone = {(port(w, "source"), port(w, "target")) for w in disconnect or []}
+    edges = [dict(e) for e in graph["edges"] if ((e["source"], e.get("source_handle")), (e["target"], e.get("target_handle"))) not in gone]
+    for number, wire in enumerate(connect or [], 1):
+        (source, out), (target, into) = port(wire, "source"), port(wire, "target")
+        edges = [e for e in edges if not (e["target"] == target and e.get("target_handle") == into)]  # one cable per input
+        edges.append({"id": f"wire_{source}_{target}_{number}", "source": source, "source_handle": out, "target": target, "target_handle": into})
+    return {**graph, "nodes": nodes, "edges": edges}
+
+
 def refuse_fake_training(nodes: list[dict[str, Any]], demo: bool) -> None:
     if not demo and any((n.get("params") or {}).get("simulation_mode") for n in nodes):
         raise RuntimeError("simulation_mode does not train anything and saves no model. Remove it. Only when the person asked "

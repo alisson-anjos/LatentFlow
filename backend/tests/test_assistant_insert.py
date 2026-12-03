@@ -52,3 +52,20 @@ def test_old_exchanges_go_first_when_the_context_is_small() -> None:
             {"role": "user", "content": "now"}, {"role": "assistant", "content": "ok"}]
     assert fit(talk, 100000) == talk
     assert fit(talk, 1000) == talk[2:]
+
+
+def test_a_branch_makes_the_references_from_the_targets() -> None:
+    from latentflow.assistant.tools.edits import rewire
+
+    graph = _graph()
+    out = rewire(graph, [{"id": "gray", "type": "image_grayscale"}, {"id": "pair", "type": "dataset_pair"}],
+                 [{"source": "ds_h3", "source_handle": "media", "target": "pair", "target_handle": "media"},
+                  {"source": "ds_h3", "source_handle": "media", "target": "gray", "target_handle": "media"},
+                  {"source": "gray", "source_handle": "media", "target": "pair", "target_handle": "guide"},
+                  {"source": "pair", "source_handle": "media", "target": "aug_h3", "target_handle": "media"}],
+                 [{"source": "ds_h3", "source_handle": "media", "target": "aug_h3", "target_handle": "media"}])
+    wires = {(e["source"], e["source_handle"], e["target"], e["target_handle"]) for e in out["edges"]}
+    assert ("gray", "media", "pair", "guide") in wires and ("pair", "media", "aug_h3", "media") in wires
+    assert ("ds_h3", "media", "aug_h3", "media") not in wires
+    with pytest.raises(RuntimeError, match="has no input"):
+        rewire(graph, [], [{"source": "ds_h3", "source_handle": "media", "target": "aug_h3", "target_handle": "nope"}], [])

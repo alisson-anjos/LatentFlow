@@ -173,11 +173,14 @@ class GraphCompiler:
                 (src_port.port_type.value == "TENSOR" and tgt_port.port_type.value in {"TENSOR", "LATENT", "CONDITIONING", "PREDICTION", "MEDIA_BATCH", "GUIDE_BATCH"})
                 or (tgt_port.port_type.value == "TENSOR" and src_port.port_type.value in {"TENSOR", "LATENT", "CONDITIONING", "PREDICTION", "MEDIA_BATCH", "GUIDE_BATCH"})
             )
+            # pictures made by a branch (grayscale, blur, edges of the targets) can serve as the references of a pair
+            _media_as_guide = src_port.port_type.value == "MEDIA_BATCH" and tgt_port.port_type.value == "GUIDE_BATCH"
             if (
                 src_port.port_type != tgt_port.port_type
                 and src_port.port_type.value != "ANY"
                 and tgt_port.port_type.value != "ANY"
                 and not _tensor_compat
+                and not _media_as_guide
             ):
                 issues.append(
                     ValidationIssue(

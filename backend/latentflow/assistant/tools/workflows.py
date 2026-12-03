@@ -6,7 +6,7 @@ import uuid
 from typing import Any
 
 from latentflow.assistant.tools.base import Tool, text
-from latentflow.assistant.tools.edits import apply_changes, check_settings, insert_nodes, refuse_fake_training
+from latentflow.assistant.tools.edits import apply_changes, check_settings, insert_nodes, refuse_fake_training, rewire
 from latentflow.assistant.tools.layout import arrange
 from latentflow.assistant.tools.studio import call
 from latentflow.core.registry import NodeRegistry
@@ -102,31 +102,38 @@ def _new_tab() -> str:
 
 
 async def _changed(graph: dict[str, Any], changes: dict | None, remove_nodes: list[str] | None, demo: bool,
-                   insert: list[dict] | None = None) -> dict[str, Any]:
+                   insert: list[dict] | None = None, add_nodes: list[dict] | None = None, connect: list[dict] | None = None,
+                   disconnect: list[dict] | None = None) -> dict[str, Any]:
     changed = insert_nodes(apply_changes(graph, changes or {}, remove_nodes or []), insert or [])
+    if add_nodes or connect or disconnect:
+        changed = rewire(changed, add_nodes or [], connect or [], disconnect or [])
     refuse_fake_training(changed["nodes"], demo)
     return changed
 
 
 async def create_from_template(template_id: str, name: str, changes: dict | None = None, remove_nodes: list[str] | None = None,
-                               demo: bool = False, insert: list[dict] | None = None) -> Any:
-    graph = await _changed(await template(template_id), changes, remove_nodes, demo, insert)
+                               demo: bool = False, insert: list[dict] | None = None, add_nodes: list[dict] | None = None,
+                               connect: list[dict] | None = None, disconnect: list[dict] | None = None) -> Any:
+    graph = await _changed(await template(template_id), changes, remove_nodes, demo, insert, add_nodes, connect, disconnect)
     return await _place(_new_tab(), {**graph, "name": name})
 
 
 async def check_create(template_id: str, name: str = "", changes: dict | None = None, remove_nodes: list[str] | None = None,
-                       demo: bool = False, insert: list[dict] | None = None) -> None:
-    await _changed(await template(template_id), changes, remove_nodes, demo, insert)
+                       demo: bool = False, insert: list[dict] | None = None, add_nodes: list[dict] | None = None,
+                       connect: list[dict] | None = None, disconnect: list[dict] | None = None) -> None:
+    await _changed(await template(template_id), changes, remove_nodes, demo, insert, add_nodes, connect, disconnect)
 
 
 async def update_tab(tab_id: str, changes: dict | None = None, remove_nodes: list[str] | None = None, demo: bool = False,
-                     insert: list[dict] | None = None) -> Any:
-    return await _place(tab_id, await _changed(await read_tab(tab_id), changes, remove_nodes, demo, insert))
+                     insert: list[dict] | None = None, add_nodes: list[dict] | None = None, connect: list[dict] | None = None,
+                     disconnect: list[dict] | None = None) -> Any:
+    return await _place(tab_id, await _changed(await read_tab(tab_id), changes, remove_nodes, demo, insert, add_nodes, connect, disconnect))
 
 
 async def check_update(tab_id: str, changes: dict | None = None, remove_nodes: list[str] | None = None, demo: bool = False,
-                       insert: list[dict] | None = None) -> None:
-    await _changed(await read_tab(tab_id), changes, remove_nodes, demo, insert)
+                       insert: list[dict] | None = None, add_nodes: list[dict] | None = None, connect: list[dict] | None = None,
+                       disconnect: list[dict] | None = None) -> None:
+    await _changed(await read_tab(tab_id), changes, remove_nodes, demo, insert, add_nodes, connect, disconnect)
 
 
 async def check_show(name: str, nodes: list[dict], edges: list[dict], replace_tab_id: str = "", demo: bool = False) -> None:
@@ -162,6 +169,9 @@ _INSERT = {"type": "array", "items": {"type": "object"},
            "description": "Nodes to add on a wire: [{type, after: node id, output?: its output port, params?}]; "
                           "after -> new node -> what 'after' fed before. Example: add noise to the dataset pictures with "
                           "{type: 'image_add_noise', after: '<dataset loader id>', output: 'media', params: {amount: 0.05}}"}
+_ADD = {"type": "array", "items": {"type": "object"}, "description": "New nodes: [{id, type, params?}]; wire them with connect"}
+_WIRES = {"type": "array", "items": {"type": "object"},
+          "description": "Wires: [{source, source_handle, target, target_handle}] with output and input port ids from get_node_type"}
 _DEMO = {"type": "boolean", "description": "True only if the person asked for a simulation that trains nothing"}
 
 
@@ -177,9 +187,11 @@ WORKFLOW_TOOLS = [
     Tool("create_from_template", "PREFERRED way to build: copy a template into a new tab, changing only the settings you name "
          "and adding nodes on wires with insert.",
          {"template_id": text("Template id"), "name": text("Short name that describes THIS new workflow"), "changes": _CHANGES,
-          "remove_nodes": _REMOVE, "insert": _INSERT, "demo": _DEMO}, create_from_template, ("template_id", "name"), action=True, canvas=True, check=check_create),
+          "remove_nodes": _REMOVE, "insert": _INSERT, "add_nodes": _ADD, "connect": _WIRES, "disconnect": _WIRES, "demo": _DEMO},
+         create_from_template, ("template_id", "name"), action=True, canvas=True, check=check_create),
     Tool("update_tab", "Change settings of nodes in an open tab, add nodes on a wire (insert) or remove nodes; everything else stays.",
-         {"tab_id": text("Tab id"), "changes": _CHANGES, "remove_nodes": _REMOVE, "insert": _INSERT, "demo": _DEMO}, update_tab, ("tab_id",), action=True, canvas=True,
+         {"tab_id": text("Tab id"), "changes": _CHANGES, "remove_nodes": _REMOVE, "insert": _INSERT, "add_nodes": _ADD,
+          "connect": _WIRES, "disconnect": _WIRES, "demo": _DEMO}, update_tab, ("tab_id",), action=True, canvas=True,
          check=check_update),
     Tool("show_workflow", "Put a hand built workflow on the canvas; only when no template fits. Opens a new tab unless replace_tab_id is given.",
          {"name": text("Tab name"), "nodes": _NODES, "edges": _EDGES,
