@@ -447,6 +447,8 @@
   "fm.msg_copied_here": "已复制 {count} 项到此处。",
   "fm.msg_paste_failed": "粘贴失败：{err}",
   "fm.msg_uploaded": "已上传 {count} 个文件。",
+  "fp.cached_weights": "已下载的模型",
+  "fp.no_cached_weights": "下载缓存中没有 .safetensors 文件。",
   "fp.title": "工作区文件浏览器",
   "fp.close": "关闭文件浏览器",
   "fp.refresh": "刷新文件夹",

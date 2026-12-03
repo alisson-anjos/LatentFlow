@@ -29,7 +29,9 @@ uses the recorded training caption below the image.
 
 The folder icon beside a local path opens the workspace file browser. Use it to pick model weights,
 dataset folders or ZIP archives, caption metadata, and existing reference media for validation samples.
-In multi-reference mode, selecting another reference folder appends it to the configured order.
+In **Model File**, use **Downloaded models** to select a cached Hugging Face `.safetensors` file
+without copying it into the workspace. In multi-reference mode, selecting another reference folder
+appends it to the configured order.
 
 Connect any output to **Data Preview / Probe → Input A** and optionally another to **Input B**.
 There is one cable per input port. Use **Merge Signals** to concatenate lists explicitly;

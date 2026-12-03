@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-03
+
+### Added
+- File picker: Downloaded models lists the .safetensors files of the server's Hugging Face cache, so Model File can use a downloaded model without copying it into the workspace.
+
 ## [1.0.9]
 
 ### Added

@@ -447,6 +447,8 @@
   "fm.msg_copied_here": "Скопировано сюда: {count}.",
   "fm.msg_paste_failed": "Ошибка вставки: {err}",
   "fm.msg_uploaded": "Загружено файлов: {count}.",
+  "fp.cached_weights": "Загруженные модели",
+  "fp.no_cached_weights": "В кэше загрузок нет файлов .safetensors.",
   "fp.title": "Проводник рабочей области",
   "fp.close": "Закрыть проводник",
   "fp.refresh": "Обновить папку",

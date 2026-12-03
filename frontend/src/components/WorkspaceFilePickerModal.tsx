@@ -51,6 +51,7 @@ interface WorkspaceFilePickerModalProps {
   mode: PickerMode;
   initialPath?: string;
   acceptExts?: string[];
+  allowCachedWeights?: boolean;
   onSelect: (workspacePath: string) => void;
   onClose: () => void;
 }
@@ -67,12 +68,15 @@ export function WorkspaceFilePickerModal({
   mode,
   initialPath = '',
   acceptExts,
+  allowCachedWeights = false,
   onSelect,
   onClose,
 }: WorkspaceFilePickerModalProps) {
   const { t } = useI18n();
   const [data, setData] = useState<FsBrowseResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [cachedView, setCachedView] = useState(false);
+  const [cachedWeights, setCachedWeights] = useState<Array<{ repo: string; name: string; path: string }> | null>(null);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [showAllFiles, setShowAllFiles] = useState(false);
   const [creatingFolder, setCreatingFolder] = useState(false);
@@ -195,6 +199,7 @@ export function WorkspaceFilePickerModal({
   };
 
   const browse = useCallback(async (relPath: string) => {
+    setCachedView(false);
     setLoading(true);
     setErrorMsg(null);
     setSelectedFile(null);
@@ -223,6 +228,21 @@ export function WorkspaceFilePickerModal({
   }, [open, initialPath, browse]);
 
   if (!open) return null;
+
+  const openCachedWeights = async () => {
+    setCachedView(true);
+    setCachedWeights(null);
+    setSelectedFile(null);
+    setErrorMsg(null);
+    try {
+      const response = await fetch('/api/model-files/cached-weights');
+      if (!response.ok) throw new Error(t('fp.browse_failed'));
+      setCachedWeights(await response.json());
+    } catch (error) {
+      setCachedWeights([]);
+      setErrorMsg(error instanceof Error ? error.message : t('fp.browse_failed'));
+    }
+  };
 
   const handleCreateFolder = async () => {
     if (!newFolderName.trim() || !data) return;
@@ -376,7 +396,7 @@ export function WorkspaceFilePickerModal({
         <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-950/60 space-y-2 shrink-0">
           <div className="flex flex-wrap items-center gap-1.5">
             {(data?.shortcuts || []).map((sc) => {
-              const active = data?.current_rel === sc.rel;
+              const active = !cachedView && data?.current_rel === sc.rel;
               return (
                 <button
                   key={sc.label}
@@ -392,8 +412,21 @@ export function WorkspaceFilePickerModal({
                 </button>
               );
             })}
+            {allowCachedWeights && (
+              <button
+                type="button"
+                onClick={() => void openCachedWeights()}
+                aria-pressed={cachedView}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer ${cachedView
+                  ? 'bg-indigo-600/25 border-indigo-400/55 text-indigo-100'
+                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'}`}
+              >
+                {t('fp.cached_weights')}
+              </button>
+            )}
           </div>
 
+          <div hidden={cachedView}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               {data && data.parent_rel !== null && (
@@ -576,6 +609,7 @@ export function WorkspaceFilePickerModal({
               </div>
             </div>
           )}
+          </div>
         </div>
 
         {/* Directory & File Listing */}
@@ -584,10 +618,34 @@ export function WorkspaceFilePickerModal({
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
-            handleUploadFiles(e.dataTransfer.files);
+            if (!cachedView) void handleUploadFiles(e.dataTransfer.files);
           }}
         >
-          {loading && !data ? (
+          {cachedView ? (
+            <div className="space-y-1">
+              {errorMsg && <p className="text-xs text-rose-300">{errorMsg}</p>}
+              {cachedWeights === null && <p className="p-3 text-xs text-slate-400">{t('fs.loading')}</p>}
+              {cachedWeights?.length === 0 && !errorMsg && (
+                <p className="p-3 text-xs text-slate-400">{t('fp.no_cached_weights')}</p>
+              )}
+              {cachedWeights?.map((weight) => (
+                <button
+                  key={weight.path}
+                  title={weight.path}
+                  type="button"
+                  aria-pressed={selectedFile === weight.path}
+                  onClick={() => setSelectedFile(weight.path)}
+                  onDoubleClick={() => { onSelect(weight.path); onClose(); }}
+                  className={`w-full rounded-lg border px-3 py-2 text-left text-xs cursor-pointer ${selectedFile === weight.path
+                    ? 'border-indigo-400/70 bg-indigo-600/25 text-white'
+                    : 'border-slate-800 bg-slate-950/60 text-slate-200 hover:bg-slate-900'}`}
+                >
+                  <span className="block break-all font-mono">{weight.name}</span>
+                  <span className="block text-[10px] text-slate-400">{weight.repo}</span>
+                </button>
+              ))}
+            </div>
+          ) : loading && !data ? (
             <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-400">
               <Loader2 className="w-4 h-4 animate-spin" />
               <span>{t('fs.loading')}</span>
@@ -872,7 +930,7 @@ export function WorkspaceFilePickerModal({
         {/* Footer Confirm Bar */}
         <div className="px-4 py-3 border-t border-slate-800 bg-slate-950/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="text-[11px] font-mono text-slate-400 truncate max-w-[340px]">
-            {selectedFile ? selectedFile : data?.workspace_path || './workspace'}
+            {selectedFile || (cachedView ? t('fp.cached_weights') : data?.workspace_path || './workspace')}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button

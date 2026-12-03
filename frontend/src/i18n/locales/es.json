@@ -447,6 +447,8 @@
   "fm.msg_copied_here": "{count} elemento(s) copiado(s) aquí.",
   "fm.msg_paste_failed": "Error al pegar: {err}",
   "fm.msg_uploaded": "{count} archivo(s) subido(s).",
+  "fp.cached_weights": "Modelos descargados",
+  "fp.no_cached_weights": "No hay archivos .safetensors en la caché de descargas.",
   "fp.title": "Explorador de Archivos del Espacio de Trabajo",
   "fp.close": "Cerrar Explorador",
   "fp.refresh": "Actualizar carpeta",

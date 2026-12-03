@@ -32,6 +32,26 @@ def cache() -> dict[str, Any]:
     return model_cache.overview()
 
 
+@router.get("/cached-weights")
+def cached_weights() -> list[dict[str, str]]:
+    """Selectable safetensors files from the server's Hugging Face model cache."""
+    from huggingface_hub import scan_cache_dir
+    from huggingface_hub.constants import HF_HUB_CACHE
+
+    root = Path(HF_HUB_CACHE).resolve()
+    if not root.is_dir():
+        return []
+    weights = [
+        {"repo": repo.repo_id, "name": file.file_path.relative_to(revision.snapshot_path).as_posix(),
+         "path": str(file.file_path)}
+        for repo in scan_cache_dir(root).repos if repo.repo_type == "model"
+        for revision in repo.revisions
+        for file in revision.files
+        if file.file_path.suffix.lower() == ".safetensors" and file.blob_path.resolve().is_relative_to(root)
+    ]
+    return sorted(weights, key=lambda file: (file["repo"].casefold(), file["name"].casefold(), file["path"]))
+
+
 @router.delete("/cache")
 def delete_cached(repo: str, repo_type: str = "model") -> dict[str, Any]:
     """Remove one downloaded model; it is downloaded again when a workflow needs it."""

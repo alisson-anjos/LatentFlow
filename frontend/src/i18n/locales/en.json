@@ -447,6 +447,8 @@
   "fm.msg_copied_here": "Copied {count} item(s) here.",
   "fm.msg_paste_failed": "Paste failed: {err}",
   "fm.msg_uploaded": "Uploaded {count} file(s).",
+  "fp.cached_weights": "Downloaded models",
+  "fp.no_cached_weights": "No .safetensors files in the download cache.",
   "fp.title": "Workspace File Browser",
   "fp.close": "Close File Browser",
   "fp.refresh": "Refresh folder",

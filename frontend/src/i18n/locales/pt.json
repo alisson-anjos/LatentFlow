@@ -447,6 +447,8 @@
   "fm.msg_copied_here": "{count} item(ns) copiado(s) para cá.",
   "fm.msg_paste_failed": "Falha ao colar: {err}",
   "fm.msg_uploaded": "{count} arquivo(s) enviado(s).",
+  "fp.cached_weights": "Modelos baixados",
+  "fp.no_cached_weights": "Nenhum arquivo .safetensors no cache de downloads.",
   "fp.title": "Navegador de Arquivos do Workspace",
   "fp.close": "Fechar Navegador",
   "fp.refresh": "Atualizar pasta",

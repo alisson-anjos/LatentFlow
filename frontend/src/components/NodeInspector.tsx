@@ -1487,6 +1487,7 @@ export function NodeInspector({
           mode={fsPicker.mode}
           initialPath={fsPicker.initialPath}
           acceptExts={fsPicker.acceptExts}
+          allowCachedWeights={spec.type === 'model_file' && fsPicker.paramName === 'path'}
           onSelect={(selectedPath) => (fsPicker.onPicked ? fsPicker.onPicked(selectedPath) : onParamChange(nodeId, fsPicker.paramName, selectedPath))}
           onClose={() => setFsPicker(null)}
         />

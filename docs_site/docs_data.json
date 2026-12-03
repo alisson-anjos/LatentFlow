@@ -1,6 +1,6 @@
 {
-  "version": "1.0.4",
-  "node_count": 92,
+  "version": "1.0.10",
+  "node_count": 93,
   "template_count": 32,
   "nodes": [
     {
@@ -1079,6 +1079,39 @@
           "description": "Lets matrix products use TF32 on Ampere and newer GPUs: faster, tiny precision loss. The native trainer reads it from the Kernel Accelerator."
         }
       ]
+    },
+    {
+      "type": "merge_signals",
+      "title": "Merge Signals",
+      "category": "Compute",
+      "accent": "#818cf8",
+      "description": "Append items from Input B after Input A into a single list, preserving their order and types.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "a",
+          "label": "Input A",
+          "port_type": "ANY",
+          "required": true,
+          "color": "#e2e8f0"
+        },
+        {
+          "id": "b",
+          "label": "Input B",
+          "port_type": "ANY",
+          "required": true,
+          "color": "#e2e8f0"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "items",
+          "label": "Merged Items",
+          "port_type": "ANY",
+          "color": "#e2e8f0"
+        }
+      ],
+      "params": []
     },
     {
       "type": "reroute",
@@ -7828,7 +7861,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "A .safetensors file on this machine (ComfyUI files work)."
+          "description": "Select a .safetensors file with the folder icon, or enter its server path. ComfyUI files are supported."
         }
       ]
     },
@@ -8897,14 +8930,21 @@
       "title": "Data Preview / Probe",
       "category": "Observability",
       "accent": "#e2e8f0",
-      "description": "Universal type-aware probe! Plug ANY output (Media, Text, Latent, Conditioning, Prediction, Loss, Reward, Model, Optimizer, GPU) to inspect and print it live.",
+      "description": "Inspect any output item by item. Connect a second signal to Input B to compare it with Input A.",
       "implemented": true,
       "inputs": [
         {
           "id": "data",
-          "label": "Any Signal",
+          "label": "Input A",
           "port_type": "ANY",
-          "required": true,
+          "required": false,
+          "color": "#e2e8f0"
+        },
+        {
+          "id": "comparison",
+          "label": "Input B",
+          "port_type": "ANY",
+          "required": false,
           "color": "#e2e8f0"
         }
       ],
@@ -12540,7 +12580,7 @@
     },
     {
       "name": "latentflow_start_training",
-      "description": "Start a training run or Plato's Key calibration immediately (streams live progress & telemetry to the browser UI)."
+      "description": "Start training, Plato's Key calibration, or execute a graph up to a selected node. Progress streams to the Studio."
     },
     {
       "name": "latentflow_enqueue_training",
@@ -12572,7 +12612,7 @@
     },
     {
       "name": "latentflow_browse_workspace",
-      "description": "Browse folders and files inside the LatentFlow workspace (datasets, models, runs, cache, custom_modules)."
+      "description": "Browse folders and files in the server workspace. Use a returned workspace_path to configure local node inputs, such as a .safetensors file for Model File."
     },
     {
       "name": "latentflow_list_dataset_prompts",
