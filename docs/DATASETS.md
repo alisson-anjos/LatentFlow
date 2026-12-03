@@ -27,6 +27,11 @@ Opening a target shows the training caption saved for the selected step when ava
 `.txt` caption is shown separately if it differs. A predicted x₀ preview in the sample timeline
 uses the recorded training caption below the image.
 
+Connect one or more outputs to **Data Preview / Probe → Any Signal** to inspect them in wire order.
+The arrow controls page through each item, from decoded images and playable media to text, tensor
+shapes, and structured values. A latent thumbnail is a view of one spatial plane of the tensor.
+Connect a VAE Decoder for the RGB reconstruction of each latent.
+
 For models that support reference conditioning, configure the training inputs and their order in
 the Dataset Loader. Connect its guide output to the VAE Encoder's guide input. The backbone uses
 the references provided for each target. MiniMax-H3 Video FL2VA can derive its anchors from the

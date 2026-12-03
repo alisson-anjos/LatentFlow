@@ -4,10 +4,13 @@ import asyncio
 from pathlib import Path
 
 from PIL import Image
+import torch
 
 import latentflow.nodes  # noqa: F401
 from latentflow.core import GraphCompiler, GraphEdge, GraphNode, GraphPayload, NodeRegistry
 from latentflow.execution import ExecutionContext, execute_graph, implemented_node_types
+from latentflow.execution.gallery import build_gallery, preview_values
+from latentflow.execution.nodes import models
 from latentflow.engine.image_quality import psnr, ssim
 
 # Nodes that cannot execute outside a (not yet existing) training backend.
@@ -68,6 +71,53 @@ def test_data_preview_exposes_every_item(tmp_path: Path) -> None:
     gallery = results["p"].details["gallery"]
     assert [e["caption"] for e in gallery] == [f"caption {i}" for i in range(7)]
     assert results["p"].details["total"] == 7
+
+
+def test_preview_collects_all_any_signal_inputs_and_actual_decodes(tmp_path: Path, monkeypatch) -> None:
+    class Backend:
+        vae = text_encoder = transformer = None
+
+        def load_vae(self):
+            pass
+
+        def encode_image(self, image):
+            level = image.getpixel((0, 0))[0]
+            return torch.arange(16, dtype=torch.float32).reshape(1, 1, 4, 4) + level
+
+        def decode_latent(self, latent):
+            return Image.new("RGB", (4, 4), (0, int(latent[0, 0, 0, 0]), 0))
+
+    monkeypatch.setattr(models, "create_backend", lambda *args: Backend())
+    for level in (40, 80):
+        Image.new("RGB", (384, 384), (level, 0, 0)).save(tmp_path / f"{level}.png")
+    vae = {"vae_type": "MiniMax-H3 Image VAE (24ch 16x CNN/ViT)"}
+    results = _run(tmp_path, [
+        GraphNode(id="ds", type="dataset_loader", params={"source_uri": str(tmp_path)}),
+        GraphNode(id="enc", type="vae_encoder", params=vae),
+        GraphNode(id="dec", type="vae_decoder", params=vae),
+        GraphNode(id="p", type="data_preview"),
+    ], [("ds", "media", "enc", "media"), ("enc", "latent", "dec", "latent"),
+        ("enc", "latent", "p", "data"), ("dec", "media", "p", "data")])
+
+    assert [item.render()[0].getpixel((0, 0)) for item in results["dec"].values["media"]] == [
+        (0, 40, 0), (0, 80, 0),
+    ]
+    assert results["dec"].details["total"] == 2
+    entries = results["p"].details["gallery"]
+    assert [entry["kind"] for entry in entries] == ["tensor", "tensor", "image", "image"]
+    assert [entry["source"] for entry in entries] == ["vae_encoder.latent"] * 2 + ["vae_decoder.media"] * 2
+    assert "[1, 1, 4, 4]" in entries[0]["text"] and "torch.float32" in entries[0]["text"]
+    assert entries[0]["src"] != entries[1]["src"]
+    assert len(results["p"].values["passthrough"]) == 4
+
+
+def test_preview_pages_through_mixed_values_without_dumping_tensors(tmp_path: Path) -> None:
+    signal = ["a prompt", 42, {"weights": torch.ones(8, 8)}]
+    pages = build_gallery([(item, "probe", False) for item in preview_values(signal)], tmp_path)
+    assert [page["kind"] for page in pages] == ["text", "scalar", "json"]
+    assert pages[0]["text"] == "a prompt" and pages[1]["text"] == "42"
+    assert "[8, 8] · torch.float32 · cpu" in pages[2]["text"]
+    assert "tensor([[" not in pages[2]["text"]
 
 
 def test_dataset_loader_preview_keeps_target_and_inputs_in_order(tmp_path: Path) -> None:

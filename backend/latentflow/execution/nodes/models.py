@@ -4,25 +4,18 @@ from __future__ import annotations
 
 import gc
 import hashlib
-from dataclasses import dataclass
 from pathlib import Path
+from tempfile import mkdtemp
 from typing import Any, Callable
 
 from latentflow.core.arch_specs import TEXT_ENCODER_SPECS, VAE_SPECS, resolve_dit_spec
 from latentflow.core.types import GraphNode
 from latentflow.engine.data_pipeline import Item, plan_buckets
-from latentflow.execution.core import ExecutionContext, NodeResult, executor, image_data_url, in_thread, stream
+from latentflow.execution.core import Encoded, ExecutionContext, NodeResult, executor, image_data_url, in_thread, stream
+from latentflow.execution.gallery import gallery_entry
 from latentflow.training.backends import FAMILIES, create_backend
 
 MAX_ITEMS = 2000
-
-
-@dataclass
-class Encoded:
-    """One encoded sample travelling along LATENT / CONDITIONING / PREDICTION wires."""
-
-    item: Item
-    tensors: dict[str, Any]
 
 
 PRESETS = {"vae_type": VAE_SPECS, "encoder_arch": TEXT_ENCODER_SPECS}
@@ -85,6 +78,8 @@ async def vae_encoder(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCon
         raise RuntimeError("vae_encoder: connect a media stream.")
     encoded = await _encode_each(node, ctx, family, _bucketed(items), lambda b: b.load_vae(),
                                  lambda b, item: {"latent": b.encode_image(item.render()[0])})
+    if not encoded:
+        return NodeResult(values={"latent": []}, label="Latent", value="0 items")
     latent = encoded[0].tensors["latent"]
     shape = str(list(latent.shape))
     return NodeResult(values={"latent": encoded}, label="Latent", value=shape,
@@ -110,14 +105,34 @@ async def vae_decoder(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCon
     latents = inputs.get("latent") or inputs.get("prediction")
     if not latents:
         raise RuntimeError("vae_decoder: connect latents (for example from a VAE Encoder).")
-    backend = create_backend(family)
+    cache = ctx.workspace / "cache" / "vae-decoded"
+    cache.mkdir(parents=True, exist_ok=True)
+    folder = Path(mkdtemp(dir=cache))
+    backend = create_backend(family, node.params)
+    decoded: list[Item] = []
+    gallery = []
+
+    def decode(sample: Encoded, path: Path) -> tuple[int, int]:
+        image = backend.decode_latent(sample.tensors["latent"])
+        image.save(path)
+        return image.size
+
     try:
         await in_thread(backend.load_vae)
-        image = await in_thread(backend.decode_latent, latents[0].tensors["latent"])
+        for index, sample in enumerate(latents, 1):
+            if ctx.should_stop():
+                break
+            path = folder / f"{index:04d}-{sample.item.path.stem}.png"
+            width, height = await in_thread(decode, sample, path)
+            item = Item(path=path, caption=sample.item.caption, guides=sample.item.guides)
+            decoded.append(item)
+            gallery.append({**gallery_entry(item), "name": sample.item.path.name, "size": f"{width}×{height}"})
+            await ctx.progress(node.id, index, len(latents))
     finally:
         _free(backend)
-    return NodeResult(values={"media": [latents[0].item]}, label="Decoded", value=f"{image.width}×{image.height}",
-                      preview=image_data_url(image))
+    return NodeResult(values={"media": decoded}, label="Decoded", value=f"{len(decoded)} item(s)",
+                      preview=gallery[0]["src"] if gallery else None,
+                      details={"kind": "media", "gallery": gallery, "total": len(decoded)})
 
 
 @executor("latent_cache")

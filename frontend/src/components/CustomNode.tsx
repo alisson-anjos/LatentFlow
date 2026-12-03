@@ -567,6 +567,9 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           )}
 
           {(() => {
+            if (spec.type === 'vae_decoder' && Array.isArray(nodeMetric?.details?.gallery)) {
+              return <PreviewGallery entries={nodeMetric.details.gallery as GalleryEntry[]} total={Number(nodeMetric.details.total || 0)} />;
+            }
             const nodeImg =
               spec.type === 'vae_decoder'
                 ? nodeMetric?.preview_image || previewImage
@@ -611,7 +614,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                     </span>
                   </div>
 
-                  {nodeMetric.details?.kind === 'media' && Array.isArray(nodeMetric.details.gallery) && (
+                  {Array.isArray(nodeMetric.details?.gallery) && (
                     <PreviewGallery
                       entries={nodeMetric.details.gallery as GalleryEntry[]}
                       total={Number(nodeMetric.details.total || 0)}

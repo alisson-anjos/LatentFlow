@@ -18,6 +18,7 @@ import { AlignmentPlot } from './AlignmentPlot';
 import { ArtifactMedia } from './ArtifactMedia';
 import { StepSamples } from './StepSamples';
 import { ErrorFix } from './ErrorFix';
+import PreviewGallery, { type GalleryEntry } from './PreviewGallery';
 import type { LogEntry, NodeMetricSnapshot, SamplePreview, StepMetric } from '../types/graph';
 
 interface TelemetryDockProps {
@@ -1463,7 +1464,10 @@ export function TelemetryDock({
                           </span>
                         </div>
                       )}
-                      {selectedSnap.preview_image && (
+                      {Array.isArray(selectedSnap.details?.gallery) ? (
+                        <PreviewGallery key={selectedNodeId} entries={selectedSnap.details.gallery as GalleryEntry[]}
+                          total={Number(selectedSnap.details.total || 0)} />
+                      ) : selectedSnap.preview_image && (
                         <img
                           src={selectedSnap.preview_image}
                           alt={nodeLabels[selectedNodeId] || selectedNodeId}
@@ -1521,6 +1525,9 @@ export function TelemetryDock({
                           <div className="text-[9.5px] font-mono text-indigo-300">
                             {String(snap.details.shape || '')} · {String(snap.details.stats || '')}
                           </div>
+                        )}
+                        {Array.isArray(snap.details?.gallery) && (
+                          <PreviewGallery entries={snap.details.gallery as GalleryEntry[]} total={Number(snap.details.total || 0)} />
                         )}
                       </div>
                     ))

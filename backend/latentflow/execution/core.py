@@ -40,13 +40,21 @@ def input_previews(paths: tuple[Path, ...]) -> list[dict[str, str]]:
 
 
 @dataclass
+class Encoded:
+    """One encoded sample carried on a latent, conditioning, or prediction wire."""
+
+    item: Item
+    tensors: dict[str, Any]
+
+
+@dataclass
 class NodeResult:
     """What a node produced: values per output port plus what the UI should show."""
 
     values: dict[str, Any] = field(default_factory=dict)
     label: str = "Status"
     value: str = "done"
-    preview: str | None = None  # data URL
+    preview: str | None = None  # browser image URL
     details: dict[str, Any] = field(default_factory=dict)
     #: pictures shown beside the preview, such as the references of the first dataset item
     preview_inputs: list[dict[str, str]] = field(default_factory=list)
@@ -138,7 +146,11 @@ async def execute_graph(
         inputs: dict[str, Any] = {}
         for edge in ctx.plan.edges:
             if edge.target == node.id and edge.source in results:
-                inputs[edge.target_handle] = results[edge.source].values.get(edge.source_handle)
+                value = results[edge.source].values.get(edge.source_handle)
+                if node.type == "data_preview" and edge.target_handle == "data":
+                    inputs.setdefault("preview_sources", []).append((edge, value))
+                else:
+                    inputs[edge.target_handle] = value
         if on_node_start:
             await on_node_start(node.id)
         results[node.id] = await get_executor(node.type)(node, inputs, ctx)

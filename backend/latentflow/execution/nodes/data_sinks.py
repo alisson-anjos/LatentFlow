@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from latentflow.core.types import GraphNode
-from latentflow.engine.data_pipeline import Item
 from latentflow.engine.dataset_forge import export_forged_item
-from latentflow.engine.dataset_stream import IMAGE_EXTS, VIDEO_EXTS
-from latentflow.execution.gallery import build_gallery
-from latentflow.execution.core import ExecutionContext, NodeResult, executor, image_data_url, in_thread, stream
+from latentflow.execution.gallery import build_gallery, preview_values
+from latentflow.execution.core import ExecutionContext, NodeResult, executor, in_thread, stream
 
 
 @executor("save_to_disk")
@@ -38,37 +35,26 @@ async def save_to_disk(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCo
                       details={"output_dir": str(node.params.get("output_dir", "")), "failed": failed[:20]})
 
 
-def _describe(value: Any) -> NodeResult:
-    if isinstance(value, list) and value and isinstance(value[0], Item):
-        if value[0].path.suffix.lower() in IMAGE_EXTS | VIDEO_EXTS:
-            entries = build_gallery(value)
-            first = entries[0]
-            shape = f"{len(value)} item(s)"
-            preview = first["src"] if first["src"].startswith("data:") else image_data_url(value[0].render()[0])
-            return NodeResult(label="Probe", value=shape, preview=preview,
-                              details={"detected_type": "MEDIA", "kind": "media", "shape": shape, "gallery": entries, "total": len(value)})
-        captions = "\n\n".join(f"{i.caption or i.path.name}" for i in value[:50])
-        return NodeResult(label="Probe", value=f"{len(value)} item(s)",
-                          details={"detected_type": "TEXT", "kind": "text", "text": captions[:4000]})
-    text = json.dumps(value, ensure_ascii=False, indent=2, default=str)
-    return NodeResult(label="Probe", value=type(value).__name__,
-                      details={"detected_type": "ANY", "kind": "json", "text": text[:4000]})
-
-
 @executor("data_preview")
 async def data_preview(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
-    value = inputs.get("data")
-    edge = next((e for e in ctx.plan.edges if e.target == node.id), None)
-    if edge is not None and edge.source_handle == "text" and isinstance(value, list) and value:
-        captions = "\n\n".join(f"[{n}/{len(value)}] {i.caption or '(no caption)'}" for n, i in enumerate(value[:100], 1))
-        result = NodeResult(label="Probe", value=f"{len(value)} caption(s)",
-                            details={"detected_type": "TEXT", "kind": "text", "text": captions[:8000]})
-    else:
-        result = await in_thread(_describe, value)
-    source = ctx.plan.nodes_by_id.get(edge.source) if edge else None
-    result.details["source"] = f"{source.type}.{edge.source_handle}" if source else "unconnected"
-    result.values = {"passthrough": value}
-    return result
+    sources = inputs.get("preview_sources") or [(None, inputs.get("data"))]
+    pages = []
+    labels = []
+    for edge, value in sources:
+        upstream = ctx.plan.nodes_by_id.get(edge.source) if edge else None
+        label = f"{upstream.type}.{edge.source_handle}" if upstream else ""
+        labels.append(label)
+        pages.extend((item, label, bool(edge and edge.source_handle == "text")) for item in preview_values(value))
+    gallery = await in_thread(build_gallery, pages, ctx.workspace)
+    kinds = {entry["kind"] for entry in gallery}
+    detected = next(iter(kinds)).upper() if len(kinds) == 1 else "MIXED" if kinds else "EMPTY"
+    # Preserve a single upstream value; combine multiple inputs in wire order.
+    passthrough = sources[0][1] if len(sources) == 1 else [item for item, _, _ in pages]
+    return NodeResult(values={"passthrough": passthrough}, label="Probe", value=f"{len(gallery)} item(s)",
+                      preview=next((entry["src"] for entry in gallery if entry.get("kind") in ("image", "video")
+                                    and entry.get("src")), None),
+                      details={"detected_type": detected, "kind": "gallery", "gallery": gallery,
+                               "total": len(gallery), "source": labels[0] if len(labels) == 1 else ""})
 
 
 @executor("reroute")
