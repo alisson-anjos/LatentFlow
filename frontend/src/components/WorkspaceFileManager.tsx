@@ -1,4 +1,4 @@
-import {
+import { PackageOpen,
   ArrowLeft,
   ArrowUp,
   Check,
@@ -128,7 +128,8 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
   const [renameValue, setRenameValue] = useState('');
 
   // Upload
-  const [extractZip, setExtractZip] = useState(true);
+  const [extractZip, setExtractZip] = useState(false);
+  const [extractingRel, setExtractingRel] = useState<string | null>(null);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -415,6 +416,30 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
       await browse(data.current_rel);
     } catch (err) {
       showBanner('err', t('fm.msg_rename_failed').replace('{err}', String(err)));
+    }
+  };
+
+  /** Unpacks a .zip of the workspace into a folder beside it; the zip stays. */
+  const handleExtract = async (relPath: string, name: string) => {
+    if (!data) return;
+    setExtractingRel(relPath);
+    const transfer = beginTransfer(name, 1);
+    transfer.extracting();
+    try {
+      const res = await fetch('/api/fs/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: relPath }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+      showBanner('ok', t('fm.msg_extracted', { count: body.files, path: body.workspace_path }));
+      await browse(data.current_rel);
+    } catch (err) {
+      showBanner('err', (err as Error).message);
+    } finally {
+      transfer.end();
+      setExtractingRel(null);
     }
   };
 
@@ -1204,6 +1229,18 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                         >
                           <Download className="w-3.5 h-3.5" />
                         </a>
+                        {/\.zip$/i.test(f.name) && (
+                          <button
+                            type="button"
+                            disabled={extractingRel !== null}
+                            onClick={() => void handleExtract(f.rel_path, f.name)}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[10.5px] font-semibold text-amber-300 hover:text-white hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                            title={t('fm.extract_hint')}
+                          >
+                            <PackageOpen className="w-3.5 h-3.5" />
+                            {extractingRel === f.rel_path ? t('upload.stage_extract') : t('fm.extract')}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {

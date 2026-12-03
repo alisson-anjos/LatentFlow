@@ -350,7 +350,7 @@
   "fm.new_folder": "Nueva Carpeta",
   "fm.new_file": "Nuevo Archivo",
   "fm.upload": "Subir",
-  "fm.auto_unzip": "Auto-descomprimir",
+  "fm.auto_unzip": "Extraer .zip tras subir",
   "fm.filter_placeholder": "Filtrar archivos y carpetas...",
   "fm.select_all": "Seleccionar todo",
   "fm.sort_name_asc": "Nombre (A → Z)",
@@ -517,5 +517,8 @@
   "settings.new_tab.starter": "Un entrenamiento de imagen genérico",
   "settings.new_tab.starter_desc": "Dataset, encoders, modelo, LoRA, loss, optimizador y trainer ya conectados: elige tus datos y ejecuta.",
   "settings.new_tab.empty": "Un lienzo vacío",
-  "settings.new_tab.empty_desc": "Construye desde cero o con la paleta de nodos."
+  "settings.new_tab.empty_desc": "Construye desde cero o con la paleta de nodos.",
+  "fm.extract": "Extraer",
+  "fm.extract_hint": "Descomprime en una carpeta junto al zip (el zip se conserva)",
+  "fm.msg_extracted": "{count} archivos extraídos → {path}"
 }

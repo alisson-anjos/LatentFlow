@@ -350,7 +350,7 @@
   "fm.new_folder": "Nova Pasta",
   "fm.new_file": "Novo Arquivo",
   "fm.upload": "Enviar",
-  "fm.auto_unzip": "Descompactar .zip",
+  "fm.auto_unzip": "Extrair .zip após o envio",
   "fm.filter_placeholder": "Filtrar arquivos e pastas...",
   "fm.select_all": "Selecionar tudo",
   "fm.sort_name_asc": "Nome (A → Z)",
@@ -517,5 +517,8 @@
   "settings.new_tab.starter": "Um treino de imagem genérico",
   "settings.new_tab.starter_desc": "Dataset, encoders, modelo, LoRA, loss, optimizer e trainer já ligados: escolha seus dados e rode.",
   "settings.new_tab.empty": "Um canvas vazio",
-  "settings.new_tab.empty_desc": "Monte do zero ou pela paleta de nodes."
+  "settings.new_tab.empty_desc": "Monte do zero ou pela paleta de nodes.",
+  "fm.extract": "Extrair",
+  "fm.extract_hint": "Descompacta numa pasta ao lado do zip (o zip continua)",
+  "fm.msg_extracted": "{count} arquivos extraídos → {path}"
 }

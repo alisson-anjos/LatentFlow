@@ -350,7 +350,7 @@
   "fm.new_folder": "新建文件夹",
   "fm.new_file": "新建文件",
   "fm.upload": "上传",
-  "fm.auto_unzip": "自动解压",
+  "fm.auto_unzip": "上传后解压 .zip",
   "fm.filter_placeholder": "筛选文件和文件夹...",
   "fm.select_all": "全选",
   "fm.sort_name_asc": "名称（A → Z）",
@@ -517,5 +517,8 @@
   "settings.new_tab.starter": "通用图像训练",
   "settings.new_tab.starter_desc": "数据集、编码器、模型、LoRA、损失、优化器和训练器已连接：选择数据即可运行。",
   "settings.new_tab.empty": "空白画布",
-  "settings.new_tab.empty_desc": "从零开始或使用节点面板构建。"
+  "settings.new_tab.empty_desc": "从零开始或使用节点面板构建。",
+  "fm.extract": "解压",
+  "fm.extract_hint": "解压到 zip 旁边的文件夹（保留 zip）",
+  "fm.msg_extracted": "已解压 {count} 个文件 → {path}"
 }

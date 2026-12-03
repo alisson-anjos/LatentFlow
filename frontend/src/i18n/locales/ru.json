@@ -350,7 +350,7 @@
   "fm.new_folder": "Новая папка",
   "fm.new_file": "Новый файл",
   "fm.upload": "Загрузить",
-  "fm.auto_unzip": "Авто-распаковка",
+  "fm.auto_unzip": "Распаковать .zip после загрузки",
   "fm.filter_placeholder": "Фильтр файлов и папок...",
   "fm.select_all": "Выбрать все",
   "fm.sort_name_asc": "Имя (А → Я)",
@@ -517,5 +517,8 @@
   "settings.new_tab.starter": "Общей тренировки изображений",
   "settings.new_tab.starter_desc": "Датасет, энкодеры, модель, LoRA, loss, оптимизатор и тренер уже соединены: выберите данные и запустите.",
   "settings.new_tab.empty": "Пустого холста",
-  "settings.new_tab.empty_desc": "Соберите с нуля или из палитры узлов."
+  "settings.new_tab.empty_desc": "Соберите с нуля или из палитры узлов.",
+  "fm.extract": "Распаковать",
+  "fm.extract_hint": "Распаковать в папку рядом с zip (zip остаётся)",
+  "fm.msg_extracted": "Извлечено файлов: {count} → {path}"
 }

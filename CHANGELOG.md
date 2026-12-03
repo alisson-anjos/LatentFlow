@@ -70,6 +70,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A window with every file of a training step for large batches.
 
 ### Changed
+- File manager: an uploaded .zip stays a .zip; an Extract button on each .zip unpacks it into a folder beside it (the old automatic unpacking is an opt-in checkbox). The Dataset Loader still reads zips directly with Data Source zip.
 - New tabs (+) start with a generic image training workflow already wired (Settings: New tabs start with; the toolbar's blank canvas stays empty).
 - The Generative Backbone no longer shows an 'HF Repo ID': training always uses the official files of the chosen architecture, so the field misled (it showed MiniMax-H3 on FLUX workflows).
 - Uploads (dataset node, file manager, drag and drop) show in the progress bar at the top of the canvas: percent, megabytes, speed, time left and the zip extraction. The dataset node now uploads in 16 MB parts, so large zips pass reverse proxy limits.

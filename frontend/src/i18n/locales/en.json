@@ -350,7 +350,7 @@
   "fm.new_folder": "New Folder",
   "fm.new_file": "New File",
   "fm.upload": "Upload",
-  "fm.auto_unzip": "Auto-unzip",
+  "fm.auto_unzip": "Extract .zip after upload",
   "fm.filter_placeholder": "Filter files & folders...",
   "fm.select_all": "Select all",
   "fm.sort_name_asc": "Name (A → Z)",
@@ -517,5 +517,8 @@
   "settings.new_tab.starter": "A generic image training",
   "settings.new_tab.starter_desc": "Dataset, encoders, model, LoRA, loss, optimizer and trainer already wired: set your data and run.",
   "settings.new_tab.empty": "An empty canvas",
-  "settings.new_tab.empty_desc": "Build from scratch or from the node palette."
+  "settings.new_tab.empty_desc": "Build from scratch or from the node palette.",
+  "fm.extract": "Extract",
+  "fm.extract_hint": "Unpack into a folder beside the zip (the zip stays)",
+  "fm.msg_extracted": "Extracted {count} files → {path}"
 }
