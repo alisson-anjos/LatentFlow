@@ -32,6 +32,7 @@ from latentflow.engine.data_pipeline import items_from_files
 from latentflow.engine.dataset_forge import dataset_target_size, export_forged_item
 from latentflow.execution.live import LiveGraph
 from latentflow.execution import ExecutionContext, execute_graph
+from latentflow.execution.reuse import GraphReuse
 from latentflow.engine.flow_pulse import DagPulseController
 from latentflow.engine.lr_schedule import compute_scheduled_lr
 from latentflow.engine.training_gate import SIMULATION_BACKEND_LABEL, is_simulation, training_block_reason
@@ -219,6 +220,7 @@ class TrainingManager:
 
     def __init__(self) -> None:
         self._sessions: dict[str, RunSession] = {}
+        self._graph_reuse = GraphReuse()
         self._queue: list[QueuedJob] = []
         self._queue_worker_task: asyncio.Task | None = None
         self._listeners: set[Callable[[dict[str, Any]], Awaitable[None]]] = set()
@@ -676,7 +678,8 @@ class TrainingManager:
         live = LiveGraph(session, self.broadcast,
                          on_count=lambda done, total: db_update_run_progress(session.run_id, current_step=done, max_steps=total))
         ctx = ExecutionContext(plan=plan, workspace=WORKSPACE_ROOT, log=log, should_stop=session.stop_event.is_set,
-                               on_progress=live.progress, on_event=live.event)
+                               on_progress=live.progress, on_event=live.event,
+                               reuse=self._graph_reuse, reuse_scope=session.tab_id)
         started = time.perf_counter()
         results = await execute_graph(ctx, on_node_start=live.node_started)
         step_ev = {

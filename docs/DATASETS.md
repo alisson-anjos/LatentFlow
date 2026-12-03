@@ -31,6 +31,8 @@ Connect any output to **Data Preview / Probe → Input A** and optionally anothe
 There is one cable per input port. Use **Merge Signals** to concatenate lists explicitly;
 outputs can still fan out to multiple nodes.
 Click a wire and use its **×** button to disconnect just that wire.
+Use **Ctrl+Z** (or **Cmd+Z**) to undo canvas edits in the current workflow tab.
+Use **Ctrl+Shift+Z**, **Cmd+Shift+Z**, or **Ctrl+Y** to redo. Text fields keep their own undo.
 The arrow controls page through each item, from decoded images and playable media to text, tensor
 shapes, and structured values. A latent thumbnail is a view of one spatial plane of the tensor.
 Connect a VAE Decoder for the RGB reconstruction of each latent.
@@ -96,3 +98,7 @@ and the panel shows the name beside each input:
   above), for example `replace the head of the person with the head from Picture 2` for MiniMax-H3 Image.
 
 A trigger word is added in front of every caption when set.
+
+### Reuse when running up to a node
+
+Standalone graph runs reuse completed VAE encodes, text encodes and VAE decodes in the same workflow tab when their inputs and settings match. Changing a source image, caption, connection or model setting refreshes the affected results. Sources are checked on each run, and previews and exports run again with the current results. The cache uses bounded server memory and clears when the server restarts. It does not affect training or its latent cache.

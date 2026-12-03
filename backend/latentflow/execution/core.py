@@ -12,6 +12,8 @@ import asyncio
 import traceback
 import base64
 import io
+import hashlib
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -21,6 +23,7 @@ from PIL import Image
 from latentflow.core.types import CompiledPlan, GraphNode
 from latentflow.engine.data_pipeline import Item
 from latentflow.engine.media import media_kind, still_image
+from latentflow.execution.reuse import GraphReuse, item_key, settings_key
 
 
 def input_previews(paths: tuple[Path, ...]) -> list[dict[str, str]]:
@@ -76,6 +79,8 @@ class ExecutionContext:
     should_stop: Callable[[], bool] = lambda: False
     on_progress: Callable[[str, int, int, str | None], Awaitable[None]] | None = None
     on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None
+    reuse: GraphReuse | None = None
+    reuse_scope: str = ""
 
     async def progress(self, node_id: str, done: int, total: int, preview: str | None = None) -> None:
         """Long running nodes report every processed item."""
@@ -128,6 +133,35 @@ class NodeNotImplementedError(RuntimeError):
         self.node_type = node_type
 
 
+_REUSABLE_NODES = {"vae_encoder", "text_encoder", "vae_decoder"}
+
+
+def _reuse_key(
+    node: GraphNode,
+    ctx: ExecutionContext,
+    inputs: dict[str, Any],
+    origins: dict[str, tuple[str, str, str | None]],
+) -> str | None:
+    signatures = []
+    for port, value in sorted(inputs.items()):
+        source, handle, version = origins[port]
+        if isinstance(value, list) and all(isinstance(item, Item) for item in value):
+            signature = [item_key(item) for item in value]
+        elif version is not None:
+            signature = version
+        else:
+            return None
+        signatures.append((port, source, handle, signature))
+
+    settings = [settings_key(node.params, ctx.resolve_path)]
+    if node.type in {"vae_encoder", "text_encoder"}:
+        dit = next((n for n in ctx.plan.nodes_by_id.values() if n.type == "dit_model"), None)
+        if dit is not None:
+            settings.append(settings_key(dit.params, ctx.resolve_path))
+    raw = json.dumps((node.type, settings, signatures), sort_keys=True)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
 async def execute_graph(
     ctx: ExecutionContext,
     on_node_start: Callable[[str], Awaitable[None]] | None = None,
@@ -140,10 +174,13 @@ async def execute_graph(
             raise NodeNotImplementedError(node.type)
 
     results: dict[str, NodeResult] = {}
+    versions: dict[tuple[str, str], str] = {}
     for node in nodes:
         if ctx.should_stop():
             break
         inputs: dict[str, Any] = {}
+        origins = {}
+        known_inputs: dict[int, str] = {}
         for edge in ctx.plan.edges:
             if edge.target == node.id and edge.source in results:
                 value = results[edge.source].values.get(edge.source_handle)
@@ -151,9 +188,32 @@ async def execute_graph(
                     inputs.setdefault("preview_sources", []).append((edge, value))
                 else:
                     inputs[edge.target_handle] = value
+                    version = versions.get((edge.source, edge.source_handle))
+                    origins[edge.target_handle] = (edge.source, edge.source_handle, version)
+                    if version is not None:
+                        known_inputs[id(value)] = version
         if on_node_start:
             await on_node_start(node.id)
-        results[node.id] = await get_executor(node.type)(node, inputs, ctx)
+        cache = ctx.reuse if node.type in _REUSABLE_NODES else None
+        key = await in_thread(_reuse_key, node, ctx, inputs, origins) if cache else None
+        slot = (ctx.reuse_scope, node.id)
+        if cache is not None and key is not None:
+            cached = cache.get(slot, key)
+            if cached is not None:
+                results[node.id] = cached.result
+                for handle in cached.result.values:
+                    versions[node.id, handle] = cached.version
+                await ctx.log("info", f"[Cache] Reused {node.type} ({node.id}).")
+                continue
+        result = await get_executor(node.type)(node, inputs, ctx)
+        results[node.id] = result
+        version = None
+        if cache is not None and key is not None and not ctx.should_stop():
+            version = cache.put(slot, key, result)
+        for handle, value in result.values.items():
+            output_version = version or known_inputs.get(id(value))
+            if output_version is not None:
+                versions[node.id, handle] = output_version
     return results
 
 

@@ -63,6 +63,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     spec,
     params,
     customTitle,
+    customSize,
     customColor,
     collapsed,
     bypassed,
@@ -159,7 +160,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
       style={
         {
           '--node-accent': accent,
-          width: collapsed ? 244 : (manualWidth ?? 276),
+          width: collapsed ? 244 : (manualWidth ?? customSize?.width ?? 276),
         } as CSSProperties
       }
       className={`min-h-full h-auto flex flex-col rounded-2xl bg-[#0e131e]/95 backdrop-blur-xl border transition-all duration-200 shadow-2xl overflow-visible relative ${
@@ -186,7 +187,8 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           updateNodeInternals(id);
         }}
         onResizeEnd={(_evt, p) => {
-          setManualWidth(Math.round(p.width));
+          onUpdateNodeMeta?.(id, { customSize: { width: Math.round(p.width), height: Math.round(p.height) } });
+          setManualWidth(null);
           updateNodeInternals(id);
         }}
         lineStyle={{ borderColor: `${accent}88`, borderWidth: 1 }}

@@ -235,6 +235,7 @@ export interface FlowNodeData extends Record<string, unknown> {
   spec: NodeSpec;
   params: Record<string, unknown>;
   customTitle?: string;
+  customSize?: { width: number; height: number };
   customColor?: string;
   collapsed?: boolean;
   bypassed?: boolean;
@@ -251,7 +252,7 @@ export interface FlowNodeData extends Record<string, unknown> {
   onValidateNode?: (nodeId: string) => void;
   onUpdateNodeMeta?: (
     nodeId: string,
-    patch: { customTitle?: string; customColor?: string; collapsed?: boolean }
+    patch: Pick<FlowNodeData, 'customTitle' | 'customColor' | 'collapsed' | 'customSize'>
   ) => void;
 }
 

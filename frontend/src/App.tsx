@@ -17,7 +17,7 @@ import {
 } from '@xyflow/react';
 import { errorMessage, SESSION_EXPIRED } from './lib/http';
 import { hasFiles, importFiles, readDrop, type DroppedFile } from './lib/canvasImport';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedEdge } from './components/AnimatedEdge';
 import { CustomNode } from './components/CustomNode';
 import { IntegrationsModal } from './components/IntegrationsModal';
@@ -60,6 +60,7 @@ import type {
 const nodeTypes = { latentNode: CustomNode, noteNode: NoteNode };
 const edgeTypes = { animated: AnimatedEdge };
 const STORAGE_KEY = 'latentflow_workspace_v1';
+const CANVAS_HISTORY_LIMIT = 40;
 
 interface SerializedNode {
   id: string;
@@ -68,6 +69,7 @@ interface SerializedNode {
   position: { x: number; y: number };
   params?: Record<string, unknown>;
   customTitle?: string;
+  customSize?: FlowNodeData['customSize'];
   customColor?: string;
   collapsed?: boolean;
   bypassed?: boolean;
@@ -96,6 +98,12 @@ interface WorkspaceTab {
   templateId: string;
   nodes: SerializedNode[];
   edges: SerializedEdge[];
+}
+
+interface CanvasHistory {
+  current: string;
+  past: string[];
+  future: string[];
 }
 
 export interface PhaseProgress {
@@ -153,6 +161,7 @@ function serializeGraph(nodes: Node[], edges: Edge[]): { nodes: SerializedNode[]
         position: n.position,
         params: d.params,
         customTitle: d.customTitle,
+        customSize: d.customSize,
         customColor: d.customColor,
         collapsed: d.collapsed,
         bypassed: d.bypassed,
@@ -202,6 +211,7 @@ function StudioCanvas() {
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const applyCanvasHistoryRef = useRef<(direction: 'undo' | 'redo') => boolean>(() => false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [draggingPort, setDraggingPort] = useState<DraggingPortInfo | null>(null);
   const [quickMenu, setQuickMenu] = useState<{
@@ -359,7 +369,7 @@ function StudioCanvas() {
   const handleUpdateNodeMeta = useCallback(
     (
       nodeId: string,
-      patch: { customTitle?: string; customColor?: string; collapsed?: boolean }
+      patch: Pick<FlowNodeData, 'customTitle' | 'customColor' | 'collapsed' | 'customSize'>
     ) => {
       setNodes((nds) =>
         nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n))
@@ -603,6 +613,13 @@ function StudioCanvas() {
       }
       if (isEditingText) return;
 
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || key === 'y')) {
+        if (e.defaultPrevented || target?.closest('[role="dialog"]') || document.querySelector('[aria-modal="true"]')) return;
+        if (applyCanvasHistoryRef.current(key === 'y' || e.shiftKey ? 'redo' : 'undo')) e.preventDefault();
+        return;
+      }
+
       const selectedNodes = nodes.filter((n) => n.selected || n.id === selectedNodeId);
       const selectedIds = new Set(selectedNodes.map((n) => n.id));
 
@@ -770,7 +787,7 @@ function StudioCanvas() {
   }, [authChecked, authRequired]);
 
   const hydrateTabGraph = useCallback(
-    (tab: WorkspaceTab, catalog: Record<string, NodeSpec>) => {
+    (tab: WorkspaceTab, catalog: Record<string, NodeSpec>, fit = true) => {
       const builtNodes: Node[] = [];
       for (const sn of tab.nodes) {
         if (sn.kind === 'noteNode') {
@@ -791,10 +808,12 @@ function StudioCanvas() {
             id: sn.id,
             type: 'latentNode',
             position: sn.position,
+            ...(sn.customSize && { width: sn.customSize.width, height: sn.customSize.height }),
             data: {
               spec: catalog[sn.specType],
               params: { ...(sn.params || {}) },
               customTitle: sn.customTitle,
+              customSize: sn.customSize,
               customColor: sn.customColor,
               collapsed: sn.collapsed,
               bypassed: sn.bypassed,
@@ -836,6 +855,10 @@ function StudioCanvas() {
       setValidationIssues([]);
       setBanner(null);
       const ids = builtNodes.map((n) => n.id);
+      if (!fit) {
+        requestAnimationFrame(() => updateNodeInternals(ids));
+        return;
+      }
       // Force ReactFlow v12 to measure freshly mounted node Handles so all imported edges render immediately
       requestAnimationFrame(() => {
         updateNodeInternals(ids);
@@ -1041,6 +1064,55 @@ function StudioCanvas() {
   const initializedRef = useRef(false);
   const hydratedRef = useRef(false);
   const latestDbPayloadRef = useRef<string | null>(null);
+  const canvasHistory = useRef(new Map<string, CanvasHistory>());
+  const historyTab = useRef<string | null>(null);
+  const restoringCanvas = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!hydratedRef.current) return;
+    const activeTab = tabs.find((tab) => tab.id === activeTabId);
+    if (!activeTab || nodes.some((node) => node.dragging || node.resizing)) return;
+    for (const id of canvasHistory.current.keys()) {
+      if (!tabs.some((tab) => tab.id === id)) canvasHistory.current.delete(id);
+    }
+
+    // The serialized graph excludes selection, measurements and live telemetry.
+    const snapshot = JSON.stringify({ ...activeTab, ...serializeGraph(nodes, edges) });
+    const history = canvasHistory.current.get(activeTabId);
+    const switched = historyTab.current !== activeTabId;
+    historyTab.current = activeTabId;
+    if (!history) {
+      canvasHistory.current.set(activeTabId, { current: snapshot, past: [], future: [] });
+    } else if (switched || restoringCanvas.current) {
+      history.current = snapshot;
+    } else if (snapshot !== history.current) {
+      history.past.push(history.current);
+      if (history.past.length > CANVAS_HISTORY_LIMIT) history.past.shift();
+      history.current = snapshot;
+      history.future = [];
+    }
+    restoringCanvas.current = false;
+  }, [activeTabId, tabs, nodes, edges]);
+
+  applyCanvasHistoryRef.current = (direction) => {
+    if (nodes.some((node) => node.dragging || node.resizing)) return false;
+    const history = canvasHistory.current.get(activeTabId);
+    if (!history) return false;
+    const steps = direction === 'undo' ? history.past : history.future;
+    const opposite = direction === 'undo' ? history.future : history.past;
+    const previous = steps.pop();
+    if (!previous) return false;
+    opposite.push(history.current);
+    history.current = previous;
+    const restored = JSON.parse(previous) as WorkspaceTab;
+    restoringCanvas.current = true;
+    setTabs((current) => current.map((tab) => tab.id === activeTabId ? restored : tab));
+    const template = templates.find((item) => item.id === restored.templateId);
+    if (template) setActiveTemplate(template);
+    hydrateTabGraph(restored, specsByType, false);
+    return true;
+  };
+
   useEffect(() => {
     if (!initializedRef.current && Object.keys(specsByType).length > 0 && templates.length > 0) {
       initializedRef.current = true;

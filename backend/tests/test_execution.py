@@ -11,6 +11,7 @@ from latentflow.core import GraphCompiler, GraphEdge, GraphNode, GraphPayload, N
 from latentflow.execution import ExecutionContext, execute_graph, implemented_node_types
 from latentflow.execution.gallery import build_gallery, preview_values
 from latentflow.execution.nodes import models
+from latentflow.execution.reuse import GraphReuse
 from latentflow.engine.image_quality import psnr, ssim
 
 # Nodes that cannot execute outside a (not yet existing) training backend.
@@ -27,7 +28,8 @@ def test_every_node_is_implemented_or_declared_pending() -> None:
     assert not implemented_node_types() - all_types
 
 
-def _run(tmp_path: Path, nodes: list[GraphNode], edges: list[tuple[str, str, str, str]]):
+def _run(tmp_path: Path, nodes: list[GraphNode], edges: list[tuple[str, str, str, str]],
+         reuse: GraphReuse | None = None, scope: str = "test"):
     graph = GraphPayload(name="t", nodes=nodes, edges=[
         GraphEdge(id=f"e{i}", source=a, source_handle=ah, target=z, target_handle=zh) for i, (a, ah, z, zh) in enumerate(edges)
     ])
@@ -35,7 +37,8 @@ def _run(tmp_path: Path, nodes: list[GraphNode], edges: list[tuple[str, str, str
     async def log(level: str, message: str) -> None:
         pass
 
-    return asyncio.run(execute_graph(ExecutionContext(plan=GraphCompiler.compile(graph), workspace=tmp_path, log=log)))
+    return asyncio.run(execute_graph(ExecutionContext(plan=GraphCompiler.compile(graph), workspace=tmp_path, log=log,
+                                                      reuse=reuse, reuse_scope=scope)))
 
 
 def test_augmented_stream_is_what_gets_previewed_and_saved(tmp_path: Path) -> None:
@@ -163,3 +166,54 @@ def test_runtime_nodes_do_real_work(tmp_path: Path) -> None:
     assert events and events[0]["message"] == "hello"
     assert (tmp_path / "bk").is_dir()
     assert "AdamW" in results["opt"].value
+
+
+def test_standalone_model_reuse_invalidates_only_affected_nodes(tmp_path: Path, monkeypatch) -> None:
+    calls = {"encode": 0, "decode": 0}
+
+    class Backend:
+        vae = text_encoder = transformer = None
+
+        def load_vae(self):
+            pass
+
+        def encode_image(self, image):
+            calls["encode"] += 1
+            return torch.ones((1, 1, 4, 4))
+
+        def decode_latent(self, latent):
+            calls["decode"] += 1
+            return Image.new("RGB", (4, 4))
+
+    monkeypatch.setattr(models, "create_backend", lambda *args: Backend())
+    source = tmp_path / "source.png"
+    Image.new("RGB", (384, 384)).save(source)
+    vae = {"vae_type": "MiniMax-H3 Image VAE (24ch 16x CNN/ViT)"}
+    nodes = [
+        GraphNode(id="src", type="load_image", params={"image_path": str(source)}),
+        GraphNode(id="enc", type="vae_encoder", params=vae.copy()),
+        GraphNode(id="dec", type="vae_decoder", params=vae.copy()),
+    ]
+    edges = [("src", "media", "enc", "media"), ("enc", "latent", "dec", "latent")]
+    reuse = GraphReuse()
+    first = _run(tmp_path, nodes, edges, reuse)
+    nodes.append(GraphNode(id="probe", type="data_preview"))
+    edges.append(("dec", "media", "probe", "data"))
+    second = _run(tmp_path, nodes, edges, reuse)
+    assert calls == {"encode": 1, "decode": 1}
+    assert second["dec"] is first["dec"] and second["probe"].details["total"] == 1
+
+    nodes[2].params["precision"] = "fp32"
+    latest = _run(tmp_path, nodes, edges, reuse)
+    assert calls == {"encode": 1, "decode": 2}
+
+    latest["dec"].values["media"][0].path.unlink()
+    _run(tmp_path, nodes, edges, reuse)
+    assert calls == {"encode": 1, "decode": 3}
+
+    Image.new("RGB", (384, 384), "red").save(source)
+    _run(tmp_path, nodes, edges, reuse)
+    assert calls == {"encode": 2, "decode": 4}
+
+    _run(tmp_path, nodes, edges, reuse, scope="other tab")
+    assert calls == {"encode": 3, "decode": 5}
