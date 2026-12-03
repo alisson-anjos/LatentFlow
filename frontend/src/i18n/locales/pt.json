@@ -1,4 +1,12 @@
 {
+  "samples.training_caption": "Legenda de treino",
+  "samples.no_training_caption": "Nenhuma legenda de treino foi registrada para esta amostra.",
+  "samples.file_caption": "Legenda do arquivo (.txt)",
+  "node.preview_both": "Ambos",
+  "node.preview_inputs": "Entradas",
+  "node.preview_off": "Desligado",
+  "samples.view_references": "Ver referências",
+  "samples.step_references": "Passo {step} · Referências de treino",
   "references.training": "Referências de treino",
   "references.training_help": "Defina as mídias de referência e a ordem no Dataset Loader. O Backbone usa as referências fornecidas para cada alvo.",
   "references.validation": "Referências de validação",

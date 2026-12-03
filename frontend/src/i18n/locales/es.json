@@ -1,4 +1,12 @@
 {
+  "samples.training_caption": "Leyenda de entrenamiento",
+  "samples.no_training_caption": "No se guardó una leyenda de entrenamiento para esta muestra.",
+  "samples.file_caption": "Leyenda del archivo (.txt)",
+  "node.preview_both": "Ambos",
+  "node.preview_inputs": "Entradas",
+  "node.preview_off": "Desactivado",
+  "samples.view_references": "Ver referencias",
+  "samples.step_references": "Paso {step} · Referencias de entrenamiento",
   "references.training": "Referencias de entrenamiento",
   "references.training_help": "Define los archivos de referencia y su orden en Dataset Loader. El modelo usa las referencias proporcionadas para cada objetivo.",
   "references.validation": "Referencias de validación",

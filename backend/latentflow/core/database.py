@@ -285,7 +285,7 @@ def db_insert_metric(
     gpu_temp: float | None = None,
     gpu_power: float | None = None,
     block_grads: list[float] | None = None,
-    step_samples: list[dict[str, str]] | None = None,
+    step_samples: list[dict[str, Any]] | None = None,
     alignment_points: list[dict[str, Any]] | None = None,
 ) -> None:
     with _DB_LOCK, _connect() as conn:

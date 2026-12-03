@@ -160,11 +160,16 @@ export interface AlignmentPoint {
   cos: number;
 }
 
-export interface StepSampleRef {
+export interface StepSampleMedia {
   name: string;
   path: string;
   kind: 'image' | 'video' | 'audio' | 'text' | 'other';
+  folder?: string;
+}
+
+export interface StepSampleRef extends StepSampleMedia {
   caption?: string;
+  references?: StepSampleMedia[];
 }
 
 export interface StepMetric {
@@ -192,6 +197,7 @@ export interface StepMetric {
 export interface SamplePreview {
   step: number;
   image: string;
+  preview_kind?: 'predicted_x0' | null;
   noisy_image?: string | null;
   input_image?: string | null;
   target_image?: string | null;

@@ -151,6 +151,7 @@ class TrainingRun:
                     name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(picture, 320),
                     latent_shape=str(list(latent.shape)), text_shape=str(list(conditioning["embeds"].shape)),
                     guide_items=tuple(input_previews(item.guides)),
+                    guide_paths=item.guides,
                     reference_shapes=tuple(f"{'guide' if 'guide' in r else 'reference'} {list(r['video'].shape)}"
                                            for r in references if r.get("video") is not None)))
                 report.report("caching", "Encoding clips, sound and captions", 100.0 * index / len(items), f"{index}/{len(items)}")
@@ -183,6 +184,7 @@ class TrainingRun:
                 name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(image, 320),
                 latent_shape=str(list(latent.shape)), text_shape=str(list(seen[key]["embeds"].shape)),
                 guide_thumbnail=image_data_url(guides[0], 320) if guides else None,
+                guide_paths=item.guides,
                 guide_items=tuple({"label": f"Input {i}", "kind": "image", "src": image_data_url(g, 240),
                                    "filename": path.name, "folder": path.parent.name}
                                   for i, (path, g) in enumerate(zip(item.guides, guides), 1)),
@@ -555,10 +557,11 @@ class TrainingRun:
             completed, final_loss = step, loss_value
             if rl and rl.latest:
                 await self._report_rollout(step, rl)
+            sample = self.infos[latest["sample"]]
             await self._report_step(step, loss_value, grad_norm, current, (time.perf_counter() - started) * 1000.0, len(items),
-                                    latest.get("blocks"), self.infos[latest["sample"]], step_samples(self.infos, latest.pop("used", [])), latest.get("terms") or {})
+                                    latest.get("blocks"), sample, step_samples(self.infos, latest.pop("used", [])), latest.get("terms") or {})
             if config.preview_x0 and config.preview_every and step % config.preview_every == 0:
-                await self._preview_x0(step, latest["x0"])
+                await self._preview_x0(step, latest["x0"], sample)
             if prompts and config.sample_every and step % config.sample_every == 0 and step < config.steps:
                 await self._sample(step, prompts, conditioning, negative)
             if config.save_every and step % config.save_every == 0 and step < config.steps:
@@ -577,10 +580,11 @@ class TrainingRun:
             "rank": rank, "final_loss": final_loss, "lora": path.name, "targets": getattr(self.backend, "lora_targets", []),
         }, indent=2), encoding="utf-8")
 
-    async def _preview_x0(self, step: int, latent: torch.Tensor) -> None:
+    async def _preview_x0(self, step: int, latent: torch.Tensor, sample: SampleInfo) -> None:
         self.stages.enter("decode", step)
         image = await in_thread(self.backend.decode_latent, latent)
-        event = {"step": step, "image": image_data_url(image), "prompt": "predicted x0 of the last training sample"}
+        event = {"step": step, "image": image_data_url(image), "preview_kind": "predicted_x0",
+                 "prompt": sample.caption, "sample_name": sample.name, "sample_path": sample.path}
         self.session.samples = (self.session.samples + [event])[-16:]
         await self.broadcast({"type": "sample_preview", "tab_id": self.session.tab_id, "run_id": self.session.run_id, **event})
 
@@ -600,7 +604,7 @@ class TrainingRun:
             await self.broadcast({"type": "sample_preview", "tab_id": self.session.tab_id, "run_id": self.session.run_id, **event})
 
     async def _report_step(self, step: int, loss: float, grad_norm: float, lr: float, ms: float, images: int,
-                           block_grads: list[float] | None, sample: SampleInfo, used: list[dict[str, str]],
+                           block_grads: list[float] | None, sample: SampleInfo, used: list[dict[str, Any]],
                            terms: dict[str, dict]) -> None:
         if self.device.type == "cuda":
             if self.backend.block_devices:

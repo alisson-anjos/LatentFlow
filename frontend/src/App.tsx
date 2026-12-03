@@ -1344,6 +1344,7 @@ function StudioCanvas() {
                     {
                       step: msg.step,
                       image: msg.image,
+                      preview_kind: msg.preview_kind ?? null,
                       noisy_image: msg.noisy_image ?? null,
                       input_image: msg.input_image ?? null,
                       target_image: msg.target_image ?? null,

@@ -528,7 +528,8 @@ export function CustomNode({ id, data, selected }: NodeProps) {
 
           {spec.type === 'dataset_loader' && (
             <DatasetPreview metric={nodeMetric} target={nodeMetric?.preview_image || targetImage}
-              mode={String(params.preview_mode || 'side_by_side')} />
+              mode={String(params.preview_mode || 'side_by_side')}
+              onModeChange={(mode) => nodeData.onParamChange?.(id, 'preview_mode', mode)} />
           )}
 
           {spec.type === 'load_image' && (() => {

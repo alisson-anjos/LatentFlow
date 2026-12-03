@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import asyncio
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 from fastapi.testclient import TestClient
@@ -39,10 +42,20 @@ def test_step_samples_survive_in_the_run_history(tmp_path: Path, monkeypatch) ->
     monkeypatch.setenv("LATENTFLOW_DB_PATH", str(tmp_path / "t.db"))
     init_db()
     db_create_run("r1", "t", "w")
-    used = step_samples([_info(tmp_path / "a.png")], [0])
+    body = tmp_path / "body" / "a.png"
+    face = tmp_path / "face" / "a.png"
+    infos = [
+        replace(_info(tmp_path / "a.png"), caption="training caption " * 25, guide_paths=(body, face)),
+        replace(_info(tmp_path / "b.png"), guide_paths=(face,)),
+    ]
+    used = step_samples(infos, [0, 1])
     db_insert_metric("r1", step=1, loss=0.5, sample_name="a.png", sample_path=used[0]["path"], step_samples=used)
     metric = db_get_run_detail("r1")["metrics"][0]
     assert metric["step_samples"] == used and metric["sample_name"] == "a.png"
+    assert metric["step_samples"][0]["caption"] == infos[0].caption
+    assert [[r["path"] for r in target["references"]] for target in metric["step_samples"]] == [
+        [str(body), str(face)], [str(face)],
+    ]
 
 
 def test_preview_routes_serve_images_videos_and_refuse_other_files(tmp_path: Path, monkeypatch) -> None:
@@ -67,3 +80,22 @@ def test_a_large_batch_keeps_every_file_with_captions_only_for_the_first(tmp_pat
     used = step_samples(infos, list(range(250)))
     assert len(used) == 250
     assert "caption" in used[15] and "caption" not in used[16]
+
+
+def test_predicted_x0_keeps_the_training_caption(tmp_path: Path) -> None:
+    from latentflow.training.trainer import TrainingRun
+
+    sample = replace(_info(tmp_path / "target.png"), caption="Use Picture 2 for the face. " * 16)
+    session = SimpleNamespace(samples=[], tab_id="t", run_id="r")
+    events = []
+
+    async def broadcast(event):
+        events.append(event)
+
+    run = SimpleNamespace(session=session, broadcast=broadcast,
+                          stages=SimpleNamespace(enter=lambda *_: None),
+                          backend=SimpleNamespace(decode_latent=lambda _: Image.new("RGB", (16, 16))))
+    asyncio.run(TrainingRun._preview_x0(run, 10, None, sample))
+    assert session.samples[0]["preview_kind"] == "predicted_x0"
+    assert events[0]["prompt"] == sample.caption
+    assert events[0]["sample_path"] == sample.path

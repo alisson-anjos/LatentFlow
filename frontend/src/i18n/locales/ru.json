@@ -1,4 +1,12 @@
 {
+  "samples.training_caption": "Подпись для обучения",
+  "samples.no_training_caption": "Подпись для обучения этого примера не сохранена.",
+  "samples.file_caption": "Подпись из файла (.txt)",
+  "node.preview_both": "Вместе",
+  "node.preview_inputs": "Входы",
+  "node.preview_off": "Выкл.",
+  "samples.view_references": "Референсы",
+  "samples.step_references": "Шаг {step} · Референсы для обучения",
   "references.training": "Референсы для обучения",
   "references.training_help": "Настройте референсы и их порядок в Dataset Loader. Модель использует референсы для каждой цели.",
   "references.validation": "Референсы для проверки",

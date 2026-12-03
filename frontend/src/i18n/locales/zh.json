@@ -1,4 +1,12 @@
 {
+  "samples.training_caption": "训练描述",
+  "samples.no_training_caption": "此样本没有记录训练描述。",
+  "samples.file_caption": "文件描述（.txt）",
+  "node.preview_both": "两者",
+  "node.preview_inputs": "输入",
+  "node.preview_off": "关闭",
+  "samples.view_references": "查看参考",
+  "samples.step_references": "第 {step} 步 · 训练参考",
   "references.training": "训练参考",
   "references.training_help": "在 Dataset Loader 中设置参考媒体及其顺序。主干模型使用为每个目标提供的参考。",
   "references.validation": "验证参考",

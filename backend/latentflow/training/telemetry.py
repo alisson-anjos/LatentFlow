@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from latentflow.core.types import CompiledPlan
@@ -22,6 +23,7 @@ class SampleInfo:
     guide_thumbnail: str | None = None
     reference_shapes: tuple[str, ...] = ()
     guide_items: tuple[dict[str, str], ...] = ()
+    guide_paths: tuple[Path, ...] = ()
 
 
 def gpu_state() -> dict[str, float]:

@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.6]
+
+### Fixed
+- Restored live target and reference thumbnails to the Dataset Loader and added per-target reference links to the step telemetry.
+- Training and file captions are shown separately in telemetry. Predicted x₀ previews identify their type separately from the training caption, and newly recorded captions are stored without truncation.
+
 ## [1.0.5]
 
 ### Fixed

@@ -8,11 +8,12 @@ import type { StepSampleRef } from '../types/graph';
 const PAGE = 60;
 
 /** Every file one training step consumed, as a searchable paged grid. */
-export function StepSamplesModal({ step, samples, onOpen, onClose }: {
+export function StepSamplesModal({ step, samples, onOpen, onClose, onReferences }: {
   step: number;
   samples: StepSampleRef[];
   onOpen: (sample: StepSampleRef) => void;
   onClose: () => void;
+  onReferences: (sample: StepSampleRef) => void;
 }) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
@@ -48,10 +49,17 @@ export function StepSamplesModal({ step, samples, onOpen, onClose }: {
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] content-start gap-2">
           {found.slice(current * PAGE, (current + 1) * PAGE).map((sample) => (
-            <button key={sample.path} type="button" onClick={() => onOpen(sample)} title={sample.caption || sample.name} className="rounded-lg overflow-hidden border border-slate-800 hover:border-indigo-400 text-left cursor-pointer">
-              <span className="block aspect-square"><SampleThumb sample={sample} size={256} /></span>
-              <span className="block px-1.5 py-1 truncate text-[10px] text-slate-300">{sample.name}</span>
-            </button>
+            <div key={sample.path} className="min-w-0 overflow-hidden rounded-lg border border-slate-800">
+              <button type="button" onClick={() => onOpen(sample)} title={sample.caption || sample.name}
+                className="block w-full text-left hover:bg-indigo-500/15 cursor-pointer">
+                <span className="block aspect-square"><SampleThumb sample={sample} size={256} /></span>
+                <span className="block px-1.5 py-1 truncate text-[10px] text-slate-300">{sample.name}</span>
+              </button>
+              {!!sample.references?.length && (
+                <button type="button" className="px-1 text-[10px] text-sky-300 underline underline-offset-2"
+                  onClick={() => onReferences(sample)}>{t('samples.view_references')}</button>
+              )}
+            </div>
           ))}
           {!found.length && <span className="text-slate-500">{t('samples.no_match')}</span>}
         </div>

@@ -18,7 +18,6 @@ import { AlignmentPlot } from './AlignmentPlot';
 import { ArtifactMedia } from './ArtifactMedia';
 import { StepSamples } from './StepSamples';
 import { ErrorFix } from './ErrorFix';
-import { DatasetPreview } from './DatasetPreview';
 import type { LogEntry, NodeMetricSnapshot, SamplePreview, StepMetric } from '../types/graph';
 
 interface TelemetryDockProps {
@@ -85,6 +84,17 @@ function getMetricValue(m: StepMetric, key: MetricSeriesKey): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
+interface StepArtifact {
+  name: string;
+  path: string;
+  step: number;
+  caption?: string;
+}
+
+const LEGACY_X0_LABEL = 'predicted x0 of the last training sample';
+const isPredictedX0 = (sample: SamplePreview) =>
+  sample.preview_kind === 'predicted_x0' || sample.prompt === LEGACY_X0_LABEL;
+
 interface InteractiveChartProps {
   metrics: StepMetric[];
   series: MetricSeriesKey;
@@ -95,7 +105,7 @@ interface InteractiveChartProps {
   clipOutliers: boolean;
   zoomRange: [number, number] | null;
   onZoomChange: (range: [number, number] | null) => void;
-  onOpenSample: (sample: { name: string; path: string; step: number }) => void;
+  onOpenSample: (sample: StepArtifact) => void;
   height?: number;
 }
 
@@ -446,7 +456,7 @@ function InteractiveMetricChart({
             )}
           </div>
 
-          <StepSamples metric={shownPt.m} onOpen={(sample) => onOpenSample({ name: sample.name, path: sample.path, step: shownPt.m.step })} />
+          <StepSamples metric={shownPt.m} onOpen={(sample, step) => onOpenSample({ ...sample, step })} />
         </div>
       )}
     </div>
@@ -715,7 +725,7 @@ export function TelemetryDock({
   const [clipOutliers, setClipOutliers] = useState<boolean>(false);
   const [zoomRange, setZoomRange] = useState<[number, number] | null>(null);
   const [expandedModal, setExpandedModal] = useState<boolean>(false);
-  const [sampleLightbox, setSampleLightbox] = useState<{ name: string; path: string; step: number } | null>(null);
+  const [sampleLightbox, setSampleLightbox] = useState<StepArtifact | null>(null);
   const [timelineIdx, setTimelineIdx] = useState<number | null>(null);
   const [sampleWindow, setSampleWindow] = useState<'6' | '12' | 'all'>('6');
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
@@ -952,9 +962,9 @@ export function TelemetryDock({
   }, [expandedModal, timelineIdx, sampleLightbox, ckptDrawerOpen]);
 
   useEffect(() => {
+    setArtifactInfo(null);
+    setCopiedPrompt(false);
     if (!sampleLightbox) {
-      setArtifactInfo(null);
-      setCopiedPrompt(false);
       return;
     }
     let active = true;
@@ -1453,9 +1463,7 @@ export function TelemetryDock({
                           </span>
                         </div>
                       )}
-                      {selectedSnap.guide_items?.length || selectedSnap.guide_image ? (
-                        <DatasetPreview metric={selectedSnap} />
-                      ) : selectedSnap.preview_image && (
+                      {selectedSnap.preview_image && (
                         <img
                           src={selectedSnap.preview_image}
                           alt={nodeLabels[selectedNodeId] || selectedNodeId}
@@ -1551,7 +1559,7 @@ export function TelemetryDock({
                             className="w-24 h-24 object-cover rounded-md"
                           />
                           <span className="text-[9px] font-mono text-slate-400 max-w-[96px] truncate">
-                            {s.prompt ? s.prompt : `step ${s.step}`}
+                            {isPredictedX0(s) ? `x₀ · #${s.step}` : s.prompt || `step ${s.step}`}
                             {typeof s.loss === 'number' ? ` · ${s.loss.toFixed(3)}` : s.input_image ? ' · I/O' : ''}
                           </span>
                         </button>
@@ -1829,6 +1837,12 @@ export function TelemetryDock({
       {/* Sample Transformation Timeline Lightbox (Input -> Output + Prompt + Prev/Next Step) */}
       {timelineIdx !== null && samples[timelineIdx] && (() => {
         const cur = samples[timelineIdx];
+        const legacyX0 = cur.prompt === LEGACY_X0_LABEL;
+        const predictedX0 = isPredictedX0(cur);
+        const stepMetric = legacyX0 ? metrics.find((metric) => metric.step === cur.step) : undefined;
+        const prompt = legacyX0
+          ? stepMetric?.step_samples?.find((sample) => sample.path === stepMetric.sample_path)?.caption
+          : cur.prompt;
         const hasPrev = timelineIdx > 0;
         const hasNext = timelineIdx < samples.length - 1;
         return (
@@ -1943,7 +1957,7 @@ export function TelemetryDock({
                         <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
                           <img
                             src={
-                              cur.sample_path
+                              cur.sample_path && !predictedX0
                                 ? `/api/dataset/image?path=${encodeURIComponent(cur.sample_path)}&max_size=768`
                                 : cur.image
                             }
@@ -1970,13 +1984,13 @@ export function TelemetryDock({
                   );
                 })()}
 
-                {cur.prompt && (
+                {(prompt || predictedX0) && (
                   <div className="shrink-0 rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-1">
                     <span className="text-[10px] font-mono uppercase tracking-wider text-violet-300 font-semibold">
-                      Prompt / Caption
+                      {t(predictedX0 ? 'samples.training_caption' : 'telemetry.prompt_caption')}
                     </span>
                     <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-wrap max-h-24 overflow-y-auto">
-                      {cur.prompt}
+                      {prompt || t('samples.no_training_caption')}
                     </p>
                   </div>
                 )}
@@ -2045,13 +2059,13 @@ export function TelemetryDock({
               <div className="shrink-0 rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-violet-300 font-semibold">
-                    Prompt / Caption (.txt)
+                    {t('samples.training_caption')}
                   </span>
-                  {artifactInfo?.caption && (
+                  {sampleLightbox.caption && (
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard?.writeText(artifactInfo.caption);
+                        navigator.clipboard?.writeText(sampleLightbox.caption!);
                         setCopiedPrompt(true);
                         setTimeout(() => setCopiedPrompt(false), 1500);
                       }}
@@ -2063,8 +2077,14 @@ export function TelemetryDock({
                   )}
                 </div>
                 <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-wrap max-h-28 overflow-y-auto">
-                  {artifactInfo ? (artifactInfo.caption || '(No .txt caption found for this sample)') : 'Loading artifact metadata...'}
+                  {sampleLightbox.caption || t('samples.no_training_caption')}
                 </p>
+                {artifactInfo?.caption && artifactInfo.caption !== sampleLightbox.caption && (
+                  <details className="text-[11px] text-slate-400">
+                    <summary className="cursor-pointer">{t('samples.file_caption')}</summary>
+                    <p className="mt-1 max-h-20 overflow-y-auto whitespace-pre-wrap">{artifactInfo.caption}</p>
+                  </details>
+                )}
               </div>
               <div className="text-[10px] font-mono text-slate-500 break-all">{sampleLightbox.path}</div>
             </div>

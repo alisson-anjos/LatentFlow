@@ -1,4 +1,12 @@
 {
+  "samples.training_caption": "Training caption",
+  "samples.no_training_caption": "No training caption was recorded for this sample.",
+  "samples.file_caption": "File caption (.txt)",
+  "node.preview_both": "Both",
+  "node.preview_inputs": "Inputs",
+  "node.preview_off": "Off",
+  "samples.view_references": "View references",
+  "samples.step_references": "Step {step} · Training references",
   "references.training": "Training references",
   "references.training_help": "Set the reference media and order in Dataset Loader. The backbone uses the references provided for each target.",
   "references.validation": "Validation references",

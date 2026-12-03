@@ -62,6 +62,8 @@ jobs:
   prune-old-images:
     needs: build-and-publish
     runs-on: ubuntu-latest
+    # Cleanup permissions can differ from publish permissions on an existing GHCR package.
+    continue-on-error: true
     steps:
       - name: Keep only the latest 3 container image versions in GHCR
         uses: actions/delete-package-versions@v5

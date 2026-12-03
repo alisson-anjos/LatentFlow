@@ -6,10 +6,16 @@ The Dataset Loader asks four things, in order, in its **Training data** panel: w
 which folders play which part, and where the captions come from. Everything it sets is an ordinary setting of the
 node, so "Show these as plain settings" shows the same values.
 
-The Dataset Loader card lists the target and its matching Inputs in folder order. Hover over a label
-to see its file name, or select **Open preview** to compare the media side by side. During training,
-the card updates to the current item. The dialog shows image thumbnails, still frames for video,
-and file names for audio.
+The Dataset Loader card shows the current target and matching Inputs as live thumbnails in folder
+order. Use its preview controls to show both, only the target, only the inputs, or neither. Video
+inputs show a still frame and audio inputs show the file name.
+
+In the telemetry chart, click a step to pin it and select **View references** beside a target file.
+The dialog shows that target and the original reference files recorded for it, including when a
+batch contains multiple targets. Runs recorded before step references were saved have no reference link.
+Opening a target shows the training caption saved for the selected step when available. The file's
+`.txt` caption is shown separately if it differs. A predicted x₀ preview in the sample timeline
+uses the recorded training caption below the image.
 
 For models that support reference conditioning, configure the training inputs and their order in
 the Dataset Loader. Connect its guide output to the VAE Encoder's guide input. The backbone uses
