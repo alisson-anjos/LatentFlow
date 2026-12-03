@@ -420,5 +420,6 @@
   "Grad Checkpoint Mode": "梯度检查点模式",
   "Factor / Block Size": "因子 / 块大小",
   "Decompose Both Factors": "分解两个因子",
-  "Weight Decomposition (DoRA)": "权重分解 (DoRA)"
+  "Weight Decomposition (DoRA)": "权重分解 (DoRA)",
+  "Default Caption": "默认描述"
 }

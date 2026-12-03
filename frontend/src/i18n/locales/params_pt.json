@@ -420,5 +420,6 @@
   "Grad Checkpoint Mode": "Modo de Grad Checkpointing",
   "Factor / Block Size": "Fator / Tamanho do bloco",
   "Decompose Both Factors": "Decompor os dois fatores",
-  "Weight Decomposition (DoRA)": "Decomposição de peso (DoRA)"
+  "Weight Decomposition (DoRA)": "Decomposição de peso (DoRA)",
+  "Default Caption": "Legenda padrão"
 }

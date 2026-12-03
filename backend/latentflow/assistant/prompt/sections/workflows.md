@@ -11,5 +11,13 @@
 - "Do not start the training" means: do not call start_run. Never turn on simulation_mode for that: it fakes training.
 - When told roughly where a dataset is, use find_data, confirm counts and captions, and set the loader's source to it
   (local folders also need source_type local_folder).
+- Reference and edit data: put the targets in source_uri, list one folder per reference in guide_folder (comma
+  separated, in order: <Picture 1>, <Picture 2>…; video references are <Video N>, sounds <Audio N>) and set guide_mode
+  multi_control_folders. Files pair by name across folders. A folder whose name starts with 'guide' is a guide latent
+  on the video timeline (V2V), not a reference. FL2VA takes its frames from each clip: guide_mode
+  first_last_video_frames and no folders. First frame only (I2V) is not trainable yet.
+- Captions: caption_mode same_name_txt reads 001.txt for 001.png; default_caption fills items without one;
+  caption_mode fixed_text gives every item default_caption. A video training accepts pictures as one-frame clips:
+  modality mixed. Point people to docs/DATASETS.md for layouts.
 - Match memory settings to the GPU (studio_status): there are low memory templates. Say what each choice costs.
 - Check disk space before anything that downloads a model.
