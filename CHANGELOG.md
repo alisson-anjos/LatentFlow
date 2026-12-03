@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.8]
+
+### Fixed
+- Native training now writes requested manual checkpoints at a completed step and logs when the save finishes.
+- A checkpoint request for a missing tab no longer affects other runs.
+
 ## [1.0.7]
 
 ### Changed
