@@ -10,7 +10,7 @@ class DatasetLoaderNode(BaseNode):
         category="Data",
         icon="database",
         accent="#38bdf8",
-        description="Loads Image, Video, or Mixed (Image + Video) datasets from Local Folder, Hugging Face, Zip, or Google Drive with dynamic caption/guide discovery and live path validation.",
+        description="Loads image, video or mixed (image + video) datasets from a folder or Hugging Face, with captions and reference or guide folders paired by file name.",
         inputs=[],
         outputs=[
             PortSpec(id="media", label="Target Media", port_type=PortType.MEDIA_BATCH),

@@ -73,12 +73,21 @@ export async function importFiles(dropped: DroppedFile[]): Promise<ImportedSourc
   const send = ({ file, dir }: DroppedFile) =>
     uploadFile(file, dir ? `${root}/${safeDir(dir)}` : root, { onBytes: transfer.advance });
   try {
+    if (usable.length === 1 && ZIP.test(usable[0].file.name)) {
+      // datasets are always folders: the zip is unpacked where it lands and the loader points at that folder
+      const { file } = usable[0];
+      const folder = await uploadFile(file, `${root}/${safeDir(file.name.replace(/\.zip$/i, ''))}`, {
+        extractZip: true,
+        onBytes: transfer.advance,
+        onServerWork: transfer.extracting,
+      });
+      return { nodeType: 'dataset_loader', params: { source_type: 'local_folder', source_uri: folder, modality: 'mixed' }, summary: file.name };
+    }
     if (usable.length === 1) {
       const { file } = usable[0];
       const path = await send(usable[0]);
       if (IMAGE.test(file.name)) return { nodeType: 'load_image', params: { image_path: path }, summary: file.name };
       if (VIDEO.test(file.name)) return { nodeType: 'load_video', params: { video_path: path }, summary: file.name };
-      if (ZIP.test(file.name)) return { nodeType: 'dataset_loader', params: { source_type: 'zip_archive', source_uri: path }, summary: file.name };
       return { nodeType: 'load_text', params: { text_source: 'file_path', file_path: path }, summary: file.name };
     }
     for (const item of usable) await send(item);

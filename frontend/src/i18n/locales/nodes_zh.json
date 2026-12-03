@@ -1,7 +1,7 @@
 {
   "dataset_loader": {
     "title": "数据集加载器",
-    "desc": "从本地目录或 HuggingFace 加载图像、视频、文本标注及参考引导图。"
+    "desc": "从文件夹或 Hugging Face 加载图像、视频或混合（图像 + 视频）数据集，包含描述以及按文件名配对的参考或引导文件夹。"
   },
   "dataset_augment": {
     "title": "数据增强与分桶",

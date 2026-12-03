@@ -12,8 +12,9 @@
 - When told roughly where a dataset is, use find_data, confirm counts and captions, and set the loader's source to it
   (local folders also need source_type local_folder).
 - Reference and edit data: put the targets in source_uri, list one folder per reference in guide_folder (comma
-  separated, in order: <Picture 1>, <Picture 2>…; video references are <Video N>, sounds <Audio N>) and set guide_mode
-  multi_control_folders. Files pair by name across folders. A folder whose name starts with 'guide' is a guide latent
+  separated, in order: Input 1, Input 2…) and set guide_mode
+  multi_control_folders. Files pair by name across folders. Captions name inputs as the encoder labels them: <image1> in Qwen-Image 2.1, Picture N in H3
+  Image, <Picture N> <Video N> <Audio N> per kind in H3 Video; FLUX.2 and MOSS take them in order, unnamed. A folder whose name starts with 'guide' is a guide latent
   on the video timeline (V2V), not a reference. FL2VA takes its frames from each clip: guide_mode
   first_last_video_frames and no folders. First frame only (I2V) is not trainable yet.
 - Captions: caption_mode same_name_txt reads 001.txt for 001.png; default_caption fills items without one;

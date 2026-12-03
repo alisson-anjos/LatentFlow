@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, FolderOpen, Loader2, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, FolderOpen, Loader2, Plus, Upload, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 
 /** Dataset Loader settings this editor writes; the inspector hides them while it shows the editor. */
@@ -32,7 +32,6 @@ const TASKS: Task[] = [
 const SOURCES = [
   { id: 'local_folder', key: 'layout.source_local' },
   { id: 'huggingface', key: 'layout.source_hf' },
-  { id: 'zip_archive', key: 'layout.source_zip' },
 ] as const;
 
 const IMAGE = /\.(png|jpe?g|webp|bmp|gif|tiff?)$/i;
@@ -61,7 +60,37 @@ async function inspect(path: string): Promise<FolderInfo> {
   return { kind: files ? kind : null, files: counts.reduce((sum, [, n]) => sum + n, 0), pictures: count(IMAGE), videos: count(VIDEO), slots: (body.dirs || []).length };
 }
 
+/**
+ * How each model's text encoder labels the inputs it is given, so a caption can point at them. Taken from the
+ * encoders themselves: Qwen-Image 2.1 writes <image1>, MiniMax-H3 Image "Picture 1", MiniMax-H3 Video numbers
+ * pictures, clips and sounds apart; FLUX.2 Klein and MOSS-Image add no label.
+ */
+type Naming = 'qwen_image' | 'h3_image' | 'h3_video' | 'none';
+function namingFor(family: string | undefined): Naming {
+  if (family === 'Qwen-Image-2.1') return 'qwen_image';
+  if (family === 'MiniMax-H3') return 'h3_image';
+  if (family === 'MiniMax-H3-Video') return 'h3_video';
+  return 'none';
+}
+function captionName(naming: Naming, kind: Kind, index: number, ofKind: number): string {
+  if (naming === 'qwen_image') return `<image${index}>`;
+  if (naming === 'h3_image') return `Picture ${index}`;
+  if (naming === 'h3_video') return `<${kind} ${ofKind}>`;
+  return '';
+}
+
+interface Upload {
+  name: string;
+  setName: (name: string) => void;
+  start: () => void;
+  busy: boolean;
+  status: string | null;
+}
+
 interface Props {
+  /** model family of the workflow's backbone, which decides how captions name the inputs */
+  family?: string;
+  upload: Upload;
   params: Record<string, unknown>;
   onChange: (key: string, value: unknown) => void;
   /** opens the workspace folder picker; the chosen folder comes back as ./workspace/... */
@@ -74,7 +103,7 @@ interface Props {
  * The data a training needs, asked in order: where it is, what is trained, which folders play which part, and the
  * captions. Writes the Dataset Loader's own settings, which stay editable as plain settings.
  */
-export function DatasetLayout({ params, onChange, pickFolder, showingFields, onToggleFields }: Props) {
+export function DatasetLayout({ params, onChange, pickFolder, showingFields, onToggleFields, family, upload }: Props) {
   const { t } = useI18n();
   const source = String(params.source_type ?? 'local_folder');
   const target = String(params.source_uri ?? '');
@@ -163,16 +192,21 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
     }
   };
 
-  // <Picture N>, <Video N>, <Audio N> are numbered per kind, in folder order; guide folders are not named in prompts
+  // every input is "Input N"; MiniMax-H3 also names them in captions (Picture N, or <Picture N> <Video N> <Audio N>
+  // per kind in video), shown beside it. Guide folders are never named.
+  const naming = namingFor(family);
   const labels = useMemo(() => {
     const seen: Record<Kind, number> = { Picture: 0, Video: 0, Audio: 0 };
+    let input = 0;
     return refs.map((p) => {
-      if (task.modality === 'video' && isGuide(p)) return t('layout.guide');
+      if (task.modality === 'video' && isGuide(p)) return { label: t('layout.guide'), caption: '' };
+      input += 1;
       const kind = info[p]?.kind ?? (task.modality === 'video' ? task.adds ?? 'Picture' : 'Picture');
       seen[kind] += 1;
-      return `<${kind} ${seen[kind]}>`;
+      const caption = captionName(naming, kind, input, seen[kind]);
+      return { label: t('layout.input', { n: input }), caption };
     });
-  }, [refs, info, task, t]);
+  }, [refs, info, task, t, naming]);
 
   const setRef = (index: number, path: string) => write(target, refs.map((r, i) => (i === index ? path : r)));
   const removeRef = (index: number) => write(target, refs.filter((_, i) => i !== index));
@@ -227,7 +261,7 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
     <div className="p-3 rounded-xl bg-violet-500/5 border border-violet-500/30 space-y-3.5">
       <div className="space-y-1.5">
         {step(1, t('layout.where'))}
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-2 gap-1">
           {SOURCES.map((s) => (
             <button
               key={s.id}
@@ -240,6 +274,29 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
             </button>
           ))}
         </div>
+        {source === 'local_folder' && (
+          <div className="flex items-center gap-1.5 pt-0.5">
+            <span className="text-[10px] text-slate-500 shrink-0">{t('layout.or_upload')}</span>
+            <input
+              id="layout-upload-name"
+              value={upload.name}
+              onChange={(e) => upload.setName(e.target.value)}
+              placeholder="dataset_name"
+              className="flex-1 min-w-0 rounded-md bg-slate-950 border border-slate-700 px-1.5 py-0.5 text-[10.5px] font-mono text-slate-200"
+              aria-label={t('layout.upload_name')}
+            />
+            <button
+              type="button"
+              disabled={upload.busy}
+              onClick={upload.start}
+              className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-violet-500/50 text-[10.5px] text-violet-200 hover:bg-violet-500/15 cursor-pointer disabled:opacity-50"
+            >
+              <Upload className="w-3 h-3" />
+              {upload.busy ? t('fm.uploading') : t('layout.upload')}
+            </button>
+          </div>
+        )}
+        {source === 'local_folder' && upload.status && <div className="text-[10px] font-mono text-violet-200 break-all">{upload.status}</div>}
         {source === 'huggingface' && (
           <input
             id="layout-hf"
@@ -251,19 +308,7 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
           />
         )}
         {source === 'zip_archive' && (
-          <div className="flex gap-1.5">
-            <input
-              id="layout-zip"
-              value={target}
-              onChange={(e) => onChange('source_uri', e.target.value)}
-              placeholder="./workspace/uploads/dataset.zip or https://…/dataset.zip"
-              className="flex-1 min-w-0 rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-[11px] font-mono text-slate-200"
-              aria-label={t('layout.source_zip')}
-            />
-            <button type="button" onClick={() => pickFolder(target || './workspace', (p) => onChange('source_uri', p), 'file')} className="shrink-0 px-2 rounded-lg border border-slate-700 text-violet-300 cursor-pointer" aria-label={t('layout.choose')}>
-              <FolderOpen className="w-3 h-3" />
-            </button>
-          </div>
+          <p className="text-[10.5px] text-amber-300">{t('layout.zip_legacy')}</p>
         )}
       </div>
 
@@ -318,7 +363,10 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
           {task.conditioning === 'folders' &&
             refs.map((path, i) => (
               <div key={`${path}-${i}`} className="flex items-center gap-1.5">
-                <span className="w-[74px] shrink-0 text-[10.5px] font-mono text-violet-200 truncate" title={labels[i]}>{labels[i]}</span>
+                <span className="w-[74px] shrink-0 flex flex-col leading-tight" title={labels[i].caption ? t('layout.caption_name', { name: labels[i].caption }) : undefined}>
+                  <span className="text-[10.5px] font-mono text-violet-200 truncate">{labels[i].label}</span>
+                  {labels[i].caption && <span className="text-[9px] font-mono text-slate-500 truncate">{labels[i].caption}</span>}
+                </span>
                 {folderButton(path, (p) => setRef(i, p))}
                 <div className="flex items-center shrink-0">
                   <button type="button" disabled={i === 0} onClick={() => moveRef(i, -1)} className="p-1 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer" aria-label={t('layout.up')}>
@@ -344,6 +392,7 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
             </button>
           )}
           {task.conditioning === 'folders' && <p className="text-[10px] text-slate-500">{t(task.id === 'v2v' ? 'layout.guide_note' : 'layout.pairing_note')}</p>}
+          {task.conditioning === 'folders' && <p className="text-[10px] text-slate-500">{t(`layout.naming_${naming}`)}</p>}
         </div>
       )}
 

@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-03
+
+### Changed
+- Training data panel: the upload sits in step 1 and unpacks into a folder; references are Input 1, Input 2… with the name each model's encoder uses in captions (Qwen-Image 2.1 <imageN>, MiniMax-H3 Image Picture N, H3 Video <Picture N> <Video N> <Audio N>); datasets are always folders (Zip is no longer offered; old zip workflows are told to extract); the loop cursor only shows when used.
+- Dropping a .zip on the canvas unpacks it and points a Dataset Loader at the folder.
+
 ### Added
 - Dataset Loader 'Training data' panel: where the data is, the task (T2I, Edit/R2I, T2V, FL2V, R2V, V2V, A2V), target and reference folders picked from the workspace (or filled from a folder's subfolders), and captions; mixed image and video datasets are detected. Opening a saved workflow changes nothing.
 - Default Caption, and the caption formats 'fixed_text' (one caption for every item) and 'folder_trigger' (which did nothing before).

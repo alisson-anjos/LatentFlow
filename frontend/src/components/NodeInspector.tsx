@@ -14,7 +14,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
-  UploadCloud,
   X,
   XCircle,
 } from 'lucide-react';
@@ -782,6 +781,14 @@ export function NodeInspector({
 
             {spec.type === 'dataset_loader' && (
               <DatasetLayout
+                family={graphFamily}
+                upload={{
+                  name: uploadName,
+                  setName: setUploadName,
+                  start: () => uploadInputRef.current?.click(),
+                  busy: uploading,
+                  status: uploadStatus,
+                }}
                 showingFields={showLayoutFields}
                 onToggleFields={() => setShowLayoutFields((v) => !v)}
                 params={params}
@@ -792,63 +799,40 @@ export function NodeInspector({
               />
             )}
 
-            {/* Cloud Pod / Browser Dataset Uploader for Dataset Loader */}
+            {/* the upload lives in the Training data panel; this input is what its button opens */}
             {spec.type === 'dataset_loader' && (
-              <div className="p-3 rounded-xl bg-sky-500/5 border border-sky-500/30 space-y-2">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-300">
-                  <UploadCloud className="w-3.5 h-3.5" />
-                  <span>Upload Dataset to Pod / Local</span>
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={uploadName}
-                    onChange={(e) => setUploadName(e.target.value)}
-                    placeholder="dataset_name"
-                    className="flex-1 min-w-0 rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-[11px] font-mono text-slate-200"
-                  />
-                  <button
-                    type="button"
-                    disabled={uploading}
-                    onClick={() => uploadInputRef.current?.click()}
-                    className="shrink-0 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
-                  >
-                    {uploading ? t('fm.uploading') : t('upload.select')}
-                  </button>
-                  <input
-                    ref={uploadInputRef}
-                    type="file"
-                    multiple
-                    accept=".zip,.png,.jpg,.jpeg,.webp,.mp4,.webm,.mov,.txt,.json,.jsonl"
-                    className="hidden"
-                    onChange={(e) => {
-                      handleDatasetUpload(e.target.files);
-                      e.target.value = '';
-                    }}
-                  />
-                </div>
-                {uploadStatus && (
-                  <div className="text-[10px] font-mono text-sky-200 break-all">{uploadStatus}</div>
-                )}
+              <input
+                ref={uploadInputRef}
+                type="file"
+                multiple
+                accept=".zip,.png,.jpg,.jpeg,.webp,.mp4,.webm,.mov,.wav,.mp3,.flac,.txt,.json,.jsonl"
+                className="hidden"
+                onChange={(e) => {
+                  handleDatasetUpload(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+            )}
 
-                <div className="pt-2 border-t border-sky-500/20 flex items-center justify-between gap-2">
-                  <div className="text-[10px] font-mono text-slate-300">
-                    Loop Cursor:{' '}
-                    <span className="text-sky-300 font-semibold">
-                      {cursorInfo ? `${cursorInfo.cursor}${cursorInfo.total > 0 ? ` / ${cursorInfo.total}` : ''}` : '0'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={resettingCursor}
-                    onClick={handleResetCursor}
-                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-medium text-amber-300 cursor-pointer disabled:opacity-50"
-                    title="Reset persisted folder iteration cursor back to index 0"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>{resettingCursor ? 'Resetting...' : 'Reset Loop Cursor'}</span>
-                  </button>
+            {/* the loop cursor only matters when the loader remembers where it stopped */}
+            {spec.type === 'dataset_loader' && (params.iteration_mode === 'continuous_loop' || Boolean(params.resume_cursor)) && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-800 bg-slate-900/60">
+                <div className="text-[10.5px] font-mono text-slate-300">
+                  {t('layout.cursor')}{' '}
+                  <span className="text-violet-300 font-semibold">
+                    {cursorInfo ? `${cursorInfo.cursor}${cursorInfo.total > 0 ? ` / ${cursorInfo.total}` : ''}` : '0'}
+                  </span>
                 </div>
+                <button
+                  type="button"
+                  disabled={resettingCursor}
+                  onClick={handleResetCursor}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-medium text-amber-300 cursor-pointer disabled:opacity-50"
+                  title={t('layout.cursor_reset_hint')}
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>{t('layout.cursor_reset')}</span>
+                </button>
               </div>
             )}
 

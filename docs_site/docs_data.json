@@ -1,5 +1,5 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "node_count": 92,
   "template_count": 32,
   "nodes": [
@@ -1527,7 +1527,7 @@
       "title": "Dataset Loader",
       "category": "Data",
       "accent": "#38bdf8",
-      "description": "Loads Image, Video, or Mixed (Image + Video) datasets from Local Folder, Hugging Face, Zip, or Google Drive with dynamic caption/guide discovery and live path validation.",
+      "description": "Loads image, video or mixed (image + video) datasets from a folder or Hugging Face, with captions and reference or guide folders paired by file name.",
       "implemented": true,
       "inputs": [],
       "outputs": [
