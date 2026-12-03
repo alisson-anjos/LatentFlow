@@ -16,7 +16,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LATENTFLOW_AUTH_ENABLED=true \
     LATENTFLOW_DB_PATH=/app/workspace/latentflow.db
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# the CUDA apt repository is not needed (PyTorch wheels carry CUDA) and its mirror breaks builds when out of sync
+RUN rm -f /etc/apt/sources.list.d/cuda*.list /etc/apt/sources.list.d/nvidia*.list && apt-get update && apt-get install -y --no-install-recommends \
     python3.12 python3.12-venv python3-pip curl git ca-certificates ffmpeg libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/* \
     && curl -LsSf https://astral.sh/uv/install.sh | sh

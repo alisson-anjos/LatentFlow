@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-03
+
+### Fixed
+- Docker build: no longer uses NVIDIA's CUDA apt repository, whose out-of-sync mirror broke the v1.0.3 build.
+
 ## [1.0.3] - 2026-12-03
 
 ### Changed
