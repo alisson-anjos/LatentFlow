@@ -1,0 +1,67 @@
+# The in-app assistant
+
+> Back to [Documentation Index](./INDEX.md)
+
+A small orb on the canvas that opens a chat. It knows the studio, works it through tools and answers in the language
+you write in. It is optional: switch it off in its settings or in Studio Settings. Training never depends on it.
+
+## Setting it up
+
+Open the orb, then the settings button.
+
+| Setting | Meaning |
+| :--- | :--- |
+| Provider | Ollama, LM Studio, OpenAI, Claude, native Qwen3-VL, or optional Transformers inference (including Qwen3.5). Keys and addresses for remote providers are set under **Integrations**, which has a "How to set this up" note with the official page for each |
+| Model | Picked from the provider's own list, or typed |
+| History | One conversation per workflow tab, or one for everything |
+| Approvals | Ask before every change (default); change workflows without asking but ask for the rest; approve everything |
+| Let it look at pictures | Dataset images, run samples and workflow drawings are sent to the chosen model |
+| Research tools | Papers, models, code and web pages. Queries leave your machine |
+| **Hugging Face MCP** | Enabled by default (`https://huggingface.co/mcp`): lets the assistant list/inspect your public or private Hugging Face datasets and models using the `HF_TOKEN` from **Integrations** |
+
+For Transformers inference, install `pip install -e '.[inference]'` from `backend/`. This option loads lazily and keeps
+`trust_remote_code=False`. The native provider remains available; training never uses this optional backend.
+
+## What it can do
+
+| Tools | Needs approval |
+| :--- | :--- |
+| Read node types, templates, tabs; whole workflow as JSON (hidden defaults included); validate | no |
+| Draw a workflow with the problem nodes outlined; look at dataset pictures and run samples | no (pictures must be allowed) |
+| Create a workflow from a template, change settings of a tab, organise it, show a hand built one | yes |
+| Find datasets, browse and read workspace files; GPU and disk status; run history and logs | no |
+| Write a file, start or stop a run | yes |
+| arXiv, Hugging Face Papers and Hub, GitHub, read a public page, web search (SearXNG, Brave, Tavily, Google) | no (research must be enabled) |
+| Built-in Hugging Face MCP (`hf_whoami`, `hf_fs`, `hub_repo_details`) | no for read-only tools (enabled by default) |
+
+An action that could only fail (unknown node, unknown setting, a value that is not an option) is returned to the
+model to correct before you are asked anything. It will not switch on simulation mode unless you ask for a demo.
+
+"Approve everything" lets it start runs, write files and use external tools without asking, including after reading
+web pages or papers, whose text could try to steer it.
+
+## External MCP servers
+
+Open **Assistant settings → MCP Servers** to manage built-in (`huggingface`) and remote HTTP MCP servers directly in the UI (tokens are masked and stored in SQLite; only `http://` / `https://` URLs are allowed from the UI).
+
+For local `stdio` servers (`npx`, Python commands), edit `workspace/assistant_mcp.json` on disk (read from disk only so local shell commands cannot be injected from the browser):
+
+```json
+{
+  "servers": [
+    {"name": "papers", "command": ["npx", "some-mcp-server"], "env": {}, "read_only": true},
+    {"name": "remote_tool", "url": "https://example.com/mcp", "headers": {"Authorization": "Bearer ..."}, "read_only": true}
+  ]
+}
+```
+
+Tools of a server not marked `read_only` (and not advertising `readOnlyHint: true` when trusted) wait for approval.
+
+## What has been tested
+
+End to end with OpenAI models. Claude, Ollama, LM Studio, the local Qwen3-VL provider, web search with a key and a
+real external MCP server have automated tests against stand-ins at most, not against the real service.
+
+## Code
+
+`backend/latentflow/assistant/`: `mcp/` (modular MCP client: `types.py`, `transports.py` HTTP/stdio, `registry.py` built-in/SQLite/disk, `adapter.py`), `providers/` (one adapter per service), `tools/` (one module per concern), `prompt/` (written sections plus a catalogue generated from the registry), `conversation/` (loop, approvals, history). Interface in `frontend/src/components/assistant/` (`McpServersPanel.tsx` for MCP management).

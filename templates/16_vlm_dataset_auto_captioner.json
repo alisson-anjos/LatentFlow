@@ -1,0 +1,95 @@
+{
+  "id": "vlm-dataset-auto-captioner",
+  "name": "VLM Dataset Auto-Captioner (Images & Video → .txt)",
+  "model_family": "Dataset Tools",
+  "modality": "mixed",
+  "badge": "VLM Auto-Caption",
+  "tags": [
+    "VLM",
+    "Auto-Caption",
+    "Images",
+    "Video Frames",
+    "Ollama",
+    "Gemini",
+    "OpenAI"
+  ],
+  "description": "Inspects every image or sampled frames of every video in a folder using a Local VLM (Ollama / LM Studio / vLLM) or Cloud API (Gemini / OpenAI / Claude) with your custom prompt template, and saves .txt captions + metadata.jsonl directly to disk.",
+  "nodes": [
+    {
+      "id": "ds_cap",
+      "type": "dataset_loader",
+      "position": {
+        "x": 60,
+        "y": 160
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/raw_media",
+        "modality": "mixed",
+        "caption_mode": "vlm_auto",
+        "batch_size": 1,
+        "iteration_mode": "all_once"
+      }
+    },
+    {
+      "id": "vlm_cap",
+      "type": "vlm_critic",
+      "position": {
+        "x": 440,
+        "y": 160
+      },
+      "params": {
+        "role": "auto_captioner",
+        "provider": "local_native",
+        "model_name": "Qwen/Qwen3-VL-4B-Instruct",
+        "trigger_prefix": "",
+        "video_frames_to_sample": 4,
+        "rubric": "Write a concise, highly descriptive training caption in natural English. Describe the main subject, clothing, expression, pose, camera angle, lighting, environment, and action/motion if it is a video. Do not include meta-phrases like 'This image shows'. Output only the caption."
+      }
+    },
+    {
+      "id": "save_cap",
+      "type": "save_to_disk",
+      "position": {
+        "x": 820,
+        "y": 160
+      },
+      "params": {
+        "output_dir": "./workspace/datasets/raw_media",
+        "save_format": "raw_text_only",
+        "json_filename": "metadata.jsonl",
+        "overwrite_existing": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "c1",
+      "source": "ds_cap",
+      "sourceHandle": "media",
+      "target": "vlm_cap",
+      "targetHandle": "media"
+    },
+    {
+      "id": "c2",
+      "source": "ds_cap",
+      "sourceHandle": "text",
+      "target": "vlm_cap",
+      "targetHandle": "text"
+    },
+    {
+      "id": "c3",
+      "source": "vlm_cap",
+      "sourceHandle": "media",
+      "target": "save_cap",
+      "targetHandle": "media"
+    },
+    {
+      "id": "c4",
+      "source": "vlm_cap",
+      "sourceHandle": "text",
+      "target": "save_cap",
+      "targetHandle": "text"
+    }
+  ]
+}

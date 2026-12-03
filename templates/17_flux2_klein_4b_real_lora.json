@@ -1,0 +1,231 @@
+{
+  "id": "flux2_klein_4b_real_lora",
+  "name": "FLUX.2 Klein 4B LoRA — Real Training",
+  "description": "Trains a LoRA on the public dog example dataset (5 images) with LatentFlow's pure PyTorch FLUX.2. Needs a 16 GB+ GPU and downloads the FLUX.2 Klein base 4B files on first run.",
+  "model_family": "FLUX.2 Klein",
+  "modality": "image",
+  "badge": "Real training",
+  "tags": [
+    "FLUX.2",
+    "LoRA",
+    "Real Training"
+  ],
+  "vram": "16 GB+",
+  "nodes": [
+    {
+      "id": "ds_min",
+      "type": "dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 180
+      },
+      "params": {
+        "source_type": "huggingface",
+        "source_uri": "diffusers/dog-example",
+        "modality": "image",
+        "resolution": "512x512",
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 1,
+        "trigger_word": "a photo of sks dog",
+        "iteration_mode": "all_once"
+      }
+    },
+    {
+      "id": "te_min",
+      "type": "text_encoder",
+      "position": {
+        "x": 400,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
+        "quantization": "bf16",
+        "cache_embeddings": true
+      }
+    },
+    {
+      "id": "vae_min",
+      "type": "vae_encoder",
+      "position": {
+        "x": 400,
+        "y": 366
+      },
+      "params": {
+        "vae_type": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "vae_dtype": "bf16",
+        "tiling": true
+      }
+    },
+    {
+      "id": "lora_min",
+      "type": "lora_adapter",
+      "position": {
+        "x": 760,
+        "y": 40
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 16,
+        "alpha": 16,
+        "target_modules": "",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit_min",
+      "type": "dit_model",
+      "position": {
+        "x": 760,
+        "y": 320
+      },
+      "params": {
+        "architecture": "FLUX.2-Klein-4B",
+        "model_source": "huggingface_auto",
+        "quantization": "none (bf16)",
+        "gradient_checkpointing": true,
+        "model_id": "black-forest-labs/FLUX.2-klein-base-4B"
+      }
+    },
+    {
+      "id": "loss_min",
+      "type": "custom_loss",
+      "position": {
+        "x": 1120,
+        "y": 120
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "mse(pred, target)"
+      }
+    },
+    {
+      "id": "opt_min",
+      "type": "optimizer",
+      "position": {
+        "x": 1120,
+        "y": 483
+      },
+      "params": {
+        "optimizer_type": "AdamW",
+        "learning_rate": 0.0002,
+        "weight_decay": 0.01
+      }
+    },
+    {
+      "id": "tr_min",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1480,
+        "y": 220
+      },
+      "params": {
+        "max_steps": 500,
+        "precision": "bf16",
+        "grad_accum": 1,
+        "save_every_steps": 250,
+        "output_dir": "./workspace/runs",
+        "output_name": "flux2_dog_lora",
+        "sample_every": 125,
+        "simulation_mode": false
+      }
+    },
+    {
+      "id": "sampler",
+      "type": "sample_generator",
+      "position": {
+        "x": 1480,
+        "y": 624
+      },
+      "params": {
+        "test_prompts": "a photo of sks dog sitting on a red sofa",
+        "inference_steps": 28,
+        "cfg_scale": 4.0,
+        "seed": 7,
+        "fixed_seed": true,
+        "sample_resolution": "512x512",
+        "negative_prompt": "",
+        "sample_every_n_steps": 100
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "m1",
+      "source": "ds_min",
+      "sourceHandle": "text",
+      "target": "te_min",
+      "targetHandle": "text"
+    },
+    {
+      "id": "m2",
+      "source": "ds_min",
+      "sourceHandle": "media",
+      "target": "vae_min",
+      "targetHandle": "media"
+    },
+    {
+      "id": "m3",
+      "source": "te_min",
+      "sourceHandle": "conditioning",
+      "target": "dit_min",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "m4",
+      "source": "vae_min",
+      "sourceHandle": "latent",
+      "target": "dit_min",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "m5",
+      "source": "lora_min",
+      "sourceHandle": "lora",
+      "target": "dit_min",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "m6",
+      "source": "dit_min",
+      "sourceHandle": "prediction",
+      "target": "loss_min",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "m7",
+      "source": "vae_min",
+      "sourceHandle": "latent",
+      "target": "loss_min",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "m8",
+      "source": "dit_min",
+      "sourceHandle": "model",
+      "target": "opt_min",
+      "targetHandle": "model"
+    },
+    {
+      "id": "m9",
+      "source": "loss_min",
+      "sourceHandle": "loss",
+      "target": "tr_min",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "m10",
+      "source": "opt_min",
+      "sourceHandle": "optimizer",
+      "target": "tr_min",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "s_model",
+      "source": "dit_min",
+      "sourceHandle": "model",
+      "target": "sampler",
+      "targetHandle": "model"
+    }
+  ]
+}

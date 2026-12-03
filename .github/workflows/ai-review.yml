@@ -1,0 +1,42 @@
+# On demand review: add the label "ai-review" to a pull request.
+# Needs the repository secret ANTHROPIC_API_KEY (each review is billed to that key). Without it the job only says so.
+name: AI review on demand
+
+on:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.label.name == 'ai-review' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    env:
+      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - name: Explain the missing key
+        if: env.HAS_KEY != 'true'
+        run: echo "::warning::Add the ANTHROPIC_API_KEY secret to enable on demand reviews."
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@v1
+        if: env.HAS_KEY == 'true'
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Review pull request #${{ github.event.pull_request.number }} of ${{ github.repository }}.
+            Follow AGENTS.md. Report only problems this pull request introduces, each with a concrete failing case:
+            correctness, plain PyTorch policy, memory and device handling, missing translations, private information.
+            Post the findings as review comments; say so plainly if you found nothing.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"

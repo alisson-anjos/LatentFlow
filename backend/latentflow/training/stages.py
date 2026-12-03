@@ -1,0 +1,68 @@
+"""Tells the UI which node is doing work right now.
+
+Nothing here is decorative: ``enter`` is called by the training loop immediately before the
+corresponding computation, from the worker thread that performs it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Any, Awaitable, Callable
+
+from latentflow.core.types import CompiledPlan
+
+#: stage -> node types that can represent it, most specific first
+STAGES: dict[str, tuple[str, ...]] = {
+    "load_data": ("dataset_loader", "load_image"),
+    "augment": ("dataset_augment",),
+    "encode_image": ("vae_encoder", "latent_cache"),
+    "encode_text": ("text_encoder", "latent_cache"),
+    "load_model": ("dit_model",),
+    "attach_lora": ("lora_adapter", "dit_model"),
+    "timestep": ("noise_scheduler",),
+    "forward": ("dit_model",),
+    "loss": ("custom_loss", "trainer_engine"),
+    "backward": ("dit_model",),
+    "schedule": ("lr_scheduler",),
+    "optimize": ("optimizer", "trainer_engine"),
+    "sample": ("sample_generator", "trainer_engine"),
+    "decode": ("vae_decoder", "sample_generator"),
+    "checkpoint": ("checkpoint_sync", "trainer_engine"),
+}
+
+
+class StageReporter:
+    def __init__(self, loop: asyncio.AbstractEventLoop, plan: CompiledPlan, session: Any,
+                 broadcast: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
+        self._loop, self._session, self._broadcast = loop, session, broadcast
+        by_type: dict[str, str] = {}
+        for node_id, node in plan.nodes_by_id.items():
+            by_type.setdefault(node.type, node_id)
+        self.nodes = {stage: next((by_type[t] for t in types if t in by_type), None) for stage, types in STAGES.items()}
+        self._current: str | None = None
+        self._since = time.perf_counter()
+        self._spent: dict[str, float] = {}
+
+    def _close(self) -> None:
+        now = time.perf_counter()
+        if self._current is not None:
+            self._spent[self._current] = self._spent.get(self._current, 0.0) + (now - self._since) * 1000.0
+        self._since = now
+
+    def drain(self) -> dict[str, float]:
+        """Milliseconds spent per node since the last call."""
+        self._close()
+        spent, self._spent = self._spent, {}
+        return spent
+
+    def enter(self, stage: str, step: int = 0) -> None:
+        """Safe to call from any thread. Stages without a node in the graph are skipped."""
+        node_id = self.nodes.get(stage)
+        if node_id is None or node_id == self._current:
+            return
+        self._close()
+        self._current = node_id
+        event = {"type": "node_pulse", "tab_id": self._session.tab_id, "run_id": self._session.run_id,
+                 "node_id": node_id, "step": step, "stage": stage}
+        asyncio.run_coroutine_threadsafe(self._broadcast(event), self._loop)

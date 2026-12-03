@@ -1,0 +1,370 @@
+{
+  "dataset_loader": {
+    "title": "Carregador de Dataset",
+    "desc": "Carrega imagens, vídeos, legendas (.txt/.json) e pares de referência/guia de pastas locais ou HuggingFace."
+  },
+  "dataset_augment": {
+    "title": "Augmentação & Buckets",
+    "desc": "Aplica flips, recortes, jitter de cor e agrupamento por proporção sem distorcer o dataset."
+  },
+  "dataset_filter": {
+    "title": "Filtro de Dataset",
+    "desc": "Filtra amostras por nota do VLM Critic, resolução mínima ou regras de qualidade."
+  },
+  "bucket_planner": {
+    "title": "Planejador de Buckets",
+    "desc": "Organiza resoluções e durações de vídeo em buckets ideais para evitar OOM e cortes."
+  },
+  "video_frame_extractor": {
+    "title": "Extrator de Frames",
+    "desc": "Extrai frames-chave nítidos de vídeos para criar datasets curados de imagem."
+  },
+  "save_to_disk": {
+    "title": "Salvar em Disco",
+    "desc": "Exporta imagens, vídeos e legendas processados para uma pasta pronta para treino."
+  },
+  "latent_cache": {
+    "title": "Cache de Latents & Embeds",
+    "desc": "Pré-calcula latents do VAE e embeddings de texto em disco para liberar VRAM e acelerar o treino."
+  },
+  "vlm_critic": {
+    "title": "Crítico VLM / LLM",
+    "desc": "Usa modelos de visão/linguagem locais ou na nuvem para avaliar qualidade, gerar legendas ou dar recompensas RL."
+  },
+  "rl_objective": {
+    "title": "Objetivo RL (GRPO/DPO)",
+    "desc": "Otimiza o modelo por preferência ou recompensa (GRPO / DPO) usando sinais do Crítico VLM."
+  },
+  "text_encoder": {
+    "title": "LLM / VLM / Text Encoder",
+    "desc": "Codifica prompts e referências em embeddings de condicionamento (Qwen3-VL, Qwen3, T5, Gemma, CLIP)."
+  },
+  "vae_encoder": {
+    "title": "Encoder VAE",
+    "desc": "Comprime imagens e vídeos do espaço RGB para tensores latentes (com suporte a tiling/slicing)."
+  },
+  "vae_decoder": {
+    "title": "Decoder VAE",
+    "desc": "Reconstrói latents previstos de volta para imagens RGB para visualização durante o treino."
+  },
+  "platos_key": {
+    "title": "Calibrador Plato's Key",
+    "desc": "Alinha o espaço de embeddings de um LLM/VLM doador ao encoder alvo via Procrustes SVD / Ridge + PK-LoRA."
+  },
+  "lora_adapter": {
+    "title": "LoRA / Adapter",
+    "desc": "Injeta matrizes treináveis de baixo rank (LoRA, DoRA, LoHa, LoKr) com exportação direta para ComfyUI."
+  },
+  "dit_model": {
+    "title": "Backbone Generativo (DiT)",
+    "desc": "Modelo principal (MiniMax-H3, FLUX.2 Klein, Qwen-Image, LTX-Video, MOSS) com suporte a Int8-ConvRot, FP8 e Block-Swap."
+  },
+  "tensor_adapter": {
+    "title": "Adaptador de Tensores",
+    "desc": "Projeta canais ou dimensões entre VAEs/encoders diferentes com conector MLP treinável."
+  },
+  "gpu_device": {
+    "title": "GPU / Alvo de Computação",
+    "desc": "Define GPUs, limite de VRAM, TF32 e estratégia single ou multi-GPU."
+  },
+  "kernel_accelerator": {
+    "title": "Acelerador de Atenção & Kernels",
+    "desc": "Seleciona SDPA Flash, FlashAttention-2/3, SageAttention, xFormers e torch.compile com fallback seguro."
+  },
+  "reroute": {
+    "title": "Roteador de Cabo",
+    "desc": "Organiza e redireciona cabos complexos no canvas sem custo computacional."
+  },
+  "custom_loss": {
+    "title": "Loss Customizada",
+    "desc": "Objetivo de difusão/Flow Matching com fórmula matemática editável (MSE, Charbonnier, Huber, L1, SNR)."
+  },
+  "optimizer": {
+    "title": "Otimizador",
+    "desc": "Seleciona entre 12 algoritmos em PyTorch (Automagic, Muon, AdamW8bit, Prodigy, Lion, Adafactor, CAME, SOAP)."
+  },
+  "lr_scheduler": {
+    "title": "Agendador de LR",
+    "desc": "Controla a curva de Learning Rate (Cosine, Warmup, WSD, REX, Linear ou fórmula customizada)."
+  },
+  "trainer_engine": {
+    "title": "Motor de Treinamento",
+    "desc": "Orquestra o loop de treino, precisão BF16, acumulação de gradiente, checkpoints, resume e pose loss."
+  },
+  "noise_scheduler": {
+    "title": "Agendador de Ruído / Timestep",
+    "desc": "Define a distribuição de amostragem de timesteps t (Logit-Normal, Shift 3.0, High/Low-Noise, Beta) com gráfico PDF."
+  },
+  "checkpoint_sync": {
+    "title": "Sincronização de Checkpoints",
+    "desc": "Envia automaticamente os .safetensors salvos para HuggingFace Hub, S3/R2 ou backup local."
+  },
+  "perceptual_loss": {
+    "title": "Loss Perceptual / DINOv3",
+    "desc": "Compara features semânticas multi-escala (DINOv3 / LPIPS) para preservar textura e identidade."
+  },
+  "facial_pose_loss": {
+    "title": "Loss de Rosto / Pose / Mãos",
+    "desc": "Reforça fidelidade facial, expressões e alinhamento corporal usando landmarks (FaceMesh / Pose)."
+  },
+  "loss_mixer": {
+    "title": "Misturador de Losses",
+    "desc": "Combina múltiplas losses (FlowMatch + DINOv3 + Face) com pesos dinâmicos e warmup."
+  },
+  "metrics_monitor": {
+    "title": "Métricas & Tracking",
+    "desc": "Registra loss, grad norm, PSNR, VRAM e temperatura na UI local, W&B ou TensorBoard."
+  },
+  "sample_generator": {
+    "title": "Gerador de Amostras",
+    "desc": "Gera previews periódicos com prompts fixos e imagens de referência para acompanhar a evolução."
+  },
+  "data_preview": {
+    "title": "Inspetor de Dados / Probe",
+    "desc": "Inspeciona shapes, dtypes e previews ao vivo de qualquer cabo conectado no grafo."
+  },
+  "image_metrics": {
+    "title": "Similaridade & Qualidade",
+    "desc": "Mede PSNR, SSIM e similaridade facial/perceptual entre saída gerada e referência."
+  },
+  "trigger_alert": {
+    "title": "Gatilho & Alerta",
+    "desc": "Dispara sons no navegador ou webhooks (Discord/Slack) em eventos de checkpoint, fim ou anomalia."
+  },
+  "load_image": {
+    "title": "Carregar Imagem",
+    "desc": "Carrega um arquivo de imagem (com legenda inline ou .txt pareado) para testes rápidos, referência Guide/Edit, inspeção VLM ou pipelines de imagem única."
+  },
+  "load_video": {
+    "title": "Carregar Vídeo",
+    "desc": "Carrega um único clipe de vídeo (.mp4, .webm, .mov) para testes rápidos, extração de frames, legendagem VLM ou pipelines vídeo-para-vídeo."
+  },
+  "load_text": {
+    "title": "Carregar Texto / Prompt",
+    "desc": "Fornece textos/prompts inline (1 por linha) ou carrega .txt / .json / .jsonl diretamente para Text Encoder, VLM Critic, Plato's Key ou Data Preview."
+  },
+  "image_background": {
+    "title": "Substituir Transparência",
+    "desc": "Compõe imagens transparentes sobre uma cor sólida (ou apenas remove o canal alfa)."
+  },
+  "image_chroma_key": {
+    "title": "Chroma Key",
+    "desc": "Torna transparentes os pixels próximos de uma cor-chave."
+  },
+  "image_extract_channel": {
+    "title": "Extrair Canal",
+    "desc": "Mostra um canal (vermelho, verde, azul, alfa ou luminância) como imagem em tons de cinza."
+  },
+  "image_opacity": {
+    "title": "Opacidade",
+    "desc": "Escala o canal alfa (adiciona um canal alfa se a imagem for opaca)."
+  },
+  "image_brightness_contrast": {
+    "title": "Brilho & Contraste",
+    "desc": "Ajusta brilho e contraste, opcionalmente com variação aleatória."
+  },
+  "image_hue_saturation": {
+    "title": "Matiz & Saturação",
+    "desc": "Rotaciona o matiz e escala a saturação."
+  },
+  "image_levels": {
+    "title": "Níveis",
+    "desc": "Remapeia ponto preto, ponto branco e meios-tons."
+  },
+  "image_auto_contrast": {
+    "title": "Contraste Automático",
+    "desc": "Estica o histograma ignorando uma pequena fração dos pixels mais escuros e mais claros."
+  },
+  "image_invert": {
+    "title": "Inverter Cores",
+    "desc": "Negativo fotográfico."
+  },
+  "image_grayscale": {
+    "title": "Escala de Cinza",
+    "desc": "Remove a cor mantendo três canais."
+  },
+  "image_threshold": {
+    "title": "Limiarização",
+    "desc": "Preto e branco por nível fixo, método de Otsu ou adaptativo à vizinhança."
+  },
+  "image_color_match": {
+    "title": "Igualar Cores",
+    "desc": "Aplica a cada imagem as estatísticas de cor de uma imagem de referência."
+  },
+  "image_add_text": {
+    "title": "Adicionar Texto",
+    "desc": "Escreve uma linha de texto sobre cada imagem ou em uma faixa adicionada abaixo dela."
+  },
+  "image_overlay": {
+    "title": "Sobrepor Imagem",
+    "desc": "Mescla uma segunda imagem (logo, textura, moldura) sobre cada imagem."
+  },
+  "image_blur": {
+    "title": "Desfoque",
+    "desc": "Desfoque gaussiano, caixa, mediana, lente (disco) ou preservando bordas."
+  },
+  "image_sharpen": {
+    "title": "Nitidez",
+    "desc": "Máscara de nitidez (unsharp mask) ou realce alto."
+  },
+  "image_high_pass": {
+    "title": "Passa-Alta",
+    "desc": "Mantém apenas detalhes finos em torno do cinza médio."
+  },
+  "image_add_noise": {
+    "title": "Adicionar Ruído",
+    "desc": "Ruído gaussiano, uniforme ou sal-e-pimenta para pares de robustez e restauração."
+  },
+  "image_compression": {
+    "title": "Artefatos de Compressão",
+    "desc": "Recodifica como JPEG ou WebP para pares de restauração e upscaling."
+  },
+  "image_denoise": {
+    "title": "Reduzir Ruído",
+    "desc": "Suavização por mediana mesclada com a imagem original."
+  },
+  "image_edges": {
+    "title": "Detecção de Bordas",
+    "desc": "Mapas de bordas Canny ou Sobel para pares de controle."
+  },
+  "image_morphology": {
+    "title": "Dilatar / Erodir",
+    "desc": "Expande ou encolhe regiões claras (útil em máscaras e mapas de bordas)."
+  },
+  "image_resize": {
+    "title": "Redimensionar / Ajustar",
+    "desc": "Redimensiona pelo maior/menor lado, tamanho exato, megapixels ou fator; ajusta lados a múltiplos."
+  },
+  "image_crop": {
+    "title": "Recortar",
+    "desc": "Recorta para uma proporção ou tamanho exato, ancorado no centro, borda ou canto."
+  },
+  "image_crop_content": {
+    "title": "Recortar ao Conteúdo",
+    "desc": "Remove bordas planas ou transparentes ao redor do assunto."
+  },
+  "image_crop_face": {
+    "title": "Recorte de Rosto",
+    "desc": "Detecta o rosto (RetinaFace embutido) e recorta um quadrado ao redor. Imagens sem rosto ficam inteiras."
+  },
+  "image_pad": {
+    "title": "Preencher / Borda",
+    "desc": "Adiciona uma borda ou preenche a imagem até ficar quadrada."
+  },
+  "image_flip": {
+    "title": "Espelhar",
+    "desc": "Espelha imagens horizontalmente ou verticalmente, sempre ou de forma aleatória."
+  },
+  "image_rotate": {
+    "title": "Rotacionar",
+    "desc": "Rotaciona por um ângulo fixo, opcionalmente com variação aleatória. Expandir mantém a imagem inteira."
+  },
+  "image_shift": {
+    "title": "Deslocar",
+    "desc": "Move a imagem dentro do quadro; a área descoberta é preenchida ou dá a volta."
+  },
+  "image_pixelate": {
+    "title": "Pixelar / Degradar Resolução",
+    "desc": "Reduz e amplia novamente: visual pixel art ou entradas de baixa resolução para restauração."
+  },
+  "caption_affix": {
+    "title": "Trigger Word / Prefixo / Sufixo",
+    "desc": "Adiciona trigger word, prefixo ou sufixo sem repetir o que já existe."
+  },
+  "caption_replace": {
+    "title": "Localizar & Substituir",
+    "desc": "Substituição simples ou por expressão regular em todas as legendas."
+  },
+  "caption_template": {
+    "title": "Modelo de Legenda",
+    "desc": "Monta legendas a partir de um padrão com {caption}, {filename}, {folder}, {index} e {score}."
+  },
+  "caption_clean": {
+    "title": "Limpar Legendas",
+    "desc": "Remove frases genéricas, aspas e espaços repetidos, e limita o comprimento."
+  },
+  "caption_shuffle": {
+    "title": "Embaralhar / Descartar Tags",
+    "desc": "Para legendas de tags: embaralha tags, mantém as primeiras fixas e descarta algumas aleatoriamente."
+  },
+  "caption_filter": {
+    "title": "Filtrar por Legenda",
+    "desc": "Mantém ou remove itens por palavras na legenda ou pelo comprimento."
+  },
+  "caption_combine": {
+    "title": "Combinar Legendas",
+    "desc": "Une legendas de dois fluxos pareados por nome de arquivo ou ordem (ex.: tags + descrição VLM)."
+  },
+  "dataset_merge": {
+    "title": "Mesclar Datasets",
+    "desc": "Une até quatro fluxos, opcionalmente removendo arquivos repetidos."
+  },
+  "dataset_repeat": {
+    "title": "Repetir / Balancear",
+    "desc": "Repete um fluxo para que um conceito menor tenha mais peso após mesclar."
+  },
+  "dataset_sample": {
+    "title": "Amostrar / Embaralhar",
+    "desc": "Pega os primeiros itens, uma amostra aleatória ou cada n-ésimo item, ou embaralha o fluxo."
+  },
+  "dataset_split": {
+    "title": "Dividir Treino / Validação",
+    "desc": "Separa parte do dataset para fora do treinamento."
+  },
+  "dataset_sort": {
+    "title": "Ordenar",
+    "desc": "Ordena um fluxo por nome de arquivo, tamanho da legenda, resolução ou nota VLM."
+  },
+  "dataset_pair": {
+    "title": "Montar Pares (Alvo + Guia)",
+    "desc": "Constrói pares de edição/controle a partir de um fluxo alvo e um fluxo guia, por nome ou ordem."
+  },
+  "dataset_stats": {
+    "title": "Relatório do Dataset",
+    "desc": "Conta arquivos, tamanhos, proporções e comprimentos de legenda; o fluxo passa adiante."
+  },
+  "create_image": {
+    "title": "Criar Imagens",
+    "desc": "Gera imagens sintéticas (fundos, entradas de controle, regularização ou dados de teste)."
+  },
+  "sheet_split": {
+    "title": "Dividir Sprite Sheet",
+    "desc": "Corta cada imagem em uma grade de quadros."
+  },
+  "sheet_merge": {
+    "title": "Montar Contact Sheet",
+    "desc": "Agrupa imagens consecutivas em grades."
+  },
+  "images_combine": {
+    "title": "Empilhar / Mesclar Dois Fluxos",
+    "desc": "Coloca imagens de dois fluxos lado a lado, uma sobre a outra ou mescladas (pareadas por ordem)."
+  },
+  "video_trim": {
+    "title": "Cortar Vídeo / FPS",
+    "desc": "Seleciona o trecho de cada vídeo usado no treino e sua taxa de quadros."
+  },
+  "model_file": {
+    "title": "Arquivo de Modelo",
+    "desc": "Um modelo .safetensors nesta máquina, para conversão ou extração de LoRA."
+  },
+  "model_quantize": {
+    "title": "Quantizar / Converter Modelo",
+    "desc": "Converte as matrizes de um modelo: ComfyUI int8 (ConvRot), fp8, bf16 ou fp16. Conecte a Salvar Modelo."
+  },
+  "lora_extract": {
+    "title": "Extrair LoRA",
+    "desc": "Extrai a diferença entre um modelo ajustado e sua base em um LoRA (chaves ComfyUI). Conecte a Salvar Modelo."
+  },
+  "lora_merge": {
+    "title": "Mesclar LoRA no Modelo",
+    "desc": "Grava um LoRA diretamente nos pesos do modelo base. Conecte a Salvar Modelo."
+  },
+  "lora_resize": {
+    "title": "Redimensionar LoRA",
+    "desc": "Reduz o rank de um LoRA existente (arquivo menor). Conecte a Salvar Modelo."
+  },
+  "model_save": {
+    "title": "Salvar Modelo",
+    "desc": "Executa a conversão, extração, mesclagem ou redimensionamento conectado e grava o arquivo."
+  }
+}

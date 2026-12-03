@@ -1,0 +1,191 @@
+"""Model, encoder, model tool and AI loop nodes."""
+
+_RANKS = {
+    "fixed rank": "The same rank for every layer.",
+    "frobenius norm kept": "The smallest rank per layer that keeps the chosen share of the change.",
+    "singular value ratio": "Keeps singular values above a fraction of the largest.",
+}
+
+_PRESETS = ("The preset tells the node which network and file layout to load. A training always uses its model's own "
+            "encoders, so a preset of another family is reported as a mismatch.")
+
+HELP = {
+    "lora_adapter": {
+        "options": {
+            "adapter_type": {
+                "LoRA": "Two thin matrices (rank r) whose product is the weight change. Small files, the most "
+                        "compatible format. Rank and Alpha: change size and strength (alpha / rank).",
+                "DoRA": "LoRA plus a trained length per weight column (weight decomposition): often closer to full "
+                        "fine-tuning at the same rank; somewhat slower.",
+                "LoHa": "LyCORIS: element-wise product of two LoRA pairs, so a much higher effective rank for the same "
+                        "size. Good for styles. Use a lower rank than LoRA (half or less).",
+                "LoKr": "LyCORIS: Kronecker product of a small and a large matrix. Very small files (about 1 MB on "
+                        "FLUX.2 4B). Factor sets the small matrix (file size); Rank only matters when small enough to "
+                        "split the large one, and Alpha only acts then.",
+                "GLoRA": "LyCORIS: one low rank change of the layer's input and one of its output. More expressive "
+                         "than LoRA, larger files.",
+                "OFT": "LyCORIS: trained rotations of blocks of the output. Keeps the model's feature lengths, so it "
+                       "drifts less and holds up at high strength. Factor is the block size; Rank and Alpha are not used.",
+                "Full (diff)": "The whole change of each targeted weight. Most capacity, files as large as those layers; "
+                               "aim it at a few blocks with Target Blocks.",
+                "Full Fine-Tune": "Training every weight of the model.",
+            },
+            "export_format": {
+                "comfyui": "ComfyUI key names (diffusion_model.*). The native trainer always writes this layout today.",
+                "diffusers": "diffusers / PEFT key names (lora_A / lora_B).",
+                "ai_toolkit": "ai-toolkit key names.",
+                "musubi": "musubi-tuner key names.",
+            },
+        },
+    },
+    "dit_model": {
+        "options": {
+            "architecture": {
+                "MiniMax-H3-Image": "MiniMax-H3 picture model (MoE): text to image and multi reference edits.",
+                "MiniMax-H3-Video-Ref2VA": "MiniMax-H3 video with N references (pictures, clips, audio) to video and audio.",
+                "MiniMax-H3-Video-FL2VA": "MiniMax-H3 video from first and last frame to video and audio.",
+                "FLUX.2-Klein-9B": "FLUX.2 Klein base 9B: higher quality, needs about twice the memory of 4B. Gated.",
+                "FLUX.2-Klein-4B": "FLUX.2 Klein base 4B: light and fast; trains on 6 to 12 GB cards with the low memory templates.",
+                "Qwen-Image-2.1": "Qwen-Image 2.1: strong text rendering, RGBA and reference edits.",
+                "MOSS-Image": "MOSS-Image: Qwen3.5 text encoder, good typography.",
+                "LTX-2.5": "LTX-2.5 text to video with audio. Gated.",
+            },
+            "model_source": {"huggingface_auto": "Downloads the official files (or uses ComfyUI files mapped in local_files.json).",
+                             "local_safetensors_or_folder": "A file or folder you point to."},
+            "quantization": {
+                "none (bf16)": "Original precision: best quality, most memory.",
+                "int8convrot": "ComfyUI int8 with rotation (ConvRot): about half the memory, very close to bf16.",
+                "fp8_e4m3": "8 bit float weights: half the memory, small quality cost.",
+                "fp8_scaled": "fp8 with per-tensor scales, as ComfyUI publishes them.",
+                "nf4 (QLoRA)": "4 bit NormalFloat: a quarter of the memory, larger quality cost.",
+                "qint8 (quanto)": "optimum-quanto int8.",
+            },
+            "offload_strategy": {
+                "none": "Everything stays on the GPU: fastest.",
+                "block_swap_cpu": "Keeps some blocks in system memory and moves each in when needed (Block Swap Layers). "
+                                  "Slower, much less GPU memory.",
+                "layer_offload_pinned": "Block swapping from pinned memory: faster transfers, uses more locked RAM.",
+                "cpu_offload_optimizer": "Optimiser states in system memory.",
+                "sequential_cpu_offload": "Every block swapped: the least GPU memory and the slowest.",
+            },
+            "guide_rope_layout": {"overlap": "Guide frames share the positions of the frames they guide.",
+                                  "sidecar": "Guide frames get positions of their own, beside the video."},
+            "fl2va_anchor_mode": {"first_only": "Only the first frame is given.",
+                                  "first_and_last": "First and last frames are given.",
+                                  "last_only": "Only the last frame is given."},
+            "grad_checkpoint_mode": {
+                "full": "Every block recomputes its activations in the backward pass: least memory, slowest.",
+                "auto": "Chooses from the free memory after the weights and the picture size: off, half or full.",
+                "partial_50": "Half of the blocks recompute: a middle ground.",
+                "partial_25": "A quarter of the blocks recompute: faster, more memory.",
+            },
+        },
+    },
+    "text_encoder": {"params": {"encoder_arch": _PRESETS}},
+    "vae_encoder": {
+        "options": {"vae_dtype": {"bf16": "Usual choice.", "fp16": "Slightly finer, can overflow on bright pictures.",
+                                  "fp32": "Exact, twice the memory."}},
+    },
+    "tensor_adapter": {
+        "options": {
+            "adapter_kind": {"conv1x1_proj": "A 1x1 convolution mapping channels.",
+                             "mlp_connector": "A small two layer network per position.",
+                             "perceiver_resampler": "Cross-attention to a fixed number of learned tokens.",
+                             "spatial_pixel_unshuffle": "Trades spatial size for channels (no weights).",
+                             "pad_or_slice": "Adds zero channels or drops extra ones (no weights)."},
+            "spatial_scale": {"1.0 (Keep)": "Same size.", "0.5 (Downsample 2x)": "Half size.",
+                              "2.0 (Upsample 2x)": "Double size.", "0.25 (Downsample 4x)": "Quarter size."},
+            "norm_layer": {"rmsnorm": "RMS normalisation.", "layernorm": "Layer normalisation.",
+                           "groupnorm": "Group normalisation.", "none": "No normalisation."},
+            "init_method": {"xavier_uniform": "Random start of balanced scale.",
+                            "zero_init": "Starts as a zero output.",
+                            "identity_pad": "Starts as the identity on the shared channels."},
+        },
+    },
+    "platos_key": {
+        "options": {
+            "feature_backend": {"native": "LatentFlow's own PyTorch Qwen3 / Qwen3-VL encoders.",
+                                "transformers": "Any model transformers can run (optional dependency, inference only)."},
+            "export_variant": {
+                "linear": "A single linear map (ridge or Procrustes): no training, tiny file.",
+                "pk_lora": "Linear map plus a trained LoRA on the donor's text layers. Experimental: check the held-out "
+                           "error in the log, it must be lower than the linear key's.",
+                "pk_lora_vision": "pk_lora plus a vision projection and a LoRA on the vision tower, for reference pictures.",
+            },
+            "solver": {"procrustes": "Best rotation between the spaces: keeps geometry, needs equal widths.",
+                       "ridge": "Least squares with a penalty: any widths.",
+                       "ridge_norm": "Ridge on normalised features: the usual best choice.",
+                       "procrustes_pk_lora": "Procrustes start refined by a low rank correction."},
+            "alignment_mode": {"auto": "Chooses from the tokenisers.",
+                               "token": "Token by token (same tokenizer only).",
+                               "word": "Averages over words.",
+                               "char_overlap": "Matches tokens by the characters they cover (different tokenizers).",
+                               "sentence": "One mean vector per prompt: robust, least detail."},
+            "save_dtype": {"float16": "Half size.", "float32": "Exact.", "bfloat16": "Half size, wider range."},
+        },
+    },
+    "vlm_critic": {
+        "params": {
+            "model_precision": "Weights of the local model: bf16 as published, int8 for about half the memory.",
+            "model_name": "Model id for the chosen provider (Hugging Face repo, Ollama tag or API model).",
+            "api_key": "Key for API providers (blank: the one under Integrations or the environment).",
+            "trigger_prefix": "Text put before every caption written (your trigger word).",
+            "rubric": "Instruction sent with each picture: how to caption or score.",
+            "eval_every": "In RL, how often the judge scores samples.",
+        },
+        "options": {
+            "model_precision": {"bf16": "As published.", "int8": "About half the memory, small quality cost."},
+            "role": {"dataset_curator": "Scores each picture 0 to 10; connect to Dataset Filter to drop low scores.",
+                     "rl_reward_judge": "Scores generated samples as the reward of reinforcement learning.",
+                     "auto_captioner": "Writes a caption for each picture."},
+            "provider": {
+                "local_native": "LatentFlow's own Qwen3-VL in PyTorch on your GPU.",
+                "local_transformers": "Any vision model through transformers on your GPU (optional dependency).",
+                "local_ollama": "An Ollama server on this machine.",
+                "local_lmstudio": "An LM Studio server on this machine.",
+                "local_qwen35_9b": "An OpenAI-compatible server on port 8010 serving Qwen3.5 9B.",
+                "local_vllm": "A vLLM server on port 8010.",
+                "openai": "OpenAI API (key under Integrations).",
+                "anthropic_claude": "Anthropic API (key under Integrations).",
+                "google_gemini": "Google Gemini API.",
+            },
+        },
+    },
+    "lora_extract": {
+        "params": {"rank": "Fixed rank, or the largest allowed for the automatic methods.",
+                   "minimum_change": "Layers that changed less than this (relative) are left out."},
+        "options": {"method": _RANKS},
+    },
+    "lora_resize": {"params": {"rank": "Fixed rank, or the largest allowed for the automatic methods."},
+                    "options": {"method": _RANKS}},
+    "lora_merge": {"params": {"strength": "Multiplier of the LoRA when written into the model (1: as trained)."}},
+    "model_file": {"params": {"path": "A .safetensors file on this machine (ComfyUI files work)."}},
+    "model_quantize": {
+        "options": {"format": {
+            "int8 ConvRot (ComfyUI)": "int8 with a rotation that spreads outliers: about half the size, very close to bf16.",
+            "int8 (ComfyUI)": "Plain per-channel int8.",
+            "fp8 e4m3": "8 bit float.",
+            "bf16": "16 bit brain float.",
+            "fp16": "16 bit half precision.",
+        }},
+    },
+    "model_save": {"params": {"output_path": "Where the converted file is written.",
+                              "overwrite": "Replace a file of the same name."}},
+}
+
+#: what each list setting decides (its choices are explained in HELP)
+LIST_SETTINGS = {
+    "vlm_critic": {
+        "role": "What the vision model does.",
+        "provider": "Where the vision model runs."
+    },
+    "model_quantize": {
+        "format": "Format of the converted matrices."
+    },
+    "lora_extract": {
+        "method": "How the rank of each layer is chosen."
+    },
+    "lora_resize": {
+        "method": "How the new rank of each layer is chosen."
+    }
+}

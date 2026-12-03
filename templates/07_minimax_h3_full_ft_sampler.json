@@ -1,0 +1,284 @@
+{
+  "id": "minimax-h3-full-ft-sampler",
+  "name": "MiniMax-H3-Image LoRA + Muon + Live Sampler",
+  "model_family": "MiniMax-H3",
+  "modality": "image",
+  "badge": "LoRA · Muon",
+  "tags": [
+    "MiniMax-H3",
+    "LoRA",
+    "Muon",
+    "VAE Decoder",
+    "Validation Sampler"
+  ],
+  "description": "MiniMax-H3-Image LoRA with the Qwen3-VL prompt encoder, 24 channel VAE encoder, live VAE decoder, Muon optimizer and a fixed seed Validation Sampler. (A full fine-tune of this 33B model does not fit one GPU.)",
+  "nodes": [
+    {
+      "id": "ds_h3ft",
+      "type": "dataset_loader",
+      "position": {
+        "x": 30,
+        "y": 190
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/h3_full_ft",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 2
+      }
+    },
+    {
+      "id": "te_h3ft",
+      "type": "text_encoder",
+      "position": {
+        "x": 350,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
+        "quantization": "bf16",
+        "cache_embeddings": true,
+        "max_tokens": 512
+      }
+    },
+    {
+      "id": "vae_h3ft",
+      "type": "vae_encoder",
+      "position": {
+        "x": 350,
+        "y": 366
+      },
+      "params": {
+        "vae_type": "MiniMax-H3 Image VAE (24ch 16x CNN/ViT)",
+        "vae_repo_or_path": "",
+        "vae_dtype": "fp32",
+        "tiling": true,
+        "slicing": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "ft_h3ft",
+      "type": "lora_adapter",
+      "position": {
+        "x": 680,
+        "y": 690
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "attn.qkv_proj,attn.out_proj,mlp.fc1,mlp.fc2",
+        "export_format": "comfyui",
+        "distillation_adapter_path": "ostris/minimax_h3_training_adapter/minimax_h3_image_training_adapter_v1.safetensors",
+        "distillation_adapter_weight": 1.0
+      }
+    },
+    {
+      "id": "dit_h3ft",
+      "type": "dit_model",
+      "position": {
+        "x": 690,
+        "y": 180
+      },
+      "params": {
+        "architecture": "MiniMax-H3-Image",
+        "model_source": "huggingface_auto",
+        "model_id": "Comfy-Org/MiniMax-H3-Image",
+        "quantization": "int8convrot",
+        "offload_strategy": "none",
+        "block_swap_layers": 0,
+        "offload_aux_models": true,
+        "is_edit_training": false,
+        "gradient_checkpointing": true
+      }
+    },
+    {
+      "id": "dec_h3ft",
+      "type": "vae_decoder",
+      "position": {
+        "x": 1030,
+        "y": 743
+      },
+      "params": {
+        "vae_type": "MiniMax-H3 Image VAE (24ch 16x CNN/ViT)",
+        "decode_every_n_steps": 2,
+        "differentiable": false,
+        "tiling": true
+      }
+    },
+    {
+      "id": "samp_h3ft",
+      "type": "sample_generator",
+      "position": {
+        "x": 1370,
+        "y": 574
+      },
+      "params": {
+        "sample_every_n_steps": 5,
+        "test_prompts": "cinematic portrait of ohwx, soft studio light, 85mm\nohwx in cybernetic neon city at night, rain reflections",
+        "negative_prompt": "blurry, deformed, watermark",
+        "inference_steps": 6,
+        "cfg_scale": 1.0,
+        "seed": 42,
+        "fixed_seed": true,
+        "sample_resolution": "1024x1024",
+        "save_to_disk": true
+      }
+    },
+    {
+      "id": "loss_h3ft",
+      "type": "custom_loss",
+      "position": {
+        "x": 1030,
+        "y": 60
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.85 * mse(pred, target) + 0.15 * charbonnier(pred, target)",
+        "snr_gamma": 0.0
+      }
+    },
+    {
+      "id": "opt_h3ft",
+      "type": "optimizer",
+      "position": {
+        "x": 1030,
+        "y": 423
+      },
+      "params": {
+        "optimizer_type": "Muon",
+        "learning_rate": 0.0001,
+        "ns_steps": 5,
+        "aux_adam_lr": 0.0003,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr_h3ft",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1370,
+        "y": 170
+      },
+      "params": {
+        "max_steps": 35,
+        "precision": "bf16",
+        "distributed_strategy": "single_gpu",
+        "num_gpus": 1,
+        "grad_accum": 2,
+        "sample_every": 4
+      }
+    },
+    {
+      "id": "met_h3ft",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 1700,
+        "y": 170
+      },
+      "params": {
+        "log_backend": "local_ui",
+        "track_psnr": true,
+        "track_grad_norm": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "hf1",
+      "source": "ds_h3ft",
+      "sourceHandle": "text",
+      "target": "te_h3ft",
+      "targetHandle": "text"
+    },
+    {
+      "id": "hf2",
+      "source": "ds_h3ft",
+      "sourceHandle": "media",
+      "target": "vae_h3ft",
+      "targetHandle": "media"
+    },
+    {
+      "id": "hf3",
+      "source": "te_h3ft",
+      "sourceHandle": "conditioning",
+      "target": "dit_h3ft",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "hf4",
+      "source": "vae_h3ft",
+      "sourceHandle": "latent",
+      "target": "dit_h3ft",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "hf5",
+      "source": "ft_h3ft",
+      "sourceHandle": "lora",
+      "target": "dit_h3ft",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "hf6",
+      "source": "dit_h3ft",
+      "sourceHandle": "prediction",
+      "target": "dec_h3ft",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "hf7",
+      "source": "dit_h3ft",
+      "sourceHandle": "model",
+      "target": "samp_h3ft",
+      "targetHandle": "model"
+    },
+    {
+      "id": "hf8",
+      "source": "dit_h3ft",
+      "sourceHandle": "prediction",
+      "target": "loss_h3ft",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "hf9",
+      "source": "vae_h3ft",
+      "sourceHandle": "latent",
+      "target": "loss_h3ft",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "hf10",
+      "source": "dit_h3ft",
+      "sourceHandle": "model",
+      "target": "opt_h3ft",
+      "targetHandle": "model"
+    },
+    {
+      "id": "hf11",
+      "source": "loss_h3ft",
+      "sourceHandle": "loss",
+      "target": "tr_h3ft",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "hf12",
+      "source": "opt_h3ft",
+      "sourceHandle": "optimizer",
+      "target": "tr_h3ft",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "hf13",
+      "source": "tr_h3ft",
+      "sourceHandle": "metrics",
+      "target": "met_h3ft",
+      "targetHandle": "metrics"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+# Only questions and support requests expire; bugs and feature requests stay until someone decides.
+name: Close stale support issues
+
+on:
+  schedule:
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v9
+        with:
+          only-labels: question
+          days-before-stale: 30
+          days-before-close: 7
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
+          stale-issue-label: stale
+          stale-issue-message: >
+            This question has had no activity for 30 days. Reply within 7 days if it is not solved yet and it stays
+            open; otherwise it will be closed.
+          close-issue-message: Closed for inactivity. Open a new issue if you still need help.
+          exempt-all-assignees: true
+          exempt-all-milestones: true

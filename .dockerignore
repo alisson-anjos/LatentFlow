@@ -1,0 +1,10 @@
+.git
+.venv
+backend/.venv
+backend/.pytest_cache
+frontend/node_modules
+frontend/dist
+workspace
+__pycache__
+*.pyc
+.env

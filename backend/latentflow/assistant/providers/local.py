@@ -1,0 +1,86 @@
+"""A Qwen3-VL checkpoint inside this process. It has no tool API, so tools are asked for in fenced blocks."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import uuid
+from typing import Any
+
+from latentflow.assistant.providers.base import Provider, arguments
+from latentflow.assistant.types import AssistantError, Reply, ToolCall, ToolSpec
+
+DEFAULT_MODEL = "Qwen/Qwen3-VL-4B-Instruct"
+_BLOCK = re.compile(r"```tool\s*(\{.*?\})\s*```", re.DOTALL)
+
+PROTOCOL = """## Using tools
+To use a tool, answer with one or more blocks exactly like this and nothing after them:
+```tool
+{"name": "tool_name", "arguments": {}}
+```
+The results come back to you. When you need no tool, answer the person normally.
+
+Available tools:
+"""
+
+
+def parse(text: str) -> Reply:
+    calls = []
+    for found in _BLOCK.finditer(text):
+        data = arguments(found[1])
+        if data.get("name"):
+            calls.append(ToolCall(uuid.uuid4().hex[:12], str(data["name"]), arguments(data.get("arguments", {}))))
+    return Reply(_BLOCK.sub("", text).strip(), calls)
+
+
+def transcript(messages: list[dict[str, Any]]) -> str:
+    lines = []
+    for message in messages:
+        if message["role"] == "tool":
+            lines.append(f"RESULT of {message['name']}:\n{message['content'][:4000]}")
+        elif message["role"] == "assistant":
+            asked = "".join(f"\n```tool\n{json.dumps({'name': c['name'], 'arguments': c['args']})}\n```" for c in message.get("calls") or [])
+            lines.append(f"YOU: {message.get('content', '')}{asked}")
+        else:
+            lines.append(f"PERSON: {message['content']}")
+    return "\n\n".join(lines) + "\n\nYOU:"
+
+
+class LocalProvider(Provider):
+    def __init__(self, model: str, backend: str = "native") -> None:
+        self.backend = backend
+        self.source = model or DEFAULT_MODEL
+        self.model: Any = None
+
+    async def reply(self, system: str, messages: list[dict[str, Any]], tools: list[ToolSpec]) -> Reply:
+        from latentflow.main import trainer
+
+        if trainer.status == "running":
+            raise AssistantError("The local model shares the GPU with the run in progress. Wait for it, stop it, "
+                                 "or choose Ollama, LM Studio, OpenAI or Claude in the assistant settings.")
+        listed = "\n".join(f"- {t.name}: {t.description} Arguments: {json.dumps(t.schema.get('properties', {}))}" for t in tools)
+        pictures = [url for m in messages for url in m.get("images") or []][-4:]
+        return parse(await asyncio.to_thread(self._generate, f"{system}\n\n{PROTOCOL}{listed}", transcript(messages), pictures))
+
+    def _generate(self, system: str, text: str, pictures: list[str]) -> str:
+        import torch
+
+        from latentflow.vlm.sessions import NativeSession
+
+        if self.model is None:
+            if self.backend == "transformers":
+                from latentflow.vlm.sessions import TransformersSession
+
+                self.model = TransformersSession({"model_name": self.source})
+            else:
+                precision = "int8" if torch.cuda.is_available() else "bf16"
+                self.model = NativeSession({"model_name": self.source, "model_precision": precision})
+        from latentflow.assistant.tools.pictures import open_data_url
+
+        return self.model.model.generate([open_data_url(u).convert("RGB") for u in pictures], text, system, max_new_tokens=900)
+
+    async def close(self) -> None:
+        if self.model is not None:
+            self.model.close()
+            self.model = None

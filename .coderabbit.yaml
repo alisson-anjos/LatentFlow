@@ -1,0 +1,71 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+early_access: false
+tone_instructions: "Comment only on problems introduced by this pull request. Be concrete: say what breaks and how to see it."
+
+reviews:
+  profile: "assertive"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  in_progress_fortune: false
+  review_status: true
+  fail_commit_status: true  # a review that did not happen must not look like a clean one
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+  # checks that only make sense with linked issues or long descriptions show up as "skipped" noise
+  pre_merge_checks:
+    docstrings:
+      mode: "off"
+    description:
+      mode: "off"
+    issue_assessment:
+      mode: "off"
+
+  auto_review:
+    enabled: true
+    drafts: false
+
+  path_filters:
+    - "!**/__pycache__/**"
+    - "!frontend/package-lock.json"
+    - "!docs_site/**"
+    - "!docs/NODES.md"  # generated
+    - "!**/*.png"
+
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Treat AGENTS.md as mandatory repository policy. All repository text is English.
+        Flag private information: IP addresses, hosts, machine paths, tokens, e-mail addresses.
+    - path: "backend/**/*.py"
+      instructions: |
+        Training is plain PyTorch, always. Flag any diffusers or peft import, wrappers around other trainers, any
+        transformers import outside an optional isolated backend for running language models, and optional
+        libraries becoming required (see AGENTS.md).
+        A change to weight loading or model math needs a test or a stated comparison with a reference.
+        Errors shown to a person must say what is wrong and what to do about it.
+        Watch dtype, device and GPU memory handling, and blocking work inside async handlers.
+    - path: "frontend/src/**"
+      instructions: |
+        New interface text needs translations in every file of src/i18n/locales.
+        Flag panels that can open behind other layers and text that is cut off without a way to read it.
+    - path: "templates/*.json"
+      instructions: |
+        A template must open without overlapping nodes and say what the person has to provide before running it.
+
+  tools:
+    ruff:
+      enabled: true
+    gitleaks:
+      enabled: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns: ["AGENTS.md"]
+
+chat:
+  auto_reply: true

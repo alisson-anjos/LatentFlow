@@ -1,0 +1,663 @@
+"""Native Plato's Key calibration engine for LatentFlow.
+
+Supports zero-gradient closed-form hidden-state alignment between any two
+LLM / VLM / Text Encoders:
+  - Orthogonal Procrustes (thin SVD in float64 + optimal isotropic scale)
+  - Closed-Form Ridge Regression & Ridge-Norm (variance matching)
+  - Optional PK-LoRA / Visual Adapter gradient refinement
+
+Exports `platos_key_v1` `.safetensors` files directly compatible with
+ComfyUI-H3-Text-Encoders (`R`, `scale`, `donor_mean`, `target_mean`).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import gc
+import json
+import math
+import re
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
+
+import torch
+from safetensors.torch import save_file
+
+from latentflow.core.database import db_insert_metric, db_update_run_progress
+from latentflow.core.types import CompiledPlan
+from latentflow.engine.calibration_prompts import load_calibration_prompts as read_prompts
+from latentflow.engine.calibration_progress import EncoderProgress
+from latentflow.engine.download_progress import LivePhaseReporter
+from latentflow.models.qwen_text import load_text_features
+
+WORD_SPAN_RE = re.compile(r"\S+")
+
+_BUILTIN_FALLBACK_PROMPTS = [
+    "A cinematic wide shot of a misty mountain range at sunrise, warm golden light piercing through low clouds.",
+    "Portrait of an elderly watchmaker examining a brass pocket watch under a magnifying lamp, shallow depth of field.",
+    "Minimalist architectural interior with concrete walls, oak flooring, and dramatic afternoon shadows.",
+    "Cyberpunk street market in heavy rain at night, neon reflections on wet asphalt, steam rising from food stalls.",
+    "Macro photograph of morning dew droplets on a vibrant green fern leaf, soft bokeh background.",
+    "Oil painting of a tempestuous ocean with a tall wooden sailing ship battling towering waves.",
+    "Studio product photography of a matte black espresso machine on a marble countertop, crisp rim lighting.",
+    "Aerial drone view of winding turquoise river cutting through autumn red and gold forest.",
+    "An astronaut floating inside a sunlit cupola window looking down at Earth's glowing blue horizon.",
+    "Cozy library filled with floor-to-ceiling wooden bookshelves, leather armchairs, and a crackling fireplace.",
+    "Detailed technical blueprint illustration of a mechanical turbine engine on dark indigo paper.",
+    "Close-up of a snow leopard resting on a rocky Himalayan ledge during gentle snowfall.",
+    "Vibrant street art mural covering a brick alleyway in vibrant teal, magenta, and ochre tones.",
+    "Slow-motion splash of clear water hitting a glass bowl, crisp studio strobe lighting.",
+    "Traditional Japanese tea house beside a tranquil koi pond surrounded by blooming cherry blossoms.",
+    "Futuristic electric sports car parked inside a sleek white wind tunnel with airflow streamlines.",
+]
+
+
+@dataclass
+class PlatosKeyResult:
+    R: torch.Tensor
+    scale: torch.Tensor
+    donor_mean: torch.Tensor
+    target_mean: torch.Tensor
+    metadata: Dict[str, str]
+
+
+def fit_procrustes_key(
+    x_donor: torch.Tensor,
+    x_target: torch.Tensor,
+    metadata: Optional[Dict[str, Any]] = None,
+    save_dtype: torch.dtype = torch.float16,
+) -> PlatosKeyResult:
+    """Closed-form Orthogonal Procrustes + optimal global isotropic scale (float64 SVD)."""
+    xd = x_donor.detach().to(device="cpu", dtype=torch.float64)
+    xt = x_target.detach().to(device="cpu", dtype=torch.float64)
+    donor_mean = xd.mean(dim=0)
+    target_mean = xt.mean(dim=0)
+    xd_c = xd - donor_mean
+    xt_c = xt - target_mean
+
+    cross_cov = xd_c.T @ xt_c
+    u, s, vh = torch.linalg.svd(cross_cov, full_matrices=False)
+    R = u @ vh
+
+    denom = xd_c.pow(2).sum() if xd_c.shape[1] <= xt_c.shape[1] else (xd_c @ R).pow(2).sum()
+    scale_val = 1.0 if denom <= 1e-12 else float((s.sum() / denom).item())
+
+    str_meta = {
+        "format": "platos_key_v1",
+        "solver": "procrustes",
+        "d_donor": str(xd.shape[1]),
+        "d_target": str(xt.shape[1]),
+        "num_samples": str(xd.shape[0]),
+        "scale": f"{scale_val:.8f}",
+    }
+    if metadata:
+        for k, v in metadata.items():
+            str_meta[str(k)] = v if isinstance(v, str) else json.dumps(v)
+
+    return PlatosKeyResult(
+        R=R.to(dtype=save_dtype).contiguous(),
+        scale=torch.tensor([scale_val], dtype=save_dtype),
+        donor_mean=donor_mean.to(dtype=save_dtype).contiguous(),
+        target_mean=target_mean.to(dtype=save_dtype).contiguous(),
+        metadata=str_meta,
+    )
+
+
+def fit_ridge_key(
+    x_donor: torch.Tensor,
+    x_target: torch.Tensor,
+    ridge_lambda: float = 10.0,
+    norm_variance: bool = True,
+    metadata: Optional[Dict[str, Any]] = None,
+    save_dtype: torch.dtype = torch.float16,
+) -> PlatosKeyResult:
+    """Closed-form Ridge Regression (with optional variance matching for anisotropic spaces)."""
+    xd = x_donor.detach().to(device="cpu", dtype=torch.float64)
+    xt = x_target.detach().to(device="cpu", dtype=torch.float64)
+    donor_mean = xd.mean(dim=0)
+    target_mean = xt.mean(dim=0)
+    xd_c = xd - donor_mean
+    xt_c = xt - target_mean
+
+    gram = xd_c.T @ xd_c
+    gram.diagonal().add_(float(ridge_lambda))
+    W = torch.linalg.solve(gram, xd_c.T @ xt_c)
+
+    scale_val = 1.0
+    if norm_variance:
+        pred_c = xd_c @ W
+        pred_std = float(pred_c.pow(2).mean().sqrt().item())
+        tgt_std = float(xt_c.pow(2).mean().sqrt().item())
+        if pred_std > 1e-12:
+            scale_val = tgt_std / pred_std
+
+    str_meta = {
+        "format": "platos_key_v1",
+        "solver": "ridge_norm" if norm_variance else "ridge",
+        "ridge_lambda": f"{float(ridge_lambda):.4f}",
+        "d_donor": str(xd.shape[1]),
+        "d_target": str(xt.shape[1]),
+        "num_samples": str(xd.shape[0]),
+        "scale": f"{scale_val:.8f}",
+    }
+    if metadata:
+        for k, v in metadata.items():
+            str_meta[str(k)] = v if isinstance(v, str) else json.dumps(v)
+
+    return PlatosKeyResult(
+        R=W.to(dtype=save_dtype).contiguous(),
+        scale=torch.tensor([scale_val], dtype=save_dtype),
+        donor_mean=donor_mean.to(dtype=save_dtype).contiguous(),
+        target_mean=target_mean.to(dtype=save_dtype).contiguous(),
+        metadata=str_meta,
+    )
+
+
+def evaluate_key(key: PlatosKeyResult, x_donor: torch.Tensor, x_target: torch.Tensor) -> Dict[str, float]:
+    xd = x_donor.detach().to(device="cpu", dtype=torch.float64)
+    xt = x_target.detach().to(device="cpu", dtype=torch.float64)
+    R = key.R.to(dtype=torch.float64)
+    scale = float(key.scale.item())
+    pred = (xd - key.donor_mean.to(dtype=torch.float64)) @ R * scale + key.target_mean.to(dtype=torch.float64)
+
+    mse = float(torch.mean((pred - xt) ** 2).item())
+    var_t = float(torch.mean((xt - xt.mean(dim=0)) ** 2).item())
+    r2 = 1.0 - (mse / max(var_t, 1e-12))
+    cos = float(torch.nn.functional.cosine_similarity(pred, xt, dim=-1).mean().item())
+    return {"cosine_sim": cos, "r2": r2, "mse": mse, "scale": scale}
+
+
+def _scatter_plane(reference: torch.Tensor, *others: torch.Tensor) -> list[torch.Tensor]:
+    """Rows as points in [-1, 1]² on the two main directions of ``reference``.
+
+    Encoder states have a few channels hundreds of times larger than the rest. Projected as they are, those
+    decide the first direction alone and the points fall on a line, so each channel is first measured in its own
+    standard deviation, and each plot axis gets its own scale (taken below the most extreme points)."""
+    mean = reference.mean(dim=0, keepdim=True)
+    spread = reference.std(dim=0, keepdim=True)
+    spread = spread.clamp(min=float(spread.median()) * 0.1 + 1e-6)
+    scaled = [(x - mean) / spread for x in (reference, *others)]
+    _, _, directions = torch.linalg.svd(scaled[0], full_matrices=False)
+    flat = [x @ directions[:2].T for x in scaled]
+    # the scale comes from the reference alone, so the targets stay put while the other points move
+    extent = torch.quantile(flat[0].abs(), 0.95, dim=0).clamp(min=1e-6)
+    return [(x / extent * 0.82).clamp(-0.97, 0.97) for x in flat]
+
+
+def _compute_2d_alignment_scatter(
+    xd_raw: torch.Tensor,
+    xd_proj: torch.Tensor,
+    xt: torch.Tensor,
+    labels: Sequence[str],
+    max_points: int = 160,
+) -> List[Dict[str, Any]]:
+    """Project Target, Donor-Before, and Donor-After onto a shared 2D PCA plane for live UI visualization."""
+    n = min(max_points, int(xt.shape[0]), int(xd_proj.shape[0]), int(xd_raw.shape[0]))
+    if n < 2:
+        return []
+    xt_s = xt[:n].detach().float().cpu()
+    xp_s = xd_proj[:n].detach().float().cpu()
+    xb_s = xd_raw[:n].detach().float().cpu()
+
+    # Target and aligned donor share one plane; the donor before alignment has its own
+    t2, p2 = _scatter_plane(xt_s, xp_s)
+    (b2,) = _scatter_plane(xb_s)
+
+    cos_vals = torch.nn.functional.cosine_similarity(xp_s, xt_s, dim=-1).tolist()
+
+    points: List[Dict[str, Any]] = []
+    for i in range(n):
+        raw_lbl = labels[i % len(labels)] if labels else f"tok_{i}"
+        # Pick a clean short 1-2 word token label
+        words = [w.strip(".,!?;:\"'()") for w in raw_lbl.split() if len(w.strip(".,!?;:\"'()")) > 2]
+        short_lbl = words[min(1, len(words) - 1)][:14] if words else f"tok_{i}"
+        points.append(
+            {
+                "label": short_lbl,
+                "tx": round(float(t2[i, 0].item()), 4),
+                "ty": round(float(t2[i, 1].item()), 4),
+                "bx": round(float(b2[i, 0].item()), 4),
+                "by": round(float(b2[i, 1].item()), 4),
+                "dx": round(float(p2[i, 0].item()), 4),
+                "dy": round(float(p2[i, 1].item()), 4),
+                "cos": round(float(cos_vals[i]), 4),
+            }
+        )
+    return points
+
+
+def save_platos_key(key: PlatosKeyResult, output_path: Path) -> Path:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    save_file(
+        {
+            "R": key.R,
+            "scale": key.scale,
+            "donor_mean": key.donor_mean,
+            "target_mean": key.target_mean,
+        },
+        str(output_path),
+        metadata=key.metadata,
+    )
+    return output_path
+
+
+def load_calibration_prompts(ds_params: Dict[str, Any], max_prompts: int = 256) -> Tuple[List[str], str]:
+    """Prompts of the configured dataset (see ``engine.calibration_prompts``)."""
+    return read_prompts(ds_params, max_prompts, _BUILTIN_FALLBACK_PROMPTS)
+
+
+def _parse_layers(layer_spec: str) -> List[int]:
+    out: List[int] = []
+    for tok in str(layer_spec or "-1").split(","):
+        tok = tok.strip()
+        if tok:
+            try:
+                out.append(int(tok))
+            except ValueError:
+                pass
+    return out or [-1]
+
+
+def _extract_hidden_states(
+    repo_or_path: str,
+    prompts: Sequence[str],
+    layer_indices: Sequence[int],
+    align_mode: str,
+    device: str,
+    max_length: int = 256,
+    precision: str = "bf16",
+    progress: Optional[EncoderProgress] = None,
+    batch_size: int = 32,
+    feature_backend: str = "native",
+) -> Tuple[List[torch.Tensor], int]:
+    """Per prompt pooled, per token or per word hidden states of a Qwen text encoder (native PyTorch)."""
+    if feature_backend == "transformers":
+        from latentflow.vlm.features import TransformersFeatures
+        encoder = TransformersFeatures(repo_or_path, precision, torch.device(device))
+    elif feature_backend == "native":
+        encoder = load_text_features(repo_or_path, precision, torch.device(device), progress.loading if progress else None)
+    else:
+        raise RuntimeError(f"Unknown feature backend: {feature_backend}")
+    feats: List[torch.Tensor] = []
+    hidden_dim = 0
+    for start in range(0, len(prompts), batch_size):
+        group = list(prompts[start : start + batch_size])
+        encoded = [encoder.tokenize(prompt, max_length) for prompt in group]
+        states = encoder.batch_states([ids for ids, _ in encoded], layer_indices)
+        for row, prompt in enumerate(group):
+            offsets = encoded[row][1]
+            selected = [layer[row].float().cpu() for layer in states]
+            h = torch.cat(selected, dim=-1) if len(selected) > 1 else selected[0]
+            hidden_dim = int(h.shape[-1])
+            if align_mode in ("word", "char_overlap"):
+                words: List[torch.Tensor] = []
+                for match in WORD_SPAN_RE.finditer(prompt):
+                    ws, we = match.span()
+                    found = [i for i, (ts, te) in enumerate(offsets) if te > ts and ts < we and te > ws]
+                    if found:
+                        words.append(h[found].mean(dim=0))
+                if words:
+                    feats.append(torch.stack(words, dim=0))
+                    continue
+            # sentence mean pooling works across any two tokenizers
+            feats.append(h if align_mode == "token" else h.mean(dim=0, keepdim=True))
+        if progress is not None and not progress.features(start + len(group), len(prompts)):
+            raise RuntimeError("Calibration stopped by the user.")
+
+    del encoder
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    return feats, hidden_dim
+
+
+async def run_platos_key_calibration(
+    session: Any,
+    plan: CompiledPlan,
+    broadcast: Callable[[dict[str, Any]], Awaitable[None]],
+    emit_log: Callable[[Any, str, str], Awaitable[None]],
+) -> bool:
+    """Execute a Plato's Key calibration workflow (and optional PK-LoRA / visual adapter refinement)."""
+    pk_node = next((n for n in plan.nodes_by_id.values() if n.type == "platos_key"), None)
+    if pk_node is None:
+        return False
+
+    pk_params = pk_node.params
+    variant = str(pk_params.get("export_variant", "linear"))
+    if variant not in ("linear", "pk_lora", "pk_lora_vision"):
+        raise RuntimeError(f"Unsupported Plato's Key variant: {variant}")
+    if variant != "linear" and (pk_params.get("feature_backend", "native") != "native"
+                                  or pk_params.get("alignment_mode", "auto") != "sentence"):
+        raise RuntimeError("PK-LoRA training currently requires native encoders and sentence alignment.")
+    solver = str(pk_params.get("solver", "ridge_norm"))
+    align_mode = str(pk_params.get("alignment_mode", "auto"))
+    ridge_lambda = float(pk_params.get("ridge_lambda", 10.0))
+    max_prompts = int(pk_params.get("max_prompts", 256))
+    save_dtype_str = str(pk_params.get("save_dtype", "float16")).lower()
+    save_dtype = {"float16": torch.float16, "bfloat16": torch.bfloat16, "float32": torch.float32}.get(
+        save_dtype_str, torch.float16
+    )
+    train_visual = bool(pk_params.get("train_visual_adapter", False))
+
+    # Locate Donor & Target encoders via incoming edges
+    donor_node = None
+    target_node = None
+    ds_node = next((n for n in plan.nodes_by_id.values() if n.type == "dataset_loader"), None)
+    lora_node = next((n for n in plan.nodes_by_id.values() if n.type == "lora_adapter"), None)
+    for e in plan.edges:
+        if e.target == pk_node.id:
+            src = plan.nodes_by_id.get(e.source)
+            if e.target_handle == "donor_encoder" and src is not None:
+                donor_node = src
+            elif e.target_handle == "target_encoder" and src is not None:
+                target_node = src
+
+    donor_repo = str((donor_node.params if donor_node else {}).get("model_repo_or_path", "")).strip()
+    target_repo = str((target_node.params if target_node else {}).get("model_repo_or_path", "")).strip()
+    donor_label = donor_repo or str((donor_node.params if donor_node else {}).get("encoder_arch", "Donor LLM/VLM"))
+    target_label = target_repo or str((target_node.params if target_node else {}).get("encoder_arch", "Target LLM/VLM"))
+    donor_layers = _parse_layers(str((donor_node.params if donor_node else {}).get("layer_indices", "-1")))
+    target_layers = _parse_layers(str((target_node.params if target_node else {}).get("layer_indices", "-1")))
+
+    prompts, prompt_src = await asyncio.to_thread(
+        load_calibration_prompts, ds_node.params if ds_node else {}, max_prompts
+    )
+    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+
+    def max_tokens(node: Any) -> int:
+        return int((node.params if node else {}).get("max_tokens", 256) or 256)
+
+    def precision(node: Any) -> str:
+        return str((node.params if node else {}).get("quantization", "bf16") or "bf16")
+
+    await emit_log(
+        session,
+        "info",
+        f"[Plato's Key] Starting {solver} calibration: {donor_label} -> {target_label} | {len(prompts)} prompts ({prompt_src}) | align={align_mode} | device={device}",
+    )
+
+    phase_rep = LivePhaseReporter(asyncio.get_running_loop(), session, broadcast, emit_log)
+    phase_rep.report("calibrating", f"Preparing {len(prompts)} prompts ({prompt_src})", 10.0, force=True)
+
+    t0 = time.perf_counter()
+    used_real_hf = False
+    synthetic_ok = bool(pk_params.get("allow_synthetic_calibration", False))
+    if not (donor_repo and target_repo) and not synthetic_ok:
+        raise RuntimeError(
+            "Plato's Key needs a model repo or path on both the Donor and Target Text Encoder nodes. "
+            "For a dry run on random data, enable 'Synthetic Dry-Run' on the Plato's Key node."
+        )
+
+    if donor_repo and target_repo:
+        try:
+            eff_align = "sentence" if align_mode == "auto" else align_mode
+            phase_rep.report("downloading", f"Loading / extracting Donor: {donor_repo}", 25.0, f"layers={donor_layers}", force=True, log_line=True)
+            d_feats, d_dim = await asyncio.to_thread(
+                _extract_hidden_states, donor_repo, prompts, donor_layers, eff_align, device, max_tokens(donor_node), precision(donor_node), EncoderProgress(asyncio.get_running_loop(), session, broadcast, phase_rep, donor_node.id if donor_node else None, "Donor", 12.0, 45.0, ds_node.id if ds_node else None, prompts), feature_backend=str(pk_params.get("feature_backend", "native"))
+            )
+            phase_rep.report("downloading", f"Loading / extracting Target: {target_repo}", 60.0, f"layers={target_layers}", force=True, log_line=True)
+            t_feats, t_dim = await asyncio.to_thread(
+                _extract_hidden_states, target_repo, prompts, target_layers, eff_align, device, max_tokens(target_node), precision(target_node), EncoderProgress(asyncio.get_running_loop(), session, broadcast, phase_rep, target_node.id if target_node else None, "Target", 48.0, 84.0, ds_node.id if ds_node else None, prompts), feature_backend=str(pk_params.get("feature_backend", "native"))
+            )
+            # Align per-prompt sequence lengths cleanly
+            x_d_list, x_t_list = [], []
+            for df, tf in zip(d_feats, t_feats):
+                if df.shape[0] == tf.shape[0]:
+                    x_d_list.append(df)
+                    x_t_list.append(tf)
+                else:
+                    x_d_list.append(df.mean(dim=0, keepdim=True))
+                    x_t_list.append(tf.mean(dim=0, keepdim=True))
+            x_donor = torch.cat(x_d_list, dim=0)
+            x_target = torch.cat(x_t_list, dim=0)
+            used_real_hf = True
+        except Exception as exc:
+            if not synthetic_ok:
+                raise RuntimeError(f"Plato's Key: could not extract hidden states ({exc}). Nothing was exported.") from exc
+            await emit_log(session, "warn", f"[Plato's Key] HF extraction failed ({exc}); using SYNTHETIC data as requested.")
+
+    if not used_real_hf:
+        # Deterministic structured synthetic hidden space (allows offline/CPU testing & dry runs)
+        gen = torch.Generator().manual_seed(42)
+        n_samples = max(64, len(prompts) * 4)
+        d_dim, t_dim = 256, 512
+        x_donor = torch.randn(n_samples, d_dim, generator=gen)
+        true_R, _ = torch.linalg.qr(torch.randn(t_dim, d_dim, generator=gen))
+        x_target = (x_donor @ true_R.T) * 1.45 + 0.08 * torch.randn(n_samples, t_dim, generator=gen) + 0.25
+
+    # Train/val split (85% fit / 15% eval)
+    n_total = x_donor.shape[0]
+    n_val = max(2, int(n_total * 0.15))
+    n_fit = max(2, n_total - n_val)
+    xd_fit, xt_fit = x_donor[:n_fit], x_target[:n_fit]
+    xd_val, xt_val = x_donor[n_fit:], x_target[n_fit:]
+
+    meta = {
+        "donor_model": donor_label,
+        "target_model": target_label,
+        "alignment_mode": align_mode,
+        "prompt_source": prompt_src,
+        "donor_layers": json.dumps(donor_layers),
+        "target_layers": json.dumps(target_layers),
+        "real_hf_extraction": str(used_real_hf).lower(),
+        "feature_backend": str(pk_params.get("feature_backend", "native")),
+        "feature_modality": "text",
+    }
+
+    phase_rep.report("solving", f"Solving {solver} ({x_donor.shape[1]}d -> {x_target.shape[1]}d)", 85.0, f"{n_fit} fit / {n_val} val", force=True)
+    if solver in ("ridge", "ridge_norm"):
+        key_res = await asyncio.to_thread(
+            fit_ridge_key, xd_fit, xt_fit, ridge_lambda, solver == "ridge_norm", meta, save_dtype
+        )
+    else:
+        key_res = await asyncio.to_thread(fit_procrustes_key, xd_fit, xt_fit, meta, save_dtype)
+    phase_rep.clear()
+
+    eval_stats = await asyncio.to_thread(evaluate_key, key_res, xd_val, xt_val)
+
+    # Compute 2D PCA alignment scatter (Donor Before -> Donor Aligned -> Target) for live UI visualization
+    xd_vis = xd_val.float()
+    # the plotted points are the held out ones: name them after their own prompts
+    vis_labels = list(prompts[n_fit:]) if len(prompts) == n_total else list(prompts)
+    xt_vis = xt_val.float()
+    pred_vis = (xd_vis - key_res.donor_mean.float()) @ key_res.R.float() * float(key_res.scale.item()) + key_res.target_mean.float()
+    align_points = await asyncio.to_thread(_compute_2d_alignment_scatter, xd_vis, pred_vis, xt_vis, vis_labels)
+
+    # Save calibrated .safetensors
+    raw_out = str(pk_params.get("output_path", "./workspace/platos_keys/platos_key.safetensors")).strip()
+    out_path = Path(raw_out).expanduser()
+    if not out_path.is_absolute():
+        out_path = (Path(__file__).resolve().parents[3] / out_path).resolve()
+    if out_path.suffix != ".safetensors":
+        out_path = out_path.with_suffix(".safetensors")
+    await asyncio.to_thread(save_platos_key, key_res, out_path)
+    from latentflow.engine.checkpoint_sync import CheckpointSyncEngine
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    use_refinement = train_visual or solver == "procrustes_pk_lora" or lora_node is not None
+    pk_steps = max(1, int(pk_params.get("pk_lora_steps", 50) or 50))
+    pk_lr = float(pk_params.get("pk_lora_lr", 0.0002) or 0.0002)
+    total_steps = (1 + pk_steps) if use_refinement else 1
+    if variant != "linear":
+        total_steps = 1 + pk_steps * (2 if variant == "pk_lora_vision" else 1)
+
+    # Emit calibration step metric (step 1)
+    per_node = {
+        pk_node.id: {
+            "node_id": pk_node.id,
+            "node_type": "platos_key",
+            "title": "Plato's Key Calibrator",
+            "status": "active",
+            "step_ms": round(elapsed_ms, 1),
+            "primary_label": "Val Cosine Sim",
+            "primary_value": f"{eval_stats['cosine_sim']:.4f}",
+            "details": {
+                "solver": solver,
+                "d_donor -> d_target": f"{x_donor.shape[1]} -> {x_target.shape[1]}",
+                "val_r2": f"{eval_stats['r2']:.4f}",
+                "val_mse": f"{eval_stats['mse']:.5f}",
+                "scale": f"{eval_stats['scale']:.4f}",
+                "samples": str(n_total),
+                "saved_to": str(out_path.name),
+            },
+        }
+    }
+    step_ev = {
+        "type": "step_metrics",
+        "tab_id": session.tab_id,
+        "run_id": session.run_id,
+        "step": 1,
+        "max_steps": total_steps,
+        "loss": round(eval_stats["mse"], 5),
+        "grad_norm": 0.0,
+        "lr": 0.0,
+        "psnr": round(max(0.0, eval_stats["cosine_sim"] * 40.0), 2),
+        "vram_mb": int(torch.cuda.memory_allocated() / (1024 * 1024)) if torch.cuda.is_available() else 0,
+        "step_ms": round(elapsed_ms, 1),
+        "alignment_points": align_points,
+        "loss_breakdown": {
+            "primary": {
+                "label": f"Plato's Key ({solver})",
+                "color": "#f59e0b",
+                "raw": round(eval_stats["mse"], 5),
+                "weight": 1.0,
+                "weighted": round(eval_stats["mse"], 5),
+            }
+        },
+        "per_node": per_node,
+    }
+    session.metrics.append(step_ev)
+    db_insert_metric(
+        session.run_id,
+        step=1,
+        loss=round(eval_stats["mse"], 5),
+        grad_norm=0.0,
+        lr=0.0,
+        psnr=round(max(0.0, eval_stats["cosine_sim"] * 40.0), 2),
+        step_ms=round(elapsed_ms, 1),
+        loss_breakdown=step_ev["loss_breakdown"],
+        alignment_points=align_points,
+    )
+    db_update_run_progress(
+        session.run_id,
+        current_step=1,
+        max_steps=total_steps,
+        loss=round(eval_stats["mse"], 5),
+        psnr=round(max(0.0, eval_stats["cosine_sim"] * 40.0), 2),
+        backend_engine=f"platos_key ({solver})",
+    )
+    await broadcast(step_ev)
+    await emit_log(
+        session,
+        "info",
+        f"[Plato's Key] Calibrated ({solver}) in {elapsed_ms:.0f}ms | cos={eval_stats['cosine_sim']:.4f} | R²={eval_stats['r2']:.4f} | MSE={eval_stats['mse']:.5f} | saved -> {out_path}",
+    )
+
+    # Optional PK-LoRA / Visual Adapter gradient refinement
+    if total_steps > 1 and variant == "linear":
+        rank = int((lora_node.params if lora_node else {}).get("rank", 16))
+        d_in, d_out = x_donor.shape[1], x_target.shape[1]
+        base_R = key_res.R.float()
+        dm = key_res.donor_mean.float()
+        tm = key_res.target_mean.float()
+        sc = float(key_res.scale.item())
+        lora_a = torch.nn.Parameter(torch.randn(d_in, min(rank, d_in)) * 0.01)
+        lora_b = torch.nn.Parameter(torch.zeros(min(rank, d_in), d_out))
+        opt = torch.optim.AdamW([lora_a, lora_b], lr=pk_lr)
+        completed_refinement = 0
+        for st in range(2, total_steps + 1):
+            if session.stop_event.is_set():
+                break
+            ts = time.perf_counter()
+            opt.zero_grad()
+            pred = (xd_fit.float() - dm) @ (base_R * sc + lora_a @ lora_b) + tm
+            loss_t = torch.nn.functional.mse_loss(pred, xt_fit.float())
+            loss_t.backward()
+            gn = float(torch.nn.utils.clip_grad_norm_([lora_a, lora_b], 1.0).item())
+            opt.step()
+            completed_refinement += 1
+            st_ms = (time.perf_counter() - ts) * 1000.0
+            with torch.no_grad():
+                pred_val_step = (xd_vis - dm) @ (base_R * sc + lora_a @ lora_b) + tm
+                step_align = _compute_2d_alignment_scatter(xd_vis, pred_val_step, xt_vis, vis_labels)
+            ev = dict(step_ev)
+            ev["step"] = st
+            ev["loss"] = round(float(loss_t.item()), 5)
+            ev["grad_norm"] = round(gn, 4)
+            ev["lr"] = pk_lr
+            ev["step_ms"] = round(st_ms, 1)
+            ev["alignment_points"] = step_align
+            session.metrics.append(ev)
+            db_insert_metric(session.run_id, step=st, loss=ev["loss"], grad_norm=ev["grad_norm"], lr=pk_lr, step_ms=ev["step_ms"],
+                             alignment_points=step_align)
+            db_update_run_progress(session.run_id, current_step=st, max_steps=total_steps, loss=ev["loss"])
+            await broadcast(ev)
+            await emit_log(session, "info", f"[PK-LoRA Refinement] step {st}/{total_steps} | loss={ev['loss']:.5f} | grad={gn:.4f}")
+
+        with torch.no_grad():
+            key_res.R = (base_R * sc + lora_a @ lora_b).to(key_res.R.dtype).contiguous()
+            key_res.scale = torch.ones_like(key_res.scale)
+            key_res.metadata["scale"] = "1.0"
+            key_res.metadata["projection_refinement_steps"] = str(completed_refinement)
+            key_res.metadata["projection_refinement"] = "merged_low_rank_projection"
+        save_platos_key(key_res, out_path)
+        await emit_log(session, "info", "[Plato's Key] Refined projection saved to the exported key.")
+
+    if variant != "linear":
+        from latentflow.models.common.platos_bundle import save_bundle
+        from latentflow.training.platos_text_adapter import text_error, train_text_adapter
+
+        if not used_real_hf or len(prompts) != n_total:
+            raise RuntimeError("PK-LoRA needs real, sentence-aligned encoder features for every prompt.")
+        encoder = await asyncio.to_thread(load_text_features, donor_repo, precision(donor_node), torch.device(device))
+        rank = int((lora_node.params if lora_node else {}).get("rank", 16))
+        alpha = float((lora_node.params if lora_node else {}).get("alpha", rank))
+        loop = asyncio.get_running_loop()
+
+        async def report_adapter(step, loss, offset=1, stage="Text"):
+            event = {**step_ev, "step": step + offset, "max_steps": total_steps, "loss": loss, "lr": pk_lr,
+                     "alignment_points": []}
+            session.metrics.append(event)
+            db_insert_metric(session.run_id, step=step + offset, loss=loss, grad_norm=0., lr=pk_lr, step_ms=0.)
+            db_update_run_progress(session.run_id, current_step=step + offset, max_steps=total_steps, loss=loss)
+            await broadcast(event)
+            await emit_log(session, "info", f"[PK-LoRA {stage}] step {step}/{pk_steps} loss={loss:.5f}")
+
+        try:
+            held_out = (prompts[n_fit:], xt_val, donor_layers, key_res, max_tokens(donor_node))
+            before = await asyncio.to_thread(text_error, encoder, *held_out) if prompts[n_fit:] else None
+            pairs = await asyncio.to_thread(
+                train_text_adapter, encoder, prompts[:n_fit], xt_fit, donor_layers, key_res,
+                steps=pk_steps, rank=rank, alpha=alpha, learning_rate=pk_lr, max_tokens=max_tokens(donor_node),
+                should_stop=session.stop_event.is_set,
+                on_step=lambda step, loss: asyncio.run_coroutine_threadsafe(report_adapter(step, loss), loop).result())
+            if before is not None:
+                after = await asyncio.to_thread(text_error, encoder, *held_out)
+                key_res.metadata.update(held_out_error_ridge=f"{before:.6f}", held_out_error_adapter=f"{after:.6f}")
+                await emit_log(session, "info" if after <= before else "warning",
+                               f"[PK-LoRA Text] Held-out prompts: error {before:.5f} with the ridge key, {after:.5f} with the adapter"
+                               + ("." if after <= before else " (worse: use more prompts or steps, or export the linear key)."))
+            key_res.metadata["variant"] = variant
+            bundle_options = {}
+            if variant == "pk_lora_vision":
+                from latentflow.training.platos_vision_calibration import calibrate_vision
+
+                vision_key, vision_pairs = await asyncio.to_thread(
+                    calibrate_vision, donor_repo, target_repo, pk_params.get("vision_dataset_path", ""),
+                    torch.device(device), steps=pk_steps, rank=rank, alpha=alpha, learning_rate=pk_lr,
+                    should_stop=session.stop_event.is_set,
+                    on_step=lambda step, loss: asyncio.run_coroutine_threadsafe(
+                        report_adapter(step, loss, pk_steps + 1, "Vision"), loop).result())
+                bundle_options = dict(vision_key=vision_key, vision_pairs=vision_pairs, vision_rank=rank, vision_alpha=alpha)
+            await asyncio.to_thread(save_bundle, key_res, out_path, text_pairs=pairs, text_rank=rank, text_alpha=alpha,
+                                    **bundle_options)
+            await emit_log(session, "info", f"[PK-LoRA Text] Exported {len(pairs)} trained text adapter modules and projection.")
+        finally:
+            del encoder
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+    await CheckpointSyncEngine(plan, session, emit_log).sync_checkpoint(out_path, is_final=True)
+    return True

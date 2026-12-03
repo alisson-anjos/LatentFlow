@@ -1,0 +1,56 @@
+"""Running image operation nodes: the operation is attached to every item; pixels are touched when rendered."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+
+from PIL import Image
+
+from latentflow.core.types import GraphNode
+from latentflow.engine.data_pipeline import Item, representative_frame
+from latentflow.engine.media import media_kind
+from latentflow.execution.core import ExecutionContext, NodeResult, executor, image_data_url, in_thread, stream
+from latentflow.transforms import OPERATIONS, AppliedOp, ImageOp
+
+
+def _current(item: Item) -> Image.Image:
+    """The picture as it arrives at this node."""
+    if media_kind(item.path) == "image":
+        with Image.open(item.path) as source:
+            image = source.convert("RGBA" if source.mode in ("RGBA", "LA", "PA") else "RGB")
+    else:
+        image = representative_frame(item.path)
+    return item.operated(image)
+
+
+def attach(operation: ImageOp, item: Item, settings: dict[str, Any], guides: bool) -> Item:
+    values = operation.prepare(_current(item), settings) if operation.needs_prepare else settings
+    return replace(item, ops=(*item.ops, AppliedOp.of(operation.name, values, guides)))
+
+
+def _register(operation: ImageOp) -> None:
+    @executor(operation.name)
+    async def run(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+        items = stream(inputs.get("media")) or stream(inputs.get("text"))
+        if not items:
+            raise RuntimeError(f"{operation.title}: connect a media stream.")
+        settings = {p.name: node.params.get(p.name, p.default) for p in operation.params}
+        guides = operation.on_guides or bool(node.params.get("apply_to_guides", False))
+        out = []
+        for index, item in enumerate(items, start=1):
+            if ctx.should_stop():
+                break
+            out.append(await in_thread(attach, operation, item, settings, guides))
+            if operation.needs_prepare:
+                await ctx.progress(node.id, index, len(items))
+        before = await in_thread(_current, items[0])
+        after = await in_thread(_current, out[0])
+        summary = f"{before.width}×{before.height} → {after.width}×{after.height}"
+        return NodeResult(values={"media": out, "text": out, "guide": stream(inputs.get("guide"))}, label=operation.title,
+                          value=f"{len(out)} · {after.width}×{after.height}", preview=image_data_url(after),
+                          details={"report": summary})
+
+
+for _operation in OPERATIONS.values():
+    _register(_operation)

@@ -1,0 +1,162 @@
+{
+  "minimal_image_lora": {
+    "name": "LoRA de Imagem Limpo (Início Rápido)",
+    "badge": "Iniciante · 12GB",
+    "desc": "Pipeline minimalista e sem distrações para LoRA de Imagem com apenas o essencial (Dataset -> Text Encoder + VAE -> DiT + LoRA -> FlowMatch Loss + Otimizador -> Trainer). Troque a arquitetura do DiT para FLUX.2, Qwen-Image ou MiniMax-H3 com um clique."
+  },
+  "h3-image-lora": {
+    "name": "MiniMax-H3-Image LoRA (Hailuo 33B DiT)",
+    "badge": "H3 Imagem · MoE",
+    "desc": "Fluxo principal de treino de LoRA para MiniMax-H3-Image (Hailuo 33.1B DiT, VAE CNN/ViT 24ch 16x, Qwen3-VL) com Augment & Bucket, Cache de Latents em Disco, Loss Customizada e Block-Swapping."
+  },
+  "h3-image-vlm-rl": {
+    "name": "MiniMax-H3-Image + Curadoria VLM & GRPO RL",
+    "badge": "VLM + GRPO RL",
+    "desc": "Pipeline avançado com IA no loop: um VLM local faz a curadoria e filtragem das amostras do dataset antes do cache, e um Juiz de Recompensa VLM conduz Aprendizado por Reforço GRPO junto ao Flow Matching."
+  },
+  "flux-klein-edit": {
+    "name": "FLUX.2 Klein — LoRA Multi-Ref & Edição de Imagem",
+    "badge": "Multi-Ref · Edição",
+    "desc": "Workflow limpo de LoRA para edição de imagem e múltiplas referências no FLUX.2 Klein 4B/9B, com Text Encoder Qwen3, VAE FLUX.2 32ch, referências Guide/Control e otimizador Prodigy."
+  },
+  "ltx-2-5-lora": {
+    "name": "LTX-2.5 LoRA (Áudio-Vídeo 22B)",
+    "badge": "LTX-2.5",
+    "desc": "Treina um LoRA no LTX-2.5 (22B áudio-vídeo) com o transformer em int8; a faixa de áudio é supervisionada quando o clipe possui som. Amostras de vídeo ainda não implementadas."
+  },
+  "local-flux-klein-9b-multiloss": {
+    "name": "FLUX.2 Klein 9B — LoRA de Personagem com Perceptual + Face",
+    "badge": "9B · Multi-Loss",
+    "desc": "LoRA do FLUX.2 Klein 9B com perdas perceptuais DINOv3 e FaceMesh, pesos em fp8 e block swapping. Coloque suas fotos (com legendas .txt) em workspace/datasets/my_character."
+  },
+  "minimax-h3-full-ft-sampler": {
+    "name": "MiniMax-H3-Image LoRA + Muon + Sampler ao Vivo",
+    "badge": "LoRA · Muon",
+    "desc": "LoRA do MiniMax-H3-Image com encoder Qwen3-VL, VAE de 24 canais, decoder VAE ao vivo, otimizador Muon e Validation Sampler com seed fixa. (Full fine-tune desse modelo 33B não cabe em uma única GPU.)"
+  },
+  "video-to-image-dataset-forge": {
+    "name": "Forja de Dataset Vídeo → Imagem Curada (Extrair + VLM + Salvar)",
+    "badge": "ETL de Dataset",
+    "desc": "Extrai quadros de vídeos, legenda e pontua cada um com o Qwen3-VL integrado, mantém apenas os bons e grava um dataset de imagens. Coloque os vídeos em workspace/datasets/raw_videos."
+  },
+  "h3_video_ref2va_guide": {
+    "name": "MiniMax-H3-Video Ref2VA (Guide Latents + IC-LoRA)",
+    "badge": "Ref2VA · Multi-Ref",
+    "desc": "Vídeo+Áudio Omni-Referência (até 12 referências, align_video_refs e bypass opcional de VLM)."
+  },
+  "h3_video_fl2va_anchor": {
+    "name": "MiniMax-H3-Video FL2VA (Âncora Primeiro/Último Quadro)",
+    "badge": "FL2VA · Vídeo",
+    "desc": "Primeiro e Último Quadro para Vídeo+Áudio com latents âncora rígidos e Qwen3-VL L50."
+  },
+  "qwen_image_2_1_rgba": {
+    "name": "Qwen-Image-2.1 (7B DiT + 64ch RGBA + Multi-Ref)",
+    "badge": "Multi-Ref · RGBA",
+    "desc": "DiT 32L Block-Causal + Qwen3-VL-8B (até 10 imagens de controle) + VAE RGBA 64ch 16x."
+  },
+  "moss_image_sft_lora": {
+    "name": "MOSS-Image SFT LoRA (5.1B DiT + Qwen3.5-9B + FLUX.2 VAE)",
+    "badge": "MOSS · SFT",
+    "desc": "DiT Single-Stream 42L para tipografia longa multilíngue e layouts em JSON."
+  },
+  "character_lora_face_similarity": {
+    "name": "LoRA de Personagem + Similaridade Facial",
+    "badge": "Personagem · Face Sim",
+    "desc": "Fluxo geral de LoRA de Personagem / Assunto combinando Flow Matching com Similaridade de Identidade e Expressão Facial (FaceMesh) e similaridade perceptual DINOv3 via Loss Mixer, além de Validation Samples periódicos."
+  },
+  "platos_key_calibrator": {
+    "name": "Plato's Key — Alinhamento Linear de Texto",
+    "badge": "SVD / Ridge",
+    "desc": "Calibra uma projeção linear de texto de um encoder doador para um encoder alvo usando Procrustes, Ridge ou Ridge-Norm. Requer prompts de calibração e ambos os encoders. O refinamento low-rank opcional ajusta apenas a matriz de projeção (sem LoRA de texto nem torre de visão). Exporta R, escala e vetores de centralização no formato platos_key_v1 para o loader do ComfyUI."
+  },
+  "h3-image-multiref-edit": {
+    "name": "MiniMax-H3-Image — LoRA Multi-Ref & Edição",
+    "badge": "H3 · Multi-Ref",
+    "desc": "Treina MiniMax-H3-Image com múltiplas imagens de referência/controle por alvo (consistência de personagem, transferência de estilo ou edição de imagem) usando condicionamento visual Qwen3-VL + H3 VAE 24ch."
+  },
+  "vlm-dataset-auto-captioner": {
+    "name": "Auto-Legendador de Dataset VLM (Imagens & Vídeo → .txt)",
+    "badge": "Auto-Legenda VLM",
+    "desc": "Inspeciona cada imagem ou quadros amostrados de cada vídeo em uma pasta usando um VLM Local (Ollama / LM Studio / vLLM) ou API em Nuvem (Gemini / OpenAI / Claude) com seu prompt customizado e salva legendas .txt + metadata.jsonl direto em disco."
+  },
+  "flux2_klein_4b_real_lora": {
+    "name": "FLUX.2 Klein 4B LoRA — Treino Real",
+    "badge": "Treino real",
+    "desc": "Treina um LoRA no dataset público de exemplo (5 imagens de cachorro) com o FLUX.2 em PyTorch puro do LatentFlow. Requer GPU de 16 GB+ e baixa os arquivos base do FLUX.2 Klein 4B na primeira execução."
+  },
+  "flux2-klein-12gb": {
+    "name": "FLUX.2 Klein 4B LoRA · GPU 12 GB",
+    "badge": "12 GB",
+    "desc": "Para placas de 12 GB: pesos do transformer em fp8, text encoder em fp8 enviado camada por camada, 768 px."
+  },
+  "flux2-klein-8gb": {
+    "name": "FLUX.2 Klein 4B LoRA · GPU 8 GB",
+    "badge": "8 GB",
+    "desc": "Para placas de 8 GB: pesos do transformer em nf4, text encoder em nf4 enviado camada por camada, 512 px."
+  },
+  "flux2-klein-6gb": {
+    "name": "FLUX.2 Klein 4B LoRA · GPU 6 GB",
+    "badge": "6 GB",
+    "desc": "Para placas de 6 GB: pesos em nf4 mantendo todos os blocos do transformer na RAM do sistema (mais lento), 512 px."
+  },
+  "quantize-model": {
+    "name": "Quantizar um Modelo (int8 / fp8)",
+    "badge": "Quantizar",
+    "desc": "Escolha um modelo .safetensors, selecione o formato dos pesos e salve o arquivo convertido. Arquivos int8 usam o layout do ComfyUI."
+  },
+  "extract-lora": {
+    "name": "Extrair um LoRA de Dois Modelos",
+    "badge": "Extrair LoRA",
+    "desc": "A diferença entre um modelo ajustado e sua base vira um LoRA com nomes de chaves do ComfyUI; rank fixo ou escolhido por camada pela norma de Frobenius preservada."
+  },
+  "merge-lora": {
+    "name": "Mesclar um LoRA em um Modelo",
+    "badge": "Mesclar LoRA",
+    "desc": "Grava um LoRA diretamente nos pesos do modelo base na força escolhida e salva um único arquivo."
+  },
+  "resize-lora": {
+    "name": "Redimensionar um LoRA (reduzir o rank)",
+    "badge": "Redimensionar LoRA",
+    "desc": "Deixa um LoRA menor mantendo, em cada camada, o rank que preserva a fração escolhida da norma de Frobenius."
+  },
+  "platos_key_text_lora": {
+    "name": "Plato's Key — LoRA de Text Encoder + Projeção",
+    "badge": "PK-LoRA Texto",
+    "desc": "Treina um LoRA nativo de text encoder Qwen3 ou Qwen3-VL junto com uma projeção para o espaço do encoder alvo congelado. Requer textos de calibração e ambos os checkpoints. Exporta um safetensors unificado com R, vetores de centralização e pares te_lora para o ComfyUI-H3-Text-Encoders."
+  },
+  "platos_key_text_vision_lora": {
+    "name": "Plato's Key — LoRA de Texto + Vision Tower",
+    "badge": "PK-LoRA Visão",
+    "desc": "Treina um LoRA de text encoder Qwen3-VL e um LoRA da Vision Tower com projeções separadas para texto e visão. Requer textos de calibração, ambos os checkpoints Qwen3-VL e ao menos 4 imagens na pasta de calibração visual. Exporta te_lora.*, vis_lora.*, vision_R e vetores de centralização para o ComfyUI-H3-Text-Encoders."
+  },
+  "moss_image_character_lora": {
+    "name": "MOSS-Image LoRA de Personagem (Identidade Facial + Clean-End)",
+    "badge": "Personagem · Face Sim",
+    "desc": "Receita de LoRA de Personagem / Sujeito para MOSS-Image combinando Flow Matching + FaceMesh + perda perceptual DINOv3, currículo Clean-End Likeness, Automagic, Flash SDPA e Grad Checkpointing Automático."
+  },
+  "moss_image_style_came_lora": {
+    "name": "MOSS-Image LoRA de Estilo (CAME 5e-5 Rápido)",
+    "badge": "Estilo · CAME 5e-5",
+    "desc": "Preset rápido de estilo artístico e estética para MOSS-Image usando CAME puro em PyTorch a 5e-5 fixo, foco em Low-Noise para texturas, Flash SDPA e Grad Checkpointing Automático."
+  },
+  "flux2_klein_9b_character_blocks": {
+    "name": "FLUX.2 Klein 9B LoRA de Personagem (Blocos de Identidade 1-16)",
+    "badge": "9B · Blocos Identidade",
+    "desc": "Receita cirúrgica de identidade para FLUX.2 Klein 9B mirando single_blocks:1-16 com currículo Clean-End Likeness, Automagic, pesos FP8 e Grad Checkpointing Automático."
+  },
+  "flux2_klein_9b_style_blocks": {
+    "name": "FLUX.2 Klein 9B LoRA de Estilo (Double 0-7 + Single 0-1 + CAME)",
+    "badge": "9B · Blocos Estilo",
+    "desc": "LoRA focado em estilo e composição para FLUX.2 Klein 9B treinando apenas double_blocks:0-7 e single_blocks:0-1 nos timesteps tardios de estilo (t em [0.60, 1.0]) com CAME a 5e-5."
+  },
+  "h3_image_character_likeness": {
+    "name": "MiniMax-H3-Image LoRA de Personagem & Estilo (CAME + Clean-End)",
+    "badge": "Personagem · Semelhança",
+    "desc": "Workflow de alta semelhança para MiniMax-H3-Image com amostragem Clean-End ponderada sobre o grid destilado de 6 passos, CAME a 5e-5, Flash SDPA e o adaptador V1 opcional."
+  },
+  "qwen_image_2_1_character_lora": {
+    "name": "Qwen-Image-2.1 LoRA de Personagem & Estilo (CAME + Clean-End)",
+    "badge": "Personagem · Estilo",
+    "desc": "Workflow pronto para LoRA de Personagem e Estilo no Qwen-Image-2.1 (T2I sem precisar de pastas guia) com FP8, CAME a 5e-5, Clean-End Likeness, Flash SDPA e Grad Checkpointing Automático."
+  }
+}

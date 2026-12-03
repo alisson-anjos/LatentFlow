@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131a2e"/>
+      <stop offset="100%" stop-color="#080b12"/>
+    </linearGradient>
+    <linearGradient id="flow" x1="8" y1="32" x2="56" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="50%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="hex" x1="14" y1="10" x2="50" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+  <!-- Squircle dark backdrop -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)" stroke="url(#hex)" stroke-opacity="0.45" stroke-width="2"/>
+  <!-- Bold isometric hexagon frame -->
+  <path d="M32 11L50 21.5V42.5L32 53L14 42.5V21.5L32 11Z" stroke="url(#hex)" stroke-width="3.2" stroke-linejoin="round" fill="#11182c" fill-opacity="0.7"/>
+  <!-- Flowing neural energy curve crossing left -> center -> right -->
+  <path d="M10 34C18 34 21 24 32 24C43 24 46 34 54 34" stroke="url(#flow)" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M10 34C18 34 22 41 32 41C42 41 46 34 54 34" stroke="url(#flow)" stroke-width="2.4" stroke-linecap="round" stroke-opacity="0.55"/>
+  <!-- 3 crisp high-contrast node vertices -->
+  <circle cx="14" cy="34" r="3.6" fill="#818cf8" stroke="#090b10" stroke-width="1.5"/>
+  <circle cx="32" cy="24" r="4.5" fill="#ffffff" stroke="#22d3ee" stroke-width="2"/>
+  <circle cx="50" cy="34" r="3.6" fill="#34d399" stroke="#090b10" stroke-width="1.5"/>
+</svg>

@@ -1,0 +1,32 @@
+services:
+  latentflow:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_GPU_STACK: "true"
+    container_name: latentflow-studio
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./workspace:/app/workspace
+      - ./datasets:/app/datasets
+      - ./templates:/app/templates
+      - ./runs:/app/runs
+      - ./.cache:/app/.cache
+    environment:
+      - LATENTFLOW_AUTH_ENABLED=${LATENTFLOW_AUTH_ENABLED:-true}
+      - LATENTFLOW_PASSWORD=${LATENTFLOW_PASSWORD:-}
+      - HF_TOKEN=${HF_TOKEN:-}
+      - HF_HOME=/app/.cache/huggingface
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped

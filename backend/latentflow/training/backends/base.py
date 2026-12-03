@@ -1,0 +1,126 @@
+"""What a model family must provide to be trainable. The loop knows nothing model specific."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from contextlib import nullcontext
+from pathlib import Path
+from typing import Any
+
+import torch
+from PIL import Image
+
+
+class TrainingBackend(ABC):
+    name: str
+    #: width and height of every training image must be a multiple of this
+    size_multiple: int = 16
+    #: video capable backends override ``encode_frames``
+    supports_video: bool = False
+    #: edit / control training: ``predict`` and ``sample`` accept reference latents
+    supports_references: bool = False
+    #: the prompt encoder looks at the reference pictures, so ``encode_prompt`` takes them as a second argument
+    prompt_sees_references: bool = False
+    frame_multiple: int = 1
+    #: the backend loads and encodes a whole training item itself (``encode_item``), e.g. video with sound
+    owns_samples: bool = False
+    #: settings of the Text Encoder node (memory saving); backends that honour them say so
+    encoder_params: dict = {}
+    saves_encoder_memory: bool = False
+    #: block model parallelism across multiple GPUs
+    supports_block_parallel: bool = False
+    block_devices: tuple[torch.device, ...] = ()
+
+    @staticmethod
+    def fit_frames(count: int) -> int:
+        """The nearest clip length the model accepts, at or below ``count``."""
+        return (max(count, 1) - 1) // 8 * 8 + 1
+
+    def extra_loss(self) -> "torch.Tensor | None":
+        """A further loss of the last ``predict`` call (for example on the sound track)."""
+        return None
+    #: noise levels a distilled model must be trained on; empty: the Noise & Timestep Sampler decides
+    sigma_grid: tuple[float, ...] = ()
+    #: training adapter used when the graph names none; empty: the model needs none
+    default_assistant: str = ""
+    supports_assistant: bool = True
+    assistant: Any = None
+
+    def __init__(self, dit_params: dict[str, Any], device: torch.device) -> None:
+        self.params = dit_params
+        self.device = device
+        self.dtype = torch.bfloat16
+
+    # --- preparation (encoders are dropped before the transformer is loaded) ---
+    @abstractmethod
+    def load_vae(self) -> None: ...
+
+    @abstractmethod
+    def load_text_encoder(self) -> None: ...
+
+    def load_encoders(self) -> None:
+        self.load_vae()
+        self.load_text_encoder()
+
+    @abstractmethod
+    def encode_image(self, image: Image.Image) -> torch.Tensor:
+        """RGB image to the clean latent the transformer is trained on (CPU tensor, batch of 1)."""
+
+    def encode_frames(self, frames: list[Image.Image]) -> torch.Tensor:
+        raise RuntimeError(f"{self.name} trains on images only.")
+
+    @abstractmethod
+    def encode_prompt(self, prompt: str) -> dict[str, torch.Tensor]:
+        """Text conditioning for one prompt (CPU tensors)."""
+
+    @abstractmethod
+    def decode_latent(self, latent: torch.Tensor) -> Image.Image: ...
+
+    def decode_pixels(self, latent: torch.Tensor) -> torch.Tensor:
+        """Latent to RGB in [-1, 1] keeping gradients; needed by losses that look at the picture."""
+        raise RuntimeError(f"{self.name} cannot train with pixel space losses yet.")
+
+    @abstractmethod
+    def release_text_encoder(self) -> None: ...
+
+    # --- training ---
+    @abstractmethod
+    def load_transformer(self, gradient_checkpointing: bool) -> None: ...
+
+    @abstractmethod
+    def add_lora(self, rank: int, alpha: float, targets: str, adapter: AdapterSpec, block_filter: str = "") -> list[torch.nn.Parameter]: ...
+
+    @abstractmethod
+    def predict(
+        self, noisy: torch.Tensor, sigma: torch.Tensor, conditioning: dict[str, torch.Tensor]
+    ) -> torch.Tensor:
+        """Velocity prediction (same shape as the latent) at noise level ``sigma`` in [0, 1]."""
+
+    def load_assistant(self, source: str, weight: float = 1.0) -> int:
+        """Attach a training only adapter to the loaded transformer; returns the number of layers."""
+        if not self.supports_assistant:
+            raise RuntimeError(f"{self.name} does not support training adapters.")
+        from latentflow.models.common.assistant import Assistant, resolve_adapter
+
+        self.assistant = Assistant(self.transformer, resolve_adapter(source), self.device, weight)
+        return self.assistant.layers
+
+    def assistant_off(self):
+        """Context in which the model behaves as it will at inference."""
+        return self.assistant.off() if self.assistant else nullcontext()
+
+    def rollout_levels(self) -> tuple[float, ...]:
+        """Noise levels, ending at 0, that reinforcement learning samples along."""
+        if self.sigma_grid:
+            return (*self.sigma_grid, 0.0)
+        return tuple(float(v) for v in torch.linspace(1.0, 0.0, 13))
+
+    # --- outputs ---
+    @abstractmethod
+    def sample(
+        self, conditioning: dict[str, torch.Tensor], negative: dict[str, torch.Tensor],
+        width: int, height: int, steps: int, cfg: float, seed: int,
+    ) -> Image.Image: ...
+
+    @abstractmethod
+    def save_lora(self, path: Path) -> None: ...

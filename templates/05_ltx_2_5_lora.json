@@ -1,0 +1,234 @@
+{
+  "id": "ltx-2-5-lora",
+  "name": "LTX-2.5 LoRA (22B Audio-Video)",
+  "model_family": "LTX-2.5",
+  "modality": "video",
+  "badge": "LTX-2.5",
+  "tags": [
+    "LTX-2.5",
+    "Video",
+    "Audio"
+  ],
+  "description": "Trains a LoRA on LTX-2.5 (22B audio-video) with the int8 transformer; the sound track is supervised when a clip has one. Video samples are not implemented.",
+  "nodes": [
+    {
+      "id": "ds_ltx",
+      "type": "dataset_loader",
+      "position": {
+        "x": 30,
+        "y": 190
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/my_dataset",
+        "modality": "video",
+        "resolution": "custom",
+        "num_frames": 49,
+        "batch_size": 1,
+        "custom_width": 832,
+        "custom_height": 480,
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none"
+      }
+    },
+    {
+      "id": "te_ltx",
+      "type": "text_encoder",
+      "position": {
+        "x": 360,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Gemma 4 12B + projection (4096d · LTX-2.5)",
+        "quantization": "bf16",
+        "cache_embeddings": true,
+        "max_tokens": 1024
+      }
+    },
+    {
+      "id": "vae_ltx",
+      "type": "vae_encoder",
+      "position": {
+        "x": 360,
+        "y": 366
+      },
+      "params": {
+        "vae_type": "LTX-2.5 Video VAE (128ch 32x8x)",
+        "tiling": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "cache_ltx",
+      "type": "latent_cache",
+      "position": {
+        "x": 690,
+        "y": 180
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/ltx_2_5",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
+    },
+    {
+      "id": "dit_ltx",
+      "type": "dit_model",
+      "position": {
+        "x": 1020,
+        "y": 180
+      },
+      "params": {
+        "architecture": "LTX-2.5",
+        "model_id": "Lightricks/LTX-2.5",
+        "quantization": "int8convrot",
+        "block_swap_layers": 0,
+        "is_edit_training": false,
+        "gradient_checkpointing": true,
+        "model_source": "huggingface_auto"
+      }
+    },
+    {
+      "id": "loss_ltx",
+      "type": "custom_loss",
+      "position": {
+        "x": 1350,
+        "y": 90
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.7 * mse(pred, target) + 0.3 * charbonnier(pred, target)",
+        "snr_gamma": 0.0
+      }
+    },
+    {
+      "id": "opt_ltx",
+      "type": "optimizer",
+      "position": {
+        "x": 1350,
+        "y": 453
+      },
+      "params": {
+        "optimizer_type": "AdamW8bit",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr_ltx",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1680,
+        "y": 210
+      },
+      "params": {
+        "max_steps": 100,
+        "precision": "bf16",
+        "distributed_strategy": "single_gpu",
+        "num_gpus": 1,
+        "grad_accum": 1,
+        "sample_every": 10
+      }
+    },
+    {
+      "id": "met_ltx",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 2010,
+        "y": 210
+      },
+      "params": {
+        "track_psnr": true,
+        "track_grad_norm": true,
+        "log_backend": "local_ui"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "l1",
+      "source": "ds_ltx",
+      "sourceHandle": "text",
+      "target": "te_ltx",
+      "targetHandle": "text"
+    },
+    {
+      "id": "l2",
+      "source": "ds_ltx",
+      "sourceHandle": "media",
+      "target": "vae_ltx",
+      "targetHandle": "media"
+    },
+    {
+      "id": "l3",
+      "source": "vae_ltx",
+      "sourceHandle": "latent",
+      "target": "cache_ltx",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "l4",
+      "source": "te_ltx",
+      "sourceHandle": "conditioning",
+      "target": "cache_ltx",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "l5",
+      "source": "cache_ltx",
+      "sourceHandle": "latent",
+      "target": "dit_ltx",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "l6",
+      "source": "cache_ltx",
+      "sourceHandle": "conditioning",
+      "target": "dit_ltx",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "l7",
+      "source": "dit_ltx",
+      "sourceHandle": "prediction",
+      "target": "loss_ltx",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "l8",
+      "source": "cache_ltx",
+      "sourceHandle": "latent",
+      "target": "loss_ltx",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "l9",
+      "source": "dit_ltx",
+      "sourceHandle": "model",
+      "target": "opt_ltx",
+      "targetHandle": "model"
+    },
+    {
+      "id": "l10",
+      "source": "loss_ltx",
+      "sourceHandle": "loss",
+      "target": "tr_ltx",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "l11",
+      "source": "opt_ltx",
+      "sourceHandle": "optimizer",
+      "target": "tr_ltx",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "l12",
+      "source": "tr_ltx",
+      "sourceHandle": "metrics",
+      "target": "met_ltx",
+      "targetHandle": "metrics"
+    }
+  ]
+}

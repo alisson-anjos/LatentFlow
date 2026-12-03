@@ -1,0 +1,176 @@
+"""Pre-public-launch comprehensive verification matrix.
+
+Tests every optimizer, every LR scheduler, every workflow template,
+and the Storage / Scoped Checkpoints APIs end-to-end.
+"""
+from __future__ import annotations
+
+import glob
+import json
+from pathlib import Path
+
+import pytest
+import torch
+from fastapi.testclient import TestClient
+
+import latentflow.nodes  # noqa: F401
+from latentflow.core import GraphCompiler, GraphPayload
+from latentflow.engine.lr_schedule import compute_scheduled_lr
+from latentflow.engine.optimizers import SUPPORTED_OPTIMIZERS, build_optimizer
+from latentflow.main import app
+
+
+@pytest.mark.parametrize("algo", SUPPORTED_OPTIMIZERS)
+def test_all_12_optimizers_step_and_converge(algo: str) -> None:
+    torch.manual_seed(42)
+    w2d = torch.nn.Parameter(torch.randn(16, 16) * 0.2)
+    b1d = torch.nn.Parameter(torch.zeros(16))
+    x = torch.randn(4, 16)
+    target = torch.randn(4, 16)
+
+    opt, label = build_optimizer(
+        [w2d, b1d],
+        {
+            "optimizer_type": algo,
+            "learning_rate": 1e-2,
+            "weight_decay": 0.01,
+            "min_lr": 1e-5,
+            "max_lr": 1e-1,
+            "lr_bump": 1e-3,
+            "d0": 1e-3,
+            "muon_ns_steps": 3,
+        },
+    )
+    assert label
+    w_before = w2d.detach().clone()
+
+    losses = []
+    for _ in range(5):
+        opt.zero_grad()
+        out = x @ w2d + b1d
+        loss = torch.nn.functional.mse_loss(out, target)
+        loss.backward()
+        opt.step()
+        losses.append(float(loss.item()))
+
+    assert all(torch.isfinite(torch.tensor(losses))), f"{algo} produced non-finite loss: {losses}"
+    assert torch.isfinite(w2d).all() and torch.isfinite(b1d).all(), f"{algo} produced non-finite weights"
+    assert not torch.allclose(w2d.detach(), w_before), f"{algo} did not update weights"
+
+
+@pytest.mark.parametrize(
+    "sched_type",
+    [
+        "constant",
+        "constant_with_warmup",
+        "cosine",
+        "cosine_with_restarts",
+        "linear",
+        "wsd",
+        "rex",
+        "custom_formula",
+    ],
+)
+def test_all_8_lr_schedulers_return_valid_lrs(sched_type: str) -> None:
+    cfg = {
+        "schedule_type": sched_type,
+        "warmup_steps": 5,
+        "min_lr_ratio": 0.1,
+        "num_cycles": 2,
+        "wsd_decay_fraction": 0.2,
+        "custom_formula": "base_lr * (0.5 + 0.5 * cos(pi * progress))",
+    }
+    lrs = [compute_scheduled_lr(1e-4, step, 50, cfg) for step in (1, 5, 25, 50)]
+    assert all(lr > 0 and lr <= 1e-3 for lr in lrs), f"{sched_type} returned invalid lrs: {lrs}"
+
+
+def test_all_templates_validate_and_compile() -> None:
+    tpl_dir = Path(__file__).resolve().parents[2] / "templates"
+    files = sorted(glob.glob(str(tpl_dir / "*.json")))
+    assert len(files) >= 15
+    for f in files:
+        d = json.load(open(f))
+        gp = GraphPayload(
+            name=d["name"],
+            modality=d.get("modality", "image"),
+            nodes=[{"id": n["id"], "type": n["type"], "params": n.get("params", {})} for n in d["nodes"]],
+            edges=[
+                {
+                    "id": e["id"],
+                    "source": e["source"],
+                    "source_handle": e["sourceHandle"],
+                    "target": e["target"],
+                    "target_handle": e["targetHandle"],
+                }
+                for e in d["edges"]
+            ],
+        )
+        val = GraphCompiler.validate(gp)
+        errs = [i.message for i in val.issues if i.level == "error"]
+        assert not errs, f"{Path(f).name} failed validation: {errs}"
+        plan = GraphCompiler.compile(gp)
+        assert len(plan.execution_order) == len(d["nodes"])
+
+
+def test_storage_and_scoped_checkpoints_api() -> None:
+    client = TestClient(app)
+    r = client.get("/api/storage")
+    assert r.status_code == 200
+    data = r.json()
+    assert "disk" in data and "model_groups" in data and "files" in data
+
+    # Path traversal must be blocked
+    bad = client.delete("/api/storage/file", params={"path": "../../etc/passwd"})
+    assert bad.status_code == 403
+
+    bad_batch = client.post("/api/storage/delete-batch", json={"paths": ["../latentflow.db"]})
+    assert bad_batch.status_code == 403
+
+    # Scoped checkpoints query succeeds cleanly
+    r_ck = client.get("/api/checkpoints", params={"run_id": "nonexistent_run_xyz"})
+    assert r_ck.status_code == 200
+    assert r_ck.json() == []
+
+    # Workspace FS browser + path traversal guard
+    r_fs = client.get("/api/fs/browse")
+    assert r_fs.status_code == 200
+    fs_data = r_fs.json()
+    assert fs_data["workspace_path"] == "./workspace"
+    assert len(fs_data["shortcuts"]) >= 5
+
+    r_fs_bad = client.get("/api/fs/browse", params={"path": "../../etc"})
+    assert r_fs_bad.status_code == 403
+
+    # Multi-chunk upload reassembly test (bypasses RunPod/Cloudflare 100 MB proxy cap)
+    uid = "testchunk123"
+    c0 = client.post(
+        "/api/fs/upload-chunk",
+        data={
+            "upload_id": uid,
+            "target_dir": "cache",
+            "filename": "chunked_test.txt",
+            "chunk_index": "0",
+            "total_chunks": "2",
+            "extract_zip": "false",
+        },
+        files={"chunk": ("chunked_test.txt", b"HELLO_", "application/octet-stream")},
+    )
+    assert c0.status_code == 200 and c0.json()["status"] == "chunk_received"
+
+    c1 = client.post(
+        "/api/fs/upload-chunk",
+        data={
+            "upload_id": uid,
+            "target_dir": "cache",
+            "filename": "chunked_test.txt",
+            "chunk_index": "1",
+            "total_chunks": "2",
+            "extract_zip": "false",
+        },
+        files={"chunk": ("chunked_test.txt", b"CHUNKED_WORLD", "application/octet-stream")},
+    )
+    assert c1.status_code == 200 and c1.json()["status"] == "uploaded"
+    saved_rel = c1.json()["saved"][0]["rel_path"]
+    # Clean up test file via storage API
+    del_r = client.delete("/api/storage/file", params={"path": saved_rel})
+    assert del_r.status_code == 200

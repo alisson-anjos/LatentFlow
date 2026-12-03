@@ -1,0 +1,224 @@
+{
+  "id": "moss_image_character_lora",
+  "name": "MOSS-Image Character LoRA (Face Identity + Clean-End Curriculum)",
+  "model_family": "MOSS-Image",
+  "modality": "image",
+  "badge": "Character · Face Sim",
+  "tags": ["MOSS-Image", "Character LoRA", "FaceMesh", "DINOv3", "Automagic", "Auto Grad Ckpt"],
+  "vram": "16-24 GB (BF16 / Auto Ckpt)",
+  "description": "Character / Subject LoRA recipe for MOSS-Image combining Flow Matching + FaceMesh + DINOv3 perceptual loss, Clean-End Likeness curriculum, Automagic, Flash SDPA, and Auto Gradient Checkpointing.",
+  "nodes": [
+    {
+      "id": "ds_mc",
+      "type": "dataset_loader",
+      "position": {"x": 40, "y": 200},
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/my_character",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 1,
+        "iteration_mode": "continuous_loop"
+      }
+    },
+    {
+      "id": "te_mc",
+      "type": "text_encoder",
+      "position": {"x": 380, "y": 40},
+      "params": {
+        "encoder_arch": "Qwen3.5-9B Hybrid (Gated-DeltaNet · 4096d · MOSS-Image)",
+        "quantization": "bf16",
+        "max_tokens": 1024
+      }
+    },
+    {
+      "id": "vae_mc",
+      "type": "vae_encoder",
+      "position": {"x": 380, "y": 360},
+      "params": {
+        "vae_type": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "vae_repo_or_path": "",
+        "vae_dtype": "bf16",
+        "tiling": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "lora_mc",
+      "type": "lora_adapter",
+      "position": {"x": 720, "y": 40},
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "",
+        "target_blocks": "",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit_mc",
+      "type": "dit_model",
+      "position": {"x": 720, "y": 300},
+      "params": {
+        "architecture": "MOSS-Image",
+        "model_source": "huggingface_auto",
+        "model_id": "OpenMOSS-Team/MOSS-Image-SFT",
+        "quantization": "none (bf16)",
+        "gradient_checkpointing": true,
+        "grad_checkpoint_mode": "auto"
+      }
+    },
+    {
+      "id": "loss_fm_mc",
+      "type": "custom_loss",
+      "position": {"x": 1080, "y": 20},
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.85 * mse(pred, target) + 0.15 * charbonnier(pred, target)"
+      }
+    },
+    {
+      "id": "loss_face_mc",
+      "type": "facial_pose_loss",
+      "position": {"x": 1080, "y": 300},
+      "params": {
+        "detector": "mediapipe_facemesh",
+        "expression_blendshapes": true,
+        "focus_regions": "eyes_mouth_brows",
+        "apply_every_n_steps": 2,
+        "weight_schedule": "step_gate",
+        "loss_weight": 0.25,
+        "start_step": 50
+      }
+    },
+    {
+      "id": "loss_dino_mc",
+      "type": "perceptual_loss",
+      "position": {"x": 1080, "y": 590},
+      "params": {
+        "backbone": "DINOv3-ViT-B/16",
+        "feature_layers": "multi_scale",
+        "distance_metric": "cosine",
+        "decode_to_rgb": true,
+        "max_timestep": 0.5,
+        "weight_schedule": "linear_warmup",
+        "loss_weight": 0.2,
+        "start_step": 0
+      }
+    },
+    {
+      "id": "mixer_mc",
+      "type": "loss_mixer",
+      "position": {"x": 1440, "y": 140},
+      "params": {
+        "strategy": "weighted_sum",
+        "weight_1": 1.0,
+        "weight_2": 0.25,
+        "weight_3": 0.2,
+        "weight_4": 0.0,
+        "aux_warmup_steps": 50
+      }
+    },
+    {
+      "id": "opt_mc",
+      "type": "optimizer",
+      "position": {"x": 1440, "y": 460},
+      "params": {
+        "optimizer_type": "Automagic",
+        "learning_rate": 0.0001,
+        "min_lr": 0.000001,
+        "max_lr": 0.005,
+        "lr_bump": 0.000003,
+        "weight_decay": 0.01
+      }
+    },
+    {
+      "id": "noise_mc",
+      "type": "noise_scheduler",
+      "position": {"x": 1440, "y": 720},
+      "params": {
+        "distribution": "clean_end_likeness",
+        "flow_shift": 1.5,
+        "min_t": 0.05,
+        "max_t": 0.98
+      }
+    },
+    {
+      "id": "kern_mc",
+      "type": "kernel_accelerator",
+      "position": {"x": 1440, "y": 950},
+      "params": {
+        "attention_backend": "sdpa_flash",
+        "enable_tf32": true,
+        "enable_torch_compile": false,
+        "fallback_to_sdpa": true
+      }
+    },
+    {
+      "id": "sampler_mc",
+      "type": "sample_generator",
+      "position": {"x": 1800, "y": 540},
+      "params": {
+        "sample_attention_backend": "sdpa_flash",
+        "sample_every_n_steps": 200,
+        "test_prompts": "close-up studio portrait of the character, soft rim lighting, natural skin texture, 85mm\ncandid medium shot of the character outdoors at golden hour, cinematic lighting",
+        "inference_steps": 20,
+        "cfg_scale": 4.0,
+        "seed": 42,
+        "fixed_seed": true,
+        "sample_resolution": "1024x1024",
+        "save_samples_to_disk": true
+      }
+    },
+    {
+      "id": "tr_mc",
+      "type": "trainer_engine",
+      "position": {"x": 1800, "y": 200},
+      "params": {
+        "max_steps": 1500,
+        "precision": "bf16",
+        "grad_accum": 1,
+        "save_every_steps": 250,
+        "save_optimizer_state": true,
+        "output_dir": "./workspace/runs/moss_character",
+        "output_name": "moss_character_lora"
+      }
+    },
+    {
+      "id": "met_mc",
+      "type": "metrics_monitor",
+      "position": {"x": 2160, "y": 200},
+      "params": {
+        "log_backend": "local_ui",
+        "track_psnr": true,
+        "track_grad_norm": true
+      }
+    }
+  ],
+  "edges": [
+    {"id": "mc1", "source": "ds_mc", "sourceHandle": "text", "target": "te_mc", "targetHandle": "text"},
+    {"id": "mc2", "source": "ds_mc", "sourceHandle": "media", "target": "vae_mc", "targetHandle": "media"},
+    {"id": "mc3", "source": "te_mc", "sourceHandle": "conditioning", "target": "dit_mc", "targetHandle": "conditioning"},
+    {"id": "mc4", "source": "vae_mc", "sourceHandle": "latent", "target": "dit_mc", "targetHandle": "latent"},
+    {"id": "mc5", "source": "lora_mc", "sourceHandle": "lora", "target": "dit_mc", "targetHandle": "lora"},
+    {"id": "mc6", "source": "dit_mc", "sourceHandle": "prediction", "target": "loss_fm_mc", "targetHandle": "prediction"},
+    {"id": "mc7", "source": "vae_mc", "sourceHandle": "latent", "target": "loss_fm_mc", "targetHandle": "target_latent"},
+    {"id": "mc8", "source": "dit_mc", "sourceHandle": "prediction", "target": "loss_face_mc", "targetHandle": "prediction"},
+    {"id": "mc9", "source": "vae_mc", "sourceHandle": "latent", "target": "loss_face_mc", "targetHandle": "target_latent"},
+    {"id": "mc10", "source": "dit_mc", "sourceHandle": "prediction", "target": "loss_dino_mc", "targetHandle": "prediction"},
+    {"id": "mc11", "source": "vae_mc", "sourceHandle": "latent", "target": "loss_dino_mc", "targetHandle": "target_latent"},
+    {"id": "mc12", "source": "loss_fm_mc", "sourceHandle": "loss", "target": "mixer_mc", "targetHandle": "loss_1"},
+    {"id": "mc13", "source": "loss_face_mc", "sourceHandle": "loss", "target": "mixer_mc", "targetHandle": "loss_2"},
+    {"id": "mc14", "source": "loss_dino_mc", "sourceHandle": "loss", "target": "mixer_mc", "targetHandle": "loss_3"},
+    {"id": "mc15", "source": "dit_mc", "sourceHandle": "model", "target": "opt_mc", "targetHandle": "model"},
+    {"id": "mc16", "source": "mixer_mc", "sourceHandle": "loss", "target": "tr_mc", "targetHandle": "loss"},
+    {"id": "mc17", "source": "opt_mc", "sourceHandle": "optimizer", "target": "tr_mc", "targetHandle": "optimizer"},
+    {"id": "mc18", "source": "noise_mc", "sourceHandle": "schedule", "target": "tr_mc", "targetHandle": "noise_schedule"},
+    {"id": "mc19", "source": "kern_mc", "sourceHandle": "device", "target": "tr_mc", "targetHandle": "device"},
+    {"id": "mc20", "source": "dit_mc", "sourceHandle": "model", "target": "sampler_mc", "targetHandle": "model"},
+    {"id": "mc21", "source": "tr_mc", "sourceHandle": "metrics", "target": "met_mc", "targetHandle": "metrics"}
+  ]
+}

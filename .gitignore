@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Training outputs & datasets
+workspace/
+runs/
+checkpoints/
+datasets/
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+
+# IDE / OS
+.DS_Store
+.vscode/
+.idea/
+.env
+*.db
+*.db-wal
+*.db-shm
+frontend/tsconfig.tsbuildinfo
+
+# User-cloned community custom modules (keep README + _example_module tracked)
+custom_modules/*
+!custom_modules/README.md
+!custom_modules/_example_module/

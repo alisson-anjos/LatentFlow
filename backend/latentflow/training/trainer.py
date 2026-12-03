@@ -1,0 +1,640 @@
+"""Model-agnostic flow-matching LoRA training loop."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import math
+import random
+import time
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+import numpy as np
+import torch
+from PIL import Image
+
+from latentflow.core.database import db_insert_metric, db_update_run_progress
+from latentflow.core.loss_parser import compile_loss_expression
+from latentflow.core.types import CompiledPlan
+from latentflow.engine.alerts import AlertEngine
+from latentflow.engine.checkpoint_sync import CheckpointSyncEngine
+from latentflow.engine.data_pipeline import Item
+from latentflow.engine.download_progress import LivePhaseReporter
+from latentflow.engine.lr_schedule import compute_scheduled_lr
+from latentflow.engine.trackers import ExperimentTracker
+from latentflow.engine.noise_schedule import sample_sigma_grid, sample_timesteps
+from latentflow.engine.dataset_stream import IMAGE_EXTS
+from latentflow.engine.video import load_clip
+from latentflow.engine.optimizers import build_optimizer
+from latentflow.execution import ExecutionContext
+from latentflow.execution.core import image_data_url, in_thread
+from latentflow.execution.live import LiveGraph
+from latentflow.training.aux_losses import StepView, build_aux_stack
+from latentflow.training.backends.base import TrainingBackend
+from latentflow.training.config import TrainConfig, read_config, unsupported_nodes, unwired_nodes
+from latentflow.training.data import collect_items
+from latentflow.training.memory.encoder import encoder_plan
+from latentflow.training.memory.limit import vram_limit
+from latentflow.training.diagnostics import BlockGradients
+from latentflow.training.stages import StageReporter
+from latentflow.models.common.download_watch import listen
+from latentflow.models.common.adapters import AdapterSpec
+from latentflow.models.common.lora import load_lora
+from latentflow.training.encode_cache import item_identity
+from latentflow.training.encoding import Encoders, build_cache
+from latentflow.training.node_history import NodeHistory
+from latentflow.training.loss_weighting import clip_gradients, min_snr_weight, steps_for_epochs
+from latentflow.training.resume import find_resume_point, load_optimizer
+from latentflow.training.rl import build_rl_stage
+from latentflow.training.step_samples import step_samples
+from latentflow.training.telemetry import SampleInfo, gpu_state, node_cards
+
+WORKSPACE = Path(__file__).resolve().parents[3] / "workspace"
+
+
+class TrainingRun:
+    def __init__(self, backend_cls: type[TrainingBackend], session: Any, plan: CompiledPlan, dit_params: dict[str, Any],
+                 steps: int, lr: float, loss_formula: str,
+                 emit_log: Callable[[Any, str, str], Awaitable[None]],
+                 broadcast: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
+        self.session, self.plan, self.broadcast, self._emit = session, plan, broadcast, emit_log
+        self.config: TrainConfig = read_config(plan, steps, lr, loss_formula, WORKSPACE, session.run_id)
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.backend = backend_cls(dit_params, self.device)
+        if self.config.distributed_strategy == "pytorch_block_parallel":
+            if not getattr(self.backend, "supports_block_parallel", False):
+                raise RuntimeError(f"Block parallel training is not supported by {self.backend.name}.")
+            if not 2 <= self.config.num_gpus <= torch.cuda.device_count():
+                raise RuntimeError("Block parallel training requires the requested number of visible CUDA GPUs.")
+            self.backend.block_devices = tuple(torch.device(f"cuda:{index}") for index in range(self.config.num_gpus))
+        self.backend.encoder_params = dict(next((n.params for n in plan.nodes_by_id.values() if n.type == "text_encoder"), {}))
+        self.alerts = AlertEngine(plan, session, broadcast, emit_log)
+        self.live = LiveGraph(session, broadcast)  # the data nodes run before the training loop
+        self.sync = CheckpointSyncEngine(plan, session, emit_log)
+        self.history = NodeHistory(plan, session.run_id, self.config.output_dir)
+        self.stages: StageReporter | None = None  # created inside the event loop
+        self.infos: list[SampleInfo] = []
+        self.sample_references: list = []
+        self.load_ms = 0.0
+        self.optimizer: Any = None
+        self.parallel: Any = None
+        metrics_params = next((n.params for n in plan.nodes_by_id.values() if n.type == "metrics_monitor"), {})
+        self.tracker = ExperimentTracker(metrics_params, plan.workflow_name, plan.summary)
+
+    async def log(self, message: str, level: str = "info") -> None:
+        await self._emit(self.session, level, message)
+
+    def _context(self, plan: CompiledPlan) -> ExecutionContext:
+        async def log(level: str, message: str) -> None:
+            await self.log(message, level)
+
+        return ExecutionContext(plan=plan, workspace=WORKSPACE, log=log, should_stop=self.session.stop_event.is_set,
+                                on_progress=self.live.progress, on_event=self.live.event)
+
+    def _file(self, raw: str) -> Path:
+        return self._context(self.plan).resolve_path(raw)
+
+    # --- preparation -----------------------------------------------------------------
+    def _prompts(self) -> list[str]:
+        raw = str(self.config.sampler.get("test_prompts", "") or "")
+        return [p.strip() for p in raw.splitlines() if p.strip()][:4]
+
+    def _caption(self, item: Item) -> str:
+        trigger, caption = self.config.trigger_word, item.caption
+        if trigger and trigger not in caption:
+            return f"{trigger}, {caption}" if caption else trigger
+        return caption
+
+    def _prompt(self, text: str, pictures: list) -> dict:
+        def encode() -> dict:
+            self.encoders.text()
+            if self.backend.prompt_sees_references:
+                return self.backend.encode_prompt(text, pictures)
+            return self.backend.encode_prompt(text)
+
+        if self.cache is None:
+            return encode()
+        seen = [p.tobytes() for p in pictures] if self.backend.prompt_sees_references else []
+        return self.cache.fetch(self.cache.key("prompt", text, [hashlib.sha256(b).hexdigest() for b in seen]), encode)
+
+    def _cached(self, parts: tuple, make):
+        return make() if self.cache is None else self.cache.fetch(self.cache.key(*parts), make)
+
+    def _picture(self, image) -> torch.Tensor:
+        def encode() -> torch.Tensor:
+            self.encoders.vae()
+            return self.backend.encode_image(image)
+
+        return self._cached(("picture", image.mode, image.size, hashlib.sha256(image.tobytes()).hexdigest()), encode)
+
+    def _encode(self, items: list[Item], prompts: list[str], report: LivePhaseReporter, decodes: bool):
+        self.encoders = Encoders(self.backend, self.stages)
+        if self.cache is None:
+            report.report("caching", "Loading VAE and text encoder", 5.0, force=True, log_line=True)
+            self.encoders.vae()
+            self.encoders.text()
+        samples, seen = [], {}
+        first_guides: list = []
+        for index, item in enumerate(items, start=1):
+            if self.session.stop_event.is_set():
+                break
+            self.stages.enter("augment" if item.augment else "load_data")
+            if self.backend.owns_samples:
+                caption = self._caption(item)
+                latent, conditioning, references, shown = self._cached(
+                    ("clip", item_identity(item), caption), lambda: self._encode_clip(item, caption))
+                picture = Image.fromarray(shown.numpy())
+                samples.append((latent, conditioning, references))
+                self.infos.append(SampleInfo(
+                    name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(picture, 320),
+                    latent_shape=str(list(latent.shape)), text_shape=str(list(conditioning["embeds"].shape)),
+                    reference_shapes=tuple(f"{'guide' if 'guide' in r else 'reference'} {list(r['video'].shape)}"
+                                           for r in references if r.get("video") is not None)))
+                report.report("caching", "Encoding clips, sound and captions", 100.0 * index / len(items), f"{index}/{len(items)}")
+                continue
+            clip = None
+            if item.path.suffix.lower() in IMAGE_EXTS:
+                image, _ = item.render()
+            else:
+                clip = load_clip(item.path, item.bucket, item.frames or 1, item.fps, item.start, item.operated)
+                image = clip[len(clip) // 2]
+            guides = item.render_guides()
+            if guides and not self.backend.supports_references:
+                raise RuntimeError(f"{self.backend.name} cannot train with guide / reference images.")
+            first_guides = first_guides or guides
+            caption = self._caption(item)
+            # a prompt encoder that looks at the references gives a different result for every set of them
+            key = (caption, item.guides if self.backend.prompt_sees_references else ())
+            if key not in seen:
+                seen[key] = self._prompt(caption, guides)
+
+            def encode_target() -> torch.Tensor:
+                self.encoders.vae()
+                self.stages.enter("encode_image")
+                return self.backend.encode_frames(clip) if clip else self.backend.encode_image(image)
+
+            latent = self._cached(("target", item_identity(item)), encode_target)
+            references = [self._picture(g) for g in guides]
+            samples.append((latent, seen[key], references))
+            self.infos.append(SampleInfo(
+                name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(image, 320),
+                latent_shape=str(list(latent.shape)), text_shape=str(list(seen[key]["embeds"].shape)),
+                guide_thumbnail=image_data_url(guides[0], 320) if guides else None,
+                reference_shapes=tuple(str(list(r.shape)) for r in references)))
+            report.report("caching", "Encoding latents and captions", 100.0 * index / len(items), f"{index}/{len(items)}")
+        # validation edits: the node's control images, otherwise the guides of the first training pair
+        pictures = first_guides
+        paths = [p.strip() for p in str(self.config.sampler.get("control_input_paths", "") or "").splitlines() if p.strip()]
+        if first_guides and paths:
+            resolve = self._context(self.plan).resolve_path
+            pictures = [Image.open(resolve(p)).convert("RGB").resize(items[0].bucket) for p in paths]
+        self.sample_references = [self._picture(g) for g in pictures]
+        conditioning = [self._prompt(p, pictures) for p in prompts]
+        negative = self._prompt(str(self.config.sampler.get("negative_prompt", "") or ""), pictures) if prompts else None
+        if decodes:  # samples, previews and image space losses read the autoencoder during training
+            self.encoders.vae()
+        self.backend.release_text_encoder()
+        return samples, conditioning, negative
+
+    def _encode_clip(self, item: Item, caption: str) -> tuple:
+        self.encoders.vae()
+        self.encoders.text()
+        self.stages.enter("encode_image")
+        latent, conditioning, references, picture = self.backend.encode_item(item, caption)
+        return latent, conditioning, references, torch.from_numpy(np.array(picture.convert("RGB")))
+
+    # --- sampling and checkpoints ------------------------------------------------
+    async def _sample(self, step: int, prompts: list[str], conditioning: list, negative: Any) -> None:
+        cfg = self.config.sampler
+        size = str(cfg.get("sample_resolution", "1024x1024"))
+        width, height = ((int(cfg.get("custom_width", 1024)), int(cfg.get("custom_height", 1024))) if size == "custom"
+                         else tuple(int(v) for v in size.split("x")))
+        self.stages.enter("sample", step)
+        attention = str(cfg.get("sample_attention_backend", "auto"))
+
+        def generate_sample(*args):
+            from latentflow.training.attention import sdpa_context
+
+            with sdpa_context(attention):
+                return self.backend.sample(*args)
+
+        for number, (prompt, cond) in enumerate(zip(prompts, conditioning)):
+            seed = int(cfg.get("seed", 42)) + (0 if cfg.get("fixed_seed", True) else step)
+            image = await in_thread(
+                generate_sample, cond, negative, width, height,
+                int(cfg.get("inference_steps", 28)), float(cfg.get("cfg_scale", 4.0)), seed,
+                *([self.sample_references] if self.sample_references else []))
+            folder = self.config.output_dir / "samples"
+            folder.mkdir(parents=True, exist_ok=True)
+            image.save(folder / f"step{step:06d}_{number}.png")
+            if getattr(self.backend, "last_video", None):
+                await in_thread(self.backend.save_video, folder / f"step{step:06d}_{number}.mp4")
+            event = {"step": step, "image": image_data_url(image), "prompt": prompt}
+            self.session.samples = (self.session.samples + [event])[-16:]
+            await self.broadcast({"type": "sample_preview", "tab_id": self.session.tab_id, "run_id": self.session.run_id, **event})
+            await self.log(f"[Sample] step {step}: {prompt[:80]}")
+
+    async def _checkpoint(self, step: int, final: bool) -> Path:
+        self.stages.enter("checkpoint", step)
+        suffix = "" if final else f"_step{step:06d}"
+        path = self.config.output_dir / f"{self.config.output_name}{suffix}.safetensors"
+        from latentflow.training.checkpoint_metadata import checkpoint_metadata
+
+        self.backend.transformer._latentflow_metadata = checkpoint_metadata(
+            self.config, step, self.backend.name, self.config.save_training_metadata)
+        await in_thread(self.backend.save_lora, path)
+        if self.config.save_optimizer_state and self.optimizer is not None:
+            state = path.parent / "latest_optimizer_state.pt"
+            await in_thread(torch.save, {"step": step, "optimizer_state_dict": self.optimizer.state_dict()}, state)
+        await self.log(f"[Checkpoint] LoRA saved ({path.stat().st_size / 1024**2:.1f} MB) -> {path}")
+        await self.sync.sync_checkpoint(path, is_final=final)
+        await self.alerts.evaluate("checkpoint", step=step, max_steps=self.config.steps, checkpoint_path=str(path))
+        return path
+
+    # --- loop ----------------------------------------------------------------------
+    async def run(self) -> None:
+        try:
+            with vram_limit(self.config.vram_limit_gb, self.device):
+                await self._run()
+        finally:
+            if self.parallel is not None:
+                await in_thread(self.parallel.close)
+                self.parallel = None
+
+    async def _run(self) -> None:
+        config = self.config
+        refused = unsupported_nodes(list(self.plan.nodes_by_id.values()))
+        if refused:
+            raise RuntimeError(f"Real training does not support these nodes yet: {', '.join(refused)}. Remove or bypass them.")
+        adapter = str(config.lora.get("adapter_type", "LoRA"))
+        spec = AdapterSpec.from_params(config.lora)
+
+        if config.vram_limit_gb:
+            await self.log(f"[Memory] the training is limited to {config.vram_limit_gb:g} GB of GPU memory")
+        if encoder_plan(self.backend.encoder_params).active and not self.backend.saves_encoder_memory:
+            await self.log(f"[Memory] {self.backend.name} loads its text encoder as published: the Text Encoder memory "
+                           "settings have no effect", "warn")
+        for kind in unwired_nodes(self.plan):
+            await self.log(f"[Graph] '{kind}' is not connected to anything, so it is ignored.", "warn")
+        resume = find_resume_point(self._file(config.resume_from)) if config.resume_from else None
+        if resume and resume.step >= config.steps:
+            raise RuntimeError(f"Resume: {resume.weights.name} is already at step {resume.step}; set Max Steps above it "
+                               "(it counts the total, including the steps already done).")
+        warm = str(config.lora.get("init_from_lora_path", "") or "").strip()
+        if warm and not self._file(warm).is_file():
+            raise RuntimeError(f"Warm start: LoRA not found: {warm}")
+        items = await collect_items(self.plan, self._context, config.resolution, self.backend.size_multiple,
+                                    config.video_frames if self.backend.supports_video else 0, self.backend.fit_frames, self.live)
+        if config.stop_mode == "epochs":
+            parallel = config.num_gpus if config.distributed_strategy == "pytorch_data_parallel" else 1
+            per_step = config.batch_size * config.grad_accum * parallel
+            per_epoch = steps_for_epochs(len(items), 1, per_step)
+            config.steps = steps_for_epochs(len(items), config.epochs, per_step)
+            config.save_every = config.save_every_epochs * per_epoch
+            await self.log(f"[Epochs] {config.epochs} epochs x {per_epoch} steps ({per_step} items per step) = {config.steps} steps"
+                           + (f"; a checkpoint every {config.save_every_epochs} epoch(s)" if config.save_every else ""))
+            if resume and resume.step >= config.steps:
+                raise RuntimeError(f"Resume: {resume.weights.name} is already at step {resume.step}, past {config.epochs} epochs.")
+        if config.snr_gamma:
+            await self.log(f"[Loss] Min-SNR weighting, gamma {config.snr_gamma:g}")
+        await self.log(f"[{self.backend.name}] {len(items)} training images | {config.steps} steps | output {config.output_dir}")
+        # show a real training image as the target
+        if items[0].path.suffix.lower() in IMAGE_EXTS:
+            first, _ = items[0].render()
+        else:
+            first = load_clip(items[0].path, items[0].bucket, 1, None, items[0].start, items[0].operated)[0]
+        self.session.target_image = image_data_url(first)
+        await self.broadcast({"type": "target_preview", "tab_id": self.session.tab_id, "run_id": self.session.run_id,
+                              "image": self.session.target_image})
+        self.stages = StageReporter(asyncio.get_running_loop(), self.plan, self.session, self.broadcast)
+        report = LivePhaseReporter(asyncio.get_running_loop(), self.session, self.broadcast, self._emit)
+        listen(lambda repo, done, total: report.report(  # the bar moves while a model downloads
+            "downloading", f"Downloading {repo}", 100.0 * done / total, f"{done / 1e9:.1f} / {total / 1e9:.1f} GB"))
+        prompts = self._prompts() if config.sampler else []
+        self.cache, cache_only = build_cache(self.plan, self.backend, self._file)
+        decodes = bool(prompts) or config.preview_x0 or build_aux_stack(self.plan) is not None or build_rl_stage(self.plan) is not None
+        samples, conditioning, negative = await in_thread(self._encode, items, prompts, report, decodes and not cache_only)
+        if self.cache is not None:
+            await self.log(f"[Cache] {self.cache.hits} reused from disk, {self.cache.misses} encoded -> {self.cache.folder}")
+        if self.infos and self.infos[0].reference_shapes:
+            await self.log(f"[{self.backend.name}] {len(self.infos[0].reference_shapes)} visual condition(s) per target, encoded by the VAE"
+                           + (" and shown to the text encoder" if self.backend.prompt_sees_references else ""))
+        if self.session.stop_event.is_set():
+            return
+        if cache_only:
+            report.clear()
+            await self.log("[Cache] cache only mode: finished without loading the transformer")
+            return
+        report.report("loading", "Loading transformer", 60.0, force=True, log_line=True)
+        self.stages.enter("load_model")
+        load_started = time.perf_counter()
+        await in_thread(self.backend.load_transformer, config.gradient_checkpointing)
+        self.load_ms = (time.perf_counter() - load_started) * 1000.0
+        if config.gradient_checkpointing:
+            from latentflow.training.memory.checkpointing import configure_gradient_checkpointing, training_load
+
+            ckpt_blocks, total_blocks, resolved_mode = configure_gradient_checkpointing(
+                self.backend.transformer,
+                config.gradient_checkpointing,
+                config.grad_checkpoint_mode,
+                self.device,
+                len(self.backend.block_devices) or 1,
+                training_load(config.resolution, config.video_frames if self.backend.supports_video else 1, config.batch_size),
+            )
+            if config.grad_checkpoint_mode != "full":
+                await self.log(f"[Memory] gradient checkpointing: {ckpt_blocks}/{total_blocks} blocks ({resolved_mode})")
+        if self.backend.block_devices:
+            await self.log(f"[Multi-GPU] block parallel across {len(self.backend.block_devices)} GPUs")
+        wanted = str(config.lora.get("distillation_adapter_path", "") or "").strip() or self.backend.default_assistant
+        if wanted and wanted.lower() != "none":
+            if spec.kind != "LoRA" or spec.decomposed:
+                raise RuntimeError("A training adapter only combines with plain LoRA; use LoRA, or set the adapter path to 'none'.")
+            layers = await in_thread(self.backend.load_assistant, wanted,
+                                             float(config.lora.get("distillation_adapter_weight", 1.0) or 1.0))
+            await self.log(f"[{self.backend.name}] training adapter on {layers} layers (off in samples, not exported): {wanted}")
+        elif self.backend.default_assistant:
+            await self.log(f"[{self.backend.name}] training WITHOUT the de-distillation adapter: long runs on this checkpoint "
+                           "tend to break the pictures", "warn")
+        self.stages.enter("attach_lora")
+        rank = int(config.lora.get("rank", 16))
+        block_filter = str(config.lora.get("target_blocks", "") or "").strip()
+        lora_args = (
+            rank,
+            float(config.lora.get("alpha", rank)),
+            str(config.lora.get("target_modules", "")),
+            spec,
+        )
+        trainable = self.backend.add_lora(*lora_args, block_filter=block_filter) if block_filter else self.backend.add_lora(*lora_args)
+        if block_filter:
+            await self.log(f"[LoRA] block filter active: {block_filter}")
+        if config.kernel:
+            from latentflow.training.attention import apply_kernel_config
+
+            kernel_notes = apply_kernel_config(self.backend.transformer, config.kernel, self.device)
+            if kernel_notes:
+                await self.log(f"[Kernel] {' | '.join(kernel_notes)}")
+        aux = build_aux_stack(self.plan)
+        rl = build_rl_stage(self.plan)
+        if aux:
+            report.report("loading", "Loading auxiliary loss networks", 80.0, force=True, log_line=True)
+            trainable = [*trainable, *await in_thread(aux.load, self.device, self.backend.dtype)]
+            await self.log(f"[Loss] main + {', '.join(loss.label for loss in aux.losses) or 'no auxiliary term'}"
+                           f" | {aux.mixer.settings.strategy}")
+        optimizer, label = build_optimizer(trainable, {**config.optimizer, "learning_rate": config.learning_rate})
+        self.optimizer = optimizer
+        if config.distributed_strategy == "pytorch_data_parallel" and config.num_gpus > 1 and (aux or rl or getattr(optimizer, "fused_backward", False)):
+            raise RuntimeError("Native data parallel currently requires supervised training without auxiliary losses or RL, "
+                               "and an optimizer without fused backward updates (for example AdamW).")
+        source = resume.weights if resume else (self._file(warm) if warm else None)
+        if source:
+            try:
+                layers = await in_thread(load_lora, self.backend.transformer, source)
+            except RuntimeError as exc:
+                raise RuntimeError(f"{source.name} does not fit this LoRA setup (rank, target modules and model must match): {exc}") from exc
+            await self.log(f"[{'Resume' if resume else 'Warm start'}] {layers} LoRA layers loaded from {source}")
+        if resume:
+            if resume.optimizer_state:
+                load_optimizer(optimizer, resume.optimizer_state)
+                await self.log(f"[Resume] optimizer state restored; continuing at step {resume.step + 1}")
+            else:
+                await self.log(f"[Resume] no optimizer state saved for step {resume.step}: the optimizer starts fresh", "warn")
+        if config.distributed_strategy == "pytorch_data_parallel":
+            from latentflow.training.data_parallel import NativeDataParallel
+
+            self.parallel = await in_thread(NativeDataParallel, self.backend, config.num_gpus, config,
+                                            wanted, float(config.lora.get("distillation_adapter_weight", 1.0) or 1.0))
+            await self.log(f"[Multi-GPU] {config.num_gpus} replicas | gradient sum + weight broadcast | "
+                           f"effective batch {config.batch_size * config.grad_accum * config.num_gpus}")
+        loss_fn = compile_loss_expression(config.loss_formula, backend="torch")
+        report.report("ready", "Training", 100.0, force=True)
+        await self.log(f"[{self.backend.name}] {sum(p.numel() for p in trainable):,} trainable parameters | {label} | lr {config.learning_rate:.2e}")
+        if prompts:
+            every = f"every {config.sample_every} steps" if config.sample_every else "only before and after training"
+            await self.log(f"[Sample] {len(prompts)} prompt(s), {every}")
+            await self._sample(0, prompts, conditioning, negative)
+
+        if self.backend.sigma_grid:
+            if config.noise and str(config.noise.get("distribution", "uniform") or "uniform") != "uniform":
+                await self.log(f"[{self.backend.name}] distilled checkpoint: weighting {len(self.backend.sigma_grid)}-step grid "
+                               f"using {config.noise.get('distribution')}")
+            else:
+                await self.log(f"[{self.backend.name}] distilled checkpoint: noise levels are drawn from its "
+                               f"{len(self.backend.sigma_grid)} step grid, the timestep sampler is not used")
+        self.backend.transformer.train()
+        blocks = BlockGradients(self.backend.transformer) if config.track_blocks else None
+        if blocks:
+            await self.log(f"[{self.backend.name}] tracking gradients of {len(blocks.names)} blocks")
+        if self.device.type == "cuda":
+            devices_to_reset = self.backend.block_devices or (self.device,)
+            for dev in devices_to_reset:
+                torch.cuda.reset_peak_memory_stats(dev)  # the VRAM figure is the training peak, not the encoding one
+        latest: dict[str, Any] = {}
+        base_lrs = [group["lr"] for group in optimizer.param_groups]
+        order: list[int] = []
+
+        train_attention = str(config.kernel.get("attention_backend", "auto") or "auto")
+        train_fallback = bool(config.kernel.get("fallback_to_sdpa", True))
+
+        def train_step(step: int) -> tuple[float, float]:
+            from latentflow.training.attention import sdpa_context
+
+            with sdpa_context(train_attention, fallback_to_sdpa=train_fallback):
+                return _run_train_step(step)
+
+        def _run_train_step(step: int) -> tuple[float, float]:
+            if self.parallel is not None:
+                optimizer.zero_grad(set_to_none=True)
+                selections = self.parallel.selections(samples, config, order)
+                latest["sample"] = selections[0][-1][0]
+                latest["used"] = [index for group in selections for index, _ in group]
+                self.stages.enter("forward", step)
+                total, x0 = self.parallel.backward(selections, samples, config, loss_fn, step)
+                latest["terms"] = {}
+                latest["blocks"] = blocks.measure() if blocks else None
+                if x0 is not None:
+                    latest["x0"] = x0
+                self.stages.enter("optimize", step)
+                grad_norm = clip_gradients(trainable, float(config.optimizer.get("grad_clip", 1.0) if config.optimizer.get("grad_clip") is not None else 1.0))
+                optimizer.step()
+                self.parallel.broadcast()
+                return total, grad_norm
+            fused = getattr(optimizer, "fused_backward", False)
+            optimizer.zero_grad(set_to_none=True)
+            total = 0.0
+            reward_terms: dict = {}
+            if rl and rl.due(step):
+                if fused:  # these gradients join the update made by the last backward of the step
+                    optimizer.accumulating = True
+                chosen = random.randrange(len(samples))
+                latent, cond, references = samples[chosen]
+                self.stages.enter("sample", step)
+                outcome = rl.run(step, self.backend, latent.shape, cond, references, self.infos[chosen].caption,
+                                 config.output_dir / "rl", lambda loss: loss.backward())
+                reward_terms = rl.terms(outcome)
+                self.backend.transformer.train()
+            for micro in range(config.grad_accum):
+                batch = []
+                for _ in range(config.batch_size):
+                    if not order:
+                        order.extend(random.sample(range(len(samples)), len(samples)))
+                    batch.append(order.pop())
+                latest["sample"] = batch[-1]
+                latest.setdefault("used", []).extend(batch)
+                for position, index in enumerate(batch):  # buckets differ in size, so images are processed one by one
+                    self.stages.enter("load_data", step)
+                    latent, cond, references = samples[index]
+                    clean = latent.to(self.device)
+                    # t = 1 is clean data; sigma is the noise level
+                    self.stages.enter("timestep", step)
+                    progress = (step - 1) / max(1, config.steps - 1)
+                    level = (
+                        sample_sigma_grid(self.backend.sigma_grid, config.noise, progress=progress)
+                        if self.backend.sigma_grid
+                        else 1.0 - float(sample_timesteps(config.noise, 1, progress=progress)[0])
+                    )
+                    sigma = torch.tensor([level], device=self.device, dtype=torch.float32)
+                    noise = torch.randn_like(clean)
+                    spread = sigma.view(-1, *([1] * (clean.ndim - 1)))  # images are 4D latents, video 5D
+                    noisy = (1.0 - spread) * clean + spread * noise
+                    target = noise - clean
+                    self.stages.enter("forward", step)
+                    pred = self.backend.predict(noisy.to(self.backend.dtype), sigma, cond,
+                                                **({"references": references} if references else {}))
+                    self.stages.enter("loss", step)
+                    loss = loss_fn(pred=pred.float(), target=target.float(), noise=noise.float(), latent=clean.float(),
+                                   weight=1.0, step=step) * min_snr_weight(level, config.snr_gamma)
+                    further = self.backend.extra_loss()
+                    if further is not None:
+                        loss = loss + further
+                    if aux:
+                        # clean estimate from the velocity prediction: x0 = x_sigma - sigma * v
+                        view = StepView(step, config.steps, float(sigma[0]), noisy - spread * pred.float(), clean, self.backend.decode_pixels)
+                        loss = aux(loss, view, pred)
+                    loss = loss / (config.grad_accum * config.batch_size)
+                    self.stages.enter("backward", step)
+                    if fused:  # update only on the very last backward of the step
+                        optimizer.accumulating = not (micro == config.grad_accum - 1 and position == len(batch) - 1)
+                    loss.backward()
+                    total += float(loss.item())
+                    if config.preview_x0:
+                        # clean estimate from the velocity prediction: x0 = x_sigma - sigma * v
+                        latest["x0"] = (noisy - spread * pred.detach().float()).cpu()
+            latest["terms"] = {**(aux.drain() if aux else {}), **reward_terms}
+            latest["blocks"] = blocks.measure(optimizer if fused else None) if blocks else None
+            if fused:  # already applied during backward, with the optimizer's own clipping
+                grad_norm = optimizer.gradient_norm()
+            else:
+                grad_norm = clip_gradients(trainable, float(config.optimizer.get("grad_clip", 1.0) if config.optimizer.get("grad_clip") is not None else 1.0))
+            self.stages.enter("optimize", step)
+            optimizer.step()
+            return total, grad_norm
+
+        for notice in self.tracker.start():
+            await self.log(notice)
+        self.stages.drain()
+        completed, final_loss = 0, math.nan
+        for step in range((resume.step if resume else 0) + 1, config.steps + 1):
+            if self.session.stop_event.is_set():
+                break
+            started = time.perf_counter()
+            current = compute_scheduled_lr(config.learning_rate, step, config.steps, config.lr_schedule or {"schedule_type": "constant"})
+            self.stages.enter("schedule", step)
+            for group, base in zip(optimizer.param_groups, base_lrs):
+                group["lr"] = base * current / max(config.learning_rate, 1e-12)
+            if getattr(optimizer, "fused_backward", False):
+                current = optimizer.mean_learning_rate()  # adaptive: the LR Scheduler does not drive it
+            loss_value, grad_norm = await in_thread(train_step, step)
+            if not math.isfinite(loss_value):
+                raise RuntimeError(f"Loss became {loss_value} at step {step}; lower the learning rate.")
+            completed, final_loss = step, loss_value
+            if rl and rl.latest:
+                await self._report_rollout(step, rl)
+            await self._report_step(step, loss_value, grad_norm, current, (time.perf_counter() - started) * 1000.0, len(items),
+                                    latest.get("blocks"), self.infos[latest["sample"]], step_samples(self.infos, latest.pop("used", [])), latest.get("terms") or {})
+            if config.preview_x0 and config.preview_every and step % config.preview_every == 0:
+                await self._preview_x0(step, latest["x0"])
+            if prompts and config.sample_every and step % config.sample_every == 0 and step < config.steps:
+                await self._sample(step, prompts, conditioning, negative)
+            if config.save_every and step % config.save_every == 0 and step < config.steps:
+                await self._checkpoint(step, final=False)
+
+        self.tracker.close()
+        if rl:
+            rl.close()
+        if not completed:
+            return
+        path = await self._checkpoint(completed, final=True)
+        if prompts:
+            await self._sample(completed, prompts, conditioning, negative)
+        (config.output_dir / "run_summary.json").write_text(json.dumps({
+            "run_id": self.session.run_id, "model": self.backend.name, "steps": completed, "images": len(items),
+            "rank": rank, "final_loss": final_loss, "lora": path.name, "targets": getattr(self.backend, "lora_targets", []),
+        }, indent=2), encoding="utf-8")
+
+    async def _preview_x0(self, step: int, latent: torch.Tensor) -> None:
+        self.stages.enter("decode", step)
+        image = await in_thread(self.backend.decode_latent, latent)
+        event = {"step": step, "image": image_data_url(image), "prompt": "predicted x0 of the last training sample"}
+        self.session.samples = (self.session.samples + [event])[-16:]
+        await self.broadcast({"type": "sample_preview", "tab_id": self.session.tab_id, "run_id": self.session.run_id, **event})
+
+    async def _report_rollout(self, step: int, rl) -> None:
+        outcome, rl.latest = rl.latest, None
+        for note in outcome.notes:
+            await self.log(f"[RL] step {step} {note}")
+        if len(outcome.rewards) < 2:
+            await self.log("[RL] fewer than two samples were scored, so there was no policy update this round", "warn")
+        else:
+            await self.log(f"[RL] step {step}: rewards {', '.join(f'{r:g}' for r in outcome.rewards)} | policy {outcome.policy:.4f} "
+                           f"| KL {outcome.divergence:.5f}")
+        if outcome.pictures:
+            reward, image, prompt = max(outcome.pictures, key=lambda p: p[0])
+            event = {"step": step, "image": image_data_url(image), "prompt": f"best rollout, {reward:g}/10: {prompt}"}
+            self.session.samples = (self.session.samples + [event])[-16:]
+            await self.broadcast({"type": "sample_preview", "tab_id": self.session.tab_id, "run_id": self.session.run_id, **event})
+
+    async def _report_step(self, step: int, loss: float, grad_norm: float, lr: float, ms: float, images: int,
+                           block_grads: list[float] | None, sample: SampleInfo, used: list[dict[str, str]],
+                           terms: dict[str, dict]) -> None:
+        if self.device.type == "cuda":
+            if self.backend.block_devices:
+                per_gpu_vram = [int(torch.cuda.max_memory_allocated(d) / 1024**2) for d in self.backend.block_devices]
+                vram = max(per_gpu_vram)
+            else:
+                per_gpu_vram = []
+                vram = int(torch.cuda.max_memory_allocated(self.device) / 1024**2)
+        else:
+            per_gpu_vram = []
+            vram = 0
+        psnr = float(-10.0 * math.log10(max(loss, 1e-8)))
+        gpu = await in_thread(gpu_state)
+        nodes = node_cards(self.plan, sample, images=images, loss=loss, grad_norm=grad_norm, lr=lr, vram_mb=vram,
+                           step_ms=ms, load_ms=self.load_ms, stage_ms=self.stages.drain(), terms=terms)
+        event = {
+            "type": "step_metrics", "tab_id": self.session.tab_id, "run_id": self.session.run_id,
+            "step": step, "max_steps": self.config.steps, "loss": round(loss, 5), "grad_norm": round(grad_norm, 4),
+            "lr": lr, "psnr": round(psnr, 2), "vram_mb": vram, "step_ms": round(ms, 1), "block_grads": block_grads,
+            "sample_name": sample.name, "sample_path": sample.path, "step_samples": used, **gpu,
+            "loss_breakdown": {"total": {"label": "Total Loss", "color": "#2dd4bf", "raw": loss, "weight": 1.0, "weighted": loss}, **terms},
+            "per_node": nodes,
+        }
+        self.history.record(step, nodes)
+        # thumbnails are heavy: only the newest event in history keeps its cards
+        if self.session.metrics:
+            self.session.metrics[-1] = {**self.session.metrics[-1], "per_node": {}}
+        self.session.metrics = (self.session.metrics + [event])[-200:]
+        db_insert_metric(self.session.run_id, step=step, loss=round(loss, 5), grad_norm=round(grad_norm, 4), lr=lr,
+                         psnr=round(psnr, 2), vram_mb=vram, step_ms=round(ms, 1), block_grads=block_grads,
+                         sample_name=sample.name, sample_path=sample.path, step_samples=used,
+                         gpu_temp=gpu.get("gpu_temp"), gpu_power=gpu.get("gpu_power"),
+                         loss_breakdown=event["loss_breakdown"])
+        db_update_run_progress(self.session.run_id, current_step=step, max_steps=self.config.steps, loss=round(loss, 5),
+                               psnr=round(psnr, 2), backend_engine=f"{self.backend.name} (real training)")
+        self.tracker.log_scalars(step, {"loss": loss, "grad_norm": grad_norm, "lr": lr, **gpu})
+        await self.broadcast(event)
+        await self.alerts.evaluate("step", step=step, max_steps=self.config.steps, loss=loss, grad_norm=grad_norm, lr=lr)
+        if step == 1 or step % 10 == 0 or step == self.config.steps:
+            vram_note = f"VRAM={vram}MB (per_gpu={per_gpu_vram})" if per_gpu_vram else f"VRAM={vram}MB"
+            await self.log(f"[{self.backend.name}] step {step}/{self.config.steps} loss={loss:.5f} grad={grad_norm:.3f} {ms:.0f}ms {vram_note} | {sample.name}")

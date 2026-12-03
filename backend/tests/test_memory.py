@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+import pytest
+import torch
+from torch import nn
+
+from latentflow.models.common.lora import inject_lora
+from latentflow.training.memory import QUANTIZATIONS, apply_memory_plan, memory_plan_from, quantize_linear
+from latentflow.training.memory.plan import unsupported_memory
+
+
+@pytest.mark.parametrize("kind,tolerance", [("fp8_e4m3", 0.08), ("fp8_scaled", 0.08), ("qint8 (quanto)", 0.02), ("nf4 (QLoRA)", 0.2)])
+def test_quantized_layers_stay_close_to_the_original(kind: str, tolerance: float) -> None:
+    torch.manual_seed(0)
+    layer = nn.Linear(70, 90, bias=True)
+    x = torch.randn(4, 70)
+    small = quantize_linear(layer, kind, torch.device("cpu"))
+    error = float((small(x) - layer(x)).norm() / layer(x).norm())
+    assert error < tolerance, error
+    assert small.stored.numel() * small.stored.element_size() <= layer.weight.numel()
+    assert isinstance(small, nn.Linear) and small.weight.shape == layer.weight.shape
+
+
+class Net(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.inp = nn.Linear(8, 16)
+        self.blocks = nn.ModuleList(nn.Sequential(nn.Linear(16, 16), nn.SiLU()) for _ in range(3))
+        self.runner = None
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = self.inp(x)
+        for block in self.blocks:
+            x = x + (block(x) if self.runner is None else self.runner(block, x))
+        return x
+
+
+def test_swapped_and_quantized_blocks_still_train_the_lora() -> None:
+    torch.manual_seed(0)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    net = Net()
+    plan = memory_plan_from({"quantization": "qint8 (quanto)", "offload_strategy": "block_swap_cpu", "block_swap_layers": 2})
+    swapper = apply_memory_plan(net, list(net.blocks), plan, device)
+    net.runner = swapper.run
+    trainable = inject_lora(net, [r"0"], 4, 4.0, device=device)
+    net(torch.randn(2, 8, device=device)).pow(2).mean().backward()
+    assert all(p.device.type == device.type and p.grad is not None for p in trainable)
+    assert net.blocks[2][0].base.stored.device.type == "cpu"  # the module keeps its tensors in system memory
+    assert net.blocks[0][0].base.stored.device.type == device.type
+
+
+def test_unimplemented_memory_options_are_refused() -> None:
+    assert not unsupported_memory({"quantization": "int8convrot"})
+    assert unsupported_memory({"quantization": "mxfp4"}) and unsupported_memory({"offload_strategy": "cpu_offload_optimizer"})
+    assert not unsupported_memory({"quantization": "none (bf16)", "offload_strategy": "none"})
+    assert not memory_plan_from({}).active
+
+
+def test_swapped_blocks_work_with_gradient_checkpointing() -> None:
+    from torch.utils.checkpoint import checkpoint
+
+    torch.manual_seed(0)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    net = Net()
+    swapper = apply_memory_plan(net, list(net.blocks), memory_plan_from({"offload_strategy": "sequential_cpu_offload"}), device)
+    net.runner = lambda block, x: checkpoint(lambda y: swapper.run(block, y), x, use_reentrant=False)
+    trainable = inject_lora(net, [r"0"], 4, 4.0, adapter=True, device=device)
+    net(torch.randn(2, 8, device=device)).pow(2).mean().backward()
+    assert all(p.grad is not None for p in trainable)

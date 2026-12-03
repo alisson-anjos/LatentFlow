@@ -1,0 +1,326 @@
+"""Real implementations of the dataset stream nodes: filter, bucket planner and video frame extractor.
+
+Each function takes the list of items arriving at a node and returns the items leaving it
+plus a short human readable report. Nothing here is estimated: every number comes from
+decoding the files.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import random
+import zlib
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from PIL import Image, ImageOps
+
+from latentflow.engine.dataset_forge import apply_dataset_augment
+from latentflow.engine.dataset_stream import IMAGE_EXTS, VIDEO_EXTS
+from latentflow.transforms.base import AppliedOp, apply_ops, output_size
+
+DATA_STREAM_NODES = ("video_frame_extractor", "dataset_filter", "bucket_planner")
+
+
+@dataclass(frozen=True)
+class Item:
+    path: Path
+    caption: str = ""
+    bucket: tuple[int, int] | None = None  # (width, height)
+    frames: int | None = None  # temporal bucket for videos
+    fps: float | None = None
+    augment: dict[str, Any] | None = None
+    size: tuple[int, int] | None = None
+    seed: int = 0
+    guides: tuple[Path, ...] = ()
+    score: float | None = None  # 0-10 from a VLM curator
+    ops: tuple[AppliedOp, ...] = ()  # image operations of the graph, applied when rendered
+    start: float = 0.0  # seconds skipped at the beginning of a video
+
+    @property
+    def draw_seed(self) -> int:
+        """Seed of random operations: stable per file, so a preview shows what training sees."""
+        return self.seed or zlib.crc32(str(self.path).encode())
+
+    def operated(self, image: Image.Image) -> Image.Image:
+        return apply_ops(image, self.ops, self.draw_seed)
+
+    def render_guides(self) -> list[Image.Image]:
+        """Reference images treated exactly like the target (same augmentation draw and bucket)."""
+        shared = tuple(op for op in self.ops if op.guides)
+        return [replace(self, path=path, guides=(), ops=shared, seed=self.draw_seed).render()[0] for path in self.guides]
+
+    def augmented(self, params: dict[str, Any], size: tuple[int, int] | None) -> "Item":
+        dropped = random.random() < float(params.get("caption_dropout", 0.0) or 0.0)
+        return replace(self, augment=params, size=size, seed=random.randrange(2**31), caption="" if dropped else self.caption)
+
+    def render(self) -> tuple[Image.Image, list[str]]:
+        """The image as the graph defines it: bucket fit and augmentation applied."""
+        with Image.open(self.path) as source:
+            image = source.convert("RGBA" if source.mode in ("RGBA", "LA", "PA") else "RGB")
+        image = self.operated(image)
+        applied: list[str] = [op.name for op in self.ops]
+        if self.augment is not None:
+            image, applied = apply_dataset_augment(image, self.augment, target_size=self.size, rng=random.Random(self.seed))
+        target = self.bucket
+        if target and image.size != target:
+            image = ImageOps.fit(image, target, method=Image.Resampling.LANCZOS)
+        return image, applied
+
+
+def items_from_files(files: list[Path]) -> list[Item]:
+    out = []
+    for f in files:
+        sidecar = f.with_suffix(".txt")
+        caption = sidecar.read_text(encoding="utf-8", errors="ignore").strip() if sidecar.exists() else ""
+        out.append(Item(path=f, caption=caption))
+    return out
+
+
+def _open_video(path: Path):
+    try:
+        import av
+    except ImportError as exc:
+        raise RuntimeError("Video decoding needs PyAV: pip install av") from exc
+    return av.open(str(path))
+
+
+def probe_video(path: Path) -> tuple[int, int, int, float]:
+    """(width, height, frame_count, fps) measured by decoding the clip."""
+    with _open_video(path) as container:
+        stream = container.streams.video[0]
+        fps = float(stream.average_rate or 0) or 24.0
+        count = sum(1 for _ in container.decode(stream))
+        return stream.codec_context.width, stream.codec_context.height, count, fps
+
+
+def item_size(item: "Item") -> tuple[int, int]:
+    """Size of an item after its operations."""
+    return output_size(*media_size(item.path), item.ops)
+
+
+def media_size(path: Path) -> tuple[int, int]:
+    if path.suffix.lower() in IMAGE_EXTS:
+        with Image.open(path) as im:
+            return im.size
+    with _open_video(path) as container:
+        ctx = container.streams.video[0].codec_context
+        return ctx.width, ctx.height
+
+
+# --- perceptual helpers -------------------------------------------------------
+
+def difference_hash(image: Image.Image) -> int:
+    small = np.asarray(image.convert("L").resize((9, 8), Image.Resampling.LANCZOS), dtype=np.int16)
+    bits = (small[:, 1:] > small[:, :-1]).flatten()
+    return int("".join("1" if b else "0" for b in bits), 2)
+
+
+def _signature(image: Image.Image) -> tuple[int, np.ndarray]:
+    return difference_hash(image), np.asarray(image.convert("RGB").resize((8, 8)), dtype=np.float32)
+
+
+def _is_duplicate(sig: tuple[int, np.ndarray], seen: list[tuple[int, np.ndarray]]) -> bool:
+    # Hash and colour must both agree, otherwise flat images of different colours would collide.
+    return any(bin(sig[0] ^ h).count("1") <= 4 and float(np.abs(sig[1] - rgb).mean()) < 6.0 for h, rgb in seen)
+
+
+def sharpness(image: Image.Image) -> float:
+    """Variance of the Laplacian on a 256px grayscale copy."""
+    gray = image.convert("L")
+    gray.thumbnail((256, 256))
+    a = np.asarray(gray, dtype=np.float32)
+    if min(a.shape) < 3:
+        return 0.0
+    lap = a[:-2, 1:-1] + a[2:, 1:-1] + a[1:-1, :-2] + a[1:-1, 2:] - 4 * a[1:-1, 1:-1]
+    return float(lap.var())
+
+
+def representative_frame(path: Path) -> Image.Image:
+    if path.suffix.lower() in IMAGE_EXTS:
+        with Image.open(path) as im:
+            return im.convert("RGB")
+    with _open_video(path) as container:
+        for frame in container.decode(video=0):
+            return frame.to_image()
+    raise RuntimeError(f"No decodable frame in {path.name}")
+
+
+# --- dataset filter -------------------------------------------------------------
+
+def filter_items(items: list[Item], params: dict[str, Any]) -> tuple[list[Item], str]:
+    min_side = int(params.get("min_resolution", 512))
+    dedup = bool(params.get("deduplicate", True))
+    kept: list[Item] = []
+    seen: list[tuple[int, np.ndarray]] = []
+    small = dupes = broken = 0
+    for item in items:
+        try:
+            if min(item_size(item)) < min_side:
+                small += 1
+                continue
+            if dedup:
+                sig = _signature(representative_frame(item.path))
+                if _is_duplicate(sig, seen):
+                    dupes += 1
+                    continue
+                seen.append(sig)
+        except RuntimeError:
+            raise
+        except Exception:
+            broken += 1
+            continue
+        kept.append(item)
+    return kept, f"kept {len(kept)}/{len(items)} (below {min_side}px: {small}, duplicates: {dupes}, unreadable: {broken})"
+
+
+# --- bucket planner -------------------------------------------------------------
+
+def _int_list(raw: Any, default: list[int]) -> list[int]:
+    values = sorted({int(float(v)) for v in str(raw or "").replace(";", ",").split(",") if v.strip()})
+    return values or default
+
+
+def resolution_buckets(base: int, step: int, min_side: int, max_side: int, max_aspect: float) -> list[tuple[int, int]]:
+    out = set()
+    for width in range(math.ceil(min_side / step) * step, max_side + 1, step):
+        height = min(max_side, (base * base // width) // step * step)
+        if height >= min_side and max(width / height, height / width) <= max_aspect + 1e-9:
+            out.add((width, height))
+    return sorted(out)
+
+
+def plan_buckets(items: list[Item], params: dict[str, Any]) -> tuple[list[Item], str]:
+    spatial = bool(params.get("enable_resolution_buckets", True))
+    temporal = bool(params.get("enable_temporal_buckets", False))
+    bases = _int_list(params.get("target_resolutions"), [512, 768, 1024])
+    step = int(params.get("bucket_step", 32))
+    min_side = int(params.get("min_bucket_reso", 256))
+    max_side = int(params.get("max_bucket_reso", 1536))
+    max_aspect = float(params.get("max_aspect_ratio", 2.0))
+    no_upscale = bool(params.get("no_upscale", True))
+    frame_buckets = _int_list(params.get("frame_buckets"), [1, 17, 33, 49, 81])
+    fps_buckets = _int_list(params.get("fps_buckets"), [16, 24])
+
+    out: list[Item] = []
+    counts: dict[str, int] = {}
+    skipped = 0
+    for item in items:
+        is_video = item.path.suffix.lower() in VIDEO_EXTS
+        changes: dict[str, Any] = {}
+        if spatial:
+            width, height = item_size(item)
+            fitting = [b for b in bases if not no_upscale or b * b <= width * height]
+            # without upscaling, an image smaller than every base gets a bucket of its own area
+            base = max(fitting) if fitting else (math.isqrt(width * height) if no_upscale else min(bases))
+            candidates = resolution_buckets(base, step, min_side, max_side, max_aspect)
+            if no_upscale:
+                candidates = [c for c in candidates if c[0] <= width and c[1] <= height]
+            if not candidates:
+                skipped += 1
+                continue
+            aspect = math.log(width / height)
+            # closest aspect first, then the largest area
+            changes["bucket"] = min(candidates, key=lambda c: (round(abs(math.log(c[0] / c[1]) - aspect), 3), -c[0] * c[1]))
+        if temporal and is_video:
+            _, _, count, fps = probe_video(item.path)
+            target_fps = min(fps_buckets, key=lambda f: abs(f - fps))
+            available = int(count / fps * target_fps + 1e-6)
+            usable = [n for n in frame_buckets if n <= available]
+            if not usable:
+                skipped += 1
+                continue
+            changes.update(frames=max(usable), fps=float(target_fps))
+        new = replace(item, **changes)
+        out.append(new)
+        key = f"{new.bucket[0]}x{new.bucket[1]}" if new.bucket else "original"
+        if new.frames:
+            key += f"x{new.frames}f"
+        counts[key] = counts.get(key, 0) + 1
+    summary = ", ".join(f"{k}: {v}" for k, v in sorted(counts.items())) or "no buckets"
+    return out, f"{summary}" + (f" | skipped (too small or short): {skipped}" if skipped else "")
+
+
+# --- video frame extractor ------------------------------------------------------
+
+def _select_indices(frames: list[Image.Image], fps: float, params: dict[str, Any]) -> list[int]:
+    mode = str(params.get("extraction_mode", "sharpest_keyframes"))
+    limit = max(1, int(params.get("max_frames_per_video", 8)))
+    total = len(frames)
+    if mode == "every_n_frames":
+        picked = list(range(0, total, max(1, int(params.get("frame_interval", 16)))))
+    elif mode == "fixed_fps":
+        stride = max(1.0, fps / max(0.1, float(params.get("extract_fps", 1.0))))
+        picked = sorted({int(i * stride) for i in range(int(math.ceil(total / stride))) if int(i * stride) < total})
+    elif mode == "scene_change_detect":
+        threshold = float(params.get("scene_threshold", 0.35))
+        picked, previous = [0], None
+        for i, frame in enumerate(frames):
+            current = np.asarray(frame.convert("RGB").resize((32, 32)), dtype=np.float32) / 255.0
+            if previous is not None and float(np.abs(current - previous).mean()) > threshold:
+                picked.append(i)
+            previous = current
+    elif mode == "first_middle_last":
+        picked = sorted({0, total // 2, total - 1})
+    else:  # sharpest_keyframes: the sharpest frame of each of `limit` equal segments
+        edges = np.linspace(0, total, min(limit, total) + 1).astype(int)
+        picked = [max(range(a, b), key=lambda i: sharpness(frames[i])) for a, b in zip(edges[:-1], edges[1:]) if b > a]
+    return picked
+
+
+def extract_frames(items: list[Item], params: dict[str, Any], out_root: Path) -> tuple[list[Item], str]:
+    limit = max(1, int(params.get("max_frames_per_video", 8)))
+    drop_blurry = bool(params.get("drop_blurry_frames", True))
+    dedup = bool(params.get("dedup_similar_frames", True))
+    out: list[Item] = []
+    videos = written = 0
+    for item in items:
+        if item.path.suffix.lower() not in VIDEO_EXTS:
+            out.append(item)
+            continue
+        videos += 1
+        with _open_video(item.path) as container:
+            stream = container.streams.video[0]
+            fps = float(stream.average_rate or 0) or 24.0
+            frames = [f.to_image() for f in container.decode(stream)]
+        if not frames:
+            continue
+        picked = _select_indices(frames, fps, params)
+        if drop_blurry and len(picked) > 1:
+            scores = {i: sharpness(frames[i]) for i in picked}
+            floor = 0.35 * float(np.median(list(scores.values())))
+            picked = [i for i in picked if scores[i] >= floor]
+        seen: list[tuple[int, np.ndarray]] = []
+        key = hashlib.sha1(f"{item.path.resolve()}|{item.path.stat().st_mtime_ns}|{sorted(params.items())}".encode()).hexdigest()[:10]
+        folder = out_root / f"{item.path.stem}_{key}"
+        folder.mkdir(parents=True, exist_ok=True)
+        taken = 0
+        for i in picked:
+            if taken >= limit:
+                break
+            if dedup:
+                sig = _signature(frames[i])
+                if _is_duplicate(sig, seen):
+                    continue
+                seen.append(sig)
+            target = folder / f"{item.path.stem}_f{i:05d}.png"
+            frames[i].save(target)
+            if item.caption:
+                target.with_suffix(".txt").write_text(item.caption + "\n", encoding="utf-8")
+            out.append(Item(path=target, caption=item.caption))
+            taken += 1
+            written += 1
+    return out, f"{written} frames from {videos} video(s) -> {out_root}"
+
+
+def run_data_node(node_type: str, items: list[Item], params: dict[str, Any], frames_dir: Path) -> tuple[list[Item], str]:
+    if node_type == "dataset_filter":
+        return filter_items(items, params)
+    if node_type == "bucket_planner":
+        return plan_buckets(items, params)
+    if node_type == "video_frame_extractor":
+        return extract_frames(items, params, frames_dir)
+    raise ValueError(f"Not a data stream node: {node_type}")

@@ -1,0 +1,349 @@
+{
+  "id": "h3-image-vlm-rl",
+  "name": "MiniMax-H3-Image + VLM Curation & GRPO RL",
+  "model_family": "MiniMax-H3",
+  "modality": "image",
+  "badge": "VLM + GRPO RL",
+  "tags": [
+    "MiniMax-H3",
+    "Hailuo",
+    "VLM Filter",
+    "GRPO RL"
+  ],
+  "description": "Advanced AI-in-the-loop pipeline with a local VLM curating & filtering dataset samples before caching, plus a VLM Reward Judge driving GRPO Reinforcement Learning alongside Flow Matching.",
+  "nodes": [
+    {
+      "id": "ds_rl",
+      "type": "dataset_loader",
+      "position": {
+        "x": 20,
+        "y": 210
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/my_dataset",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "batch_size": 1,
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none"
+      }
+    },
+    {
+      "id": "vlm_cur",
+      "type": "vlm_critic",
+      "position": {
+        "x": 340,
+        "y": 190
+      },
+      "params": {
+        "role": "dataset_curator",
+        "provider": "local_native",
+        "model_name": "Qwen/Qwen3-VL-4B-Instruct",
+        "rubric": "Score 0-10 on sharpness, lighting, composition, and caption accuracy.",
+        "eval_every": 1
+      }
+    },
+    {
+      "id": "filt_rl",
+      "type": "dataset_filter",
+      "position": {
+        "x": 660,
+        "y": 190
+      },
+      "params": {
+        "min_vlm_score": 6.0,
+        "min_resolution": 768,
+        "deduplicate": true
+      }
+    },
+    {
+      "id": "vae_rl",
+      "type": "vae_encoder",
+      "position": {
+        "x": 980,
+        "y": 90
+      },
+      "params": {
+        "vae_type": "MiniMax-H3 Image VAE (24ch 16x CNN/ViT)",
+        "tiling": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "cache_rl",
+      "type": "latent_cache",
+      "position": {
+        "x": 1290,
+        "y": 90
+      },
+      "params": {
+        "cache_dir": "./.cache/h3_curated",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
+    },
+    {
+      "id": "lora_rl",
+      "type": "lora_adapter",
+      "position": {
+        "x": 1600,
+        "y": 550
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "attn.qkv_proj,attn.out_proj,mlp.fc1,mlp.fc2",
+        "export_format": "comfyui",
+        "distillation_adapter_path": "ostris/minimax_h3_training_adapter/minimax_h3_image_training_adapter_v1.safetensors",
+        "distillation_adapter_weight": 1.0
+      }
+    },
+    {
+      "id": "dit_rl",
+      "type": "dit_model",
+      "position": {
+        "x": 1600,
+        "y": 210
+      },
+      "params": {
+        "architecture": "MiniMax-H3-Image",
+        "model_id": "Comfy-Org/MiniMax-H3-Image",
+        "quantization": "int8convrot",
+        "block_swap_layers": 0,
+        "is_edit_training": false,
+        "gradient_checkpointing": true,
+        "model_source": "huggingface_auto"
+      }
+    },
+    {
+      "id": "loss_sup",
+      "type": "custom_loss",
+      "position": {
+        "x": 1930,
+        "y": 30
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.8 * mse(pred, target) + 0.2 * l1(pred, target)",
+        "snr_gamma": 0.0
+      }
+    },
+    {
+      "id": "vlm_judge",
+      "type": "vlm_critic",
+      "position": {
+        "x": 1930,
+        "y": 393
+      },
+      "params": {
+        "model_precision": "int8",
+        "role": "rl_reward_judge",
+        "provider": "local_native",
+        "model_name": "Qwen/Qwen3-VL-4B-Instruct",
+        "rubric": "Reward 0-10 for photorealism, zero artifacts, and prompt faithfulness.",
+        "eval_every": 4
+      }
+    },
+    {
+      "id": "rl_obj",
+      "type": "rl_objective",
+      "position": {
+        "x": 2260,
+        "y": 310
+      },
+      "params": {
+        "algorithm": "GRPO",
+        "reward_weight": 0.3,
+        "kl_beta": 0.04,
+        "group_size": 4
+      }
+    },
+    {
+      "id": "opt_rl",
+      "type": "optimizer",
+      "position": {
+        "x": 2260,
+        "y": 630
+      },
+      "params": {
+        "optimizer_type": "AdamW8bit",
+        "learning_rate": 8e-05,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr_rl",
+      "type": "trainer_engine",
+      "position": {
+        "x": 2590,
+        "y": 230
+      },
+      "params": {
+        "max_steps": 100,
+        "precision": "bf16",
+        "distributed_strategy": "single_gpu",
+        "num_gpus": 1,
+        "grad_accum": 1,
+        "sample_every": 8
+      }
+    },
+    {
+      "id": "met_rl",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 2910,
+        "y": 230
+      },
+      "params": {
+        "track_psnr": true,
+        "track_grad_norm": true,
+        "log_backend": "local_ui"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "r1",
+      "source": "ds_rl",
+      "sourceHandle": "media",
+      "target": "vlm_cur",
+      "targetHandle": "media"
+    },
+    {
+      "id": "r2",
+      "source": "ds_rl",
+      "sourceHandle": "text",
+      "target": "vlm_cur",
+      "targetHandle": "text"
+    },
+    {
+      "id": "r3",
+      "source": "vlm_cur",
+      "sourceHandle": "media",
+      "target": "filt_rl",
+      "targetHandle": "media"
+    },
+    {
+      "id": "r4",
+      "source": "vlm_cur",
+      "sourceHandle": "text",
+      "target": "filt_rl",
+      "targetHandle": "text"
+    },
+    {
+      "id": "r5",
+      "source": "vlm_cur",
+      "sourceHandle": "reward",
+      "target": "filt_rl",
+      "targetHandle": "reward"
+    },
+    {
+      "id": "r6",
+      "source": "filt_rl",
+      "sourceHandle": "media",
+      "target": "vae_rl",
+      "targetHandle": "media"
+    },
+    {
+      "id": "r7",
+      "source": "vae_rl",
+      "sourceHandle": "latent",
+      "target": "cache_rl",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "r8",
+      "source": "cache_rl",
+      "sourceHandle": "latent",
+      "target": "dit_rl",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "r9",
+      "source": "filt_rl",
+      "sourceHandle": "text",
+      "target": "dit_rl",
+      "targetHandle": "text"
+    },
+    {
+      "id": "r10",
+      "source": "dit_rl",
+      "sourceHandle": "prediction",
+      "target": "loss_sup",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "r_lora",
+      "source": "lora_rl",
+      "sourceHandle": "lora",
+      "target": "dit_rl",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "r11",
+      "source": "cache_rl",
+      "sourceHandle": "latent",
+      "target": "loss_sup",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "r12",
+      "source": "dit_rl",
+      "sourceHandle": "prediction",
+      "target": "vlm_judge",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "r13",
+      "source": "dit_rl",
+      "sourceHandle": "prediction",
+      "target": "rl_obj",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "r14",
+      "source": "vlm_judge",
+      "sourceHandle": "reward",
+      "target": "rl_obj",
+      "targetHandle": "reward"
+    },
+    {
+      "id": "r15",
+      "source": "dit_rl",
+      "sourceHandle": "model",
+      "target": "opt_rl",
+      "targetHandle": "model"
+    },
+    {
+      "id": "r16",
+      "source": "loss_sup",
+      "sourceHandle": "loss",
+      "target": "tr_rl",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "r17",
+      "source": "rl_obj",
+      "sourceHandle": "loss",
+      "target": "tr_rl",
+      "targetHandle": "rl_loss"
+    },
+    {
+      "id": "r18",
+      "source": "opt_rl",
+      "sourceHandle": "optimizer",
+      "target": "tr_rl",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "r19",
+      "source": "tr_rl",
+      "sourceHandle": "metrics",
+      "target": "met_rl",
+      "targetHandle": "metrics"
+    }
+  ]
+}

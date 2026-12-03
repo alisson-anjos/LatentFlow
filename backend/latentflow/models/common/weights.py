@@ -1,0 +1,67 @@
+"""Loading checkpoints into modules without allocating them twice."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable
+
+import torch
+from torch import nn
+
+from latentflow.core.cancel import check
+from latentflow.models.common.comfy_files import ComfyFile
+
+
+def build_and_load(
+    factory: Callable[[], nn.Module],
+    files: list[Path],
+    device: torch.device,
+    dtype: torch.dtype,
+    prefixes: tuple[str, ...] = (),
+    ignore_unused: tuple[str, ...] = (),
+    convert: Callable[[str, torch.Tensor], tuple[str, torch.Tensor]] | None = None,
+    native: Callable[[str], bool] | None = None,
+    keep: tuple[str, ...] = (),
+) -> nn.Module:
+    """Create the module on the meta device and assign the checkpoint tensors; every parameter must be found.
+    Without ``native``, files quantized for ComfyUI are expanded to ``dtype``. With it the caller handles the
+    stored tensors itself, and those whose name satisfies ``native`` keep the precision they were stored in.
+    ``keep`` (with ``native``) names formats left as stored while every other quantized layer is expanded."""
+    from safetensors import safe_open
+
+    with torch.device("meta"):
+        model = factory()
+    expected = set(model.state_dict())
+    state: dict[str, torch.Tensor] = {}
+    unused: list[str] = []
+    for file in files:
+        if native is None or keep:
+            source = ComfyFile(file, device, keep)
+            keys, read = source.names(), source.tensor
+        else:
+            handle = safe_open(str(file), framework="pt", device=str(device))
+            keys, read = list(handle.keys()), handle.get_tensor
+        for key in keys:
+            check()  # large checkpoints take minutes to read
+            name = key
+            for prefix in prefixes:
+                name = name.removeprefix(prefix)
+            tensor = None
+            if convert:
+                name, tensor = convert(name, read(key))
+            # a converter may split one stored tensor into several: it then returns a list of names
+            names = name if isinstance(name, list) else [name]
+            if not all(n in expected for n in names):
+                unused.extend(n for n in names if n not in expected)
+                continue
+            if tensor is None:
+                tensor = read(key)
+            for target, part in zip(names, tensor if isinstance(name, list) else [tensor]):
+                convertible = part.is_floating_point() and not (native and native(target))
+                state[target] = part.to(dtype) if convertible else part
+    missing = sorted(expected - set(state))
+    unused = [u for u in unused if not u.startswith(ignore_unused or ("\0",))]
+    if missing or unused:
+        raise RuntimeError(f"Checkpoint does not match the model. Missing: {missing[:4]} Unexpected: {unused[:4]}")
+    model.load_state_dict(state, assign=True)
+    return model.eval().requires_grad_(False)

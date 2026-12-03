@@ -1,0 +1,374 @@
+{
+  "id": "local-flux-klein-9b-multiloss",
+  "name": "FLUX.2 Klein 9B — Character LoRA with Perceptual + Face Losses",
+  "model_family": "FLUX.2 Klein",
+  "modality": "mixed",
+  "badge": "9B · Multi-Loss",
+  "tags": [
+    "Local .safetensors",
+    "Automagic",
+    "DINOv3",
+    "FaceMesh",
+    "Data Probe"
+  ],
+  "description": "FLUX.2 Klein 9B LoRA with DINOv3 perceptual and face mesh losses, fp8 weights and block swapping. Put your photos (with .txt captions) in workspace/datasets/my_character.",
+  "nodes": [
+    {
+      "id": "gpu_lk",
+      "type": "gpu_device",
+      "position": {
+        "x": 30,
+        "y": 554
+      },
+      "params": {
+        "execution_target": "local_gpu",
+        "gpu_ids": "cuda:0",
+        "distributed_mode": "single_gpu",
+        "vram_limit_gb": 30,
+        "tf32_enabled": true
+      }
+    },
+    {
+      "id": "ds_lk",
+      "type": "dataset_loader",
+      "position": {
+        "x": 30,
+        "y": 140
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/my_character",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "num_frames": 1,
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 2
+      }
+    },
+    {
+      "id": "bkt_lk",
+      "type": "bucket_planner",
+      "position": {
+        "x": 350,
+        "y": 140
+      },
+      "params": {
+        "enable_resolution_buckets": true,
+        "target_resolutions": "512, 768, 1024",
+        "min_bucket_reso": 256,
+        "max_bucket_reso": 1536,
+        "bucket_step": "32",
+        "max_aspect_ratio": 2.0,
+        "no_upscale": true,
+        "enable_temporal_buckets": false
+      }
+    },
+    {
+      "id": "vae_lk",
+      "type": "vae_encoder",
+      "position": {
+        "x": 670,
+        "y": 140
+      },
+      "params": {
+        "vae_type": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "vae_repo_or_path": "",
+        "vae_dtype": "bf16",
+        "tiling": true,
+        "slicing": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "lora_lk",
+      "type": "lora_adapter",
+      "position": {
+        "x": 670,
+        "y": 480
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit_lk",
+      "type": "dit_model",
+      "position": {
+        "x": 1000,
+        "y": 210
+      },
+      "params": {
+        "architecture": "FLUX.2-Klein-9B",
+        "model_source": "huggingface_auto",
+        "quantization": "fp8_scaled",
+        "offload_strategy": "block_swap_cpu",
+        "block_swap_layers": 8,
+        "offload_aux_models": true,
+        "is_edit_training": false,
+        "gradient_checkpointing": true
+      }
+    },
+    {
+      "id": "loss_fm_lk",
+      "type": "custom_loss",
+      "position": {
+        "x": 1340,
+        "y": 10
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.85 * mse(pred, target) + 0.15 * l1(pred, target)",
+        "snr_gamma": 0.0
+      }
+    },
+    {
+      "id": "loss_dino_lk",
+      "type": "perceptual_loss",
+      "position": {
+        "x": 1340,
+        "y": 373
+      },
+      "params": {
+        "backbone": "DINOv3-ViT-B/16",
+        "feature_layers": "multi_scale",
+        "distance_metric": "cosine",
+        "decode_to_rgb": true,
+        "max_timestep": 0.5,
+        "weight_schedule": "linear_warmup",
+        "loss_weight": 0.25,
+        "start_step": 0
+      }
+    },
+    {
+      "id": "loss_face_lk",
+      "type": "facial_pose_loss",
+      "position": {
+        "x": 1340,
+        "y": 699
+      },
+      "params": {
+        "detector": "mediapipe_facemesh",
+        "expression_blendshapes": true,
+        "focus_regions": "eyes_mouth_brows",
+        "apply_every_n_steps": 2,
+        "weight_schedule": "step_gate",
+        "loss_weight": 0.2,
+        "start_step": 4
+      }
+    },
+    {
+      "id": "mixer_lk",
+      "type": "loss_mixer",
+      "position": {
+        "x": 1680,
+        "y": 210
+      },
+      "params": {
+        "strategy": "weighted_sum",
+        "weight_1": 1.0,
+        "weight_2": 0.25,
+        "weight_3": 0.2,
+        "weight_4": 0.0,
+        "aux_warmup_steps": 10
+      }
+    },
+    {
+      "id": "probe_lk",
+      "type": "data_preview",
+      "position": {
+        "x": 1680,
+        "y": 586
+      },
+      "params": {
+        "display_mode": "auto_by_type",
+        "update_every_n_steps": 1,
+        "show_shape_dtype": true
+      }
+    },
+    {
+      "id": "opt_lk",
+      "type": "optimizer",
+      "position": {
+        "x": 2010,
+        "y": 544
+      },
+      "params": {
+        "optimizer_type": "Automagic",
+        "min_lr": 1e-06,
+        "max_lr": 0.01,
+        "lr_bump": 3e-06,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr_lk",
+      "type": "trainer_engine",
+      "position": {
+        "x": 2010,
+        "y": 140
+      },
+      "params": {
+        "max_steps": 40,
+        "precision": "bf16",
+        "distributed_strategy": "single_gpu",
+        "num_gpus": 1,
+        "grad_accum": 1,
+        "sample_every": 4
+      }
+    },
+    {
+      "id": "met_lk",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 2340,
+        "y": 140
+      },
+      "params": {
+        "log_backend": "local_ui",
+        "track_psnr": true,
+        "track_grad_norm": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "lk1",
+      "source": "ds_lk",
+      "sourceHandle": "media",
+      "target": "bkt_lk",
+      "targetHandle": "media"
+    },
+    {
+      "id": "lk2",
+      "source": "bkt_lk",
+      "sourceHandle": "media",
+      "target": "vae_lk",
+      "targetHandle": "media"
+    },
+    {
+      "id": "lk3",
+      "source": "vae_lk",
+      "sourceHandle": "latent",
+      "target": "dit_lk",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "lk4",
+      "source": "lora_lk",
+      "sourceHandle": "lora",
+      "target": "dit_lk",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "lk5",
+      "source": "gpu_lk",
+      "sourceHandle": "device",
+      "target": "dit_lk",
+      "targetHandle": "device"
+    },
+    {
+      "id": "lk6",
+      "source": "dit_lk",
+      "sourceHandle": "prediction",
+      "target": "loss_fm_lk",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "lk7",
+      "source": "vae_lk",
+      "sourceHandle": "latent",
+      "target": "loss_fm_lk",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "lk8",
+      "source": "dit_lk",
+      "sourceHandle": "prediction",
+      "target": "loss_dino_lk",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "lk9",
+      "source": "vae_lk",
+      "sourceHandle": "latent",
+      "target": "loss_dino_lk",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "lk10",
+      "source": "dit_lk",
+      "sourceHandle": "prediction",
+      "target": "loss_face_lk",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "lk11",
+      "source": "vae_lk",
+      "sourceHandle": "latent",
+      "target": "loss_face_lk",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "lk12",
+      "source": "loss_fm_lk",
+      "sourceHandle": "loss",
+      "target": "mixer_lk",
+      "targetHandle": "loss_1"
+    },
+    {
+      "id": "lk13",
+      "source": "loss_dino_lk",
+      "sourceHandle": "loss",
+      "target": "mixer_lk",
+      "targetHandle": "loss_2"
+    },
+    {
+      "id": "lk14",
+      "source": "loss_face_lk",
+      "sourceHandle": "loss",
+      "target": "mixer_lk",
+      "targetHandle": "loss_3"
+    },
+    {
+      "id": "lk15",
+      "source": "dit_lk",
+      "sourceHandle": "prediction",
+      "target": "probe_lk",
+      "targetHandle": "data"
+    },
+    {
+      "id": "lk16",
+      "source": "dit_lk",
+      "sourceHandle": "model",
+      "target": "opt_lk",
+      "targetHandle": "model"
+    },
+    {
+      "id": "lk17",
+      "source": "mixer_lk",
+      "sourceHandle": "loss",
+      "target": "tr_lk",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "lk18",
+      "source": "opt_lk",
+      "sourceHandle": "optimizer",
+      "target": "tr_lk",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "lk19",
+      "source": "tr_lk",
+      "sourceHandle": "metrics",
+      "target": "met_lk",
+      "targetHandle": "metrics"
+    }
+  ]
+}

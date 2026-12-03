@@ -1,0 +1,231 @@
+{
+  "id": "h3-image-multiref-edit",
+  "name": "MiniMax-H3-Image — Multi-Ref & Edit LoRA",
+  "model_family": "MiniMax-H3",
+  "modality": "image",
+  "badge": "H3 · Multi-Ref",
+  "tags": [
+    "MiniMax-H3",
+    "Multi-Ref",
+    "Image Edit",
+    "LoRA",
+    "Int8ConvRot"
+  ],
+  "description": "Train MiniMax-H3-Image with multiple reference/control images per target (character consistency, style transfer, or image editing) using Qwen3-VL vision conditioning + 24ch H3 VAE.",
+  "nodes": [
+    {
+      "id": "ds_h3m",
+      "type": "dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 170
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/h3_multiref_targets",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "caption_mode": "same_name_txt",
+        "guide_mode": "multi_control_folders",
+        "guide_folder": "./workspace/datasets/h3_multiref_guides",
+        "batch_size": 1,
+        "iteration_mode": "continuous_loop"
+      }
+    },
+    {
+      "id": "te_h3m",
+      "type": "text_encoder",
+      "position": {
+        "x": 380,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
+        "pass_ref_images_to_vlm": true,
+        "quantization": "bf16",
+        "cache_embeddings": true,
+        "max_tokens": 512
+      }
+    },
+    {
+      "id": "vae_h3m",
+      "type": "vae_encoder",
+      "position": {
+        "x": 380,
+        "y": 366
+      },
+      "params": {
+        "vae_type": "MiniMax-H3 Image VAE (24ch 16x CNN/ViT)",
+        "vae_dtype": "fp32",
+        "tiling": true,
+        "slicing": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "lora_h3m",
+      "type": "lora_adapter",
+      "position": {
+        "x": 720,
+        "y": 40
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "attn.qkv_proj,attn.out_proj,mlp.fc1,mlp.fc2",
+        "export_format": "comfyui",
+        "distillation_adapter_path": "ostris/minimax_h3_training_adapter/minimax_h3_image_training_adapter_v1.safetensors",
+        "distillation_adapter_weight": 1.0
+      }
+    },
+    {
+      "id": "dit_h3m",
+      "type": "dit_model",
+      "position": {
+        "x": 720,
+        "y": 304
+      },
+      "params": {
+        "architecture": "MiniMax-H3-Image",
+        "model_source": "huggingface_auto",
+        "model_id": "Comfy-Org/MiniMax-H3-Image",
+        "quantization": "int8convrot",
+        "offload_strategy": "none",
+        "block_swap_layers": 0,
+        "offload_aux_models": true,
+        "is_edit_training": true,
+        "num_control_images": 3,
+        "gradient_checkpointing": true
+      }
+    },
+    {
+      "id": "loss_h3m",
+      "type": "custom_loss",
+      "position": {
+        "x": 1060,
+        "y": 130
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.85 * mse(pred, target) + 0.15 * huber(pred, target)",
+        "snr_gamma": 0.0
+      }
+    },
+    {
+      "id": "opt_h3m",
+      "type": "optimizer",
+      "position": {
+        "x": 1060,
+        "y": 493
+      },
+      "params": {
+        "optimizer_type": "Automagic",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.01
+      }
+    },
+    {
+      "id": "tr_h3m",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1400,
+        "y": 230
+      },
+      "params": {
+        "max_steps": 1000,
+        "precision": "bf16",
+        "sample_every": 100,
+        "save_every_steps": 250,
+        "output_dir": "./workspace/runs/h3_image_multiref",
+        "output_name": "h3_multiref_lora"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "ds_h3m",
+      "sourceHandle": "text",
+      "target": "te_h3m",
+      "targetHandle": "text"
+    },
+    {
+      "id": "e2",
+      "source": "ds_h3m",
+      "sourceHandle": "guide",
+      "target": "te_h3m",
+      "targetHandle": "guide"
+    },
+    {
+      "id": "e3",
+      "source": "ds_h3m",
+      "sourceHandle": "media",
+      "target": "vae_h3m",
+      "targetHandle": "media"
+    },
+    {
+      "id": "e4",
+      "source": "ds_h3m",
+      "sourceHandle": "guide",
+      "target": "vae_h3m",
+      "targetHandle": "guide"
+    },
+    {
+      "id": "e5",
+      "source": "te_h3m",
+      "sourceHandle": "conditioning",
+      "target": "dit_h3m",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "e6",
+      "source": "vae_h3m",
+      "sourceHandle": "latent",
+      "target": "dit_h3m",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "e7",
+      "source": "lora_h3m",
+      "sourceHandle": "lora",
+      "target": "dit_h3m",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "e8",
+      "source": "dit_h3m",
+      "sourceHandle": "prediction",
+      "target": "loss_h3m",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "e9",
+      "source": "vae_h3m",
+      "sourceHandle": "latent",
+      "target": "loss_h3m",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "e10",
+      "source": "dit_h3m",
+      "sourceHandle": "model",
+      "target": "opt_h3m",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e11",
+      "source": "loss_h3m",
+      "sourceHandle": "loss",
+      "target": "tr_h3m",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "e12",
+      "source": "opt_h3m",
+      "sourceHandle": "optimizer",
+      "target": "tr_h3m",
+      "targetHandle": "optimizer"
+    }
+  ]
+}

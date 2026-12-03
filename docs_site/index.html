@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LatentFlow — Visual AI Training &amp; Dataset Forge Documentation</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <meta name="description" content="Official documentation for LatentFlow: a PyTorch-first node-based AI training studio, 92 visual nodes, 24 templates, custom_modules SDK, MCP server, and RunPod/Vast.ai Docker guides." />
+  <style>
+    :root {
+      --bg: #090b10;
+      --surface: #0f1420;
+      --surface-2: #151c2c;
+      --border: #232d42;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #818cf8;
+      --accent-2: #22d3ee;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --code-bg: #070a10;
+    }
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #4f46e5;
+      --accent-2: #0891b2;
+      --green: #059669;
+      --amber: #b45309;
+      --code-bg: #0f172a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 1.5rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 0.65rem; font-weight: 700; font-size: 1.05rem; }
+    .brand-badge {
+      width: 30px; height: 30px; border-radius: 9px;
+      background: linear-gradient(135deg, #6366f1, #22d3ee);
+      display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 800;
+    }
+    nav { display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; }
+    nav a, .btn-pill {
+      padding: 0.35rem 0.75rem; border-radius: 9px; font-size: 0.82rem; font-weight: 600;
+      color: var(--muted); border: 1px solid transparent; background: transparent; cursor: pointer;
+      transition: all 0.15s;
+    }
+    nav a:hover, .btn-pill:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); text-decoration: none; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    .hero {
+      padding: 2.5rem 2rem; border-radius: 22px; margin-bottom: 2.2rem;
+      background: radial-gradient(circle at top right, rgba(99,102,241,0.18), transparent 55%), var(--surface);
+      border: 1px solid var(--border);
+    }
+    .hero h1 { font-size: clamp(1.75rem, 3.6vw, 2.6rem); line-height: 1.15; margin-bottom: 0.75rem; }
+    .hero p { color: var(--muted); max-width: 780px; font-size: 1rem; margin-bottom: 1.25rem; }
+    .stats { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .stat {
+      padding: 0.45rem 0.85rem; border-radius: 12px; background: var(--surface-2);
+      border: 1px solid var(--border); font-size: 0.8rem; font-family: ui-monospace, monospace;
+    }
+    .stat strong { color: var(--accent-2); }
+    section { margin-top: 2.75rem; scroll-margin-top: 76px; }
+    h2 { font-size: 1.45rem; margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.5rem; }
+    .section-sub { color: var(--muted); font-size: 0.92rem; margin-bottom: 1.25rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 1rem; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 1.15rem; display: flex; flex-direction: column; gap: 0.65rem;
+    }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .tag {
+      font-size: 0.7rem; font-family: ui-monospace, monospace; font-weight: 600;
+      padding: 0.2rem 0.55rem; border-radius: 8px; background: var(--surface-2);
+      border: 1px solid var(--border); color: var(--accent);
+    }
+    .tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+    .tab {
+      padding: 0.38rem 0.85rem; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); font-size: 0.8rem; font-weight: 600; cursor: pointer;
+    }
+    .tab.active { background: rgba(99,102,241,0.18); border-color: var(--accent); color: var(--text); }
+    pre {
+      background: var(--code-bg); color: #e2e8f0; border: 1px solid var(--border);
+      border-radius: 12px; padding: 0.95rem 1.05rem; overflow-x: auto; font-size: 0.82rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; position: relative;
+    }
+    .copy-btn {
+      position: absolute; top: 8px; right: 8px; padding: 0.25rem 0.6rem; border-radius: 7px;
+      background: #1e293b; color: #e2e8f0; border: 1px solid #334155; font-size: 0.72rem; cursor: pointer;
+    }
+    .copy-btn:hover { background: #334155; }
+    .search-bar {
+      width: 100%; max-width: 420px; padding: 0.55rem 0.9rem; border-radius: 11px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      font-size: 0.88rem; margin-bottom: 0.9rem;
+    }
+    .ports { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+    .port-chip {
+      display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.72rem;
+      padding: 0.16rem 0.5rem; border-radius: 7px; background: var(--surface-2); border: 1px solid var(--border);
+      font-family: ui-monospace, monospace;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 99px; display: inline-block; }
+    details { border-top: 1px solid var(--border); padding-top: 0.5rem; margin-top: 0.25rem; }
+    summary { font-size: 0.78rem; font-weight: 600; color: var(--accent-2); cursor: pointer; }
+    .card:has(details[open]) { grid-column: 1 / -1; }
+    .card details table { width: 100%; table-layout: fixed; }
+    .card details th:first-child, .card details td:first-child { width: 28%; vertical-align: top; }
+    .card details td { vertical-align: top; overflow-wrap: anywhere; }
+    .pm-meta { color: var(--muted); font-size: 0.72rem; }
+    ul.choices { margin: 0.35rem 0 0; padding-left: 1rem; font-size: 0.76rem; }
+    ul.choices li { margin: 0.15rem 0; }
+    ul.choices li.off { opacity: 0.55; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 0.5rem; }
+    th, td { text-align: left; padding: 0.5rem 0.65rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    footer {
+      margin-top: 4rem; padding-top: 1.5rem; border-top: 1px solid var(--border);
+      color: var(--muted); font-size: 0.82rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="./favicon.svg" alt="LatentFlow" style="width:30px;height:30px;border-radius:8px;" />
+      <span>LatentFlow Docs</span>
+    </div>
+    <nav>
+      <a href="#install">Install</a>
+      <a href="#models">Models</a>
+      <a href="#nodes">92 Nodes</a>
+      <a href="#templates">Templates</a>
+      <a href="#custom-modules">custom_modules/</a>
+      <a href="#mcp">MCP Server</a>
+      <a href="https://github.com/alisson-anjos/LatentFlow" target="_blank">GitHub</a>
+      <button class="btn-pill" id="themeBtn" type="button">Light / Dark</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="hero">
+      <img src="./banner.jpg" alt="LatentFlow Banner" style="width:100%;max-height:300px;object-fit:cover;border-radius:14px;border:1px solid var(--border);margin-bottom:1.25rem;" />
+      <h1>LatentFlow — Visual AI Training &amp; Dataset Forge Studio</h1>
+      <p>
+        PyTorch first: our own training code, as few wrappers as possible (CUDA 12.8), in a single-port (<code>:8000</code>) FastAPI + ReactFlow + SQLite studio — no <code>diffusers</code>, no external trainers. Design custom LoRA, Full Fine-Tune,
+        Multi-Reference, Video, RL (Flow-GRPO), Plato's Key, and VLM Auto-Captioning DAGs visually.
+      </p>
+      <div class="stats" id="heroStats">
+        <span class="stat"><strong>92</strong> Visual Nodes</span>
+        <span class="stat"><strong>24</strong> Curated Templates</span>
+        <span class="stat"><strong>12</strong> Native Optimizers</span>
+        <span class="stat"><strong>5</strong> Languages (EN/PT/ES/ZH/RU)</span>
+        <span class="stat"><strong>21</strong> MCP Tools</span>
+      </div>
+    </div>
+
+    <!-- INSTALLATION -->
+    <section id="install">
+      <h2>Simple Installation</h2>
+      <p class="section-sub">Run locally on Windows or Linux, or launch in 1 click on RunPod / Vast.ai using our pre-built CUDA 12.8 GHCR Docker image.</p>
+      <div class="tabs" id="installTabs">
+        <button class="tab active" data-tab="win">Windows (PowerShell)</button>
+        <button class="tab" data-tab="linux">Linux / WSL2</button>
+        <button class="tab" data-tab="docker">Docker (GPU)</button>
+        <button class="tab" data-tab="runpod">RunPod Template</button>
+        <button class="tab" data-tab="vast">Vast.ai Template</button>
+      </div>
+      <div id="installPanels">
+        <pre data-panel="win"><button class="copy-btn" onclick="copyPre(this)">Copy</button># Requires Python 3.12, Node.js 20+, Git, and NVIDIA CUDA 12.8 driver
+git clone https://github.com/alisson-anjos/LatentFlow.git
+cd LatentFlow
+.\scripts\install.ps1
+.\scripts\start.ps1
+# Open http://localhost:8000</pre>
+        <pre data-panel="linux" style="display:none"><button class="copy-btn" onclick="copyPre(this)">Copy</button>git clone https://github.com/alisson-anjos/LatentFlow.git
+cd LatentFlow
+bash scripts/install.sh
+cd backend &amp;&amp; .venv/bin/uvicorn latentflow.main:app --host 0.0.0.0 --port 8000
+# Open http://localhost:8000</pre>
+        <pre data-panel="docker" style="display:none"><button class="copy-btn" onclick="copyPre(this)">Copy</button>docker run --gpus all -p 8000:8000 \
+  -e LATENTFLOW_AUTH_ENABLED=true \
+  -e LATENTFLOW_PASSWORD=choose-a-strong-password \
+  -v $(pwd)/workspace:/app/workspace \
+  ghcr.io/alisson-anjos/latentflow:latest</pre>
+        <pre data-panel="runpod" style="display:none"><button class="copy-btn" onclick="copyPre(this)">Copy</button>1-Click Template: https://runpod.io/console/deploy?template=bev5w551gu&amp;ref=z4bz8o1va7a7
+Container Image : ghcr.io/alisson-anjos/latentflow:latest
+HTTP Port       : 8000 (LatentFlow Studio)
+Volume Mount    : /app/workspace (100 GB recommended)
+Env Variables   :
+  LATENTFLOW_AUTH_ENABLED=true
+  LATENTFLOW_PASSWORD=your-strong-password
+  HF_TOKEN=hf_...   (optional, for gated/private HF repos)</pre>
+        <pre data-panel="vast" style="display:none"><button class="copy-btn" onclick="copyPre(this)">Copy</button>1-Click Template: https://cloud.vast.ai/?ref_id=142589&amp;template_id=2d050887e030ed924c7664ef01ef472f
+Docker Image    : ghcr.io/alisson-anjos/latentflow:latest
+Expose Port     : 8000 (-p 8000:8000)
+Env Variables   :
+  LATENTFLOW_AUTH_ENABLED=true
+  LATENTFLOW_PASSWORD=your-strong-password
+  HF_TOKEN=hf_...   (optional)</pre>
+      </div>
+    </section>
+
+    <!-- SUPPORTED MODELS -->
+    <section id="models">
+      <h2>Supported Models &amp; Tensor Contracts</h2>
+      <p class="section-sub">Every model is registered declaratively via <code>ModelPluginRegistry</code> with strict port &amp; latent-channel validation.</p>
+      <div class="card">
+        <table>
+          <thead>
+            <tr><th>Model</th><th>Modality</th><th>Multi-Ref / Edit</th><th>VAE &amp; Text Encoder</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>MiniMax-H3-Image (33B DiT)</strong></td><td>Image</td><td>Yes (up to 12 refs)</td><td>24ch 16× H3 VAE · Qwen3-VL (5376d) · Native W8A8 Int8-ConvRot256</td></tr>
+            <tr><td><strong>MiniMax-H3-Video (Ref2VA &amp; FL2VA)</strong></td><td>Video + Audio</td><td>Yes (Omni-Ref / Anchor)</td><td>24ch 16×4× 3D VAE + Audio · Qwen3-VL</td></tr>
+            <tr><td><strong>FLUX.2-Klein (4B &amp; 9B)</strong></td><td>Image</td><td>Yes (Guide/Edit)</td><td>32ch FLUX.2 VAE · Qwen3-8B/4B (4096d)</td></tr>
+            <tr><td><strong>Qwen-Image &amp; Qwen-Image-2.1</strong></td><td>Image / RGBA</td><td>Yes (up to 10 refs)</td><td>16ch Causal / 64ch 16× RGBA VAE · Qwen2.5-VL / Qwen3-VL-8B</td></tr>
+            <tr><td><strong>MOSS-Image (5.1B DiT)</strong></td><td>Image</td><td>—</td><td>32ch FLUX.2 VAE · Qwen3.5-9B Hybrid (Gated-DeltaNet)</td></tr>
+            <tr><td><strong>LTX-Video-2B</strong></td><td>Video</td><td>—</td><td>128ch 32×8× 3D Causal VAE · T5-XXL (4096d)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE NODE CATALOG -->
+    <section id="nodes">
+      <h2>Interactive Node Reference</h2>
+      <p class="section-sub">Auto-generated directly from <code>NodeRegistry</code> — search any node, port, or parameter.</p>
+      <input class="search-bar" id="nodeSearch" type="search" placeholder="Search nodes, ports, parameters (e.g. LoRA, VLM, Muon, Plato)..." />
+      <div class="tabs" id="catTabs"></div>
+      <div class="grid" id="nodeGrid"></div>
+    </section>
+
+    <!-- TEMPLATES -->
+    <section id="templates">
+      <h2>Curated Workflow Templates</h2>
+      <p class="section-sub">Ready-to-run JSON pipelines bundled in <code>templates/</code> — including Multi-Ref, Video Ref2VA, Plato's Key, and VLM Auto-Captioner.</p>
+      <div class="grid" id="tplGrid"></div>
+    </section>
+
+    <!-- CUSTOM MODULES -->
+    <section id="custom-modules">
+      <h2><code>custom_modules/</code> Plugin Ecosystem (ComfyUI-Style)</h2>
+      <p class="section-sub">Clone any community node pack, model adapter, or template collection directly into <code>custom_modules/</code> (or <code>workspace/custom_modules/</code> in Docker/RunPod) — zero core edits required.</p>
+      <div class="grid">
+        <div class="card">
+          <h3>1. Install a Community Module</h3>
+          <pre><button class="copy-btn" onclick="copyPre(this)">Copy</button>cd custom_modules
+git clone https://github.com/user/latentflow-my-plugin.git
+# Optional dependencies:
+../backend/.venv/bin/pip install -r latentflow-my-plugin/requirements.txt</pre>
+          <p style="font-size:0.84rem;color:var(--muted)">Set <code>LATENTFLOW_AUTO_INSTALL_MODULES=true</code> to auto-install <code>requirements.txt</code> on boot. Broken plugins are isolated and never crash LatentFlow.</p>
+        </div>
+        <div class="card">
+          <h3>2. Create Your Own Module</h3>
+          <pre><button class="copy-btn" onclick="copyPre(this)">Copy</button>custom_modules/my_module/
+├── pyproject.toml       # Optional metadata
+├── requirements.txt     # Optional pip deps
+├── __init__.py          # @register_node / register_model_plugin
+├── templates/*.json     # Optional templates
+└── locales/pt.json      # Optional i18n (EN works automatically!)</pre>
+          <p style="font-size:0.84rem;color:var(--muted)">Copy <code>custom_modules/_example_module/</code> and remove the leading <code>_</code> to test your first custom node in 30 seconds.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- MCP SERVER -->
+    <section id="mcp">
+      <h2>Built-In MCP Server (16 Tools)</h2>
+      <p class="section-sub">Let Claude Code, Cursor, Windsurf, or Antigravity build, validate, monitor, and push workflows live onto your LatentFlow canvas.</p>
+      <pre><button class="copy-btn" onclick="copyPre(this)">Copy</button>{
+  "mcpServers": {
+    "latentflow": {
+      "command": "/path/to/LatentFlow/backend/.venv/bin/python",
+      "args": ["-m", "latentflow.mcp_server"],
+      "env": { "LATENTFLOW_API_URL": "http://127.0.0.1:8000" }
+    }
+  }
+}</pre>
+    </section>
+
+    <footer>
+      <div>
+        <strong>LatentFlow</strong> · Built by <a href="https://huggingface.co/Alissonerdx" target="_blank">Alissonerdx</a> ·
+        <a href="https://get.runpod.io/z4bz8o1va7a7" target="_blank">Launch on RunPod</a> ·
+        <a href="https://buymeacoffee.com/nrdx" target="_blank">Buy Me a Coffee</a>
+      </div>
+      <div>Auto-generated from <code>NodeRegistry</code> &amp; <code>templates/</code></div>
+    </footer>
+  </main>
+
+  <script>
+    // Theme toggle
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme');
+      document.documentElement.setAttribute('data-theme', cur === 'light' ? 'dark' : 'light');
+    });
+
+    // Install tabs
+    document.querySelectorAll('#installTabs .tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#installTabs .tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const id = btn.dataset.tab;
+        document.querySelectorAll('#installPanels pre').forEach(p => {
+          p.style.display = p.dataset.panel === id ? 'block' : 'none';
+        });
+      });
+    });
+
+    function copyPre(btn) {
+      const text = btn.parentElement.innerText.replace(/^Copy\n?/, '');
+      navigator.clipboard.writeText(text);
+      btn.textContent = 'Copied!';
+      setTimeout(() => (btn.textContent = 'Copy'), 1400);
+    }
+
+    // Load auto-generated docs_data.json
+    let allNodes = [];
+    let activeCat = 'All';
+
+    const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    function paramRow(pm) {
+      const range = pm.min != null || pm.max != null ? ` · ${pm.min ?? ''}–${pm.max ?? ''}` : '';
+      const shown = pm.visible_when ? Object.entries(pm.visible_when).map(([k, v]) => `shown when ${esc(k)} is ${v.map(esc).join(', ')}`).join('; ') : '';
+      const choices = (pm.options || []).map(o => {
+        const help = (pm.option_help || {})[o] || '';
+        const off = help.startsWith('Not available yet');
+        return `<li class="${off ? 'off' : ''}"><code>${esc(o)}</code> ${esc(help)}</li>`;
+      }).join('');
+      return `<tr><td><strong>${esc(pm.label)}</strong><br><span class="pm-meta">${esc(pm.name)} · ${esc(pm.kind)}${range}<br>default <code>${esc(String(pm.default ?? '').slice(0, 40))}</code></span></td>
+        <td>${esc(pm.description)}${shown ? `<div class="pm-meta">${shown}</div>` : ''}${choices ? `<ul class="choices">${choices}</ul>` : ''}</td></tr>`;
+    }
+
+    function renderNodes() {
+      const q = (document.getElementById('nodeSearch').value || '').toLowerCase().trim();
+      const filtered = allNodes.filter(n => {
+        if (activeCat !== 'All' && n.category !== activeCat) return false;
+        if (!q) return true;
+        return (
+          n.title.toLowerCase().includes(q) ||
+          n.type.toLowerCase().includes(q) ||
+          n.description.toLowerCase().includes(q) ||
+          n.params.some(p => [p.label, p.name, p.description, ...(p.options || []), ...Object.values(p.option_help || {})].join(' ').toLowerCase().includes(q))
+        );
+      });
+      const grid = document.getElementById('nodeGrid');
+      grid.innerHTML = filtered.map(n => `
+        <div class="card">
+          <div class="card-head">
+            <strong style="display:flex;align-items:center;gap:0.45rem;">
+              <span class="dot" style="background:${n.accent};box-shadow:0 0 8px ${n.accent}"></span>
+              ${n.title}
+            </strong>
+            <span class="tag">${n.category}</span>
+          </div>
+          <div style="font-size:0.74rem;font-family:ui-monospace,monospace;color:var(--muted)">type: ${n.type}</div>
+          <p style="font-size:0.84rem;color:var(--muted)">${n.description}</p>
+          <div class="ports">
+            ${n.inputs.map(p => `<span class="port-chip" title="Input · ${p.port_type}"><span class="dot" style="background:${p.color}"></span>${p.required ? '◆' : '○'} ${p.label}</span>`).join('')}
+            ${n.outputs.map(p => `<span class="port-chip" title="Output · ${p.port_type}"><span class="dot" style="background:${p.color}"></span>→ ${p.label}</span>`).join('')}
+          </div>
+          ${n.params.length ? `
+            <details>
+              <summary>${n.params.length} settings, with every choice explained</summary>
+              <table>
+                <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+                <tbody>
+                  ${n.params.map(paramRow).join('')}
+                </tbody>
+              </table>
+            </details>` : ''}
+        </div>
+      `).join('');
+    }
+
+    fetch('./docs_data.json')
+      .then(r => r.json())
+      .then(data => {
+        allNodes = data.nodes || [];
+        const cats = ['All', ...Array.from(new Set(allNodes.map(n => n.category)))];
+        const catTabs = document.getElementById('catTabs');
+        catTabs.innerHTML = cats.map(c => `<button class="tab ${c === 'All' ? 'active' : ''}" data-cat="${c}">${c}</button>`).join('');
+        catTabs.querySelectorAll('.tab').forEach(b => {
+          b.addEventListener('click', () => {
+            catTabs.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+            b.classList.add('active');
+            activeCat = b.dataset.cat;
+            renderNodes();
+          });
+        });
+        renderNodes();
+
+        const tplGrid = document.getElementById('tplGrid');
+        tplGrid.innerHTML = (data.templates || []).map(t => `
+          <div class="card">
+            <div class="card-head">
+              <strong>${t.name}</strong>
+              ${t.badge ? `<span class="tag">${t.badge}</span>` : ''}
+            </div>
+            <div style="font-size:0.74rem;font-family:ui-monospace,monospace;color:var(--muted)">
+              ${t.modality.toUpperCase()} · ${t.node_count} nodes · ${t.file}
+            </div>
+            <p style="font-size:0.84rem;color:var(--muted)">${t.description}</p>
+          </div>
+        `).join('');
+      });
+
+    document.getElementById('nodeSearch').addEventListener('input', renderNodes);
+  </script>
+</body>
+</html>

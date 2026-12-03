@@ -1,0 +1,162 @@
+{
+  "minimal_image_lora": {
+    "name": "Чистая LoRA для изображений (Базовый шаблон)",
+    "badge": "Старт · 12 ГБ",
+    "desc": "Минималистичный пайплайн для обучения LoRA изображений только с самым необходимым (Dataset -> Text Encoder + VAE -> DiT + LoRA -> FlowMatch Loss + Оптимизатор -> Тренер). Переключайте архитектуру DiT на FLUX.2, Qwen-Image или MiniMax-H3 в один клик."
+  },
+  "h3-image-lora": {
+    "name": "MiniMax-H3-Image LoRA (Hailuo 33B DiT)",
+    "badge": "H3 Фото · MoE",
+    "desc": "Флагманский пайплайн обучения LoRA для MiniMax-H3-Image (Hailuo 33.1B DiT, 24ch 16x CNN/ViT VAE, Qwen3-VL) с Augment & Bucket, дисковым кэшем латентов, настраиваемым лоссом и Block-Swapping."
+  },
+  "h3-image-vlm-rl": {
+    "name": "MiniMax-H3-Image + Отбор VLM и GRPO RL",
+    "badge": "VLM + GRPO RL",
+    "desc": "Продвинутый пайплайн с ИИ в контуре: локальная VLM отбирает и фильтрует кадры датасета до кэширования, а VLM-судья наград ведёт обучение с подкреплением GRPO наряду с Flow Matching."
+  },
+  "flux-klein-edit": {
+    "name": "FLUX.2 Klein — LoRA для редактирования и референсов",
+    "badge": "Мульти-Реф · Правка",
+    "desc": "Чистый пайплайн обучения LoRA для редактирования и нескольких референсов на FLUX.2 Klein 4B/9B с текстовым энкодером Qwen3, 32ch FLUX.2 VAE, референсами Guide/Control и оптимизатором Prodigy."
+  },
+  "ltx-2-5-lora": {
+    "name": "LTX-2.5 LoRA (Аудио-Видео 22B)",
+    "badge": "LTX-2.5",
+    "desc": "Обучает LoRA на LTX-2.5 (22B аудио-видео) с int8-трансформером; звуковая дорожка также обучается, если в клипе есть звук. Видеосэмплы пока не реализованы."
+  },
+  "local-flux-klein-9b-multiloss": {
+    "name": "FLUX.2 Klein 9B — Персонажная LoRA (DINOv3 + Face Loss)",
+    "badge": "9B · Мульти-лосс",
+    "desc": "LoRA для FLUX.2 Klein 9B с перцептивным лоссом DINOv3 и сеткой лица, весами fp8 и block swapping. Поместите фото (с .txt подписями) в workspace/datasets/my_character."
+  },
+  "minimax-h3-full-ft-sampler": {
+    "name": "MiniMax-H3-Image LoRA + Muon + Живой сэмплер",
+    "badge": "LoRA · Muon",
+    "desc": "LoRA для MiniMax-H3-Image с энкодером Qwen3-VL, 24-канальным VAE, живым декодером, оптимизатором Muon и валидационным сэмплером с фиксированным сидом. (Полный файнтюн модели 33B не помещается на одну GPU.)"
+  },
+  "video-to-image-dataset-forge": {
+    "name": "Кузница датасета Видео → Отобранные фото (Кадры + VLM + Сохранение)",
+    "badge": "ETL датасета",
+    "desc": "Извлекает кадры из видео, описывает и оценивает их встроенной Qwen3-VL, оставляет лучшие и сохраняет датасет изображений. Поместите видео в workspace/datasets/raw_videos."
+  },
+  "h3_video_ref2va_guide": {
+    "name": "MiniMax-H3-Video Ref2VA (Guide Latents + IC-LoRA)",
+    "badge": "Ref2VA · Мульти-Реф",
+    "desc": "Видео+аудио по множественным референсам (до 12 референсов, align_video_refs, опциональный обход VLM)."
+  },
+  "h3_video_fl2va_anchor": {
+    "name": "MiniMax-H3-Video FL2VA (Якорь первого/последнего кадра)",
+    "badge": "FL2VA · Видео",
+    "desc": "Видео+аудио по первому и последнему кадру с жёсткими якорными латентами и Qwen3-VL L50."
+  },
+  "qwen_image_2_1_rgba": {
+    "name": "Qwen-Image-2.1 (7B DiT + 64ch RGBA + Мульти-Реф)",
+    "badge": "Мульти-Реф · RGBA",
+    "desc": "32L Block-Causal DiT + Qwen3-VL-8B (до 10 контрольных изображений) + 64ch 16x RGBA VAE."
+  },
+  "moss_image_sft_lora": {
+    "name": "MOSS-Image SFT LoRA (5.1B DiT + Qwen3.5-9B + FLUX.2 VAE)",
+    "badge": "MOSS · SFT",
+    "desc": "42-слойный Single-Stream DiT для многоязычной длинной типографики и JSON-макетов."
+  },
+  "character_lora_face_similarity": {
+    "name": "LoRA персонажа + Сходство лица",
+    "badge": "Персонаж · Сходство лиц",
+    "desc": "Универсальный пайплайн LoRA персонажа, объединяющий Flow Matching со сходством лица и мимики (FaceMesh) и перцептивным сходством DINOv3 через Loss Mixer, плюс регулярные сэмплы валидации."
+  },
+  "platos_key_calibrator": {
+    "name": "Plato's Key — Линейное выравнивание текста",
+    "badge": "SVD / Ridge",
+    "desc": "Калибрует линейную проекцию текстовых признаков от энкодера-донора к целевому через Procrustes, Ridge или Ridge-Norm. Требует промпты и оба энкодера. Опциональное low-rank уточнение обновляет лишь матрицу проекции (без LoRA текста и vision-башни). Экспортирует R, масштаб и векторы центрирования в формате platos_key_v1 для ComfyUI."
+  },
+  "h3-image-multiref-edit": {
+    "name": "MiniMax-H3-Image — Мульти-Реф и редактирование LoRA",
+    "badge": "H3 · Мульти-Реф",
+    "desc": "Обучает MiniMax-H3-Image с несколькими референсными/контрольными изображениями на цель (консистентность персонажа, перенос стиля или редактирование) через визуальное кодирование Qwen3-VL + 24ch H3 VAE."
+  },
+  "vlm-dataset-auto-captioner": {
+    "name": "Авто-описатель датасета VLM (Фото и видео → .txt)",
+    "badge": "VLM Авто-подписи",
+    "desc": "Анализирует каждое изображение или кадры видео в папке через локальную VLM (Ollama / LM Studio / vLLM) или облачный API (Gemini / OpenAI / Claude) по вашему шаблону и сохраняет .txt и metadata.jsonl на диск."
+  },
+  "flux2_klein_4b_real_lora": {
+    "name": "FLUX.2 Klein 4B LoRA — Реальное обучение",
+    "badge": "Реальное обучение",
+    "desc": "Обучает LoRA на публичном тестовом датасете (5 изображений) на чистом PyTorch FLUX.2 в LatentFlow. Требует GPU от 16 ГБ и скачивает базовые файлы FLUX.2 Klein 4B при первом запуске."
+  },
+  "flux2-klein-12gb": {
+    "name": "FLUX.2 Klein 4B LoRA · GPU 12 ГБ",
+    "badge": "12 ГБ",
+    "desc": "Для видеокарт 12 ГБ: веса трансформера в fp8, текстовый энкодер в fp8 послойно, 768 px."
+  },
+  "flux2-klein-8gb": {
+    "name": "FLUX.2 Klein 4B LoRA · GPU 8 ГБ",
+    "badge": "8 ГБ",
+    "desc": "Для видеокарт 8 ГБ: веса трансформера в nf4, текстовый энкодер в nf4 послойно, 512 px."
+  },
+  "flux2-klein-6gb": {
+    "name": "FLUX.2 Klein 4B LoRA · GPU 6 ГБ",
+    "badge": "6 ГБ",
+    "desc": "Для видеокарт 6 ГБ: веса nf4 с выгрузкой всех блоков трансформера в системную ОЗУ (медленнее), 512 px."
+  },
+  "quantize-model": {
+    "name": "Квантовать модель (int8 / fp8)",
+    "badge": "Квантование",
+    "desc": "Выберите файл .safetensors, укажите формат весов и сохраните результат. Файлы int8 используют формат ComfyUI."
+  },
+  "extract-lora": {
+    "name": "Извлечь LoRA из двух моделей",
+    "badge": "Извлечь LoRA",
+    "desc": "Разница между дообученной и базовой моделью преобразуется в LoRA с ключами ComfyUI; ранг фиксированный или подбираемый по норме Фробениуса."
+  },
+  "merge-lora": {
+    "name": "Слить LoRA с моделью",
+    "badge": "Слить LoRA",
+    "desc": "Вшивает веса LoRA в базовую модель с заданной силой и сохраняет один файл."
+  },
+  "resize-lora": {
+    "name": "Изменить ранг LoRA (уменьшить размер)",
+    "badge": "Ресайз LoRA",
+    "desc": "Уменьшает LoRA, сохраняя для каждого слоя ранг, удерживающий выбранную долю нормы Фробениуса."
+  },
+  "platos_key_text_lora": {
+    "name": "Plato's Key — LoRA текстового энкодера + Проекция",
+    "badge": "PK-LoRA Текст",
+    "desc": "Обучает нативную LoRA текстового энкодера Qwen3 или Qwen3-VL вместе с проекцией в пространство замороженного целевого энкодера. Требует калибровочные тексты и оба чекпоинта. Экспортирует единый safetensors с R, векторами центрирования и парами te_lora для ComfyUI-H3-Text-Encoders."
+  },
+  "platos_key_text_vision_lora": {
+    "name": "Plato's Key — LoRA текста + Vision Tower",
+    "badge": "PK-LoRA Зрение",
+    "desc": "Обучает LoRA текстового энкодера Qwen3-VL и LoRA Vision Tower с раздельными откалиброванными проекциями текста и зрения. Требует калибровочный текст, оба чекпоинта Qwen3-VL и минимум 4 изображения в папке визуальной калибровки. Экспортирует te_lora.*, vis_lora.*, vision_R и векторы центрирования для ComfyUI-H3-Text-Encoders."
+  },
+  "moss_image_character_lora": {
+    "name": "MOSS-Image LoRA Персонажа (Идентичность лица + Clean-End)",
+    "badge": "Персонаж · Face Sim",
+    "desc": "Рецепт LoRA персонажа для MOSS-Image: Flow Matching + FaceMesh + перцептивная потеря DINOv3, расписание Clean-End Likeness, Automagic, Flash SDPA и автоматический Grad Checkpointing."
+  },
+  "moss_image_style_came_lora": {
+    "name": "MOSS-Image LoRA Стиля (CAME 5e-5 Быстрый)",
+    "badge": "Стиль · CAME 5e-5",
+    "desc": "Быстрый пресет для художественного стиля в MOSS-Image с чистым PyTorch CAME (5e-5), фокусом Low-Noise на текстурах, Flash SDPA и автоматическим Grad Checkpointing."
+  },
+  "flux2_klein_9b_character_blocks": {
+    "name": "FLUX.2 Klein 9B LoRA Персонажа (Блоки идентичности 1-16)",
+    "badge": "9B · Блоки идентичности",
+    "desc": "Точечный рецепт идентичности для FLUX.2 Klein 9B на single_blocks:1-16 с расписанием Clean-End Likeness, Automagic, FP8 и автоматическим Grad Checkpointing."
+  },
+  "flux2_klein_9b_style_blocks": {
+    "name": "FLUX.2 Klein 9B LoRA Стиля (Double 0-7 + Single 0-1 + CAME)",
+    "badge": "9B · Блоки стиля",
+    "desc": "LoRA стиля и композиции для FLUX.2 Klein 9B только на double_blocks:0-7 и single_blocks:0-1 на поздних таймстепах (t в [0.60, 1.0]) с CAME 5e-5."
+  },
+  "h3_image_character_likeness": {
+    "name": "MiniMax-H3-Image LoRA Персонажа и Стиля (CAME + Clean-End)",
+    "badge": "Персонаж · Сходство",
+    "desc": "Пайплайн высокого портретного сходства для MiniMax-H3-Image с взвешиванием Clean-End по 6-шаговой сетке, CAME 5e-5, Flash SDPA и опциональным адаптером V1."
+  },
+  "qwen_image_2_1_character_lora": {
+    "name": "Qwen-Image-2.1 LoRA Персонажа и Стиля (CAME + Clean-End)",
+    "badge": "Персонаж · Стиль",
+    "desc": "Готовый LoRA-пайплайн персонажа и стиля для Qwen-Image-2.1 (T2I без папок-гайдов) с FP8, CAME 5e-5, Clean-End Likeness, Flash SDPA и автоматическим Grad Checkpointing."
+  }
+}

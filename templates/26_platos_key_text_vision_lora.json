@@ -1,0 +1,163 @@
+{
+  "id": "platos_key_text_vision_lora",
+  "name": "Plato's Key — Text + Vision Tower LoRA",
+  "description": "Train a native Qwen3-VL text-encoder LoRA and a vision-tower LoRA with separate calibrated text and vision projections. Requires calibration text, both Qwen3-VL checkpoints, and at least four images in Vision Calibration Folder; both vision towers see the same images. Exports te_lora.*, vis_lora.*, vision_R and vision centering vectors with the text key for ComfyUI-H3-Text-Encoders. Uses sentence-mean text alignment and paired visual token grids; incompatible vision grids are rejected. Select the same donor checkpoint and layers in ComfyUI. Experimental: generation quality and reference-image behavior require validation on your data.",
+  "model_family": "Plato's Key",
+  "modality": "text",
+  "badge": "PK-LoRA Vision",
+  "tags": [
+    "Plato's Key",
+    "Text Encoder",
+    "Vision Tower",
+    "LoRA"
+  ],
+  "vram": "Depends on encoder sizes, precision and calibration batch size; encoders are loaded sequentially.",
+  "nodes": [
+    {
+      "id": "ds_pk",
+      "type": "dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 210
+      },
+      "params": {
+        "source_type": "huggingface",
+        "source_uri": "Alissonerdx/PlatosKey-H3-Calibration-Dataset",
+        "hf_split": "train",
+        "modality": "text",
+        "batch_size": 1,
+        "iteration_mode": "all_once"
+      }
+    },
+    {
+      "id": "donor_enc",
+      "type": "text_encoder",
+      "position": {
+        "x": 400,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
+        "model_repo_or_path": "Qwen/Qwen3-VL-4B-Instruct",
+        "layer_indices": "-1",
+        "quantization": "bf16",
+        "cache_embeddings": false,
+        "max_tokens": 256
+      }
+    },
+    {
+      "id": "target_enc",
+      "type": "text_encoder",
+      "position": {
+        "x": 400,
+        "y": 366
+      },
+      "params": {
+        "encoder_arch": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
+        "model_repo_or_path": "Qwen/Qwen3-VL-32B-Instruct",
+        "layer_indices": "50",
+        "quantization": "nf4",
+        "cache_embeddings": false,
+        "max_tokens": 256
+      }
+    },
+    {
+      "id": "pk_lora",
+      "type": "lora_adapter",
+      "position": {
+        "x": 400,
+        "y": 692
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 16,
+        "alpha": 16,
+        "dropout": 0.0
+      }
+    },
+    {
+      "id": "platos_key_1",
+      "type": "platos_key",
+      "position": {
+        "x": 810,
+        "y": 200
+      },
+      "params": {
+        "solver": "ridge_norm",
+        "alignment_mode": "sentence",
+        "ridge_lambda": 10.0,
+        "max_prompts": 2048,
+        "sequential_load": true,
+        "train_visual_adapter": false,
+        "save_dtype": "float16",
+        "output_path": "./workspace/exports/platos_key_text_vision_lora.safetensors",
+        "export_variant": "pk_lora_vision",
+        "feature_backend": "native",
+        "pk_lora_steps": 50,
+        "vision_dataset_path": "./workspace/datasets/my_character"
+      }
+    },
+    {
+      "id": "met_pk",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 1200,
+        "y": 240
+      },
+      "params": {
+        "log_backend": "local_ui"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "epk1",
+      "source": "ds_pk",
+      "sourceHandle": "text",
+      "target": "donor_enc",
+      "targetHandle": "text"
+    },
+    {
+      "id": "epk2",
+      "source": "ds_pk",
+      "sourceHandle": "text",
+      "target": "target_enc",
+      "targetHandle": "text"
+    },
+    {
+      "id": "epk3",
+      "source": "ds_pk",
+      "sourceHandle": "text",
+      "target": "platos_key_1",
+      "targetHandle": "text"
+    },
+    {
+      "id": "epk4",
+      "source": "donor_enc",
+      "sourceHandle": "conditioning",
+      "target": "platos_key_1",
+      "targetHandle": "donor_encoder"
+    },
+    {
+      "id": "epk5",
+      "source": "target_enc",
+      "sourceHandle": "conditioning",
+      "target": "platos_key_1",
+      "targetHandle": "target_encoder"
+    },
+    {
+      "id": "epk6",
+      "source": "pk_lora",
+      "sourceHandle": "lora",
+      "target": "platos_key_1",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "epk7",
+      "source": "platos_key_1",
+      "sourceHandle": "metrics",
+      "target": "met_pk",
+      "targetHandle": "metrics"
+    }
+  ]
+}

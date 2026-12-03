@@ -1,0 +1,175 @@
+{
+  "id": "flux2_klein_9b_character_blocks",
+  "name": "FLUX.2 Klein 9B Character LoRA (Identity Blocks 1-16)",
+  "model_family": "FLUX.2 Klein",
+  "modality": "image",
+  "badge": "9B · Identity Blocks",
+  "tags": ["FLUX.2 Klein 9B", "Block Map", "Identity", "Character LoRA", "FP8", "Automagic"],
+  "vram": "16-24 GB (FP8 / Auto Ckpt)",
+  "description": "Surgical character identity recipe for FLUX.2 Klein 9B targeting single_blocks:1-16 with Clean-End Likeness curriculum, Automagic, FP8 weights, and Auto Gradient Checkpointing.",
+  "nodes": [
+    {
+      "id": "ds_fk9c",
+      "type": "dataset_loader",
+      "position": {"x": 40, "y": 180},
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/my_character",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 1,
+        "iteration_mode": "continuous_loop"
+      }
+    },
+    {
+      "id": "te_fk9c",
+      "type": "text_encoder",
+      "position": {"x": 380, "y": 40},
+      "params": {
+        "encoder_arch": "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
+        "quantization": "bf16",
+        "cache_embeddings": true
+      }
+    },
+    {
+      "id": "vae_fk9c",
+      "type": "vae_encoder",
+      "position": {"x": 380, "y": 350},
+      "params": {
+        "vae_type": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "vae_repo_or_path": "",
+        "vae_dtype": "bf16",
+        "tiling": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "lora_fk9c",
+      "type": "lora_adapter",
+      "position": {"x": 720, "y": 40},
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "",
+        "target_blocks": "single_blocks:1-16",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit_fk9c",
+      "type": "dit_model",
+      "position": {"x": 720, "y": 300},
+      "params": {
+        "architecture": "FLUX.2-Klein-9B",
+        "model_source": "huggingface_auto",
+        "model_id": "black-forest-labs/FLUX.2-klein-base-9B",
+        "quantization": "fp8_e4m3",
+        "gradient_checkpointing": true,
+        "grad_checkpoint_mode": "auto"
+      }
+    },
+    {
+      "id": "loss_fk9c",
+      "type": "custom_loss",
+      "position": {"x": 1080, "y": 140},
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.85 * mse(pred, target) + 0.15 * charbonnier(pred, target)"
+      }
+    },
+    {
+      "id": "opt_fk9c",
+      "type": "optimizer",
+      "position": {"x": 1080, "y": 430},
+      "params": {
+        "optimizer_type": "Automagic",
+        "learning_rate": 0.0001,
+        "min_lr": 0.000001,
+        "max_lr": 0.005,
+        "lr_bump": 0.000003,
+        "weight_decay": 0.01
+      }
+    },
+    {
+      "id": "noise_fk9c",
+      "type": "noise_scheduler",
+      "position": {"x": 1080, "y": 680},
+      "params": {
+        "distribution": "clean_end_likeness",
+        "flow_shift": 1.0,
+        "min_t": 0.05,
+        "max_t": 0.98
+      }
+    },
+    {
+      "id": "kern_fk9c",
+      "type": "kernel_accelerator",
+      "position": {"x": 1080, "y": 900},
+      "params": {
+        "attention_backend": "sdpa_flash",
+        "enable_tf32": true,
+        "enable_torch_compile": false,
+        "fallback_to_sdpa": true
+      }
+    },
+    {
+      "id": "sampler_fk9c",
+      "type": "sample_generator",
+      "position": {"x": 1440, "y": 540},
+      "params": {
+        "sample_attention_backend": "sdpa_flash",
+        "sample_every_n_steps": 200,
+        "test_prompts": "editorial close-up portrait of the character, crisp eyes and skin texture, soft daylight\nfull body street photography shot of the character, natural pose",
+        "inference_steps": 8,
+        "cfg_scale": 3.5,
+        "seed": 42,
+        "fixed_seed": true,
+        "sample_resolution": "1024x1024",
+        "save_samples_to_disk": true
+      }
+    },
+    {
+      "id": "tr_fk9c",
+      "type": "trainer_engine",
+      "position": {"x": 1440, "y": 200},
+      "params": {
+        "max_steps": 1200,
+        "precision": "bf16",
+        "grad_accum": 1,
+        "save_every_steps": 250,
+        "save_optimizer_state": true,
+        "output_dir": "./workspace/runs/flux2_klein_9b_identity",
+        "output_name": "flux2_9b_identity_lora"
+      }
+    },
+    {
+      "id": "met_fk9c",
+      "type": "metrics_monitor",
+      "position": {"x": 1800, "y": 200},
+      "params": {
+        "log_backend": "local_ui",
+        "track_psnr": true,
+        "track_grad_norm": true
+      }
+    }
+  ],
+  "edges": [
+    {"id": "fkc1", "source": "ds_fk9c", "sourceHandle": "text", "target": "te_fk9c", "targetHandle": "text"},
+    {"id": "fkc2", "source": "ds_fk9c", "sourceHandle": "media", "target": "vae_fk9c", "targetHandle": "media"},
+    {"id": "fkc3", "source": "te_fk9c", "sourceHandle": "conditioning", "target": "dit_fk9c", "targetHandle": "conditioning"},
+    {"id": "fkc4", "source": "vae_fk9c", "sourceHandle": "latent", "target": "dit_fk9c", "targetHandle": "latent"},
+    {"id": "fkc5", "source": "lora_fk9c", "sourceHandle": "lora", "target": "dit_fk9c", "targetHandle": "lora"},
+    {"id": "fkc6", "source": "dit_fk9c", "sourceHandle": "prediction", "target": "loss_fk9c", "targetHandle": "prediction"},
+    {"id": "fkc7", "source": "vae_fk9c", "sourceHandle": "latent", "target": "loss_fk9c", "targetHandle": "target_latent"},
+    {"id": "fkc8", "source": "dit_fk9c", "sourceHandle": "model", "target": "opt_fk9c", "targetHandle": "model"},
+    {"id": "fkc9", "source": "loss_fk9c", "sourceHandle": "loss", "target": "tr_fk9c", "targetHandle": "loss"},
+    {"id": "fkc10", "source": "opt_fk9c", "sourceHandle": "optimizer", "target": "tr_fk9c", "targetHandle": "optimizer"},
+    {"id": "fkc11", "source": "noise_fk9c", "sourceHandle": "schedule", "target": "tr_fk9c", "targetHandle": "noise_schedule"},
+    {"id": "fkc12", "source": "kern_fk9c", "sourceHandle": "device", "target": "tr_fk9c", "targetHandle": "device"},
+    {"id": "fkc13", "source": "dit_fk9c", "sourceHandle": "model", "target": "sampler_fk9c", "targetHandle": "model"},
+    {"id": "fkc14", "source": "tr_fk9c", "sourceHandle": "metrics", "target": "met_fk9c", "targetHandle": "metrics"}
+  ]
+}

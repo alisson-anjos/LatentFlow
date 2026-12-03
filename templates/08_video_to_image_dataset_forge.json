@@ -1,0 +1,163 @@
+{
+  "id": "video-to-image-dataset-forge",
+  "name": "Video → Curated Image Dataset Forge (Extract + VLM + Save)",
+  "model_family": "Dataset Forge",
+  "modality": "mixed",
+  "badge": "Dataset ETL",
+  "tags": [
+    "Frame Extractor",
+    "VLM Auto-Caption",
+    "Filter",
+    "Save to Disk",
+    "JSONL"
+  ],
+  "description": "Takes frames from videos, captions and scores each with the built-in Qwen3-VL, keeps the good ones and writes an image dataset. Put videos in workspace/datasets/raw_videos.",
+  "nodes": [
+    {
+      "id": "ds_raw_vid",
+      "type": "dataset_loader",
+      "position": {
+        "x": 30,
+        "y": 180
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/raw_videos",
+        "modality": "video",
+        "resolution": "1024x1024",
+        "num_frames": 49,
+        "caption_mode": "vlm_auto",
+        "guide_mode": "none",
+        "batch_size": 1
+      }
+    },
+    {
+      "id": "ext_frames",
+      "type": "video_frame_extractor",
+      "position": {
+        "x": 360,
+        "y": 180
+      },
+      "params": {
+        "extraction_mode": "sharpest_keyframes",
+        "max_frames_per_video": 8,
+        "drop_blurry_frames": true,
+        "dedup_similar_frames": true
+      }
+    },
+    {
+      "id": "vlm_cap",
+      "type": "vlm_critic",
+      "position": {
+        "x": 690,
+        "y": 180
+      },
+      "params": {
+        "role": "auto_captioner",
+        "provider": "local_native",
+        "model_name": "Qwen/Qwen3-VL-4B-Instruct",
+        "rubric": "Write a detailed natural caption of this frame.",
+        "eval_every": 1
+      }
+    },
+    {
+      "id": "filt_ds",
+      "type": "dataset_filter",
+      "position": {
+        "x": 1020,
+        "y": 180
+      },
+      "params": {
+        "min_vlm_score": 7.5,
+        "min_resolution": 768,
+        "deduplicate": true
+      }
+    },
+    {
+      "id": "save_ds",
+      "type": "save_to_disk",
+      "position": {
+        "x": 1350,
+        "y": 180
+      },
+      "params": {
+        "output_dir": "./datasets/curated_frames_out",
+        "save_format": "images_and_txt",
+        "image_ext": "png",
+        "filename_prefix": "frame_",
+        "overwrite_existing": false
+      }
+    },
+    {
+      "id": "probe_ds",
+      "type": "data_preview",
+      "position": {
+        "x": 1350,
+        "y": 528
+      },
+      "params": {
+        "display_mode": "auto_by_type",
+        "update_every_n_steps": 1,
+        "show_shape_dtype": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "df1",
+      "source": "ds_raw_vid",
+      "sourceHandle": "media",
+      "target": "ext_frames",
+      "targetHandle": "media"
+    },
+    {
+      "id": "df2",
+      "source": "ext_frames",
+      "sourceHandle": "media",
+      "target": "vlm_cap",
+      "targetHandle": "media"
+    },
+    {
+      "id": "df3",
+      "source": "vlm_cap",
+      "sourceHandle": "media",
+      "target": "filt_ds",
+      "targetHandle": "media"
+    },
+    {
+      "id": "df4",
+      "source": "vlm_cap",
+      "sourceHandle": "text",
+      "target": "filt_ds",
+      "targetHandle": "text"
+    },
+    {
+      "id": "df6",
+      "source": "filt_ds",
+      "sourceHandle": "media",
+      "target": "save_ds",
+      "targetHandle": "media"
+    },
+    {
+      "id": "df7",
+      "source": "filt_ds",
+      "sourceHandle": "text",
+      "target": "save_ds",
+      "targetHandle": "text"
+    },
+    {
+      "id": "df8",
+      "source": "filt_ds",
+      "sourceHandle": "media",
+      "target": "probe_ds",
+      "targetHandle": "data"
+    },
+    {
+      "id": "df5",
+      "source": "vlm_cap",
+      "sourceHandle": "reward",
+      "target": "filt_ds",
+      "targetHandle": "reward"
+    }
+  ]
+}

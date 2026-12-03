@@ -1,0 +1,109 @@
+"""Nodes that create item streams: dataset folder and single image / video / text."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+from PIL import Image
+
+from latentflow.core.types import GraphNode
+from latentflow.engine.data_pipeline import Item, items_from_files
+from latentflow.engine.dataset_sources import prepare_dataset_params, read_captions
+from latentflow.engine.guides import find_guides, guide_folders
+from latentflow.engine.dataset_stream import IMAGE_EXTS, VIDEO_EXTS, resolve_dataset_selection
+from latentflow.execution.core import ExecutionContext, NodeResult, executor, image_data_url, in_thread
+
+
+def _stream_result(items: list[Item], label: str, value: str, **details: Any) -> NodeResult:
+    preview = None
+    if items and items[0].path.suffix.lower() in IMAGE_EXTS:
+        with Image.open(items[0].path) as im:
+            preview = image_data_url(im)
+    return NodeResult(values={"media": items, "text": items, "guide": items}, label=label, value=value, preview=preview, details=details)
+
+
+def _captioned(items: list[Item], params: dict[str, Any], folder: Path) -> list[Item]:
+    """Apply the loader's caption mode on top of the sidecar .txt captions."""
+    mode = str(params.get("caption_mode", "same_name_txt"))
+    from_metadata = read_captions(folder, params)
+    trigger = str(params.get("trigger_word", "")).strip()
+    out = []
+    for item in items:
+        caption = from_metadata.get(item.path.name) or item.caption
+        if mode in ("filename", "file_name"):
+            caption = item.path.stem.replace("_", " ")
+        if caption and trigger and trigger not in caption:
+            caption = f"{trigger}, {caption}"
+        out.append(replace(item, caption=caption))
+    return out
+
+
+@executor("dataset_loader")
+async def dataset_loader(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    messages: list[str] = []
+    params = await in_thread(prepare_dataset_params, node.params, ctx.workspace / "datasets", ctx.resolve_path, messages.append)
+    for message in messages:
+        await ctx.log("info", f"[Dataset] {message}")
+    folders = guide_folders(node.params, ctx.resolve_path, ctx.resolve_path(str(params.get("source_uri") or ".")))
+    selection = resolve_dataset_selection(node.id, {**params, "exclude_folders": [str(f) for f in folders]})
+    if not selection.files:
+        raise RuntimeError(f"Dataset Loader: no matching files in '{node.params.get('source_uri', '')}'.")
+    items = _captioned(items_from_files(selection.files), params, Path(params["source_uri"]))
+    if folders:
+        items = [replace(item, guides=find_guides(item.path, folders)) for item in items]
+        await ctx.log("info", f"[Dataset] {len(folders)} reference(s) per target: {', '.join(f.name for f in folders)}")
+    selection.save_next_cursor(len(items))
+    await ctx.log("info", f"[Dataset] mode={selection.iteration_mode} | selected={len(items)}/{selection.total_in_folder} files")
+    with_caption = sum(1 for i in items if i.caption)
+    result = _stream_result(items, "Items", f"{len(items)}/{selection.total_in_folder}", current_file=items[0].path.name,
+                            captions=f"{with_caption}/{len(items)}", folder=params["source_uri"])
+    # the target media must never pose as guide / reference media
+    result.values["guide"] = items if items[0].guides else []
+    if items[0].guides:
+        result.details["guides_per_item"] = len(items[0].guides)
+    return result
+
+
+def _single_file(node: GraphNode, ctx: ExecutionContext, param: str, extensions: set[str]) -> Item:
+    raw = str(node.params.get(param, "")).strip()
+    path = ctx.resolve_path(raw) if raw else None
+    if path is None or not path.is_file() or path.suffix.lower() not in extensions:
+        raise RuntimeError(f"{node.type}: choose a valid file in '{param}' (got '{raw}').")
+    item = items_from_files([path])[0]
+    caption = str(node.params.get("caption", "")).strip()
+    return replace(item, caption=caption) if caption else item
+
+
+@executor("load_image")
+async def load_image(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    item = _single_file(node, ctx, "image_path", IMAGE_EXTS)
+    size = re.fullmatch(r"(\d+)x(\d+)", str(node.params.get("resolution", "native")))
+    if size:
+        item = replace(item, bucket=(int(size[1]), int(size[2])))
+    return _stream_result([item], "Image", item.path.name)
+
+
+@executor("load_video")
+async def load_video(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    item = _single_file(node, ctx, "video_path", VIDEO_EXTS)
+    return _stream_result([item], "Video", item.path.name)
+
+
+@executor("load_text")
+async def load_text(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    if str(node.params.get("text_source", "inline_text")) == "file_path":
+        raw = str(node.params.get("file_path", "")).strip()
+        path = ctx.resolve_path(raw)
+        if not raw or not path.is_file():
+            raise RuntimeError(f"load_text: file not found '{raw}'.")
+        text = path.read_text(encoding="utf-8", errors="ignore").strip()
+    else:
+        path = ctx.workspace / "inline_text"
+        text = str(node.params.get("text_content", "")).strip()
+    if not text:
+        raise RuntimeError("load_text: the text is empty.")
+    return NodeResult(values={"text": [Item(path=path, caption=text)]}, label="Text", value=f"{len(text)} chars",
+                      details={"kind": "text", "text": text[:2000]})

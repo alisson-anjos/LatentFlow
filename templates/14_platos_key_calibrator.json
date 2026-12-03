@@ -1,0 +1,158 @@
+{
+  "id": "platos_key_calibrator",
+  "name": "Plato's Key — Linear Text Alignment",
+  "description": "Calibrate a linear text-feature projection from a donor encoder to a target encoder using Procrustes, Ridge or Ridge-Norm. Requires calibration prompts and both encoders. Optional low-rank refinement updates the projection matrix; it does not train a text-encoder LoRA or a vision tower. Exports R, scale and centering vectors in platos_key_v1 format for a compatible ComfyUI Plato's Key loader. Native extraction supports Qwen3/Qwen3-VL; optional Transformers extraction requires compatible hidden states and a fast tokenizer. Match the donor model and extraction layers when using the exported key.",
+  "model_family": "Plato's Key",
+  "modality": "text",
+  "badge": "SVD / Ridge",
+  "tags": [
+    "Plato's Key",
+    "LLM / VLM",
+    "Text Encoder"
+  ],
+  "vram": "Depends on encoder sizes, precision and calibration batch size; encoders are loaded sequentially.",
+  "nodes": [
+    {
+      "id": "ds_pk",
+      "type": "dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 210
+      },
+      "params": {
+        "source_type": "huggingface",
+        "source_uri": "Alissonerdx/PlatosKey-H3-Calibration-Dataset",
+        "hf_split": "train",
+        "modality": "text",
+        "batch_size": 1,
+        "iteration_mode": "all_once"
+      }
+    },
+    {
+      "id": "donor_enc",
+      "type": "text_encoder",
+      "position": {
+        "x": 400,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
+        "model_repo_or_path": "Qwen/Qwen3-4B",
+        "layer_indices": "-1",
+        "quantization": "bf16",
+        "cache_embeddings": false,
+        "max_tokens": 256
+      }
+    },
+    {
+      "id": "target_enc",
+      "type": "text_encoder",
+      "position": {
+        "x": 400,
+        "y": 366
+      },
+      "params": {
+        "encoder_arch": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
+        "model_repo_or_path": "Qwen/Qwen3-VL-32B-Instruct",
+        "layer_indices": "50",
+        "quantization": "nf4",
+        "cache_embeddings": false,
+        "max_tokens": 256
+      }
+    },
+    {
+      "id": "pk_lora",
+      "type": "lora_adapter",
+      "position": {
+        "x": 400,
+        "y": 692
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 16,
+        "alpha": 16,
+        "dropout": 0.0
+      }
+    },
+    {
+      "id": "platos_key_1",
+      "type": "platos_key",
+      "position": {
+        "x": 810,
+        "y": 200
+      },
+      "params": {
+        "solver": "ridge_norm",
+        "alignment_mode": "auto",
+        "ridge_lambda": 10.0,
+        "max_prompts": 2048,
+        "sequential_load": true,
+        "train_visual_adapter": false,
+        "save_dtype": "float16",
+        "output_path": "./workspace/platos_keys/platos_key_qwen35_to_h3.safetensors"
+      }
+    },
+    {
+      "id": "met_pk",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 1200,
+        "y": 240
+      },
+      "params": {
+        "log_backend": "local_ui"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "epk1",
+      "source": "ds_pk",
+      "sourceHandle": "text",
+      "target": "donor_enc",
+      "targetHandle": "text"
+    },
+    {
+      "id": "epk2",
+      "source": "ds_pk",
+      "sourceHandle": "text",
+      "target": "target_enc",
+      "targetHandle": "text"
+    },
+    {
+      "id": "epk3",
+      "source": "ds_pk",
+      "sourceHandle": "text",
+      "target": "platos_key_1",
+      "targetHandle": "text"
+    },
+    {
+      "id": "epk4",
+      "source": "donor_enc",
+      "sourceHandle": "conditioning",
+      "target": "platos_key_1",
+      "targetHandle": "donor_encoder"
+    },
+    {
+      "id": "epk5",
+      "source": "target_enc",
+      "sourceHandle": "conditioning",
+      "target": "platos_key_1",
+      "targetHandle": "target_encoder"
+    },
+    {
+      "id": "epk6",
+      "source": "pk_lora",
+      "sourceHandle": "lora",
+      "target": "platos_key_1",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "epk7",
+      "source": "platos_key_1",
+      "sourceHandle": "metrics",
+      "target": "met_pk",
+      "targetHandle": "metrics"
+    }
+  ]
+}

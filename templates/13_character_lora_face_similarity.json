@@ -1,0 +1,349 @@
+{
+  "id": "character_lora_face_similarity",
+  "name": "Character LoRA + Face Identity Similarity",
+  "description": "General-purpose Character / Subject LoRA workflow combining Flow Matching with Face Identity & Expression Similarity (FaceMesh) and Perceptual DINOv3 similarity via Loss Mixer, plus periodic Validation Samples.",
+  "model_family": "FLUX.2 Klein",
+  "modality": "image",
+  "badge": "Character · Face Sim",
+  "tags": [
+    "Character LoRA",
+    "Face Similarity",
+    "DINOv3",
+    "Multi-Loss",
+    "Validation"
+  ],
+  "vram": "12-24 GB (BF16 / Int8-ConvRot + LoRA)",
+  "nodes": [
+    {
+      "id": "ds_char",
+      "type": "dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 200
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/my_character",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 1
+      }
+    },
+    {
+      "id": "te_char",
+      "type": "text_encoder",
+      "position": {
+        "x": 400,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
+        "quantization": "bf16",
+        "cache_embeddings": true
+      }
+    },
+    {
+      "id": "vae_char",
+      "type": "vae_encoder",
+      "position": {
+        "x": 400,
+        "y": 366
+      },
+      "params": {
+        "vae_type": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "vae_dtype": "bf16",
+        "tiling": true
+      }
+    },
+    {
+      "id": "lora_char",
+      "type": "lora_adapter",
+      "position": {
+        "x": 760,
+        "y": 40
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "to_q,to_k,to_v,to_out.0,proj_mlp",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit_char",
+      "type": "dit_model",
+      "position": {
+        "x": 760,
+        "y": 320
+      },
+      "params": {
+        "architecture": "FLUX.2-Klein-4B",
+        "model_source": "huggingface_auto",
+        "quantization": "none (bf16)",
+        "gradient_checkpointing": true
+      }
+    },
+    {
+      "id": "loss_fm_char",
+      "type": "custom_loss",
+      "position": {
+        "x": 1120,
+        "y": 20
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.85 * mse(pred, target) + 0.15 * charbonnier(pred, target)"
+      }
+    },
+    {
+      "id": "loss_face_char",
+      "type": "facial_pose_loss",
+      "position": {
+        "x": 1120,
+        "y": 383
+      },
+      "params": {
+        "detector": "mediapipe_facemesh",
+        "expression_blendshapes": true,
+        "focus_regions": "eyes_mouth_brows",
+        "apply_every_n_steps": 2,
+        "weight_schedule": "step_gate",
+        "loss_weight": 0.25,
+        "start_step": 50
+      }
+    },
+    {
+      "id": "loss_dino_char",
+      "type": "perceptual_loss",
+      "position": {
+        "x": 1120,
+        "y": 731
+      },
+      "params": {
+        "backbone": "DINOv3-ViT-B/16",
+        "feature_layers": "multi_scale",
+        "distance_metric": "cosine",
+        "decode_to_rgb": true,
+        "max_timestep": 0.5,
+        "weight_schedule": "linear_warmup",
+        "loss_weight": 0.2,
+        "start_step": 0
+      }
+    },
+    {
+      "id": "mixer_char",
+      "type": "loss_mixer",
+      "position": {
+        "x": 1480,
+        "y": 180
+      },
+      "params": {
+        "strategy": "weighted_sum",
+        "weight_1": 1.0,
+        "weight_2": 0.25,
+        "weight_3": 0.2,
+        "weight_4": 0.0,
+        "aux_warmup_steps": 50
+      }
+    },
+    {
+      "id": "opt_char",
+      "type": "optimizer",
+      "position": {
+        "x": 1480,
+        "y": 556
+      },
+      "params": {
+        "optimizer_type": "AdamW8bit",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.01
+      }
+    },
+    {
+      "id": "sampler_char",
+      "type": "sample_generator",
+      "position": {
+        "x": 1480,
+        "y": 876
+      },
+      "params": {
+        "sample_every_n_steps": 250,
+        "test_prompts": "close-up studio portrait of the character, natural soft lighting, crisp facial details, neutral background\nmedium shot of the character outdoors at golden hour, candid expression, shallow depth of field\nfull body shot of the character standing in a modern city street, cinematic photography",
+        "inference_steps": 6,
+        "cfg_scale": 3.5,
+        "seed": 42,
+        "fixed_seed": true,
+        "sample_resolution": "1024x1024",
+        "save_samples_to_disk": true
+      }
+    },
+    {
+      "id": "tr_char",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1840,
+        "y": 240
+      },
+      "params": {
+        "max_steps": 1500,
+        "precision": "bf16",
+        "grad_accum": 1,
+        "save_every_steps": 250,
+        "save_optimizer_state": true,
+        "output_dir": "./workspace/runs/character_lora",
+        "output_name": "character_lora"
+      }
+    },
+    {
+      "id": "met_char",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 2200,
+        "y": 240
+      },
+      "params": {
+        "log_backend": "local_ui",
+        "track_psnr": true,
+        "track_grad_norm": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "c1",
+      "source": "ds_char",
+      "sourceHandle": "text",
+      "target": "te_char",
+      "targetHandle": "text"
+    },
+    {
+      "id": "c2",
+      "source": "ds_char",
+      "sourceHandle": "media",
+      "target": "vae_char",
+      "targetHandle": "media"
+    },
+    {
+      "id": "c3",
+      "source": "te_char",
+      "sourceHandle": "conditioning",
+      "target": "dit_char",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "c4",
+      "source": "vae_char",
+      "sourceHandle": "latent",
+      "target": "dit_char",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "c5",
+      "source": "lora_char",
+      "sourceHandle": "lora",
+      "target": "dit_char",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "c6",
+      "source": "dit_char",
+      "sourceHandle": "prediction",
+      "target": "loss_fm_char",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "c7",
+      "source": "vae_char",
+      "sourceHandle": "latent",
+      "target": "loss_fm_char",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "c8",
+      "source": "dit_char",
+      "sourceHandle": "prediction",
+      "target": "loss_face_char",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "c9",
+      "source": "vae_char",
+      "sourceHandle": "latent",
+      "target": "loss_face_char",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "c10",
+      "source": "dit_char",
+      "sourceHandle": "prediction",
+      "target": "loss_dino_char",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "c11",
+      "source": "vae_char",
+      "sourceHandle": "latent",
+      "target": "loss_dino_char",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "c12",
+      "source": "loss_fm_char",
+      "sourceHandle": "loss",
+      "target": "mixer_char",
+      "targetHandle": "loss_1"
+    },
+    {
+      "id": "c13",
+      "source": "loss_face_char",
+      "sourceHandle": "loss",
+      "target": "mixer_char",
+      "targetHandle": "loss_2"
+    },
+    {
+      "id": "c14",
+      "source": "loss_dino_char",
+      "sourceHandle": "loss",
+      "target": "mixer_char",
+      "targetHandle": "loss_3"
+    },
+    {
+      "id": "c15",
+      "source": "dit_char",
+      "sourceHandle": "model",
+      "target": "opt_char",
+      "targetHandle": "model"
+    },
+    {
+      "id": "c16",
+      "source": "mixer_char",
+      "sourceHandle": "loss",
+      "target": "tr_char",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "c17",
+      "source": "opt_char",
+      "sourceHandle": "optimizer",
+      "target": "tr_char",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "c18",
+      "source": "dit_char",
+      "sourceHandle": "model",
+      "target": "sampler_char",
+      "targetHandle": "model"
+    },
+    {
+      "id": "c20",
+      "source": "tr_char",
+      "sourceHandle": "metrics",
+      "target": "met_char",
+      "targetHandle": "metrics"
+    }
+  ]
+}

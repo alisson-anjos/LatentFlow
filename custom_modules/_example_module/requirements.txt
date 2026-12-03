@@ -1,0 +1,2 @@
+# Add optional pip dependencies for your custom module here (one per line), e.g.:
+# einops>=0.8.0

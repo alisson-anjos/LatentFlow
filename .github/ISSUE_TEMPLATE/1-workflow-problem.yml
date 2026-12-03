@@ -1,0 +1,48 @@
+name: Workflow or training problem
+description: A run fails, stops, runs out of memory or produces wrong results.
+title: "[Workflow] "
+labels: ["bug", "workflow"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this when pressing **Run** or **Validate** goes wrong. Layout and interface problems have their own form.
+        Check the report and the workflow file for private paths or prompts before posting them.
+  - type: input
+    id: workflow
+    attributes:
+      label: Workflow
+      description: Template name (for example `17_flux2_klein_4b_real_lora`) or "my own workflow".
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the node that turned red, if any.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Issue Report
+      description: "Live Telemetry (bottom panel) > Engine Console > **Copy Issue Report**, right after the failure. Paste it here."
+    validations:
+      required: true
+  - type: textarea
+    id: graph
+    attributes:
+      label: Workflow file
+      description: "Top bar > **Export Workflow JSON**. Drag the file into this box. Needed for your own or edited workflows."
+  - type: textarea
+    id: data
+    attributes:
+      label: Dataset and models
+      description: Number and kind of files, resolution, captions; local model files or downloads.
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run LatentFlow?
+      options: [Windows script, Linux / WSL2 script, Docker, RunPod, Vast.ai, Other]
+    validations:
+      required: true

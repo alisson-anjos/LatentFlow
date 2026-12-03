@@ -1,0 +1,224 @@
+{
+  "id": "h3_video_ref2va_guide",
+  "name": "MiniMax-H3-Video Ref2VA (Guide Latents + IC-LoRA)",
+  "tagline": "Omni-Reference Video+Audio (up to 12 refs, align_video_refs, optional VLM bypass)",
+  "family": "MiniMax-H3",
+  "modality": "video",
+  "vram": "24-32 GB (Int8ConvRot + Block Swap)",
+  "nodes": [
+    {
+      "id": "ds_ref2va",
+      "type": "dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 140
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/h3_ref2va_clips",
+        "modality": "video",
+        "resolution": "custom",
+        "num_frames": 39,
+        "target_fps": 24,
+        "caption_mode": "same_name_txt",
+        "guide_mode": "multi_control_folders",
+        "guide_folder": "./workspace/datasets/h3_refs",
+        "batch_size": 1,
+        "iteration_mode": "continuous_loop",
+        "custom_width": 832,
+        "custom_height": 480
+      }
+    },
+    {
+      "id": "te_h3v",
+      "type": "text_encoder",
+      "position": {
+        "x": 380,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
+        "pass_ref_images_to_vlm": false,
+        "quantization": "bf16",
+        "cache_embeddings": true,
+        "max_tokens": 512
+      }
+    },
+    {
+      "id": "vae_h3v",
+      "type": "vae_encoder",
+      "position": {
+        "x": 380,
+        "y": 366
+      },
+      "params": {
+        "vae_type": "MiniMax-H3 Video 3D VAE (24ch 16x4x + Audio)",
+        "vae_repo_or_path": "",
+        "vae_dtype": "bf16",
+        "tiling": true,
+        "slicing": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "lora_h3v",
+      "type": "lora_adapter",
+      "position": {
+        "x": 720,
+        "y": 40
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "attn.qkv_proj,attn.out_proj,mlp.fc1,mlp.fc2",
+        "export_format": "comfyui",
+        "distillation_adapter_path": "ostris/minimax_h3_training_adapter/minimax_h3_ref2va_training_adapter_v3.safetensors",
+        "distillation_adapter_weight": 1.0
+      }
+    },
+    {
+      "id": "dit_h3v",
+      "type": "dit_model",
+      "position": {
+        "x": 720,
+        "y": 304
+      },
+      "params": {
+        "architecture": "MiniMax-H3-Video-Ref2VA",
+        "model_source": "huggingface_auto",
+        "model_id": "Comfy-Org/MiniMax-H3",
+        "quantization": "int8convrot",
+        "offload_strategy": "none",
+        "block_swap_layers": 0,
+        "offload_aux_models": true,
+        "is_edit_training": true,
+        "num_control_images": 3,
+        "control_latent_only": true,
+        "align_video_refs": true,
+        "gradient_checkpointing": true
+      }
+    },
+    {
+      "id": "loss_h3v",
+      "type": "custom_loss",
+      "position": {
+        "x": 1060,
+        "y": 140
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.85 * mse(pred, target) + 0.15 * huber(pred, target)"
+      }
+    },
+    {
+      "id": "opt_h3v",
+      "type": "optimizer",
+      "position": {
+        "x": 1060,
+        "y": 503
+      },
+      "params": {
+        "optimizer_type": "Automagic",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.01
+      }
+    },
+    {
+      "id": "tr_h3v",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1400,
+        "y": 230
+      },
+      "params": {
+        "max_steps": 60,
+        "precision": "bf16",
+        "sample_every": 15,
+        "output_dir": "./workspace/runs/h3_video_ref2va"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "ds_ref2va",
+      "sourceHandle": "text",
+      "target": "te_h3v",
+      "targetHandle": "text"
+    },
+    {
+      "id": "e2",
+      "source": "ds_ref2va",
+      "sourceHandle": "media",
+      "target": "vae_h3v",
+      "targetHandle": "media"
+    },
+    {
+      "id": "e3",
+      "source": "ds_ref2va",
+      "sourceHandle": "guide",
+      "target": "vae_h3v",
+      "targetHandle": "guide"
+    },
+    {
+      "id": "e4",
+      "source": "te_h3v",
+      "sourceHandle": "conditioning",
+      "target": "dit_h3v",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "e5",
+      "source": "vae_h3v",
+      "sourceHandle": "latent",
+      "target": "dit_h3v",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "e6",
+      "source": "lora_h3v",
+      "sourceHandle": "lora",
+      "target": "dit_h3v",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "e7",
+      "source": "dit_h3v",
+      "sourceHandle": "prediction",
+      "target": "loss_h3v",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "e8",
+      "source": "vae_h3v",
+      "sourceHandle": "latent",
+      "target": "loss_h3v",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "e9",
+      "source": "dit_h3v",
+      "sourceHandle": "model",
+      "target": "opt_h3v",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e10",
+      "source": "loss_h3v",
+      "sourceHandle": "loss",
+      "target": "tr_h3v",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "e11",
+      "source": "opt_h3v",
+      "sourceHandle": "optimizer",
+      "target": "tr_h3v",
+      "targetHandle": "optimizer"
+    }
+  ],
+  "badge": "Ref2VA · Multi-Ref",
+  "description": "Omni-Reference Video+Audio (up to 12 refs, align_video_refs, optional VLM bypass)",
+  "model_family": "MiniMax-H3"
+}

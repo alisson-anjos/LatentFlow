@@ -1,0 +1,79 @@
+{
+  "id": "merge-lora",
+  "name": "Merge a LoRA into a Model",
+  "badge": "Merge LoRA",
+  "tags": [
+    "Model Tools"
+  ],
+  "description": "Writes a LoRA into the weights of its base model at the chosen strength and saves one file.",
+  "modality": "image",
+  "nodes": [
+    {
+      "id": "base",
+      "type": "model_file",
+      "position": {
+        "x": 40,
+        "y": 60
+      },
+      "params": {
+        "path": "./workspace/models/diffusion_models/base.safetensors"
+      }
+    },
+    {
+      "id": "lora",
+      "type": "model_file",
+      "position": {
+        "x": 40,
+        "y": 320
+      },
+      "params": {
+        "path": "./workspace/models/loras/my_lora.safetensors"
+      }
+    },
+    {
+      "id": "merge",
+      "type": "lora_merge",
+      "position": {
+        "x": 440,
+        "y": 170
+      },
+      "params": {
+        "strength": 1.0
+      }
+    },
+    {
+      "id": "save",
+      "type": "model_save",
+      "position": {
+        "x": 860,
+        "y": 170
+      },
+      "params": {
+        "output_path": "./workspace/models/converted/merged.safetensors"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "source": "base",
+      "sourceHandle": "file",
+      "target": "merge",
+      "targetHandle": "base"
+    },
+    {
+      "id": "e1",
+      "source": "lora",
+      "sourceHandle": "file",
+      "target": "merge",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "e2",
+      "source": "merge",
+      "sourceHandle": "result",
+      "target": "save",
+      "targetHandle": "model"
+    }
+  ]
+}

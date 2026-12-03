@@ -1,0 +1,63 @@
+{
+  "id": "resize-lora",
+  "name": "Resize a LoRA (lower the rank)",
+  "badge": "Resize LoRA",
+  "tags": [
+    "Model Tools"
+  ],
+  "description": "Makes a LoRA smaller by keeping, per layer, the rank that preserves the chosen share of its Frobenius norm.",
+  "modality": "image",
+  "nodes": [
+    {
+      "id": "lora",
+      "type": "model_file",
+      "position": {
+        "x": 40,
+        "y": 160
+      },
+      "params": {
+        "path": "./workspace/models/loras/my_lora.safetensors"
+      }
+    },
+    {
+      "id": "size",
+      "type": "lora_resize",
+      "position": {
+        "x": 420,
+        "y": 160
+      },
+      "params": {
+        "method": "frobenius norm kept",
+        "rank": 64,
+        "threshold": 0.95
+      }
+    },
+    {
+      "id": "save",
+      "type": "model_save",
+      "position": {
+        "x": 840,
+        "y": 160
+      },
+      "params": {
+        "output_path": "./workspace/models/loras/resized.safetensors"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "source": "lora",
+      "sourceHandle": "file",
+      "target": "size",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "e1",
+      "source": "size",
+      "sourceHandle": "result",
+      "target": "save",
+      "targetHandle": "model"
+    }
+  ]
+}

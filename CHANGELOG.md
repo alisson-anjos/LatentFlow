@@ -1,0 +1,162 @@
+# Changelog
+
+All notable changes to **LatentFlow** are documented in this file.  
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+---
+
+## [Unreleased]
+
+### Fixed
+- Min-SNR gamma was never applied; it now weights the loss (default 0, off; templates keep their behaviour).
+- Duration Mode 'epochs' and Save Every N Epochs now work.
+- Max Grad Norm 0 clipped at 1 instead of turning clipping off.
+- Flow shift worked backwards: values above 1 trained less noisy steps. It now follows the SD3 / FLUX convention (above 1: noisier steps, more structure).
+- Automatic gradient checkpointing ignored the picture size and switched itself off on 48 GB cards at 1024 px, so the MOSS-Image character template ran out of memory.
+- PK-LoRA default learning rate lowered to 0.0002: on held-out prompts 0.002 made the key worse than plain ridge.
+- PK-LoRA training could ruin the fitted projection in its first steps (loss rising from near zero to several units): the projection now learns at a rate relative to the size of its weights.
+- Reloading the page while the assistant worked lost the working state; the work now belongs to the server and the steps keep appearing after a reload.
+- The loading bar stayed at 5% while a model downloaded; it now shows the download with gigabytes done.
+- VLM nodes ignored the API key saved under Integrations.
+- VLM nodes (captioner, curator, reward judge) failed with HTTP 400 on newer OpenAI models; the service's explanation is now part of the error.
+- Choosing a model family still listed the current model of another family in the dropdown.
+- The Issue Report (and the MCP health tool) asked a route that did not exist, so GPU and memory were always reported as unknown.
+- AWQ nvfp4 files scale some layers' inputs (`pre_quant_scale`); the reader ignored it, so encoders read from such a file gave wrong features.
+- The queue and other top bar panels opened behind the loading bar and canvas banners.
+- Align replay: the first alignment, where almost all the movement is, plays slower; steps that move nothing visible are skipped; the footer states how far each step moved. Target points no longer drift between steps.
+- Reloading the page during a run lost the loading / download bar, the working node and the progress on node cards.
+- Fast flows left wires lit for the rest of the run: the packet countdown was cancelled when the flow moved on.
+- The Align plot drew the points on a line (a few very large encoder channels decided the projection), and the points were not saved with the run.
+- Template cards: the state sits beside the title and the modality, model and category chips share one line below it, instead of wrapping unevenly in the corner; footer tags no longer repeat them.
+- After a run failed out of memory (or was stopped) in the middle of a model block, later trainings in the same studio failed with a checkpoint tensor count error until it was restarted.
+- A failed run released none of its GPU memory until the studio was restarted.
+- Image space losses with FLUX.2 needed about 14 GB for a 1024px decode, so template 13 ran out of memory on 32 GB cards; the decoder now needs about 7 GB.
+- Plato's Key template calibrated towards Qwen3-32B (text only, last layer); MiniMax-H3 reads layer 50 of Qwen3-VL-32B, which the template now uses.
+
+### Added
+- Every node setting and every choice of a list is explained (nodes/help/), shown in the node reference and on the documentation site; choices a training refuses are marked from the trainer's own checks.
+- LyCORIS adapters in native PyTorch: LoHa, LoKr, GLoRA, diagonal OFT and full difference, with weight decomposition for LoHa and LoKr; saved in layouts ComfyUI loads.
+- MIT license.
+- Assistant MCP servers as their own module: Streamable HTTP and stdio transports, Hugging Face MCP on by default (switchable), servers added and tested from the settings.
+- "How to set this up" under each integration and in the assistant settings, with the steps and the official page; embedding models are left out of the chat model lists.
+- Integrations: the default model of OpenAI, Claude, Ollama and LM Studio is picked from the provider's list (a name can still be typed).
+- The validation panel and its banners are translated.
+- Assistant sees a whole workflow as JSON (hidden defaults included) or as a drawing with problems outlined; pictures in the chat open large.
+- Assistant can look at dataset images and run samples (off until allowed, since pictures go to the model); a node type names its only node and hand built settings are validated.
+- Assistant: approval modes (ask, canvas changes without asking, everything automatic) and a model list read from the provider.
+- Assistant interface: a draggable orb that opens a chat, approval cards for changes, history per tab or global, settings in the chat and in Studio Settings; translated.
+- Assistant (backend): chat with OpenAI, Claude, Ollama, LM Studio or a local Qwen model that reads and builds workflows through tools, asks before changing anything, can search papers and the web when enabled, and takes external MCP servers from `workspace/assistant_mcp.json`.
+- Validate and Run say what a workflow still needs (dataset folder, model file, media), on which node and what to do, in all five interface languages.
+- Workflow tabs show their whole name on hover and in a list of all tabs; the active tab scrolls into view.
+- VLM nodes: local model weights in int8, which template 02 uses for its reward judge so it fits on a 32 GB card.
+- Issue forms (workflow problem, interface problem, request) and a guide to getting the Issue Report.
+- Latent & Embed Cache node works in training: latents and prompt embeddings are reused from disk while the files, data operations and encoders are unchanged (the encoders are not even loaded then); cache-only mode.
+- The MiniMax-H3 text encoder loads from the 4 bit (nvfp4) checkpoint, keeping the weights packed (about 16 GB).
+- Align tab: download the plot as PNG and every step as CSV; the points reopen with a run from the history.
+- Files quantized for ComfyUI load directly: scaled fp8, int8 (with or without ConvRot) and nvfp4; single file text encoders, including ones cut after the layer a model reads.
+- `workspace/local_files.json` points downloads at files already on the machine (for example a ComfyUI models folder).
+- Merge LoRA into Model and Resize LoRA nodes; templates 23 and 24.
+- Model cache window in the file manager: downloaded repositories with their size, free disk space and deletion.
+- Resume a training from a LoRA file or run folder (weights, optimizer state, step count) and warm start from an existing LoRA.
+- Model Tools nodes: Model File, Quantize / Convert Model (ComfyUI int8 ConvRot, int8, fp8, bf16, fp16), Extract LoRA (fixed rank, Frobenius norm kept, singular value ratio) and Save Model; templates 21 and 22. FLUX.2 loads ComfyUI int8 files.
+- Low memory training: templates for 12, 8 and 6 GB cards (FLUX.2 Klein 4B), text encoder compression and layer by layer offload, a GPU memory limit on the Trainer Engine, int8 ConvRot weight compression.
+- Model file viewer in the file manager: structure, shapes, types and metadata of safetensors, GGUF, ONNX, PyTorch (read without executing anything) and NumPy files.
+- LTX-2.5 native backend: audio-video transformer, Gemma 4 encoder and projection, video and audio encoders (template 05).
+- MiniMax-H3 Video backend: FL2VA, Ref2VA with N picture / video / audio references, guide latents, audio supervision.
+- Training only assistant adapters; MiniMax-H3-Image uses its de-distillation adapter by default.
+- Reinforcement learning: RL Objective (Flow-GRPO) with a VLM reward judge; template 02 uses the local Qwen3-VL.
+- MiniMax-H3-Image native backend: int8 ConvRot loading, transformer, autoencoder, Qwen3-VL-32B prompt encoder, six step sampler.
+- Reference folders are found automatically (control_1, control_2 or ref_1, ref_2 inside the dataset).
+- A window with every file of a training step for large batches.
+
+### Changed
+- The documentation site deploy is skipped until GitHub Pages is enabled (repository variable `PAGES_ENABLED`).
+- Tagline: PyTorch first, our own training code and as few wrappers as possible (README, banner, documentation site, interface).
+- Documentation: new assistant guide; index, agent guide, deployment guide and documentation site brought up to date.
+- Dependency policy: training is always native PyTorch; diffusers and peft are never used; transformers is allowed only as a future optional backend to run language models.
+- Installers and the Docker image no longer install `peft` and `accelerate`, which nothing used.
+- Docker images are built for version tags (which also move `latest`) or on demand, no longer on every push to main.
+- Template 07 trains a LoRA (a full fine-tune of the 33B model does not fit one GPU).
+- Edit templates wire the references into the VAE Encoder too, and its card shows the reference latents.
+
+### Removed
+- 'Control / Ref Images (X)' on the Dataset Loader: the slot count follows the reference folders.
+- MOSS-Image native backend (Qwen3.5 hybrid text encoder, transformer, sampler).
+- Model tags on workflow templates.
+- Qwen-Image 2.1 native backend (transformer, RGBA autoencoder, Qwen3-VL-8B prompt encoding, edit references).
+- About 45 data nodes: image operations (dimension, adjust, filter, channels, compose), dataset operations, caption operations, video trim, sprite sheets, image generators.
+- `docs/NODES.md`, generated from the node registry.
+- FLUX.2 Klein 9B training; Perceptual (DINOv3 / DINOv2 / SigLIP / LPIPS / FFT), face mesh and Loss Mixer nodes in real training.
+- Weight quantization (fp8, int8, nf4) and block swapping.
+- Built-in Qwen3-VL for captioning and quality scoring; the Dataset Filter can filter by that score.
+- Per node training history (UI, CSV / JSONL download, `node_metrics.jsonl` artifact); the step bar shows the files each step used.
+- Automagic v2 / v3 / v4 optimizers.
+- Pure PyTorch FLUX.2 Klein (transformer, autoencoder, Qwen3 encoder, tokenizer, sampler) and native LoRA / DoRA (verification status in docs/NATIVE_MODELS.md).
+### Removed
+- LTX-Video 2B and Qwen-Image 1.0; LTX means LTX-2.5.
+- `diffusers` and `peft`, and the LTX backend that depended on them.
+### Changed
+- Training is blocked for every architecture: no backend actually learned from the dataset. Opt into **Simulation Mode** to exercise the graph; it saves no checkpoint.
+- Removed invented metrics (SSIM, LPIPS, DINO, VLM score, auxiliary/RL losses, per-node VRAM and load times).
+- Plato's Key no longer falls back to random data silently.
+
+### Fixed
+- Importing the execution package before the engine failed with a circular import.
+- Optimizer, sampling interval, translated node layouts, template card overlaps, step sample bar.
+- Augment & Bucket shows its own result, honours the dataset resolution, and each Data Preview shows its own upstream image.
+
+### Security
+- No default password, authenticated websocket with origin check, closed CORS, slower password guessing.
+
+## [0.16.0] — 2026-12-02 (WIP)
+
+### Added
+- **Native MiniMax-H3-Image 33B W8A8 Int8-ConvRot256 Trainer**:
+  - 50-block standalone PyTorch engine (`backend/latentflow/models/h3_native/`), Guide Latents (`overlap` / `sidecar` RoPE + `h3_source_phase_v1`), frozen Distillation/Assistant Adapter branch, Warm-Start LoRA (`init_from_lora_path`), exact Optimizer State Save/Resume (`*_state.pt`), dynamic up-to-4K latent grid (`4096×2720`), differentiable **Pose Consistency Loss** (`dx`/`dy` silhouette + multi-scale layout), and ComfyUI-compatible `.safetensors` export.
+- **Declarative Model Plugin Registry** (`backend/latentflow/models/plugin_registry.py`):
+  - Register any new foundation model in ~15 lines via `register_model_plugin(ModelPluginSpec(...))`; `DIT_SPECS`, `GraphCompiler`, `runner.py`, and all nodes adapt automatically.
+- **Plato's Key Calibrator Node & Native Engine** (`type="platos_key"`, `platos_key_engine.py`, Template `#14`):
+  - Closed-form Orthogonal Procrustes (SVD in `float64`) and Ridge / Ridge-Norm hidden-state alignment between any Donor & Target `LLM / VLM / Text Encoder`, optional PK-LoRA / visual adapter refinement, `platos_key_v1` `.safetensors` export (compatible with `ComfyUI-H3-Text-Encoders`), and live **2D Token Alignment Visualizer** (`Before ↔ Aligned` animated scatter in `TelemetryDock`).
+- **Pure-PyTorch 12-Optimizer Factory** (`backend/latentflow/engine/optimizers.py`):
+  - Real Pure-PyTorch implementations for all 12 `OptimizerNode` algorithms (`Automagic`, `Muon` with 5-step Newton-Schulz orthogonalization, `AdamW`, `AdamW8bit`, `AdamW4bit`, `Prodigy`, `ProdigyPlusScheduleFree`, `CAME`, `SOAP`, `Lion8bit`, `ScheduleFreeAdamW`, `Adafactor`) — auto-using `bitsandbytes` / `prodigyopt` / `schedulefree` when installed, wired across H3-Native, Universal Safetensors, and Runner trainers.
+- **VLM Dataset Auto-Captioner Engine & Template (`#16`)** (`backend/latentflow/engine/vlm_captioner.py`):
+  - Inspects images or uniformly sampled frames from video clips using local VLMs (`Ollama`, `LM Studio`, `vLLM`) or Cloud APIs (`OpenAI`, `Google Gemini`, `Anthropic Claude`) with a custom prompt template and trigger prefix, saving `.txt` sidecar files + `metadata.jsonl` directly to disk.
+- **100% Modular 5-Language Localization & Full-App Themes**:
+  - Dedicated **`⚙️ Settings`** modal with 4 full-app themes (`Obsidian Dark`, `Midnight Navy`, `Carbon OLED`, `Daylight Studio` with high-contrast light-mode palette), 6 Accent Colors, Default Node State (`Expanded` / `Minimized` / `Auto Compact`), Training Animation Modes (`Full` / `Subtle` / `Off`), tailored 3D procedural **Reactive Node Canvas** visuals for all 33 nodes, and 100% modular JSON locales across `en/es/pt/zh/ru` covering UI, all 33 nodes, all 89 ports, and all 263 parameters.
+- **Dedicated Workspace File Manager, Dataset Prompt Picker & File Preview Copy/Edit**:
+  - Full-screen **`Files`** workspace manager (`WorkspaceFileManager.tsx`) with 3-pane layout: Quick Access sidebar, List/Grid Gallery explorer (search, sort, multi-select, move, copy/duplicate, inline rename, new folder/file, 16 MB chunked upload + auto-unzip, bulk delete), and Live Inspector (high-res image viewer with paired `.txt` caption editor, native video/audio players, text/JSON/YAML editor with `Copy` + `Ctrl+S` save, and direct file `Download`).
+  - Added **1-click `Pick Prompt from Dataset`** inside the Validation Sampler (`test_prompts`) and **`Open in File Manager`** shortcut on every path field in `NodeInspector`.
+  - Upgraded `WorkspaceFilePickerModal` text preview with `Copy` and `Download` buttons.
+- **UX & Telemetry Polish + Local Qwen 3.5 9B**:
+  - Added live **rolling `s/step`**, **`Elapsed`**, and **`ETA`** chips to `TelemetryDock`, always-visible GPU/VRAM monitor in `TopBar`, dynamic state feedback on the **`Validate`** button (`Checking...` / `Valid ✓` / `N Warn` / `N Issues`), fixed-dimension **Sample Timeline** lightbox (so `← Prev` / `Next →` never shift + arrow keys), and smart component breakdown (`DiT / Text Encoder / VAE / Adapter`) when validating local model folders.
+  - Updated local VLM Critic / Auto-Captioner default provider from `Qwen 2.5 VL` to **`Qwen 3.5 9B`** (`local_qwen35_9b` / `Qwen/Qwen3.5-9B` / `qwen3.5:9b`, with `local_qwen25_vl` kept as backward-compatible alias).
+  - Expanded standalone **MCP Server** to **21 tools** (adding `browse_workspace`, `list_dataset_prompts`, `read_text_file`, `write_text_file`, and `list_custom_modules`).
+- **Cloud Workspace File Browser, 16 MB Chunked Uploader & Telemetry Export**:
+  - Workspace File Picker (`📁`) on every path/dir/checkpoint field with **16 MB chunked uploads** (`/api/fs/upload-chunk`) bypassing RunPod/Cloudflare 100 MB proxy caps, plus Telemetry **Export (`CSV` / `JSON` / `SVG`)** and generous canvas zoom-out (`0.08–2.5`).
+- **17 Curated Model & Multi-Ref Templates + GHCR CUDA 12.8 Docker CI Fix**:
+  - Clean canonical templates for every supported model (`FLUX.2-Klein 4B/9B`, `MiniMax-H3-Image`, `MiniMax-H3-Image Multi-Ref & Edit`, `MiniMax-H3-Video Ref2VA/FL2VA`, `Qwen-Image`, `Qwen-Image-2.1 RGBA`, `MOSS-Image`, `LTX-Video-2B`, `Plato's Key`, `VLM Dataset Auto-Captioner`).
+  - Freed runner disk space + `--no-cache` in `Dockerfile` and `.github/workflows/docker-publish.yml` so GHCR CUDA 12.8 Docker images build cleanly for RunPod & Vast.ai.
+- **Workspace Disk & Models Manager + Shared Dependency Warnings**:
+  - `GET /api/storage`, `DELETE /api/storage/file`, `POST /api/storage/delete-batch`, and `POST /api/storage/clear-cache`: groups workspace files by model family (`MiniMax-H3-Image`, `MiniMax-H3-Video`, `FLUX.2-Klein`, `LTX-Video`, etc.), flags shared Text Encoders/VAEs (`shared_with`), and offers `Keep Shared` vs `Delete All` confirmation.
+- **Workflow Recipe Flyout, Scoped Checkpoints & Single Rolling Optimizer State**:
+  - Slide-over **`Recipe`** flyout to view all workflow parameters grouped by stage with 1-click **Copy Discord/MD**, **YAML**, and **1-Line** summary.
+  - TelemetryDock **`↓ Checkpoints`** defaults to artifacts from the active workflow (`This Workflow` / `All History` toggle), and trainers write a single atomic rolling `latest_optimizer_state.pt` per run instead of duplicating states at every step.
+  - Template Gallery upgraded with **live text search** + **`All` / `Image` / `Video` / `Audio` / `Other`** category tabs, plus new **Clean Image LoRA (Minimal Starter)** and **Character LoRA + Face Identity Similarity** templates (15 validated templates total).
+  - Collapsible **`Modular Blocks`** sidebar + 4-viewport Playwright responsive E2E test suite (`scripts/test_responsive_playwright.py`) and 55-test pre-launch `pytest` matrix.
+- **Standalone LatentFlow MCP Server** (`python -m latentflow.mcp_server`, `docs/MCP_SERVER.md`):
+  - 16 JSON-RPC 2.0 stdio tools allowing Claude Code, Cursor, Antigravity, Windsurf, and Codex to inspect nodes/architectures, validate graphs, **push workflows LIVE to the browser UI**, inspect storage & checkpoints, save mid-run checkpoints, upload ref images, start/stop/enqueue runs, and read SQLite telemetry.
+- **Visual Node Catalog (31 Nodes, Unique Artwork + 3D Equipment Renders)**:
+  - `Noise & Timestep Scheduler` (live interactive SVG PDF plot, High/Low/Balanced/2K Shift=3/Uniform/Custom Bimodal presets, custom formula `f(t)`, plugs into `TrainerEngineNode.noise_schedule`).
+  - Expanded `LR Scheduler` (`constant`, `constant_with_warmup`, `cosine`, `cosine_with_restarts`, `linear`, `wsd`, `rex`, `custom_formula`).
+  - `Trigger & Alert` (Web Audio browser sounds + Discord/Slack/HTTP webhooks with `once` / `max_n_times` / `always` + cooldown).
+  - `Validation Sampler` (visual multi-ref uploader), `Data Preview / Probe`, and `Dataset Forge`.
+- **TensorBoard-Style `TelemetryDock` & Diagnostics**:
+  - Drag/wheel zoom, EMA smoothing, Raw toggle, Log₁₀ scale, Clip 98%, `X:Step` vs `X:Time`, `Loss / Grad / LR / PSNR / ms/step / VRAM / Temp °C / Power W`.
+  - Optional **Block Activity / Gradient Heatmap** (`B00–B49`, OFF by default = 0 ms overhead, persisted in SQLite `block_grads_json`).
+  - Optional **Predicted `x₀` Decode Preview** (3-column `Input/Guide | Target | Predicted x₀` lightbox + loss + timestep).
+  - Live **Download / Preparation Phase Progress Bar** (`downloading` / `loading` / `calibrating` with MB/s + logs).
+  - One-click **`Copy Logs`** and **`Copy Issue Report`** (Markdown diagnostic bundle with GPU, VRAM, RAM, peaks, and console logs).
+- **Canvas UX & Deployment**:
+  - `Alt + Click & Drag` shortcut to duplicate any node on the canvas.
+  - VS Code-style `TabBar` (horizontal wheel scroll, bulk tab cleanup, no vertical scrollbar), locked node widths across refresh, full JSON Export/Import preserving all edges.
+  - Linux (`scripts/install.sh`), Windows PowerShell (`scripts/install.ps1` / `start.ps1`), CUDA 12.8 `Dockerfile`, and GitHub Actions GHCR workflow keeping the latest 3 image tags.

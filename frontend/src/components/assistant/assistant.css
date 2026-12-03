@@ -1,0 +1,8 @@
+/* the orb breathes slowly: noticeable when looked for, quiet otherwise */
+@keyframes lf-orb-float { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-4px) scale(1.04); } }
+@keyframes lf-orb-turn { to { transform: rotate(360deg); } }
+.lf-orb { animation: lf-orb-float 4.5s ease-in-out infinite; opacity: 0.8; }
+.lf-orb:hover, .lf-orb[aria-expanded='true'] { opacity: 1; }
+.lf-orb:active { animation-play-state: paused; cursor: grabbing; }
+.lf-orb-swirl { animation: lf-orb-turn 9s linear infinite; background: conic-gradient(from 0deg, #6366f1, #22d3ee, #a855f7, #6366f1); }
+@media (prefers-reduced-motion: reduce) { .lf-orb, .lf-orb-swirl { animation: none; } }

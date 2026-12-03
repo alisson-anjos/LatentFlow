@@ -1,0 +1,58 @@
+name: Deploy LatentFlow Docs to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "docs_site/**"
+      - "scripts/build_docs_site.py"
+      - "backend/latentflow/nodes/**"
+      - "templates/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    # Skipped until GitHub Pages is enabled: turn it on (Settings > Pages > Source: GitHub Actions) and add the
+    # repository variable PAGES_ENABLED=true. A manual start always runs.
+    if: vars.PAGES_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lightweight schema deps & regenerate docs_data.json
+        run: |
+          # the node registry imports the whole package: the CPU build of torch is enough to read it
+          pip install -q pydantic pillow numpy
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          python scripts/build_docs_site.py
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./docs_site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

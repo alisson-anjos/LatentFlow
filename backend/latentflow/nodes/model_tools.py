@@ -1,0 +1,96 @@
+"""Nodes that work on model files: pick, convert, extract a LoRA, save."""
+
+from __future__ import annotations
+
+from latentflow.core.registry import BaseNode, register_node
+from latentflow.core.types import NodeSpec, ParamSpec, PortSpec, PortType
+from latentflow.engine.model_tools.extract import METHODS
+from latentflow.engine.model_tools.quantize import DEFAULT_SKIP, FORMATS
+
+_ACCENT = "#14b8a6"
+
+
+def _file_port(identifier: str, label: str) -> PortSpec:
+    return PortSpec(id=identifier, label=label, port_type=PortType.MODEL_FILE)
+
+
+@register_node
+class ModelFileNode(BaseNode):
+    spec = NodeSpec(
+        type="model_file", title="Model File", category="Model Tools", icon="file", accent=_ACCENT,
+        description="A .safetensors model on this machine, for conversion or LoRA extraction.",
+        outputs=[_file_port("file", "Model File")],
+        params=[ParamSpec(name="path", label="Model Path", kind="string", default="",
+                          placeholder="./workspace/models/diffusion_models/model.safetensors")],
+    )
+
+
+@register_node
+class ModelQuantizeNode(BaseNode):
+    spec = NodeSpec(
+        type="model_quantize", title="Quantize / Convert Model", category="Model Tools", icon="cpu", accent=_ACCENT,
+        description="Converts the matrices of a model: ComfyUI int8 (ConvRot), fp8, bf16 or fp16. Connect a Save Model node.",
+        inputs=[_file_port("file", "Model File")], outputs=[_file_port("result", "Converted Model")],
+        params=[
+            ParamSpec(name="format", label="Weight Format", kind="select", default=FORMATS[0], options=list(FORMATS)),
+            ParamSpec(name="skip_layers", label="Keep in Float (names containing)", kind="string", default=DEFAULT_SKIP,
+                      description="Comma separated. Matrices whose name contains one of these are copied unchanged."),
+        ],
+    )
+
+
+@register_node
+class LoraExtractNode(BaseNode):
+    spec = NodeSpec(
+        type="lora_extract", title="Extract LoRA", category="Model Tools", icon="layers", accent=_ACCENT,
+        description="The difference between a tuned model and its base, reduced to a LoRA (ComfyUI key names). Connect a Save Model node.",
+        inputs=[_file_port("base", "Base Model"), _file_port("tuned", "Tuned Model")],
+        outputs=[_file_port("result", "LoRA")],
+        params=[
+            ParamSpec(name="method", label="Rank Selection", kind="select", default=METHODS[0], options=list(METHODS)),
+            ParamSpec(name="rank", label="Rank (or Largest Rank)", kind="integer", default=32, min=1, max=1024),
+            ParamSpec(name="threshold", label="Threshold", kind="number", default=0.9, min=0.0, max=1.0, step=0.01,
+                      visible_when={"method": list(METHODS[1:])},
+                      description="Frobenius: share of the norm of the difference to keep. Ratio: smallest singular value relative to the largest."),
+            ParamSpec(name="minimum_change", label="Ignore Changes Below", kind="number", default=0.0001, min=0.0, max=1.0, step=0.0001),
+        ],
+    )
+
+
+@register_node
+class LoraMergeNode(BaseNode):
+    spec = NodeSpec(
+        type="lora_merge", title="Merge LoRA into Model", category="Model Tools", icon="layers", accent=_ACCENT,
+        description="Writes a LoRA into the weights of its base model. Connect a Save Model node.",
+        inputs=[_file_port("base", "Base Model"), _file_port("lora", "LoRA")], outputs=[_file_port("result", "Merged Model")],
+        params=[ParamSpec(name="strength", label="Strength", kind="number", default=1.0, min=-10.0, max=10.0, step=0.05)],
+    )
+
+
+@register_node
+class LoraResizeNode(BaseNode):
+    spec = NodeSpec(
+        type="lora_resize", title="Resize LoRA", category="Model Tools", icon="layers", accent=_ACCENT,
+        description="Lowers the rank of an existing LoRA (smaller file). Connect a Save Model node.",
+        inputs=[_file_port("lora", "LoRA")], outputs=[_file_port("result", "Resized LoRA")],
+        params=[
+            ParamSpec(name="method", label="Rank Selection", kind="select", default=METHODS[1], options=list(METHODS)),
+            ParamSpec(name="rank", label="Rank (or Largest Rank)", kind="integer", default=32, min=1, max=1024),
+            ParamSpec(name="threshold", label="Threshold", kind="number", default=0.95, min=0.0, max=1.0, step=0.01,
+                      visible_when={"method": list(METHODS[1:])},
+                      description="Frobenius: share of the LoRA's norm to keep. Ratio: smallest singular value relative to the largest."),
+        ],
+    )
+
+
+@register_node
+class ModelSaveNode(BaseNode):
+    spec = NodeSpec(
+        type="model_save", title="Save Model", category="Model Tools", icon="save", accent=_ACCENT,
+        description="Runs the connected conversion, extraction, merge or resize and writes the file.",
+        inputs=[_file_port("model", "Model / LoRA to Write")],
+        params=[
+            ParamSpec(name="output_path", label="Output File", kind="string", default="./workspace/models/converted/model.safetensors"),
+            ParamSpec(name="overwrite", label="Overwrite an Existing File", kind="boolean", default=False),
+        ],
+    )

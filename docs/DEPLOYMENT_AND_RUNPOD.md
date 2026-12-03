@@ -1,0 +1,82 @@
+# Deployment, Docker CI, Auth, RunPod & Vast.ai Guide
+
+> Back to [Documentation Index](./INDEX.md)
+
+---
+
+## 1. Local Installation
+
+### Linux / WSL2 (CUDA 12.8)
+```bash
+bash scripts/install.sh
+cd backend && .venv/bin/uvicorn latentflow.main:app --host 0.0.0.0 --port 8000
+```
+
+### Windows (PowerShell + CUDA 12.8)
+```powershell
+.\scripts\install.ps1
+.\scripts\start.ps1
+```
+
+> **Important PyTorch Rule (CUDA 12.8):** Always install `torch` and `torchvision` strictly from `https://download.pytorch.org/whl/cu128` (never mix `--extra-index-url https://pypi.org/simple`, which can pull incompatible CUDA 13.x wheels).
+
+---
+
+## Hugging Face access
+Models are downloaded on first use. For gated repositories accept the license on the model page and give the
+studio a token (Settings > Integrations, `HF_TOKEN`, or `huggingface-cli login`). Point `HF_HOME` at a large
+volume: FLUX.2 9B needs about 35 GB, Qwen-Image 2.1 about 33 GB.
+
+## 2. Optional Password Authentication
+```bash
+export LATENTFLOW_AUTH_ENABLED=true
+export LATENTFLOW_PASSWORD="your-strong-password"
+```
+- `GET /api/health` remains public (`{"status":"ok", ..., "auth_enabled": true}`).
+- `POST /api/auth/login` sets an HttpOnly session cookie and returns a Bearer token.
+
+---
+
+## 3. SQLite Persistence
+- Default DB path: `workspace/latentflow.db` (WAL mode, auto-created & auto-migrated on startup).
+- Override via `LATENTFLOW_DB_PATH=/path/to/db.sqlite` (used by `pytest` in `backend/tests/conftest.py`).
+- `recover_interrupted_runs()` runs **once at server startup** in `main.py` — never on `enqueue()`.
+
+---
+
+## 4. Docker & GitHub Actions CI (Keep Latest 3 Images)
+The documentation site deploys only when the repository variable `PAGES_ENABLED` is `true` (after enabling GitHub Pages with the GitHub Actions source), or when the workflow is started by hand.
+
+The repository includes a batteries-included CUDA 12.8 [`Dockerfile`](../Dockerfile) (Node 22 frontend build + Python 3.12 + PyTorch `cu128` + `safetensors`, `hf-xet`) and a GitHub Actions workflow [`.github/workflows/docker-publish.yml`](../.github/workflows/docker-publish.yml) that:
+1. Builds and pushes an image when a version tag such as `v1.2.0` is pushed (tags: the version, `latest` and `sha-<short>`), or when started by hand (`sha-<short>` only). Pushes to `main` build nothing.
+2. Runs `actions/delete-package-versions@v5` with `min-versions-to-keep: 3` to automatically prune older GHCR container versions while keeping the 3 most recent builds.
+
+Local Docker run:
+```bash
+docker build -t latentflow:latest .
+docker run --gpus all -p 8000:8000 \
+  -e LATENTFLOW_AUTH_ENABLED=true \
+  -e LATENTFLOW_PASSWORD=choose-a-strong-password \
+  -v $(pwd)/workspace:/app/workspace \
+  latentflow:latest
+```
+
+---
+
+## 5. RunPod & Vast.ai Cloud GPU Deployment
+For Vast.ai, you can use the maintainer's [referral link](https://cloud.vast.ai/?ref_id=142589) to open the GPU marketplace.
+
+Both **RunPod** and **Vast.ai** use the exact same Docker image (`ghcr.io/<OWNER>/latentflow:latest`):
+1. **Image:** `ghcr.io/<OWNER>/latentflow:latest`
+2. **Exposed HTTP Port:** `8000`
+3. **Persistent Volume:** `/app/workspace` (100 GB+ recommended)
+4. **Env Vars:** `LATENTFLOW_AUTH_ENABLED=true`, `LATENTFLOW_PASSWORD=...`, optional `HF_TOKEN=...`
+5. **Fast checkpoint download** (`HF_XET_HIGH_PERFORMANCE=1` is pre-enabled in the Docker image):
+   ```bash
+   HF_XET_HIGH_PERFORMANCE=1 /app/backend/.venv/bin/python -c \
+     'from huggingface_hub import hf_hub_download; hf_hub_download("Comfy-Org/MiniMax-H3-Image", "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors", local_dir="/app/workspace/models")'
+   ```
+6. **VRAM Guidelines for MiniMax-H3-Image 33B (50 blocks Int8-ConvRot):**
+   - **48 GB GPU (A40 / L40S / RTX 6000 Ada):** `block_swap_layers = 0` (~22.3 GB VRAM total, ~880 ms/step on A40).
+   - **32 GB GPU (RTX 5090):** `block_swap_layers = 0` with `gradient_checkpointing = true`.
+   - **24 GB GPU (RTX 4090 / L4):** `block_swap_layers = 20` (CPU block-swap enabled).

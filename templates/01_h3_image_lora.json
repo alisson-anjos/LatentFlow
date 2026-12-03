@@ -1,0 +1,258 @@
+{
+  "id": "h3-image-lora",
+  "name": "MiniMax-H3-Image LoRA (Hailuo 33B DiT)",
+  "model_family": "MiniMax-H3",
+  "modality": "image",
+  "badge": "H3 Image · MoE",
+  "tags": [
+    "MiniMax-H3",
+    "Hailuo",
+    "33B DiT",
+    "24ch VAE",
+    "FP8"
+  ],
+  "description": "Flagship LoRA training workflow for MiniMax-H3-Image (Hailuo 33.1B DiT, 24ch 16x CNN/ViT VAE, Qwen3-VL) with Augment & Bucket, Disk Latent Cache, Custom Loss, and Block-Swapping.",
+  "nodes": [
+    {
+      "id": "ds_h3",
+      "type": "dataset_loader",
+      "position": {
+        "x": 30,
+        "y": 190
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/h3_portraits",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "batch_size": 2,
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none"
+      }
+    },
+    {
+      "id": "aug_h3",
+      "type": "dataset_augment",
+      "position": {
+        "x": 350,
+        "y": 190
+      },
+      "params": {
+        "aspect_bucketing": true,
+        "crop_mode": "smart_center_crop",
+        "hflip_prob": 0.5,
+        "color_jitter": 0.05,
+        "caption_dropout": 0.1
+      }
+    },
+    {
+      "id": "vae_h3",
+      "type": "vae_encoder",
+      "position": {
+        "x": 670,
+        "y": 90
+      },
+      "params": {
+        "vae_type": "MiniMax-H3 Image VAE (24ch 16x CNN/ViT)",
+        "tiling": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "cache_h3",
+      "type": "latent_cache",
+      "position": {
+        "x": 990,
+        "y": 90
+      },
+      "params": {
+        "cache_dir": "./.cache/h3_latents",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
+    },
+    {
+      "id": "lora_h3",
+      "type": "lora_adapter",
+      "position": {
+        "x": 990,
+        "y": 410
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "attn.qkv_proj,attn.out_proj,mlp.fc1,mlp.fc2",
+        "export_format": "comfyui",
+        "distillation_adapter_path": "ostris/minimax_h3_training_adapter/minimax_h3_image_training_adapter_v1.safetensors",
+        "distillation_adapter_weight": 1.0
+      }
+    },
+    {
+      "id": "dit_h3",
+      "type": "dit_model",
+      "position": {
+        "x": 1310,
+        "y": 190
+      },
+      "params": {
+        "architecture": "MiniMax-H3-Image",
+        "model_id": "Comfy-Org/MiniMax-H3-Image",
+        "quantization": "int8convrot",
+        "block_swap_layers": 0,
+        "is_edit_training": false,
+        "gradient_checkpointing": true,
+        "model_source": "huggingface_auto"
+      }
+    },
+    {
+      "id": "loss_h3",
+      "type": "custom_loss",
+      "position": {
+        "x": 1640,
+        "y": 90
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.85 * mse(pred, target) + 0.15 * charbonnier(pred, target)",
+        "snr_gamma": 0.0
+      }
+    },
+    {
+      "id": "opt_h3",
+      "type": "optimizer",
+      "position": {
+        "x": 1640,
+        "y": 453
+      },
+      "params": {
+        "optimizer_type": "AdamW8bit",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr_h3",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1970,
+        "y": 210
+      },
+      "params": {
+        "max_steps": 80,
+        "precision": "bf16",
+        "distributed_strategy": "single_gpu",
+        "num_gpus": 1,
+        "grad_accum": 2,
+        "sample_every": 8
+      }
+    },
+    {
+      "id": "met_h3",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 2300,
+        "y": 210
+      },
+      "params": {
+        "track_psnr": true,
+        "track_grad_norm": true,
+        "log_backend": "local_ui"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "ds_h3",
+      "sourceHandle": "media",
+      "target": "aug_h3",
+      "targetHandle": "media"
+    },
+    {
+      "id": "e2",
+      "source": "ds_h3",
+      "sourceHandle": "text",
+      "target": "aug_h3",
+      "targetHandle": "text"
+    },
+    {
+      "id": "e3",
+      "source": "aug_h3",
+      "sourceHandle": "media",
+      "target": "vae_h3",
+      "targetHandle": "media"
+    },
+    {
+      "id": "e4",
+      "source": "vae_h3",
+      "sourceHandle": "latent",
+      "target": "cache_h3",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "e5",
+      "source": "cache_h3",
+      "sourceHandle": "latent",
+      "target": "dit_h3",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "e6",
+      "source": "aug_h3",
+      "sourceHandle": "text",
+      "target": "dit_h3",
+      "targetHandle": "text"
+    },
+    {
+      "id": "e7",
+      "source": "lora_h3",
+      "sourceHandle": "lora",
+      "target": "dit_h3",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "e8",
+      "source": "dit_h3",
+      "sourceHandle": "prediction",
+      "target": "loss_h3",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "e9",
+      "source": "cache_h3",
+      "sourceHandle": "latent",
+      "target": "loss_h3",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "e10",
+      "source": "dit_h3",
+      "sourceHandle": "model",
+      "target": "opt_h3",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e11",
+      "source": "loss_h3",
+      "sourceHandle": "loss",
+      "target": "tr_h3",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "e12",
+      "source": "opt_h3",
+      "sourceHandle": "optimizer",
+      "target": "tr_h3",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "e13",
+      "source": "tr_h3",
+      "sourceHandle": "metrics",
+      "target": "met_h3",
+      "targetHandle": "metrics"
+    }
+  ]
+}

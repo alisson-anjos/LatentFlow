@@ -1,0 +1,81 @@
+{
+  "id": "extract-lora",
+  "name": "Extract a LoRA from Two Models",
+  "badge": "Extract LoRA",
+  "tags": [
+    "Model Tools"
+  ],
+  "description": "The difference between a tuned model and its base becomes a LoRA with ComfyUI key names; rank fixed, or chosen per layer by the Frobenius norm kept.",
+  "modality": "image",
+  "nodes": [
+    {
+      "id": "base",
+      "type": "model_file",
+      "position": {
+        "x": 40,
+        "y": 60
+      },
+      "params": {
+        "path": "./workspace/models/diffusion_models/base.safetensors"
+      }
+    },
+    {
+      "id": "tuned",
+      "type": "model_file",
+      "position": {
+        "x": 40,
+        "y": 320
+      },
+      "params": {
+        "path": "./workspace/models/diffusion_models/tuned.safetensors"
+      }
+    },
+    {
+      "id": "ext",
+      "type": "lora_extract",
+      "position": {
+        "x": 440,
+        "y": 160
+      },
+      "params": {
+        "method": "frobenius norm kept",
+        "rank": 64,
+        "threshold": 0.95
+      }
+    },
+    {
+      "id": "save",
+      "type": "model_save",
+      "position": {
+        "x": 860,
+        "y": 160
+      },
+      "params": {
+        "output_path": "./workspace/models/loras/extracted.safetensors"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "source": "base",
+      "sourceHandle": "file",
+      "target": "ext",
+      "targetHandle": "base"
+    },
+    {
+      "id": "e1",
+      "source": "tuned",
+      "sourceHandle": "file",
+      "target": "ext",
+      "targetHandle": "tuned"
+    },
+    {
+      "id": "e2",
+      "source": "ext",
+      "sourceHandle": "result",
+      "target": "save",
+      "targetHandle": "model"
+    }
+  ]
+}

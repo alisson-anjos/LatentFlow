@@ -1,0 +1,61 @@
+{
+  "id": "quantize-model",
+  "name": "Quantize a Model (int8 / fp8)",
+  "badge": "Quantize",
+  "tags": [
+    "Model Tools"
+  ],
+  "description": "Pick a .safetensors model, choose a weight format and save the converted file. int8 files use ComfyUI's layout.",
+  "modality": "image",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "model_file",
+      "position": {
+        "x": 40,
+        "y": 160
+      },
+      "params": {
+        "path": "./workspace/models/diffusion_models/model.safetensors"
+      }
+    },
+    {
+      "id": "conv",
+      "type": "model_quantize",
+      "position": {
+        "x": 420,
+        "y": 160
+      },
+      "params": {
+        "format": "int8 ConvRot (ComfyUI)"
+      }
+    },
+    {
+      "id": "save",
+      "type": "model_save",
+      "position": {
+        "x": 820,
+        "y": 160
+      },
+      "params": {
+        "output_path": "./workspace/models/converted/model_int8.safetensors"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "source": "src",
+      "sourceHandle": "file",
+      "target": "conv",
+      "targetHandle": "file"
+    },
+    {
+      "id": "e1",
+      "source": "conv",
+      "sourceHandle": "result",
+      "target": "save",
+      "targetHandle": "model"
+    }
+  ]
+}

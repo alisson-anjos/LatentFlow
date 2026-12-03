@@ -1,0 +1,173 @@
+{
+  "id": "flux2_klein_9b_style_blocks",
+  "name": "FLUX.2 Klein 9B Style LoRA (Double 0-7 + Single 0-1 + CAME)",
+  "model_family": "FLUX.2 Klein",
+  "modality": "image",
+  "badge": "9B · Style Blocks",
+  "tags": ["FLUX.2 Klein 9B", "Block Map", "Style LoRA", "CAME", "FP8"],
+  "vram": "16-24 GB (FP8 / Auto Ckpt)",
+  "description": "Targeted style & composition LoRA for FLUX.2 Klein 9B focusing exclusively on double_blocks:0-7 and single_blocks:0-1 at late style timesteps (t in [0.60, 1.0]) with CAME @ 5e-5.",
+  "nodes": [
+    {
+      "id": "ds_fk9s",
+      "type": "dataset_loader",
+      "position": {"x": 40, "y": 180},
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/my_style",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 1,
+        "iteration_mode": "continuous_loop"
+      }
+    },
+    {
+      "id": "te_fk9s",
+      "type": "text_encoder",
+      "position": {"x": 380, "y": 40},
+      "params": {
+        "encoder_arch": "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
+        "quantization": "bf16",
+        "cache_embeddings": true
+      }
+    },
+    {
+      "id": "vae_fk9s",
+      "type": "vae_encoder",
+      "position": {"x": 380, "y": 350},
+      "params": {
+        "vae_type": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "vae_repo_or_path": "",
+        "vae_dtype": "bf16",
+        "tiling": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "lora_fk9s",
+      "type": "lora_adapter",
+      "position": {"x": 720, "y": 40},
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "",
+        "target_blocks": "double_blocks:0-7,single_blocks:0-1",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit_fk9s",
+      "type": "dit_model",
+      "position": {"x": 720, "y": 300},
+      "params": {
+        "architecture": "FLUX.2-Klein-9B",
+        "model_source": "huggingface_auto",
+        "model_id": "black-forest-labs/FLUX.2-klein-base-9B",
+        "quantization": "fp8_e4m3",
+        "gradient_checkpointing": true,
+        "grad_checkpoint_mode": "auto"
+      }
+    },
+    {
+      "id": "loss_fk9s",
+      "type": "custom_loss",
+      "position": {"x": 1080, "y": 140},
+      "params": {
+        "objective": "flow_matching",
+        "formula": "mse(pred, target)"
+      }
+    },
+    {
+      "id": "opt_fk9s",
+      "type": "optimizer",
+      "position": {"x": 1080, "y": 430},
+      "params": {
+        "optimizer_type": "CAME",
+        "learning_rate": 0.00005,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "noise_fk9s",
+      "type": "noise_scheduler",
+      "position": {"x": 1080, "y": 680},
+      "params": {
+        "distribution": "low_noise_focus",
+        "flow_shift": 1.0,
+        "min_t": 0.6,
+        "max_t": 1.0
+      }
+    },
+    {
+      "id": "kern_fk9s",
+      "type": "kernel_accelerator",
+      "position": {"x": 1080, "y": 900},
+      "params": {
+        "attention_backend": "sdpa_flash",
+        "enable_tf32": true,
+        "enable_torch_compile": false,
+        "fallback_to_sdpa": true
+      }
+    },
+    {
+      "id": "sampler_fk9s",
+      "type": "sample_generator",
+      "position": {"x": 1440, "y": 540},
+      "params": {
+        "sample_attention_backend": "sdpa_flash",
+        "sample_every_n_steps": 200,
+        "test_prompts": "mountain temple in dramatic ink and gold leaf illustration style\ncyberpunk alleyway reflected in rain puddles, bold stylized palette",
+        "inference_steps": 8,
+        "cfg_scale": 3.5,
+        "seed": 42,
+        "fixed_seed": true,
+        "sample_resolution": "1024x1024",
+        "save_samples_to_disk": true
+      }
+    },
+    {
+      "id": "tr_fk9s",
+      "type": "trainer_engine",
+      "position": {"x": 1440, "y": 200},
+      "params": {
+        "max_steps": 1000,
+        "precision": "bf16",
+        "grad_accum": 1,
+        "save_every_steps": 250,
+        "save_optimizer_state": true,
+        "output_dir": "./workspace/runs/flux2_klein_9b_style",
+        "output_name": "flux2_9b_style_lora"
+      }
+    },
+    {
+      "id": "met_fk9s",
+      "type": "metrics_monitor",
+      "position": {"x": 1800, "y": 200},
+      "params": {
+        "log_backend": "local_ui",
+        "track_psnr": true,
+        "track_grad_norm": true
+      }
+    }
+  ],
+  "edges": [
+    {"id": "fks1", "source": "ds_fk9s", "sourceHandle": "text", "target": "te_fk9s", "targetHandle": "text"},
+    {"id": "fks2", "source": "ds_fk9s", "sourceHandle": "media", "target": "vae_fk9s", "targetHandle": "media"},
+    {"id": "fks3", "source": "te_fk9s", "sourceHandle": "conditioning", "target": "dit_fk9s", "targetHandle": "conditioning"},
+    {"id": "fks4", "source": "vae_fk9s", "sourceHandle": "latent", "target": "dit_fk9s", "targetHandle": "latent"},
+    {"id": "fks5", "source": "lora_fk9s", "sourceHandle": "lora", "target": "dit_fk9s", "targetHandle": "lora"},
+    {"id": "fks6", "source": "dit_fk9s", "sourceHandle": "prediction", "target": "loss_fk9s", "targetHandle": "prediction"},
+    {"id": "fks7", "source": "vae_fk9s", "sourceHandle": "latent", "target": "loss_fk9s", "targetHandle": "target_latent"},
+    {"id": "fks8", "source": "dit_fk9s", "sourceHandle": "model", "target": "opt_fk9s", "targetHandle": "model"},
+    {"id": "fks9", "source": "loss_fk9s", "sourceHandle": "loss", "target": "tr_fk9s", "targetHandle": "loss"},
+    {"id": "fks10", "source": "opt_fk9s", "sourceHandle": "optimizer", "target": "tr_fk9s", "targetHandle": "optimizer"},
+    {"id": "fks11", "source": "noise_fk9s", "sourceHandle": "schedule", "target": "tr_fk9s", "targetHandle": "noise_schedule"},
+    {"id": "fks12", "source": "kern_fk9s", "sourceHandle": "device", "target": "tr_fk9s", "targetHandle": "device"},
+    {"id": "fks13", "source": "dit_fk9s", "sourceHandle": "model", "target": "sampler_fk9s", "targetHandle": "model"},
+    {"id": "fks14", "source": "tr_fk9s", "sourceHandle": "metrics", "target": "met_fk9s", "targetHandle": "metrics"}
+  ]
+}

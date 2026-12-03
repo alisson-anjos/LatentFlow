@@ -1,0 +1,46 @@
+name: Interface or layout problem
+description: Something looks wrong, overlaps, is cut off, does not respond or is not translated.
+title: "[Interface] "
+labels: ["bug", "interface"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where?
+      options:
+        - Canvas, nodes or wires
+        - Node settings panel
+        - Template gallery
+        - Live Telemetry (charts, samples, console)
+        - File manager or file viewer
+        - Top bar, queue or settings
+        - Translation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What is wrong?
+      description: Steps to see it, and whether reloading the page (F5) changes anything.
+    validations:
+      required: true
+  - type: textarea
+    id: shot
+    attributes:
+      label: Screenshot or screen recording
+      description: Drag it into this box. This is the most useful part of an interface report.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser, screen size, zoom and language
+      placeholder: Chrome 140, 1920x1080, 100%, Português
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Browser console errors
+      description: "F12 > Console, if anything red appears."

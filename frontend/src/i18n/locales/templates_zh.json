@@ -1,0 +1,162 @@
+{
+  "minimal_image_lora": {
+    "name": "简洁图像 LoRA（极简入门）",
+    "badge": "入门 · 12GB",
+    "desc": "精简无干扰的图像 LoRA 训练流程，仅保留核心模块（数据集 -> 文本编码器 + VAE -> DiT + LoRA -> FlowMatch 损失 + 优化器 -> 训练器）。可一键切换至 FLUX.2、Qwen-Image 或 MiniMax-H3。"
+  },
+  "h3-image-lora": {
+    "name": "MiniMax-H3-Image LoRA（Hailuo 33B DiT）",
+    "badge": "H3 图像 · MoE",
+    "desc": "MiniMax-H3-Image 主力 LoRA 训练工作流（Hailuo 33.1B DiT、24 通道 16x CNN/ViT VAE、Qwen3-VL），支持增强与分桶、磁盘潜空间缓存、自定义损失及 Block-Swapping。"
+  },
+  "h3-image-vlm-rl": {
+    "name": "MiniMax-H3-Image + VLM 筛选与 GRPO 强化学习",
+    "badge": "VLM + GRPO RL",
+    "desc": "进阶 AI 闭环工作流：本地 VLM 在缓存前筛选与评分数据集样本，并由 VLM 奖励裁判驱动 GRPO 强化学习与 Flow Matching 联合训练。"
+  },
+  "flux-klein-edit": {
+    "name": "FLUX.2 Klein — 多参考图与图像编辑 LoRA",
+    "badge": "多参考 · 编辑",
+    "desc": "简洁的 FLUX.2 Klein 4B/9B 多参考与图像编辑 LoRA 工作流，配备 Qwen3 文本编码器、FLUX.2 32 通道 VAE、Guide/Control 参考及 Prodigy 优化器。"
+  },
+  "ltx-2-5-lora": {
+    "name": "LTX-2.5 LoRA（22B 音视频）",
+    "badge": "LTX-2.5",
+    "desc": "使用 int8 Transformer 在 LTX-2.5（22B 音视频）上训练 LoRA；当片段包含声音时同步监督音轨。视频预览采样暂未实现。"
+  },
+  "local-flux-klein-9b-multiloss": {
+    "name": "FLUX.2 Klein 9B — 人物 LoRA（感知 + 人脸多重损失）",
+    "badge": "9B · 多重损失",
+    "desc": "结合 DINOv3 感知损失与人脸网格损失的 FLUX.2 Klein 9B LoRA，采用 fp8 权重与 Block Swap。请将照片（及 .txt 标注）放入 workspace/datasets/my_character。"
+  },
+  "minimax-h3-full-ft-sampler": {
+    "name": "MiniMax-H3-Image LoRA + Muon + 实时采样器",
+    "badge": "LoRA · Muon",
+    "desc": "使用 Qwen3-VL 提示词编码器、24 通道 VAE 编码器、实时 VAE 解码、Muon 优化器及固定种子验证采样器的 MiniMax-H3-Image LoRA。（此 33B 模型的全量微调无法在单张 GPU 上运行。）"
+  },
+  "video-to-image-dataset-forge": {
+    "name": "视频转精选图像数据集工坊（抽帧 + VLM + 保存）",
+    "badge": "数据集 ETL",
+    "desc": "从视频提取帧，使用内置 Qwen3-VL 进行标注与评分，保留优质帧并输出图像数据集。请将视频放入 workspace/datasets/raw_videos。"
+  },
+  "h3_video_ref2va_guide": {
+    "name": "MiniMax-H3-Video Ref2VA（引导潜空间 + IC-LoRA）",
+    "badge": "Ref2VA · 多参考",
+    "desc": "全参考音视频生成训练（最多 12 个参考、支持 align_video_refs 及可选 VLM 旁路）。"
+  },
+  "h3_video_fl2va_anchor": {
+    "name": "MiniMax-H3-Video FL2VA（首尾帧锚定）",
+    "badge": "FL2VA · 视频",
+    "desc": "使用硬锚定潜空间与 Qwen3-VL L50 进行首尾帧生成音视频训练。"
+  },
+  "qwen_image_2_1_rgba": {
+    "name": "Qwen-Image-2.1（7B DiT + 64 通道 RGBA + 多参考）",
+    "badge": "多参考 · RGBA",
+    "desc": "32 层分块因果 DiT + Qwen3-VL-8B（最多 10 张控制图）+ 64 通道 16x RGBA VAE。"
+  },
+  "moss_image_sft_lora": {
+    "name": "MOSS-Image SFT LoRA（5.1B DiT + Qwen3.5-9B + FLUX.2 VAE）",
+    "badge": "MOSS · SFT",
+    "desc": "42 层单流 DiT，擅长多语言长文本排版与 JSON 布局。"
+  },
+  "character_lora_face_similarity": {
+    "name": "角色 LoRA + 人脸身份相似度",
+    "badge": "角色 · 人脸相似",
+    "desc": "通用角色/主体 LoRA 工作流，通过 Loss Mixer 融合 Flow Matching、人脸身份与表情相似度（FaceMesh）及 DINOv3 感知相似度，并支持定期验证采样。"
+  },
+  "platos_key_calibrator": {
+    "name": "Plato's Key — 线性文本对齐",
+    "badge": "SVD / Ridge",
+    "desc": "使用 Procrustes、Ridge 或 Ridge-Norm 将源编码器文本特征线性投影到目标编码器空间。需要校准提示词与两个编码器；可选低秩微调仅更新投影矩阵（不训练文本 LoRA 或视觉塔）。导出 platos_key_v1 格式的 R、缩放与中心化向量用于 ComfyUI。"
+  },
+  "h3-image-multiref-edit": {
+    "name": "MiniMax-H3-Image — 多参考与编辑 LoRA",
+    "badge": "H3 · 多参考",
+    "desc": "使用 Qwen3-VL 视觉条件与 24 通道 H3 VAE 训练多参考图/控制图的 MiniMax-H3-Image（支持角色一致性、风格迁移与图像编辑）。"
+  },
+  "vlm-dataset-auto-captioner": {
+    "name": "VLM 数据集自动标注器（图像与视频 → .txt）",
+    "badge": "VLM 自动标注",
+    "desc": "使用本地 VLM（Ollama / LM Studio / vLLM）或云端 API（Gemini / OpenAI / Claude）及自定义提示模板检查文件夹中的每张图像或视频采样帧，直接将 .txt 标注与 metadata.jsonl 写入磁盘。"
+  },
+  "flux2_klein_4b_real_lora": {
+    "name": "FLUX.2 Klein 4B LoRA — 真实训练",
+    "badge": "真实训练",
+    "desc": "使用 LatentFlow 纯 PyTorch FLUX.2 在公开示例数据集（5 张图）上训练 LoRA。需要 16 GB+ 显存，首次运行时自动下载 FLUX.2 Klein 4B 基础文件。"
+  },
+  "flux2-klein-12gb": {
+    "name": "FLUX.2 Klein 4B LoRA · 12 GB 显存",
+    "badge": "12 GB",
+    "desc": "适用于 12 GB 显卡：fp8 Transformer 权重、fp8 文本编码器逐层传输、768 px 分辨率。"
+  },
+  "flux2-klein-8gb": {
+    "name": "FLUX.2 Klein 4B LoRA · 8 GB 显存",
+    "badge": "8 GB",
+    "desc": "适用于 8 GB 显卡：nf4 Transformer 权重、nf4 文本编码器逐层传输、512 px 分辨率。"
+  },
+  "flux2-klein-6gb": {
+    "name": "FLUX.2 Klein 4B LoRA · 6 GB 显存",
+    "badge": "6 GB",
+    "desc": "适用于 6 GB 显卡：nf4 权重并将所有 Transformer 块保留在系统内存中（较慢），512 px 分辨率。"
+  },
+  "quantize-model": {
+    "name": "量化模型（int8 / fp8）",
+    "badge": "量化",
+    "desc": "选择 .safetensors 模型与权重格式并保存转换后的文件；int8 文件采用 ComfyUI 格式。"
+  },
+  "extract-lora": {
+    "name": "从两个模型提取 LoRA",
+    "badge": "提取 LoRA",
+    "desc": "将微调模型与基础模型的差值提取为 ComfyUI 键名格式的 LoRA；支持固定秩或按每层保留的 Frobenius 范数自动选秩。"
+  },
+  "merge-lora": {
+    "name": "将 LoRA 合并到模型",
+    "badge": "合并 LoRA",
+    "desc": "按指定强度将 LoRA 权重写入基础模型并保存为单个文件。"
+  },
+  "resize-lora": {
+    "name": "调整 LoRA 尺寸（降低秩）",
+    "badge": "调整 LoRA",
+    "desc": "在每一层保留维持所选 Frobenius 范数比例的最小秩，从而减小 LoRA 文件体积。"
+  },
+  "platos_key_text_lora": {
+    "name": "Plato's Key — 文本编码器 LoRA + 投影",
+    "badge": "PK-LoRA 文本",
+    "desc": "训练原生 Qwen3 或 Qwen3-VL 文本编码器 LoRA 及到冻结目标编码器空间的投影（不包含视觉塔）。需要校准文本与两个模型权重，导出包含 R、中心化向量与 te_lora 权重的单一 safetensors 文件供 ComfyUI-H3-Text-Encoders 使用。"
+  },
+  "platos_key_text_vision_lora": {
+    "name": "Plato's Key — 文本 + 视觉塔 LoRA",
+    "badge": "PK-LoRA 视觉",
+    "desc": "同时训练 Qwen3-VL 文本编码器 LoRA 与视觉塔 LoRA，并分别校准文本与视觉投影。需要校准文本、两个 Qwen3-VL 模型及至少 4 张视觉校准图片，导出 te_lora.*、vis_lora.*、vision_R 及中心化向量供 ComfyUI-H3-Text-Encoders 使用。"
+  },
+  "moss_image_character_lora": {
+    "name": "MOSS-Image 角色 LoRA（面部一致性 + Clean-End）",
+    "badge": "角色 · 面部相似度",
+    "desc": "MOSS-Image 角色/主体 LoRA 配方：结合 Flow Matching + FaceMesh + DINOv3 感知损失、Clean-End 还原度采样、Automagic、Flash SDPA 与自动梯度检查点。"
+  },
+  "moss_image_style_came_lora": {
+    "name": "MOSS-Image 风格 LoRA（CAME 5e-5 快速配方）",
+    "badge": "风格 · CAME 5e-5",
+    "desc": "MOSS-Image 艺术风格快速预设：使用纯 PyTorch CAME（固定 5e-5 学习率）、Low-Noise 细节纹理聚焦、Flash SDPA 与自动梯度检查点。"
+  },
+  "flux2_klein_9b_character_blocks": {
+    "name": "FLUX.2 Klein 9B 角色 LoRA（身份块 1-16）",
+    "badge": "9B · 身份块",
+    "desc": "FLUX.2 Klein 9B 精准身份配方，仅训练 single_blocks:1-16，搭配 Clean-End 还原度采样、Automagic、FP8 权重与自动梯度检查点。"
+  },
+  "flux2_klein_9b_style_blocks": {
+    "name": "FLUX.2 Klein 9B 风格 LoRA（Double 0-7 + Single 0-1 + CAME）",
+    "badge": "9B · 风格块",
+    "desc": "FLUX.2 Klein 9B 风格与构图定向 LoRA，仅训练 double_blocks:0-7 与 single_blocks:0-1，并在高信噪比阶段（t ∈ [0.60, 1.0]）使用 CAME 5e-5。"
+  },
+  "h3_image_character_likeness": {
+    "name": "MiniMax-H3-Image 角色与风格 LoRA（CAME + Clean-End）",
+    "badge": "角色 · 高还原度",
+    "desc": "高还原度 MiniMax-H3-Image LoRA 工作流：在 6 步蒸馏网格上应用 Clean-End 加权采样、CAME 5e-5、Flash SDPA 与可选 V1 去蒸馏适配器。"
+  },
+  "qwen_image_2_1_character_lora": {
+    "name": "Qwen-Image-2.1 角色与风格 LoRA（CAME + Clean-End）",
+    "badge": "角色 · 风格",
+    "desc": "Qwen-Image-2.1 开箱即用角色与风格 LoRA 工作流（纯文生图无需参考图文件夹），结合 FP8、CAME 5e-5、Clean-End 采样、Flash SDPA 与自动梯度检查点。"
+  }
+}

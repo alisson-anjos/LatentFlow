@@ -1,0 +1,173 @@
+{
+  "id": "moss_image_style_came_lora",
+  "name": "MOSS-Image Style LoRA (CAME 5e-5 Fast Recipe)",
+  "model_family": "MOSS-Image",
+  "modality": "image",
+  "badge": "Style · CAME 5e-5",
+  "tags": ["MOSS-Image", "Style LoRA", "CAME", "Flash SDPA", "Auto Grad Ckpt"],
+  "vram": "16-24 GB (BF16 / Auto Ckpt)",
+  "description": "Fast art-style & aesthetic LoRA preset for MOSS-Image using Pure-PyTorch CAME at fixed 5e-5, Low-Noise texture focus, Flash SDPA, and Auto Gradient Checkpointing.",
+  "nodes": [
+    {
+      "id": "ds_ms",
+      "type": "dataset_loader",
+      "position": {"x": 40, "y": 180},
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/my_style",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 1,
+        "iteration_mode": "continuous_loop"
+      }
+    },
+    {
+      "id": "te_ms",
+      "type": "text_encoder",
+      "position": {"x": 380, "y": 40},
+      "params": {
+        "encoder_arch": "Qwen3.5-9B Hybrid (Gated-DeltaNet · 4096d · MOSS-Image)",
+        "quantization": "bf16",
+        "max_tokens": 1024
+      }
+    },
+    {
+      "id": "vae_ms",
+      "type": "vae_encoder",
+      "position": {"x": 380, "y": 350},
+      "params": {
+        "vae_type": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "vae_repo_or_path": "",
+        "vae_dtype": "bf16",
+        "tiling": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "lora_ms",
+      "type": "lora_adapter",
+      "position": {"x": 720, "y": 40},
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "",
+        "target_blocks": "",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit_ms",
+      "type": "dit_model",
+      "position": {"x": 720, "y": 300},
+      "params": {
+        "architecture": "MOSS-Image",
+        "model_source": "huggingface_auto",
+        "model_id": "OpenMOSS-Team/MOSS-Image-SFT",
+        "quantization": "none (bf16)",
+        "gradient_checkpointing": true,
+        "grad_checkpoint_mode": "auto"
+      }
+    },
+    {
+      "id": "loss_ms",
+      "type": "custom_loss",
+      "position": {"x": 1080, "y": 140},
+      "params": {
+        "objective": "flow_matching",
+        "formula": "mse(pred, target)"
+      }
+    },
+    {
+      "id": "opt_ms",
+      "type": "optimizer",
+      "position": {"x": 1080, "y": 430},
+      "params": {
+        "optimizer_type": "CAME",
+        "learning_rate": 0.00005,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "noise_ms",
+      "type": "noise_scheduler",
+      "position": {"x": 1080, "y": 680},
+      "params": {
+        "distribution": "low_noise_focus",
+        "flow_shift": 1.0,
+        "min_t": 0.1,
+        "max_t": 0.98
+      }
+    },
+    {
+      "id": "kern_ms",
+      "type": "kernel_accelerator",
+      "position": {"x": 1080, "y": 900},
+      "params": {
+        "attention_backend": "sdpa_flash",
+        "enable_tf32": true,
+        "enable_torch_compile": false,
+        "fallback_to_sdpa": true
+      }
+    },
+    {
+      "id": "sampler_ms",
+      "type": "sample_generator",
+      "position": {"x": 1440, "y": 540},
+      "params": {
+        "sample_attention_backend": "sdpa_flash",
+        "sample_every_n_steps": 200,
+        "test_prompts": "a solitary lighthouse on a stormy cliff, expressive painterly brushwork, rich impasto lighting\na cozy neon bookshop interior at midnight, detailed illustration style",
+        "inference_steps": 20,
+        "cfg_scale": 4.0,
+        "seed": 42,
+        "fixed_seed": true,
+        "sample_resolution": "1024x1024",
+        "save_samples_to_disk": true
+      }
+    },
+    {
+      "id": "tr_ms",
+      "type": "trainer_engine",
+      "position": {"x": 1440, "y": 200},
+      "params": {
+        "max_steps": 1200,
+        "precision": "bf16",
+        "grad_accum": 1,
+        "save_every_steps": 250,
+        "save_optimizer_state": true,
+        "output_dir": "./workspace/runs/moss_style_came",
+        "output_name": "moss_style_came_lora"
+      }
+    },
+    {
+      "id": "met_ms",
+      "type": "metrics_monitor",
+      "position": {"x": 1800, "y": 200},
+      "params": {
+        "log_backend": "local_ui",
+        "track_psnr": true,
+        "track_grad_norm": true
+      }
+    }
+  ],
+  "edges": [
+    {"id": "ms1", "source": "ds_ms", "sourceHandle": "text", "target": "te_ms", "targetHandle": "text"},
+    {"id": "ms2", "source": "ds_ms", "sourceHandle": "media", "target": "vae_ms", "targetHandle": "media"},
+    {"id": "ms3", "source": "te_ms", "sourceHandle": "conditioning", "target": "dit_ms", "targetHandle": "conditioning"},
+    {"id": "ms4", "source": "vae_ms", "sourceHandle": "latent", "target": "dit_ms", "targetHandle": "latent"},
+    {"id": "ms5", "source": "lora_ms", "sourceHandle": "lora", "target": "dit_ms", "targetHandle": "lora"},
+    {"id": "ms6", "source": "dit_ms", "sourceHandle": "prediction", "target": "loss_ms", "targetHandle": "prediction"},
+    {"id": "ms7", "source": "vae_ms", "sourceHandle": "latent", "target": "loss_ms", "targetHandle": "target_latent"},
+    {"id": "ms8", "source": "dit_ms", "sourceHandle": "model", "target": "opt_ms", "targetHandle": "model"},
+    {"id": "ms9", "source": "loss_ms", "sourceHandle": "loss", "target": "tr_ms", "targetHandle": "loss"},
+    {"id": "ms10", "source": "opt_ms", "sourceHandle": "optimizer", "target": "tr_ms", "targetHandle": "optimizer"},
+    {"id": "ms11", "source": "noise_ms", "sourceHandle": "schedule", "target": "tr_ms", "targetHandle": "noise_schedule"},
+    {"id": "ms12", "source": "kern_ms", "sourceHandle": "device", "target": "tr_ms", "targetHandle": "device"},
+    {"id": "ms13", "source": "dit_ms", "sourceHandle": "model", "target": "sampler_ms", "targetHandle": "model"},
+    {"id": "ms14", "source": "tr_ms", "sourceHandle": "metrics", "target": "met_ms", "targetHandle": "metrics"}
+  ]
+}

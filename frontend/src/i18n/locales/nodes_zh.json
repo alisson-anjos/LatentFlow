@@ -1,0 +1,370 @@
+{
+  "dataset_loader": {
+    "title": "数据集加载器",
+    "desc": "从本地目录或 HuggingFace 加载图像、视频、文本标注及参考引导图。"
+  },
+  "dataset_augment": {
+    "title": "数据增强与分桶",
+    "desc": "执行翻转、裁剪、色彩扰动与长宽比分桶，避免图像拉伸变形。"
+  },
+  "dataset_filter": {
+    "title": "数据集筛选器",
+    "desc": "根据 VLM 评分、最低分辨率或质量规则过滤低质量样本。"
+  },
+  "bucket_planner": {
+    "title": "分桶规划器",
+    "desc": "自动规划分辨率与视频时长分桶，防止显存溢出并提升吞吐。"
+  },
+  "video_frame_extractor": {
+    "title": "视频抽帧器",
+    "desc": "从视频中提取清晰关键帧以构建高质量图像训练集。"
+  },
+  "save_to_disk": {
+    "title": "保存到磁盘",
+    "desc": "将筛选与增强后的媒体和标注导出为可直接训练的数据集目录。"
+  },
+  "latent_cache": {
+    "title": "潜空间与嵌入缓存",
+    "desc": "预计算 VAE 潜变量与文本嵌入到磁盘，大幅节省显存并加速训练。"
+  },
+  "vlm_critic": {
+    "title": "VLM / LLM 评审器",
+    "desc": "调用本地或云端视觉语言模型进行质量打分、自动打标或 RL 奖励计算。"
+  },
+  "rl_objective": {
+    "title": "RL 强化目标 (GRPO/DPO)",
+    "desc": "结合 VLM 奖励信号进行 GRPO / DPO 偏好对齐训练。"
+  },
+  "text_encoder": {
+    "title": "LLM / VLM / 文本编码器",
+    "desc": "将提示词与参考图编码为条件嵌入（Qwen3-VL、Qwen3、T5、Gemma、CLIP）。"
+  },
+  "vae_encoder": {
+    "title": "VAE 编码器",
+    "desc": "将 RGB 图像与视频压缩到潜空间张量，支持分块编码以降低显存。"
+  },
+  "vae_decoder": {
+    "title": "VAE 解码器",
+    "desc": "将预测的潜变量解码回 RGB 图像用于训练过程实时预览。"
+  },
+  "platos_key": {
+    "title": "Plato's Key 对齐校准器",
+    "desc": "通过 Procrustes SVD / Ridge 与可选 PK-LoRA 将源 LLM 嵌入空间对齐到目标编码器。"
+  },
+  "lora_adapter": {
+    "title": "LoRA / 适配器",
+    "desc": "注入低秩可训练权重（LoRA、DoRA、LoHa、LoKr），直接导出 ComfyUI 格式。"
+  },
+  "dit_model": {
+    "title": "生成主干模型 (DiT)",
+    "desc": "核心基础模型（MiniMax-H3、FLUX.2 Klein、Qwen-Image、LTX-Video、MOSS），支持 Int8-ConvRot 与 Block-Swap。"
+  },
+  "tensor_adapter": {
+    "title": "张量通道适配器",
+    "desc": "使用可训练 MLP 连接器对齐不同 VAE/编码器之间的通道维度。"
+  },
+  "gpu_device": {
+    "title": "GPU / 计算设备",
+    "desc": "配置 GPU 编号、显存上限、TF32 及单卡/多卡分布式策略。"
+  },
+  "kernel_accelerator": {
+    "title": "注意力与算子加速器",
+    "desc": "选择 SDPA Flash、FlashAttention-2/3、SageAttention、xFormers 与 torch.compile。"
+  },
+  "reroute": {
+    "title": "连线转接点",
+    "desc": "整理画布中复杂连线路径，零计算开销。"
+  },
+  "custom_loss": {
+    "title": "自定义损失函数",
+    "desc": "支持自定义公式的扩散 / Flow Matching 损失（MSE、Charbonnier、Huber、L1、SNR）。"
+  },
+  "optimizer": {
+    "title": "优化器",
+    "desc": "内置 12 种 PyTorch 优化器（Automagic、Muon、AdamW8bit、Prodigy、Lion、Adafactor 等）。"
+  },
+  "lr_scheduler": {
+    "title": "学习率调度器",
+    "desc": "控制学习率变化曲线（余弦、预热、WSD、REX、线性或自定义公式）。"
+  },
+  "trainer_engine": {
+    "title": "训练引擎",
+    "desc": "调度训练循环、BF16 精度、梯度累积、权重保存、断点续训与姿态一致性损失。"
+  },
+  "noise_scheduler": {
+    "title": "噪声 / 时间步调度器",
+    "desc": "控制 Flow Matching / 扩散时间步采样分布（Logit-Normal、Shift 3.0、Beta 等）。"
+  },
+  "checkpoint_sync": {
+    "title": "权重云端同步",
+    "desc": "自动将保存的 .safetensors 权重上传至 HuggingFace Hub、S3/R2 或本地备份。"
+  },
+  "perceptual_loss": {
+    "title": "感知损失 / DINOv3",
+    "desc": "通过 DINOv3 / LPIPS 多尺度特征对比保持细节质感与角色一致性。"
+  },
+  "facial_pose_loss": {
+    "title": "面部 / 姿态损失",
+    "desc": "利用 FaceMesh / 姿态关键点强化五官、表情与肢体结构准确度。"
+  },
+  "loss_mixer": {
+    "title": "多损失混合器",
+    "desc": "按动态权重与预热步数融合多项损失（FlowMatch + DINOv3 + Face）。"
+  },
+  "metrics_monitor": {
+    "title": "指标监控与追踪",
+    "desc": "将损失、梯度范数、PSNR、显存与温度记录到本地界面、W&B 或 TensorBoard。"
+  },
+  "sample_generator": {
+    "title": "验证样本生成器",
+    "desc": "按固定步数使用验证提示词与参考图生成预览图，直观追踪训练效果。"
+  },
+  "data_preview": {
+    "title": "数据探针 / 预览",
+    "desc": "实时查看任意连线上的张量形状、数据类型与可视化预览。"
+  },
+  "image_metrics": {
+    "title": "图像相似度与质量",
+    "desc": "评估生成结果与目标图像间的 PSNR、SSIM 及面部/感知相似度。"
+  },
+  "trigger_alert": {
+    "title": "触发器与通知提醒",
+    "desc": "在保存权重、训练完成或异常时播放提示音或发送 Discord/Slack Webhook。"
+  },
+  "load_image": {
+    "title": "加载图像",
+    "desc": "加载单张图像（支持内联标注或配对 .txt），用于快速测试、Guide/Edit 参考、VLM 检查或单图流程。"
+  },
+  "load_video": {
+    "title": "加载视频",
+    "desc": "加载单个视频片段（.mp4、.webm、.mov），用于快速测试、抽帧、VLM 标注或视频到视频流程。"
+  },
+  "load_text": {
+    "title": "加载文本 / 提示词",
+    "desc": "提供内联文本/提示词（每行一条）或加载 .txt / .json / .jsonl 文件，直接接入文本编码器、VLM 评估、Plato's Key 或预览。"
+  },
+  "image_background": {
+    "title": "替换透明背景",
+    "desc": "将透明图像合成到纯色背景上（或直接移除 Alpha 通道）。"
+  },
+  "image_chroma_key": {
+    "title": "色度抠像",
+    "desc": "将接近关键色的像素设为透明。"
+  },
+  "image_extract_channel": {
+    "title": "提取通道",
+    "desc": "将单个通道（红、绿、蓝、Alpha 或亮度）提取为灰度图。"
+  },
+  "image_opacity": {
+    "title": "不透明度",
+    "desc": "缩放 Alpha 通道（若图像不透明则自动添加）。"
+  },
+  "image_brightness_contrast": {
+    "title": "亮度与对比度",
+    "desc": "调整亮度与对比度，可选添加随机波动。"
+  },
+  "image_hue_saturation": {
+    "title": "色相与饱和度",
+    "desc": "旋转色相并缩放饱和度。"
+  },
+  "image_levels": {
+    "title": "色阶",
+    "desc": "重新映射黑场、白场与中间调。"
+  },
+  "image_auto_contrast": {
+    "title": "自动对比度",
+    "desc": "拉伸直方图并忽略少量最暗和最亮像素。"
+  },
+  "image_invert": {
+    "title": "反相颜色",
+    "desc": "生成负片效果。"
+  },
+  "image_grayscale": {
+    "title": "灰度化",
+    "desc": "去除色彩（保留三通道）。"
+  },
+  "image_threshold": {
+    "title": "阈值二值化",
+    "desc": "按固定阈值、Otsu 算法或局部邻域转为黑白图像。"
+  },
+  "image_color_match": {
+    "title": "色彩匹配",
+    "desc": "将每张图像的色彩统计匹配到参考图像。"
+  },
+  "image_add_text": {
+    "title": "添加文字",
+    "desc": "在图像上或下方新增条带中绘制一行文字。"
+  },
+  "image_overlay": {
+    "title": "叠加图像",
+    "desc": "将第二张图像（Logo、纹理、边框）混合叠加到每张图像上。"
+  },
+  "image_blur": {
+    "title": "模糊",
+    "desc": "高斯、均值、中值、镜头（圆盘）或保边模糊。"
+  },
+  "image_sharpen": {
+    "title": "锐化",
+    "desc": "非锐化掩模（Unsharp Mask）或高频增强。"
+  },
+  "image_high_pass": {
+    "title": "高通滤波",
+    "desc": "仅保留围绕中性灰的精细细节。"
+  },
+  "image_add_noise": {
+    "title": "添加噪声",
+    "desc": "添加高斯、均匀或椒盐噪声，用于鲁棒性及修复训练对。"
+  },
+  "image_compression": {
+    "title": "压缩伪影",
+    "desc": "重新编码为 JPEG 或 WebP，用于图像修复和超分训练对。"
+  },
+  "image_denoise": {
+    "title": "降噪",
+    "desc": "中值平滑并与原图混合。"
+  },
+  "image_edges": {
+    "title": "边缘检测",
+    "desc": "生成 Canny 或 Sobel 边缘图，用于控制训练对。"
+  },
+  "image_morphology": {
+    "title": "膨胀 / 腐蚀",
+    "desc": "扩张或收缩明亮区域（适用于掩码与边缘图）。"
+  },
+  "image_resize": {
+    "title": "调整大小 / 适配",
+    "desc": "按长边/短边、精确尺寸、百万像素或缩放比例调整大小，支持边长对齐倍数。"
+  },
+  "image_crop": {
+    "title": "裁剪",
+    "desc": "按宽高比或精确尺寸裁剪，可锚定于中心、边缘或角落。"
+  },
+  "image_crop_content": {
+    "title": "按内容裁剪",
+    "desc": "自动裁去主体周围的纯色或透明边框。"
+  },
+  "image_crop_face": {
+    "title": "人脸裁剪",
+    "desc": "使用内置 RetinaFace 检测人脸并裁剪正方形区域；无人脸图像保持原样。"
+  },
+  "image_pad": {
+    "title": "填充 / 边框",
+    "desc": "添加边框，或将图像填充为正方形。"
+  },
+  "image_flip": {
+    "title": "翻转",
+    "desc": "水平或垂直翻转图像，可固定或随机触发。"
+  },
+  "image_rotate": {
+    "title": "旋转",
+    "desc": "按固定角度旋转，可选随机抖动；扩展画布可保留完整图像。"
+  },
+  "image_shift": {
+    "title": "平移",
+    "desc": "在画幅内移动图像，空出区域可填充或环绕。"
+  },
+  "image_pixelate": {
+    "title": "像素化 / 降分辨率",
+    "desc": "先缩小再放大：像素风效果，或生成修复训练所需的低分辨率输入。"
+  },
+  "caption_affix": {
+    "title": "触发词 / 前缀 / 后缀",
+    "desc": "添加触发词、前缀或后缀，自动避免重复。"
+  },
+  "caption_replace": {
+    "title": "查找与替换",
+    "desc": "对所有标注执行普通文本或正则表达式替换。"
+  },
+  "caption_template": {
+    "title": "标注模板",
+    "desc": "使用 {caption}、{filename}、{folder}、{index} 和 {score} 模板构建标注。"
+  },
+  "caption_clean": {
+    "title": "清理标注",
+    "desc": "移除套话、引号和多余空格，并限制长度。"
+  },
+  "caption_shuffle": {
+    "title": "打乱 / 丢弃标签",
+    "desc": "适用于标签式标注：打乱标签、保留前几项并随机丢弃部分标签。"
+  },
+  "caption_filter": {
+    "title": "按标注筛选",
+    "desc": "根据标注中的关键词或长度保留或移除条目。"
+  },
+  "caption_combine": {
+    "title": "合并标注",
+    "desc": "按文件名或顺序合并两个流的标注（如标签 + VLM 描述）。"
+  },
+  "dataset_merge": {
+    "title": "合并数据集",
+    "desc": "合并最多四个数据流，可选去重。"
+  },
+  "dataset_repeat": {
+    "title": "重复 / 平衡",
+    "desc": "重复数据流，使小概念在合并后获得更高权重。"
+  },
+  "dataset_sample": {
+    "title": "抽样 / 打乱",
+    "desc": "取前 N 项、随机抽样、隔 N 取一或打乱数据流。"
+  },
+  "dataset_split": {
+    "title": "划分训练 / 验证集",
+    "desc": "将部分数据集划分出来用于验证。"
+  },
+  "dataset_sort": {
+    "title": "排序",
+    "desc": "按文件名、标注长度、图像尺寸或 VLM 评分对数据流排序。"
+  },
+  "dataset_pair": {
+    "title": "配对构建器（目标 + 引导）",
+    "desc": "按文件名或顺序将目标流与引导流配对，构建编辑/控制训练对。"
+  },
+  "dataset_stats": {
+    "title": "数据集报告",
+    "desc": "统计文件数、尺寸、宽高比和标注长度，同时透传数据流。"
+  },
+  "create_image": {
+    "title": "创建图像",
+    "desc": "生成合成图像（背景、控制输入、正则化或测试数据）。"
+  },
+  "sheet_split": {
+    "title": "拆分精灵表",
+    "desc": "将每张图像按网格切分为图块。"
+  },
+  "sheet_merge": {
+    "title": "生成拼图网格",
+    "desc": "将连续图像打包成网格图。"
+  },
+  "images_combine": {
+    "title": "拼接 / 混合两个流",
+    "desc": "按顺序将两个流的图像并排、上下拼接或混合。"
+  },
+  "video_trim": {
+    "title": "裁剪视频 / 帧率",
+    "desc": "选择每个训练视频的片段及帧率。"
+  },
+  "model_file": {
+    "title": "模型文件",
+    "desc": "本机上的 .safetensors 模型文件，用于转换或提取 LoRA。"
+  },
+  "model_quantize": {
+    "title": "量化 / 转换模型",
+    "desc": "转换模型权重矩阵：ComfyUI int8 (ConvRot)、fp8、bf16 或 fp16。请连接「保存模型」节点。"
+  },
+  "lora_extract": {
+    "title": "提取 LoRA",
+    "desc": "计算微调模型与基础模型的差值并提取为 LoRA（ComfyUI 键名）。请连接「保存模型」节点。"
+  },
+  "lora_merge": {
+    "title": "合并 LoRA 到模型",
+    "desc": "将 LoRA 权重合并写入基础模型。请连接「保存模型」节点。"
+  },
+  "lora_resize": {
+    "title": "调整 LoRA 秩",
+    "desc": "降低现有 LoRA 的秩以减小文件体积。请连接「保存模型」节点。"
+  },
+  "model_save": {
+    "title": "保存模型",
+    "desc": "执行所连接的转换、提取、合并或调整操作并写入文件。"
+  }
+}

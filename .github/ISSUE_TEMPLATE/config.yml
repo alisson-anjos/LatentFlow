@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How to report a problem
+    url: https://github.com/alisson-anjos/LatentFlow/blob/main/docs/REPORTING_ISSUES.md
+    about: Where to find the Issue Report, the workflow file and what to include.

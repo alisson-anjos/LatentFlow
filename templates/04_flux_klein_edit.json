@@ -1,0 +1,239 @@
+{
+  "id": "flux-klein-edit",
+  "name": "FLUX.2 Klein — Multi-Ref & Image Edit LoRA",
+  "model_family": "FLUX.2 Klein",
+  "modality": "image",
+  "badge": "Multi-Ref · Edit",
+  "tags": [
+    "FLUX.2 Klein",
+    "Edit Training",
+    "Prodigy",
+    "BF16"
+  ],
+  "description": "Clean FLUX.2 Klein 4B/9B multi-reference & image-edit LoRA workflow with Qwen3 Text Encoder, FLUX.2 32ch VAE, Guide/Control references, and Prodigy optimizer.",
+  "nodes": [
+    {
+      "id": "ds_fk",
+      "type": "dataset_loader",
+      "position": {
+        "x": 30,
+        "y": 190
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/klein_edit_pairs",
+        "modality": "image",
+        "target_mapping": "image",
+        "caption_mapping": "caption.txt",
+        "guide_mapping": "edit_src",
+        "resolution": "1024x1024",
+        "num_frames": 1,
+        "batch_size": 4,
+        "caption_mode": "same_name_txt",
+        "guide_mode": "multi_control_folders",
+        "guide_folder": "./workspace/datasets/klein_refs"
+      }
+    },
+    {
+      "id": "te_fk",
+      "type": "text_encoder",
+      "position": {
+        "x": 360,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
+        "quantization": "bf16",
+        "cache_embeddings": true,
+        "max_tokens": 256
+      }
+    },
+    {
+      "id": "vae_fk",
+      "type": "vae_encoder",
+      "position": {
+        "x": 360,
+        "y": 366
+      },
+      "params": {
+        "vae_type": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "tiling": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "lora_fk",
+      "type": "lora_adapter",
+      "position": {
+        "x": 360,
+        "y": 686
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 64,
+        "alpha": 64,
+        "target_modules": "to_q,to_k,to_v,to_out.0,proj_mlp",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit_fk",
+      "type": "dit_model",
+      "position": {
+        "x": 700,
+        "y": 190
+      },
+      "params": {
+        "architecture": "FLUX.2-Klein-4B",
+        "model_id": "black-forest-labs/FLUX.2-klein-base-4B",
+        "quantization": "none (bf16)",
+        "block_swap_layers": 0,
+        "is_edit_training": true,
+        "gradient_checkpointing": true,
+        "num_control_images": 3
+      }
+    },
+    {
+      "id": "loss_fk",
+      "type": "custom_loss",
+      "position": {
+        "x": 1030,
+        "y": 100
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.9 * mse(pred, target) + 0.1 * cosine(pred, target)",
+        "snr_gamma": 0.0
+      }
+    },
+    {
+      "id": "opt_fk",
+      "type": "optimizer",
+      "position": {
+        "x": 1030,
+        "y": 463
+      },
+      "params": {
+        "optimizer_type": "Prodigy",
+        "learning_rate": 1.0,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr_fk",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1360,
+        "y": 210
+      },
+      "params": {
+        "max_steps": 80,
+        "precision": "bf16",
+        "distributed_strategy": "single_gpu",
+        "num_gpus": 1,
+        "grad_accum": 1,
+        "sample_every": 8
+      }
+    },
+    {
+      "id": "met_fk",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 1690,
+        "y": 210
+      },
+      "params": {
+        "track_psnr": true,
+        "track_grad_norm": true,
+        "log_backend": "local_ui"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "f1",
+      "source": "ds_fk",
+      "sourceHandle": "text",
+      "target": "te_fk",
+      "targetHandle": "text"
+    },
+    {
+      "id": "f2",
+      "source": "ds_fk",
+      "sourceHandle": "media",
+      "target": "vae_fk",
+      "targetHandle": "media"
+    },
+    {
+      "id": "f3",
+      "source": "ds_fk",
+      "sourceHandle": "guide",
+      "target": "vae_fk",
+      "targetHandle": "guide"
+    },
+    {
+      "id": "f4",
+      "source": "te_fk",
+      "sourceHandle": "conditioning",
+      "target": "dit_fk",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "f5",
+      "source": "vae_fk",
+      "sourceHandle": "latent",
+      "target": "dit_fk",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "f6",
+      "source": "lora_fk",
+      "sourceHandle": "lora",
+      "target": "dit_fk",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "f7",
+      "source": "dit_fk",
+      "sourceHandle": "prediction",
+      "target": "loss_fk",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "f8",
+      "source": "vae_fk",
+      "sourceHandle": "latent",
+      "target": "loss_fk",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "f9",
+      "source": "dit_fk",
+      "sourceHandle": "model",
+      "target": "opt_fk",
+      "targetHandle": "model"
+    },
+    {
+      "id": "f10",
+      "source": "loss_fk",
+      "sourceHandle": "loss",
+      "target": "tr_fk",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "f11",
+      "source": "opt_fk",
+      "sourceHandle": "optimizer",
+      "target": "tr_fk",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "f12",
+      "source": "tr_fk",
+      "sourceHandle": "metrics",
+      "target": "met_fk",
+      "targetHandle": "metrics"
+    }
+  ]
+}

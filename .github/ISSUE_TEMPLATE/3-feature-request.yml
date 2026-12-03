@@ -1,0 +1,22 @@
+name: Feature or model request
+description: A new node, workflow, model, loss, optimizer or improvement.
+title: "[Request] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What would you like to do?
+      description: The task you are trying to complete, more than the button you imagine.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: For models, losses or optimizers, link the paper, the official repository and the weights, with their license.
+  - type: textarea
+    id: example
+    attributes:
+      label: How other tools do it (optional)
+      description: Screenshots or workflows that show the behaviour you mean.

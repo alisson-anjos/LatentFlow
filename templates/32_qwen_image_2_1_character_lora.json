@@ -1,0 +1,176 @@
+{
+  "id": "qwen_image_2_1_character_lora",
+  "name": "Qwen-Image-2.1 Character & Style LoRA (CAME + Clean-End Curriculum)",
+  "model_family": "Qwen-Image-2.1",
+  "modality": "image",
+  "badge": "Character · Style",
+  "tags": ["Qwen-Image-2.1", "Character LoRA", "CAME", "Clean-End Likeness", "FP8", "Auto Grad Ckpt"],
+  "vram": "16-24 GB (FP8 / Auto Ckpt)",
+  "description": "Ready-to-run Character & Style LoRA workflow for Qwen-Image-2.1 (T2I without required guide folders) using FP8 weights, CAME @ 5e-5, Clean-End Likeness sampling, Flash SDPA, and Auto Gradient Checkpointing.",
+  "nodes": [
+    {
+      "id": "ds_q21c",
+      "type": "dataset_loader",
+      "position": {"x": 40, "y": 180},
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/my_character",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 1,
+        "iteration_mode": "continuous_loop"
+      }
+    },
+    {
+      "id": "te_q21c",
+      "type": "text_encoder",
+      "position": {"x": 380, "y": 40},
+      "params": {
+        "encoder_arch": "Qwen3-VL-8B (36L · 4096d · Qwen-Image-2.1)",
+        "quantization": "bf16",
+        "cache_embeddings": true
+      }
+    },
+    {
+      "id": "vae_q21c",
+      "type": "vae_encoder",
+      "position": {"x": 380, "y": 350},
+      "params": {
+        "vae_type": "Qwen-Image-2.1 RGBA VAE (64ch 16x Alpha)",
+        "vae_repo_or_path": "",
+        "vae_dtype": "bf16",
+        "tiling": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "lora_q21c",
+      "type": "lora_adapter",
+      "position": {"x": 720, "y": 40},
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "",
+        "target_blocks": "",
+        "distillation_adapter_path": "",
+        "distillation_adapter_weight": 1.0,
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit_q21c",
+      "type": "dit_model",
+      "position": {"x": 720, "y": 300},
+      "params": {
+        "architecture": "Qwen-Image-2.1",
+        "model_source": "huggingface_auto",
+        "model_id": "Qwen/Qwen-Image-2.1",
+        "quantization": "fp8_e4m3",
+        "is_edit_training": false,
+        "gradient_checkpointing": true,
+        "grad_checkpoint_mode": "auto"
+      }
+    },
+    {
+      "id": "loss_q21c",
+      "type": "custom_loss",
+      "position": {"x": 1080, "y": 140},
+      "params": {
+        "objective": "flow_matching",
+        "formula": "0.85 * mse(pred, target) + 0.15 * charbonnier(pred, target)"
+      }
+    },
+    {
+      "id": "opt_q21c",
+      "type": "optimizer",
+      "position": {"x": 1080, "y": 430},
+      "params": {
+        "optimizer_type": "CAME",
+        "learning_rate": 0.00005,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "noise_q21c",
+      "type": "noise_scheduler",
+      "position": {"x": 1080, "y": 680},
+      "params": {
+        "distribution": "clean_end_likeness",
+        "flow_shift": 1.5,
+        "min_t": 0.05,
+        "max_t": 0.98
+      }
+    },
+    {
+      "id": "kern_q21c",
+      "type": "kernel_accelerator",
+      "position": {"x": 1080, "y": 900},
+      "params": {
+        "attention_backend": "sdpa_flash",
+        "enable_tf32": true,
+        "enable_torch_compile": false,
+        "fallback_to_sdpa": true
+      }
+    },
+    {
+      "id": "sampler_q21c",
+      "type": "sample_generator",
+      "position": {"x": 1440, "y": 540},
+      "params": {
+        "sample_attention_backend": "sdpa_flash",
+        "sample_every_n_steps": 200,
+        "test_prompts": "close-up studio portrait of the character, crisp lighting, natural skin details\ncinematic street portrait of the character with subtle depth of field",
+        "inference_steps": 8,
+        "cfg_scale": 3.5,
+        "seed": 42,
+        "fixed_seed": true,
+        "sample_resolution": "1024x1024",
+        "save_samples_to_disk": true
+      }
+    },
+    {
+      "id": "tr_q21c",
+      "type": "trainer_engine",
+      "position": {"x": 1440, "y": 200},
+      "params": {
+        "max_steps": 1200,
+        "precision": "bf16",
+        "grad_accum": 1,
+        "save_every_steps": 250,
+        "save_optimizer_state": true,
+        "output_dir": "./workspace/runs/qwen21_character",
+        "output_name": "qwen21_character_lora"
+      }
+    },
+    {
+      "id": "met_q21c",
+      "type": "metrics_monitor",
+      "position": {"x": 1800, "y": 200},
+      "params": {
+        "log_backend": "local_ui",
+        "track_psnr": true,
+        "track_grad_norm": true
+      }
+    }
+  ],
+  "edges": [
+    {"id": "q21c1", "source": "ds_q21c", "sourceHandle": "text", "target": "te_q21c", "targetHandle": "text"},
+    {"id": "q21c2", "source": "ds_q21c", "sourceHandle": "media", "target": "vae_q21c", "targetHandle": "media"},
+    {"id": "q21c3", "source": "te_q21c", "sourceHandle": "conditioning", "target": "dit_q21c", "targetHandle": "conditioning"},
+    {"id": "q21c4", "source": "vae_q21c", "sourceHandle": "latent", "target": "dit_q21c", "targetHandle": "latent"},
+    {"id": "q21c5", "source": "lora_q21c", "sourceHandle": "lora", "target": "dit_q21c", "targetHandle": "lora"},
+    {"id": "q21c6", "source": "dit_q21c", "sourceHandle": "prediction", "target": "loss_q21c", "targetHandle": "prediction"},
+    {"id": "q21c7", "source": "vae_q21c", "sourceHandle": "latent", "target": "loss_q21c", "targetHandle": "target_latent"},
+    {"id": "q21c8", "source": "dit_q21c", "sourceHandle": "model", "target": "opt_q21c", "targetHandle": "model"},
+    {"id": "q21c9", "source": "loss_q21c", "sourceHandle": "loss", "target": "tr_q21c", "targetHandle": "loss"},
+    {"id": "q21c10", "source": "opt_q21c", "sourceHandle": "optimizer", "target": "tr_q21c", "targetHandle": "optimizer"},
+    {"id": "q21c11", "source": "noise_q21c", "sourceHandle": "schedule", "target": "tr_q21c", "targetHandle": "noise_schedule"},
+    {"id": "q21c12", "source": "kern_q21c", "sourceHandle": "device", "target": "tr_q21c", "targetHandle": "device"},
+    {"id": "q21c13", "source": "dit_q21c", "sourceHandle": "model", "target": "sampler_q21c", "targetHandle": "model"},
+    {"id": "q21c14", "source": "tr_q21c", "sourceHandle": "metrics", "target": "met_q21c", "targetHandle": "metrics"}
+  ]
+}

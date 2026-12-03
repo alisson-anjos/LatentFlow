@@ -1,0 +1,105 @@
+# LatentFlow — AI & Developer Onboarding Guide (`AGENTS.md`)
+
+> **Documentation Index:** Start at **[docs/INDEX.md](docs/INDEX.md)** for direct links to every subsystem, architecture spec, model/Guide-Latents doc, extension guide, and RunPod deployment playbook.
+> **Read this first** before modifying or extending LatentFlow. This file captures the full architecture, conventions, invariants, and workflows so any AI agent or engineer can pick up cleanly without guessing.
+
+---
+
+## 1. Mission & Core Philosophy
+**LatentFlow** is a 100% standalone, modular, node-based visual training & dataset-forge studio for generative AI (Image & Video today; extensible to Audio, LLM, and VLM).
+- **PyTorch first: our own clean, modular, optimized code, as few wrappers as possible** — inspired by best practices from *Musubi/Akendo*, *diffusion-pipe*, and *ai-toolkit* (async block-swap, disk latent caching, W8A8 `torch._int_mm` ConvRot8, Guide Latents + Reference RoPE), with **zero runtime dependency on external trainers**.
+- **Trainable Architecture Lab**: Any trainable module placed in the DAG (`LoRA / DoRA / LoKr`, `Full Fine-Tune`, `Tensor Adapter / Projection`, differentiable `VAE Decoder` + perceptual/facial losses) is registered into the graph optimizer and exported as `.safetensors`.
+- **Single-port deployment**: FastAPI serves REST API, WebSocket telemetry (`/ws/telemetry`), and the built React frontend (`frontend/dist`) on **port `8000`**, making local, Docker, RunPod, and Vast.ai deployments identical.
+
+---
+
+## 2. Repository Layout
+```
+backend/latentflow/
+├── main.py, api/            # FastAPI app; one router module per area under api/
+├── core/                    # types, registry, compiler, database, auth, node_history, hf_auth, availability
+├── nodes/                   # node specs (@register_node); transforms.py and streams.py register automatically
+├── execution/               # what a node does when run ("Run Up To"), one module per area
+├── transforms/              # image operations: base + one file per family
+├── streams/                 # dataset, caption, video, sheet and generator nodes
+├── models/
+│   ├── common/              # LoRA / DoRA, weight loading, downloads, shared layers
+│   ├── flux2_native/        # FLUX.2 Klein
+│   ├── qwen_image21/        # Qwen-Image 2.1
+│   ├── qwen3_vl/            # Qwen3-VL (captioner, curator, Qwen-Image text encoder)
+│   ├── vision/, face/       # perceptual backbones; face detector, mesh, blendshapes
+│   └── plugin_registry.py   # model plugins and `training_ready`
+├── training/                # trainer, config, data, backends/, aux_losses/, memory/, telemetry
+├── vlm/                     # native or remote vision language model sessions
+├── assistant/               # in-app assistant: providers/, tools/, prompt/, conversation/ (docs/ASSISTANT.md)
+└── engine/                  # data pipeline, runner, optimizers (fused_optimizers/), alerts, trackers
+frontend/src/                # React + ReactFlow; components/, i18n/ (en, pt, es, ru, zh), lib/
+templates/                   # workflow templates      docs/   # see docs/INDEX.md and docs/NODES.md
+scripts/                     # installers, verify_*.py (GPU parity), build_node_reference.py
+workspace/                   # local data, gitignored
+```
+
+### Adding things
+- **Image operation:** a class in `transforms/<family>.py` decorated with `@image_op`. Node, parameters and executor follow.
+- **Dataset / caption node:** a class in `streams/<family>.py` decorated with `@stream_node`.
+- **Auxiliary loss:** a module in `training/aux_losses/` and an entry in `stack.LOSS_NODES`.
+- **Model family:** `models/<family>/`, a backend in `training/backends/`, an entry in `FAMILIES`; set
+  `training_ready=True` only after parity and a real training run (record it in `docs/NATIVE_MODELS.md`).
+
+---
+
+## 3. Non-Negotiable Rules & Invariants
+- **Training is pure PyTorch, always.** Models and training code are our own (`models/<family>/`, `training/`). See [docs/NATIVE_MODELS.md](docs/NATIVE_MODELS.md).
+- **`diffusers` and `peft` are never used**, for training or for running a model.
+- **`transformers` only to run language and vision language models**, and only when porting one natively is not worth it: an optional, isolated backend, loaded lazily, never imported by training code, never a required dependency, `trust_remote_code` off. Native PyTorch comes first. The optional backend is `vlm/transformers_backend.py`, listed in `TRANSFORMERS_ALLOWED` (`tests/test_no_external_model_libraries.py`).
+0. **Never fake results.** Do not report metrics, shapes, checkpoints or "completed" training that was not really computed. Enable `ModelPluginSpec.training_ready` only after verifying that the dataset changes the learned weights and the exported LoRA changes model output.
+1. **UI Language**: English is the default; every new interface string needs all of `en`, `pt`, `es`, `ru`, `zh` in `frontend/src/i18n/locales/`. Repository text (docs, comments) is English.
+2. **Public Repo & No Secrets**: Never commit API keys, passwords, or `.env` files. Secrets live in SQLite `app_config` (masked on GET) or environment variables.
+3. **Never run builds, tests or training on the maintainer's local machine**: use a cloud GPU pod unless explicitly told otherwise.
+4. **SQLite Crash Recovery Only on Startup**: `init_db()` is purely idempotent (`CREATE TABLE IF NOT EXISTS` + additive `ALTER TABLE`). `recover_interrupted_runs()` MUST only be called once at FastAPI startup in `main.py` — NEVER inside `start()` or `enqueue()`.
+5. **Pre-Flight Validation**: `/api/train/start` and `/api/queue/enqueue` MUST block missing/empty local datasets and missing local model checkpoints with `400 Bad Request` (unless `allow_synthetic_demo=True`).
+6. **Auth Gating in Frontend**: `App.tsx` MUST wait for `authChecked` (`/api/auth/status`) before calling any protected `/api/*` endpoint, and always verify `r.ok` + `Array.isArray(...)` so `401` responses never crash React.
+7. **Node Resize & Handle Alignment**:
+   - Handles sit 50/50 on the card border (`left: -13` / `right: -13`): **Diamond `◆` = Required**, **Hollow Circle `○` = Optional**, **Filled Circle `●` = Output**.
+   - Never use `h-full` on `CustomNode` outer div (causes overflow when resized shorter than content); always use `min-h-full h-auto` + `useUpdateNodeInternals()` in `NodeResizer`'s `onResize`/`onResizeEnd`.
+8. **Everything Non-Essential MUST Be Optional (0 ms Overhead by Default)**:
+   - Extra diagnostics/previews (`decode_step_preview=False`, `preview_decoder="fast_latent_proj"` with no VAE required, `track_block_grads=False`, optional `noise_schedule` port on `TrainerEngineNode`) MUST default to OFF/zero-overhead so production training runs at full speed unless the trainer opts in.
+9. **Plug-and-Play Model Extensibility (`ModelPluginRegistry`)**:
+   - NEVER hardcode `if "my_model" in arch:` inside `runner.py` or `compiler.py`. Register every new model via `register_model_plugin(ModelPluginSpec(...))` in `backend/latentflow/models/plugin_registry.py` so `DIT_SPECS`, tensor-contract validation, `LR Scheduler`, `Noise & Timestep Scheduler`, `Loss Parser`, `Alerts`, `Block Heatmap`, and `SQLite` adapt automatically.
+10. **Two Distinct Schedulers**:
+   - `lr_scheduler` (`LR Scheduler`): controls Learning Rate over steps (`constant`, `constant_with_warmup`, `cosine`, `cosine_with_restarts`, `linear`, `wsd`, `rex`, `custom_formula`), wired via `engine/lr_schedule.py`.
+   - `noise_scheduler` (`Noise & Timestep Scheduler`): controls Flow Matching / Diffusion timestep sampling $t \in [0, 1]$ (`Balanced`, `High Noise`, `Low Noise`, `2K Shift=3`, `Uniform`, `Custom Bimodal`, `custom_formula`) and plugs into `TrainerEngineNode`'s optional `noise_schedule` input port.
+11. **Plato's Key & Text/VLM Modalities**:
+   - `GraphPayload.modality` and `DatasetLoaderNode.modality` support `image`, `video`, `mixed`, `text`, and `vlm_image_text`.
+   - `PlatosKeyNode` (`type="platos_key"`) + `engine/platos_key_engine.py` align any Donor → Target `LLM / VLM / Text Encoder` (`procrustes`, `ridge`, `ridge_norm`, `procrustes_pk_lora`) and export `platos_key_v1` `.safetensors` (`R`, `scale`, `donor_mean`, `target_mean`) compatible with `ComfyUI-H3-Text-Encoders`.
+
+---
+
+## 4. Daily Dev & Verification Commands
+```bash
+# Backend unit & E2E tests (uses isolated temp SQLite DB via tests/conftest.py)
+cd backend && .venv/bin/pytest -v
+
+# Frontend TypeScript check + production bundle
+cd frontend && npm run build
+
+# Run single-port studio locally
+cd backend && .venv/bin/uvicorn latentflow.main:app --host 0.0.0.0 --port 8000
+
+# Run with optional Cloud Pod authentication enabled
+LATENTFLOW_AUTH_ENABLED=true LATENTFLOW_PASSWORD=yourpass \
+  .venv/bin/uvicorn latentflow.main:app --host 0.0.0.0 --port 8000
+
+# Build batteries-included CUDA 12.8 Docker image
+docker build -t latentflow:latest .
+```
+
+---
+
+## 5. How to Extend LatentFlow
+- **Add a new Node** (two small pieces, no runner edits):
+  1. *Spec*: subclass `BaseNode` with `@register_node` in `backend/latentflow/nodes/`. The palette, inspector and compiler pick it up automatically.
+  2. *Behaviour*: add an `@executor("node_type")` function in the matching module of `backend/latentflow/execution/nodes/`. Keep reusable logic in `engine/` as pure functions; the executor only adapts it to the graph.
+  `tests/test_execution.py` fails if a node has neither an executor nor an entry in its `PENDING` list.
+- **Add a new Model Architecture**: see "Adding things" above. In short: tensor contract in `core/arch_specs.py`, plugin in `models/plugin_registry.py`, native PyTorch in `models/<family>/`, a backend in `training/backends/` listed in `FAMILIES`, a template in `templates/` (validated by the tests), and a parity check plus a real run recorded in `docs/NATIVE_MODELS.md`.
+- **Add an assistant tool**: a `Tool` in the matching module of `assistant/tools/`; mark it `action=True` if it changes anything and give it a `check` so a call that cannot work never reaches the person.

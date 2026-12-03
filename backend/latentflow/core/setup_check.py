@@ -1,0 +1,79 @@
+"""What a workflow still needs from the person before it can run: their files and paths.
+
+Every issue says which node, what is missing and what to do about it. ``code`` and ``args`` let the interface show
+the same sentence in its own language; ``message`` is the English version for the API and logs."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from latentflow.core.node_validator import IMAGE_EXTS, VIDEO_EXTS, _resolve_local_path
+from latentflow.core.types import GraphNode, ValidationIssue
+
+MESSAGES = {
+    "dataset_unset": "Dataset Loader: no data source yet. Open the node and set 'Dataset Path' to a folder with your images or videos.",
+    "dataset_folder_missing": "Dataset Loader: the folder {path} does not exist. Create it and put your images or videos there "
+                              "(each caption in a .txt with the same name), or point 'Dataset Path' to your own folder.",
+    "dataset_folder_empty": "Dataset Loader: {path} has no images or videos. Add files there (for example with the File Manager) "
+                            "or choose another folder.",
+    "dataset_archive_missing": "Dataset Loader: the zip file {path} was not found. Upload it or correct 'Dataset Path'.",
+    "model_unset": "{node}: no model file chosen. Open the node and set the path to a .safetensors file, "
+                   "or switch the source back to the automatic download.",
+    "model_missing": "{node}: the model file {path} does not exist. Correct the path (the File Manager shows your files) "
+                     "or switch the source back to the automatic download.",
+    "media_unset": "{node}: choose or upload a file in this node.",
+    "media_missing": "{node}: the file {path} does not exist. Upload it again or correct the path.",
+}
+
+
+def _issue(target: GraphNode, code: str, level: str = "error", **args: str) -> ValidationIssue:
+    return ValidationIssue(level=level, node_id=target.id, code=code, args=args, message=MESSAGES[code].format(**args))
+
+
+def _has_media(folder: Path) -> bool:
+    wanted = IMAGE_EXTS | VIDEO_EXTS
+    return any(f.suffix.lower() in wanted and f.is_file() for f in folder.rglob("*"))
+
+
+def _dataset(node: GraphNode) -> ValidationIssue | None:
+    if node.params.get("allow_synthetic_demo"):
+        return None
+    kind = str(node.params.get("source_type", "local_folder"))
+    raw = str(node.params.get("source_uri", "")).strip()
+    if not raw:
+        return _issue(node, "dataset_unset")
+    if kind == "local_folder":
+        folder = _resolve_local_path(raw)
+        if not folder.is_dir():
+            return _issue(node, "dataset_folder_missing", path=raw)
+        if not _has_media(folder):
+            return _issue(node, "dataset_folder_empty", path=raw)
+    if kind == "zip_archive" and not _resolve_local_path(raw).is_file():
+        return _issue(node, "dataset_archive_missing", path=raw)
+    return None
+
+
+def _file(node: GraphNode, key: str, label: str, unset: str, missing: str, folders_allowed: bool = False) -> ValidationIssue | None:
+    raw = str(node.params.get(key, "")).strip()
+    if not raw:
+        return _issue(node, unset, node=label)
+    path = _resolve_local_path(raw)
+    if path.is_file() or (folders_allowed and path.is_dir()):
+        return None
+    return _issue(node, missing, node=label, path=raw)
+
+
+def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
+    found: list[ValidationIssue | None] = []
+    for node in nodes:
+        if node.type == "dataset_loader":
+            found.append(_dataset(node))
+        elif node.type == "dit_model" and node.params.get("model_source") == "local_safetensors_or_folder":
+            found.append(_file(node, "local_model_path", "Generative Backbone", "model_unset", "model_missing", folders_allowed=True))
+        elif node.type == "model_file":
+            found.append(_file(node, "path", "Model File", "model_unset", "model_missing"))
+        elif node.type == "load_image":
+            found.append(_file(node, "image_path", "Load Image", "media_unset", "media_missing"))
+        elif node.type == "load_video":
+            found.append(_file(node, "video_path", "Load Video", "media_unset", "media_missing"))
+    return [issue for issue in found if issue]
