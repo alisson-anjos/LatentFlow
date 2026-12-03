@@ -17,6 +17,8 @@ class Provider(ABC):
     #: set from the assistant settings by make_provider
     reply_tokens: int = 2048
     context_tokens: int = 0
+    #: local transformers models reason before answering (slower, better at following the tool format)
+    thinking: bool = False
 
     @abstractmethod
     async def reply(self, system: str, messages: list[dict[str, Any]], tools: list[ToolSpec]) -> Reply:

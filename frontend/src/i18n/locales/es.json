@@ -608,5 +608,7 @@
   "assistant.context_tokens": "Contexto (tokens)",
   "assistant.context_auto": "Automático",
   "assistant.reply_tokens": "Respuesta máxima (tokens)",
-  "assistant.context_server_note": "Usa el mismo tamaño donde se carga el modelo (Ollama: num_ctx / OLLAMA_CONTEXT_LENGTH; LM Studio: Context Length al cargar). Aquí decide cuánto de la conversación se envía."
+  "assistant.context_server_note": "Usa el mismo tamaño donde se carga el modelo (Ollama: num_ctx / OLLAMA_CONTEXT_LENGTH; LM Studio: Context Length al cargar). Aquí decide cuánto de la conversación se envía.",
+  "assistant.thinking": "Pensar antes de responder",
+  "assistant.thinking_help": "El modelo local razona primero: más lento, pero usa las herramientas con menos errores. El razonamiento no se muestra."
 }

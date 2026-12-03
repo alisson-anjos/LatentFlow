@@ -16,6 +16,7 @@ Open **Studio Settings → Assistant**, or open the orb and use its settings but
 | History | One conversation per workflow tab, or one for everything |
 | Context (tokens) | How much the model can read. Older messages are dropped to fit. With Ollama or LM Studio, set the same length where the model is loaded (Ollama `num_ctx` or `OLLAMA_CONTEXT_LENGTH`, LM Studio Context Length) |
 | Longest reply (tokens) | Upper limit of each answer |
+| Think before answering | Local transformers models only: the model reasons first (slower, fewer tool mistakes); the reasoning is not shown |
 | Approvals | Ask before every change (default); change workflows without asking but ask for the rest; approve everything |
 | Let it look at pictures | Dataset images, run samples and workflow drawings are sent to the chosen model |
 | Research tools | Papers, models, code and web pages. Queries leave your machine |

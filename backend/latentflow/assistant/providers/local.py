@@ -31,6 +31,13 @@ _RUNAWAY = re.compile(r"(<\|im_start\|>|<\|im_end\|>|\n\s*(user|assistant|PERSON
 
 def own_turn(text: str) -> str:
     """The model's own reply: up to its first tool block, without invented turns or results after it."""
+    # the model's reasoning (thinking mode) is not part of the reply; an unfinished one means nothing was answered
+    text = re.sub(r"^\s*<think>.*?</think>", "", text, count=1, flags=re.DOTALL)
+    if text.lstrip().startswith("<think>"):
+        text = ""
+    closing = text.find("</think>")
+    if closing >= 0 and "<think>" not in text[:closing]:  # the chat template opened the reasoning block itself
+        text = text[closing + len("</think>"):]
     first = _BLOCK.search(text)
     if first:
         following = list(_BLOCK.finditer(text, first.start()))
@@ -100,7 +107,11 @@ class LocalProvider(Provider):
                 self.model = NativeSession({"model_name": self.source, "model_precision": precision})
         from latentflow.assistant.tools.pictures import open_data_url
 
-        return self.model.model.generate([open_data_url(u).convert("RGB") for u in pictures], text, system, max_new_tokens=self.reply_tokens)
+        images = [open_data_url(u).convert("RGB") for u in pictures]
+        if self.backend == "transformers" and self.thinking:
+            # the reasoning comes before the answer and is dropped from what the person sees: it needs its own room
+            return self.model.model.generate(images, text, system, max_new_tokens=self.reply_tokens + 4096, thinking=True)
+        return self.model.model.generate(images, text, system, max_new_tokens=self.reply_tokens)
 
     async def close(self) -> None:
         if self.model is not None:

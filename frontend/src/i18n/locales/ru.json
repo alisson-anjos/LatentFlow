@@ -608,5 +608,7 @@
   "assistant.context_tokens": "Контекст (токены)",
   "assistant.context_auto": "Автоматически",
   "assistant.reply_tokens": "Максимальный ответ (токены)",
-  "assistant.context_server_note": "Задайте тот же размер там, где загружается модель (Ollama: num_ctx / OLLAMA_CONTEXT_LENGTH; LM Studio: Context Length). Здесь он определяет, сколько переписки отправляется."
+  "assistant.context_server_note": "Задайте тот же размер там, где загружается модель (Ollama: num_ctx / OLLAMA_CONTEXT_LENGTH; LM Studio: Context Length). Здесь он определяет, сколько переписки отправляется.",
+  "assistant.thinking": "Думать перед ответом",
+  "assistant.thinking_help": "Локальная модель сначала рассуждает: медленнее, но точнее работает с инструментами. Рассуждение не показывается."
 }

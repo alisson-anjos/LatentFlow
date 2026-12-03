@@ -94,3 +94,13 @@ def test_dotted_changes_and_unplaced_inserts_are_understood() -> None:
     made = asyncio.run(workflows._changed(graph, {}, [], False, insert=[{"id": "gray", "type": "image_grayscale"}],
                                           connect=[{"source": "ds_h3", "source_handle": "media", "target": "gray", "target_handle": "media"}]))
     assert any(n["id"] == "gray" for n in made["nodes"])
+
+
+def test_the_reasoning_of_a_thinking_model_is_not_the_reply() -> None:
+    from latentflow.assistant.providers.local import parse
+
+    reply = parse("<think>The person wants a gray reference. Use dataset_pair.</think>\nVou montar.\n```tool\n"
+                  "{\"name\": \"list_templates\", \"arguments\": {}}\n```")
+    assert reply.text == "Vou montar." and [c.name for c in reply.calls] == ["list_templates"]
+    assert parse("Vou montar.</think>Pronto.").text == "Pronto."  # a template that opens the block itself
+    assert parse("<think>still thinking when the limit came").text == ""

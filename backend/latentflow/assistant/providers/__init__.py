@@ -16,6 +16,7 @@ def make_provider(settings: dict[str, Any]) -> Provider:
     provider = _make(settings)
     provider.reply_tokens = int(settings.get("reply_tokens", 2048) or 2048)
     provider.context_tokens = int(settings.get("context_tokens", 0) or 0)
+    provider.thinking = bool(settings.get("thinking", False))
     return provider
 
 

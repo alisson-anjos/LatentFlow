@@ -28,6 +28,8 @@ _DEFAULTS: dict[str, Any] = {
     "context_tokens": 0,
     #: longest reply the model may write, in tokens
     "reply_tokens": 2048,
+    #: local transformers models think before answering (Qwen3.5 and similar): slower, fewer tool mistakes
+    "thinking": False,
 }
 
 

@@ -608,5 +608,7 @@
   "assistant.context_tokens": "上下文（tokens）",
   "assistant.context_auto": "自动",
   "assistant.reply_tokens": "最长回复（tokens）",
-  "assistant.context_server_note": "请在加载模型处设置相同的上下文长度（Ollama：num_ctx / OLLAMA_CONTEXT_LENGTH；LM Studio：加载时的 Context Length）。此处决定发送多少对话内容。"
+  "assistant.context_server_note": "请在加载模型处设置相同的上下文长度（Ollama：num_ctx / OLLAMA_CONTEXT_LENGTH；LM Studio：加载时的 Context Length）。此处决定发送多少对话内容。",
+  "assistant.thinking": "回答前先思考",
+  "assistant.thinking_help": "本地模型先推理：更慢，但更可靠地使用工具。推理过程不会显示。"
 }

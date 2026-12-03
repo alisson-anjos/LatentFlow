@@ -18,7 +18,7 @@ export function SettingsForm({ settings, save }: { settings: AssistantSettings; 
   const { t } = useI18n();
   const [error, setError] = useState<string | null>(null);
   const put = (updates: Parameters<Save>[0]) => { setError(null); save(updates).catch((e: Error) => setError(e.message)); };
-  const check = (key: 'enabled' | 'research' | 'vision' | 'hf_mcp', label: string, help?: string) => (
+  const check = (key: 'enabled' | 'research' | 'vision' | 'hf_mcp' | 'thinking', label: string, help?: string) => (
     <label className="flex items-start gap-2 cursor-pointer">
       <input type="checkbox" checked={Boolean(settings[key])} onChange={(e) => put({ [key]: e.target.checked })} className="mt-0.5 accent-indigo-500" />
       <span><span className="text-slate-200">{label}</span>{help && <span className="block text-slate-500">{help}</span>}</span>
@@ -74,6 +74,7 @@ export function SettingsForm({ settings, save }: { settings: AssistantSettings; 
         </select>
         {settings.approval === 'all' && <span className="block text-amber-200">{t('assistant.approval_all_warning')}</span>}
       </label>
+      {settings.provider === 'local_transformers' && check('thinking', t('assistant.thinking'), t('assistant.thinking_help'))}
       {check('vision', t('assistant.vision'), t('assistant.vision_help'))}
       <McpServersPanel onHfMcpChange={(enabled) => put({ hf_mcp: enabled })} />
       {check('research', t('assistant.research'), t('assistant.research_help'))}

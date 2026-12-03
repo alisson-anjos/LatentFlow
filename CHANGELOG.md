@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Assistant: 'Think before answering' for local transformers models (Qwen3.5 thinking mode). The reasoning gets its own token room and is never shown or kept in the reply.
+
 ## [1.0.13] - 2026-12-03
 
 ### Fixed

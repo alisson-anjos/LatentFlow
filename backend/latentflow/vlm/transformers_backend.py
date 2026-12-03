@@ -23,7 +23,8 @@ class TransformersModel:
             torch_dtype=torch.bfloat16 if self.device.type == "cuda" else torch.float32,
         ).to(self.device).eval()
 
-    def generate(self, pictures, text: str, system: str = "", *, max_new_tokens: int = 320, max_pixels=None) -> str:
+    def generate(self, pictures, text: str, system: str = "", *, max_new_tokens: int = 320, max_pixels=None,
+                 thinking: bool = False) -> str:
         import torch
         import math
 
@@ -40,7 +41,7 @@ class TransformersModel:
                    if self.vision else text)
         messages.append({"role": "user", "content": content})
         inputs = self.processor.apply_chat_template(
-            messages, tokenize=True, add_generation_prompt=True, return_dict=True, return_tensors="pt", enable_thinking=False,
+            messages, tokenize=True, add_generation_prompt=True, return_dict=True, return_tensors="pt", enable_thinking=thinking,
         ).to(self.device)
         # stop at the end of the model's own turn: chat models otherwise go on writing the next turns themselves
         tokenizer = getattr(self.processor, "tokenizer", self.processor)
