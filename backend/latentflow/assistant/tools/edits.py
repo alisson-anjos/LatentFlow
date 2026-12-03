@@ -119,6 +119,9 @@ def rewire(graph: dict[str, Any], add_nodes: list[dict[str, Any]], connect: list
 
     def port(wire: dict[str, Any], side: str) -> tuple[str, str]:
         node_id, handle = str(wire.get(side, "")), str(wire.get(f"{side}_handle") or "")
+        if node_id not in by_id:  # a node type names its only node of that type
+            of_type = [i for i, n in by_id.items() if n["type"] == node_id]
+            node_id = of_type[0] if len(of_type) == 1 else node_id
         node = by_id.get(node_id)
         if node is None:
             raise RuntimeError(f"No node '{node_id}'. Nodes: " + ", ".join(f"{i} ({n['type']})" for i, n in by_id.items()))

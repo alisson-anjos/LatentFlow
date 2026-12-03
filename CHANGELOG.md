@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.14] - 2026-12-03
+
+### Fixed
+- Assistant: a wire may name a node by its type when it is the only one; the graph check warns when a Pair Builder feeds nothing (its pairs would be unused); the recipe keeps a made reference on a side branch, so the targets are not changed by mistake.
+
 ### Added
 - File manager: From URL. The server downloads a direct link (a .zip is unpacked beside itself) or a Hugging Face dataset or model repository (hf:user/name) into the open folder. It goes on when the page reloads or the browser closes, and shows in the top progress bar.
 

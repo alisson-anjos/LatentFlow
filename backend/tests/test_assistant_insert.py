@@ -104,3 +104,24 @@ def test_the_reasoning_of_a_thinking_model_is_not_the_reply() -> None:
     assert reply.text == "Vou montar." and [c.name for c in reply.calls] == ["list_templates"]
     assert parse("Vou montar.</think>Pronto.").text == "Pronto."  # a template that opens the block itself
     assert parse("<think>still thinking when the limit came").text == ""
+
+
+def test_a_wire_may_name_a_node_by_its_type_when_it_is_the_only_one() -> None:
+    from latentflow.assistant.tools.edits import rewire
+
+    out = rewire(_graph(), [{"type": "image_grayscale"}],
+                 [{"source": "dataset_loader", "source_handle": "media", "target": "image_grayscale", "target_handle": "media"}], [])
+    assert ("ds_h3", "image_grayscale_1") in {(e["source"], e["target"]) for e in out["edges"]}
+
+
+def test_an_unused_pair_builder_is_reported() -> None:
+    from latentflow.core.compiler import GraphCompiler
+    from latentflow.core.types import GraphPayload
+    from latentflow.assistant.tools.edits import rewire
+
+    graph = rewire(_graph(), [{"id": "gray", "type": "image_grayscale"}, {"id": "pair", "type": "dataset_pair"}],
+                   [{"source": "ds_h3", "source_handle": "media", "target": "pair", "target_handle": "media"},
+                    {"source": "ds_h3", "source_handle": "media", "target": "gray", "target_handle": "media"},
+                    {"source": "gray", "source_handle": "media", "target": "pair", "target_handle": "guide"}], [])
+    result = GraphCompiler.validate(GraphPayload(**graph))
+    assert any(i.code == "pairs_unused" for i in result.issues)

@@ -29,6 +29,9 @@
   disconnect the loader's media wire into the next data node, and connect: loader.media -> pair.media,
   loader.media -> ref_op.media, ref_op.media -> pair.guide, pair.media -> the node the loader fed before. The pair
   carries each target with its made reference (same file name). No extra folder is needed.
+  The operation sits on a side branch only: never insert it on the loader -> augment wire, or the targets themselves
+  change (a gray reference would make the model learn gray pictures). After placing it, read the result: the pair
+  must feed the next node and the loader must not feed that node directly any more.
 - Noise, blur or another change on the training pictures themselves: insert the operation after the loader.
 - A different adapter (LoKr, LoHa, DoRA, OFT): change lora_adapter.adapter_type; get_node_type lists them with what
   they do. tensor_adapter is unrelated: it reshapes latents between models.

@@ -327,6 +327,15 @@ class GraphCompiler:
                         )
                     )
 
+        # 3b. Pairs and references that go nowhere: the training would quietly not use them
+        feeds = {e.source for e in graph.edges}
+        for node in graph.nodes:
+            if node.type == "dataset_pair" and node.id not in feeds:
+                issues.append(ValidationIssue(
+                    level="warning", node_id=node.id, code="pairs_unused",
+                    message="The Pair Builder's output is not connected, so the training does not use its pairs. "
+                            "Wire its Target output to the node the targets went to (Augment or the VAE Encoder)."))
+
         # 4. Topological sort (detect cycles)
         queue = deque([nid for nid, deg in in_degree.items() if deg == 0])
         order: list[str] = []

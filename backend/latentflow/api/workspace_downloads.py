@@ -86,6 +86,7 @@ async def _fetch_repo(job: dict[str, Any], kind: str, repo: str, folder: Path) -
     watcher = asyncio.get_running_loop().run_in_executor(None, progress)
     await asyncio.to_thread(snapshot_download, repo, repo_type=repo_type, local_dir=target)
     job["result"] = str(target)
+    job["sent"] = max(job["total"], sum(f.stat().st_size for f in target.rglob("*") if f.is_file()))
     job["status"] = "done"
     await watcher
 
