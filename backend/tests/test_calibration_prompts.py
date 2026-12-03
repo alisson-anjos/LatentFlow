@@ -26,3 +26,12 @@ def test_a_configured_source_never_falls_back_silently(tmp_path: Path) -> None:
 
 def test_samples_cover_the_whole_list() -> None:
     assert spread([str(i) for i in range(100)], 4) == ["0", "25", "50", "75"]
+
+
+def test_repeated_captions_cannot_count_as_distinct_calibration_prompts(tmp_path: Path) -> None:
+    prompt_file = tmp_path / "captions.txt"
+    prompt_file.write_text("same caption\n same caption \n\n")
+    with pytest.raises(RuntimeError, match="two distinct prompts"):
+        load_calibration_prompts({"source_uri": str(prompt_file)}, 10, FALLBACK)
+    prompt_file.write_text("first\n first \nsecond\nfirst\n")
+    assert load_calibration_prompts({"source_uri": str(prompt_file)}, 2, FALLBACK)[0] == ["first", "second"]

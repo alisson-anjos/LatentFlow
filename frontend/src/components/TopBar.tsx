@@ -18,7 +18,7 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import type { LiveSystemStats } from '../types/graph';
 import {
@@ -106,6 +106,17 @@ export function TopBar({
 }: TopBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { t } = useI18n();
+  const [version, setVersion] = useState('');
+  useEffect(() => {
+    const request = new AbortController();
+    fetch('/api/health', { signal: request.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((health) => {
+        if (typeof health?.version === 'string') setVersion(health.version.trim());
+      })
+      .catch(() => {});
+    return () => request.abort();
+  }, []);
 
   return (
     <header className="relative h-14 shrink-0 px-2.5 sm:px-4 bg-[#0d111a]/95 border-b border-slate-800/80 flex items-center justify-between gap-2 z-40 min-w-0">
@@ -120,9 +131,11 @@ export function TopBar({
         <div className="hidden xl:block">
           <div className="flex items-center gap-2">
             <span className="text-sm font-bold tracking-tight text-white">LatentFlow</span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">
-              v0.3
-            </span>
+            {version && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">
+                {version.startsWith('v') ? version : `v${version}`}
+              </span>
+            )}
           </div>
           <div className="text-[10px] text-slate-400">{t('app.subtitle')}</div>
         </div>

@@ -44,6 +44,11 @@ def _from_lines(lines: Iterable[str]) -> list[str]:
     return [_first_text(json.loads(line)) for line in lines if line.strip()]
 
 
+def _unique_prompts(values: Iterable[str]) -> list[str]:
+    cleaned = (value.strip() for value in values)
+    return list(dict.fromkeys(value for value in cleaned if value))
+
+
 def from_file(path: Path) -> list[str]:
     suffix = path.suffix.lower()
     if suffix == ".parquet":
@@ -72,7 +77,7 @@ def from_hub(repo: str, split: str) -> list[str]:
     for name in files[:20]:
         from huggingface_hub import hf_hub_download
 
-        found = [p for p in from_file(Path(hf_hub_download(repo, name, repo_type="dataset", token=hf_token()))) if p]
+        found = _unique_prompts(from_file(Path(hf_hub_download(repo, name, repo_type="dataset", token=hf_token()))))
         if len(found) >= 2:
             return found
     return []
@@ -95,7 +100,7 @@ def load_calibration_prompts(ds_params: dict[str, Any], max_prompts: int, fallba
         else:
             raise RuntimeError(f"Calibration prompts not found: {path}")
         origin = str(path)
-    found = [p.strip() for p in found if p.strip()]
+    found = _unique_prompts(found)
     if len(found) < 2:
-        raise RuntimeError(f"No calibration prompts could be read from '{source}'.")
+        raise RuntimeError(f"Calibration requires at least two distinct prompts in '{source}'.")
     return spread(found, max_prompts), origin
