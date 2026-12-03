@@ -19,6 +19,8 @@ dependencies = [
     "huggingface_hub>=0.24",
     "pyarrow>=15.0",
     "tokenizers>=0.20",
+    # older brotli breaks Hugging Face downloads under urllib3 2 ("process() takes no keyword arguments")
+    "brotli>=1.1",
 ]
 
 [project.optional-dependencies]
