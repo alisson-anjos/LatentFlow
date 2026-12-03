@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.7]
+
+### Changed
+- Built-in workflows start with batch size and gradient accumulation set to one.
+- Studio Settings has a dedicated Assistant tab. Plato's Key's Dataset Loader distinguishes text calibration from the text and image inputs used by PK-LoRA Vision.
+
+### Fixed
+- The documentation captures the correct node in each screenshot, with static artwork and room for the connectors.
+- The backend package and health endpoint report the same release version.
+
 ## [1.0.6]
 
 ### Fixed
