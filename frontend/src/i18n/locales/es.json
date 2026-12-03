@@ -1,4 +1,7 @@
 {
+  "node.preview_open": "Abrir vista previa",
+  "node.preview_target_short": "Objetivo",
+  "node.preview_input": "Entrada {number}",
   "templates.full_description": "Descripción completa",
   "history.title": "Historial del nodo",
   "history.clear": "Borrar todo",

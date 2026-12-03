@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
+import { DatasetPreview } from './DatasetPreview';
 import type { FlowNodeData } from '../types/graph';
 import { useI18n } from '../i18n';
 import { NodeArtwork } from './NodeArtwork';
@@ -525,135 +526,10 @@ export function CustomNode({ id, data, selected }: NodeProps) {
             </button>
           )}
 
-          {spec.type === 'dataset_loader' && (targetImage || nodeMetric?.preview_image || nodeMetric?.guide_image || (nodeMetric?.guide_items?.length ?? 0) > 0) && (() => {
-            const previewMode = String(params.preview_mode || 'side_by_side');
-            const tgtImg = nodeMetric?.preview_image || targetImage;
-            const guideList =
-              nodeMetric?.guide_items && nodeMetric.guide_items.length > 0
-                ? nodeMetric.guide_items
-                : nodeMetric?.guide_image
-                  ? [{ label: 'REF 1', kind: 'image' as const, src: nodeMetric.guide_image }]
-                  : [];
-            const hasGuides = guideList.length > 0;
-            const multiGuide = guideList.length > 1;
-            const modes: { id: string; label: string }[] = [
-              { id: 'side_by_side', label: 'Both' },
-              { id: 'target_only', label: 'Target' },
-              { id: 'guide_only', label: multiGuide ? `Refs(${guideList.length})` : 'Guide' },
-              { id: 'off', label: 'Off' },
-            ];
-            return (
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[9px] font-mono uppercase tracking-wider text-slate-400">Preview</span>
-                  <div className="nodrag flex items-center gap-0.5 bg-slate-950/90 p-0.5 rounded-md border border-slate-800">
-                    {modes.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          nodeData.onParamChange?.(id, 'preview_mode', m.id);
-                        }}
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono cursor-pointer transition-colors ${
-                          previewMode === m.id
-                            ? 'bg-sky-500/25 text-sky-200 font-semibold'
-                            : 'text-slate-500 hover:text-slate-300'
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {previewMode !== 'off' && (
-                  <div className="rounded-lg bg-[#070a12] border border-sky-500/30 p-1 space-y-1 overflow-hidden">
-                    {/* Single guide + Target: side-by-side 2-col; Multi-ref (2..9+): Target on top + scrollable compact ref strip */}
-                    {previewMode === 'side_by_side' && hasGuides && !multiGuide && tgtImg ? (
-                      <div className="grid grid-cols-2 gap-1">
-                        <div className="relative flex items-center justify-center bg-slate-950/70 rounded overflow-hidden">
-                          <span className="absolute top-0.5 left-0.5 px-1 rounded bg-black/75 text-[8px] font-mono text-sky-300">
-                            {guideList[0].kind === 'video' ? '🎬 VID' : guideList[0].kind === 'audio' ? '🎵 AUD' : 'GUIDE'}
-                          </span>
-                          {guideList[0].kind === 'audio' ? (
-                            <div className="h-24 w-full flex flex-col items-center justify-center text-[9px] font-mono text-sky-300 px-1 text-center">
-                              <span>🎵 Audio Ref</span>
-                              <span className="text-slate-400">{guideList[0].duration || guideList[0].label}</span>
-                            </div>
-                          ) : (
-                            guideList[0].src && (
-                              <img
-                                src={guideList[0].src}
-                                alt={guideList[0].label}
-                                draggable={false}
-                                className="w-full max-h-28 object-contain rounded select-none pointer-events-none"
-                              />
-                            )
-                          )}
-                        </div>
-                        <div className="relative flex items-center justify-center bg-slate-950/70 rounded overflow-hidden">
-                          <span className="absolute top-0.5 left-0.5 px-1 rounded bg-black/75 text-[8px] font-mono text-emerald-300">
-                            TARGET
-                          </span>
-                          <img
-                            src={tgtImg}
-                            alt="Target"
-                            draggable={false}
-                            className="w-full max-h-28 object-contain rounded select-none pointer-events-none"
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {(previewMode === 'target_only' || previewMode === 'side_by_side') && tgtImg && (
-                          <div className="relative flex items-center justify-center bg-slate-950/70 rounded overflow-hidden">
-                            <span className="absolute top-0.5 left-0.5 px-1 rounded bg-black/75 text-[8px] font-mono text-emerald-300">
-                              TARGET
-                            </span>
-                            <img
-                              src={tgtImg}
-                              alt="Target"
-                              draggable={false}
-                              className="w-full max-h-28 object-contain rounded select-none pointer-events-none"
-                            />
-                          </div>
-                        )}
-                        {(previewMode === 'guide_only' || (previewMode === 'side_by_side' && multiGuide)) && hasGuides && (
-                          <div className="nodrag flex items-center gap-1 overflow-x-auto pb-0.5">
-                            {guideList.slice(0, 12).map((g, gi) => (
-                              <div
-                                key={`${g.label}-${gi}`}
-                                className="relative shrink-0 w-14 h-14 rounded bg-slate-950/90 border border-slate-800 flex items-center justify-center overflow-hidden"
-                                title={`${g.label} (${g.kind})`}
-                              >
-                                <span className="absolute top-0.5 left-0.5 px-0.5 rounded bg-black/75 text-[7px] font-mono text-sky-300">
-                                  {g.kind === 'video' ? `🎬${gi + 1}` : g.kind === 'audio' ? `🎵${gi + 1}` : `R${gi + 1}`}
-                                </span>
-                                {g.kind === 'audio' ? (
-                                  <span className="text-[8px] font-mono text-sky-300 px-1 text-center truncate">
-                                    {g.duration || 'AUD'}
-                                  </span>
-                                ) : g.src ? (
-                                  <img
-                                    src={g.src}
-                                    alt={g.label}
-                                    draggable={false}
-                                    className="w-full h-full object-cover select-none pointer-events-none"
-                                  />
-                                ) : (
-                                  <span className="text-[8px] font-mono text-slate-500">{g.label}</span>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          {spec.type === 'dataset_loader' && (
+            <DatasetPreview metric={nodeMetric} target={nodeMetric?.preview_image || targetImage}
+              mode={String(params.preview_mode || 'side_by_side')} />
+          )}
 
           {spec.type === 'load_image' && (() => {
             const rawImg = String(params.image_path || '').trim();

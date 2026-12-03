@@ -18,6 +18,7 @@ import { AlignmentPlot } from './AlignmentPlot';
 import { ArtifactMedia } from './ArtifactMedia';
 import { StepSamples } from './StepSamples';
 import { ErrorFix } from './ErrorFix';
+import { DatasetPreview } from './DatasetPreview';
 import type { LogEntry, NodeMetricSnapshot, SamplePreview, StepMetric } from '../types/graph';
 
 interface TelemetryDockProps {
@@ -1452,7 +1453,9 @@ export function TelemetryDock({
                           </span>
                         </div>
                       )}
-                      {selectedSnap.preview_image && (
+                      {selectedSnap.guide_items?.length || selectedSnap.guide_image ? (
+                        <DatasetPreview metric={selectedSnap} />
+                      ) : selectedSnap.preview_image && (
                         <img
                           src={selectedSnap.preview_image}
                           alt={nodeLabels[selectedNodeId] || selectedNodeId}

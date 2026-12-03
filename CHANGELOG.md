@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.5]
+
+### Fixed
+- Dataset Loader and live telemetry show all paired Inputs for the current target. Compact labels reveal file names on hover, and the preview dialog compares the target and Inputs side by side.
+
 ## [1.0.4] - 2026-12-03
 
 ### Fixed

@@ -1,4 +1,7 @@
 {
+  "node.preview_open": "Abrir prévia",
+  "node.preview_target_short": "Alvo",
+  "node.preview_input": "Entrada {number}",
   "templates.full_description": "Descrição completa",
   "history.title": "Histórico do nó",
   "history.clear": "Apagar tudo",

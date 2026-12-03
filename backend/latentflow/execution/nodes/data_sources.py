@@ -14,7 +14,8 @@ from latentflow.engine.data_pipeline import Item, items_from_files
 from latentflow.engine.dataset_sources import prepare_dataset_params, read_captions
 from latentflow.engine.guides import find_guides, guide_folders
 from latentflow.engine.dataset_stream import IMAGE_EXTS, VIDEO_EXTS, resolve_dataset_selection
-from latentflow.execution.core import ExecutionContext, NodeResult, executor, image_data_url, in_thread
+from latentflow.engine.media import still_image
+from latentflow.execution.core import ExecutionContext, NodeResult, executor, image_data_url, input_previews, in_thread
 
 
 def _stream_result(items: list[Item], label: str, value: str, **details: Any) -> NodeResult:
@@ -71,6 +72,13 @@ async def dataset_loader(node: GraphNode, inputs: dict[str, Any], ctx: Execution
     result.values["guide"] = items if items[0].guides else []
     if items[0].guides:
         result.details["guides_per_item"] = len(items[0].guides)
+        if node.params.get("preview_mode") != "off":
+            result.preview_inputs = await in_thread(input_previews, items[0].guides)
+            if items[0].path.suffix.lower() in VIDEO_EXTS:
+                try:
+                    result.preview = await in_thread(lambda: image_data_url(still_image(items[0].path)))
+                except Exception:
+                    pass
     return result
 
 

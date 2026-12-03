@@ -134,6 +134,8 @@ export interface NodeMetricSnapshot {
     kind: 'image' | 'video' | 'audio';
     src?: string | null;
     duration?: string;
+    filename?: string;
+    folder?: string;
   }[];
   detail?: string;
   details: Record<string, unknown>;

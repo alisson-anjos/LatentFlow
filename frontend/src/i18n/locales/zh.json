@@ -1,4 +1,7 @@
 {
+  "node.preview_open": "打开预览",
+  "node.preview_target_short": "目标",
+  "node.preview_input": "输入 {number}",
   "templates.full_description": "完整说明",
   "history.title": "节点历史",
   "history.clear": "全部清除",

@@ -1,4 +1,7 @@
 {
+  "node.preview_open": "Open preview",
+  "node.preview_target_short": "Target",
+  "node.preview_input": "Input {number}",
   "templates.full_description": "Full description",
   "history.title": "Node history",
   "history.clear": "Clear all",

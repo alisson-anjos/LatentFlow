@@ -6,6 +6,11 @@ The Dataset Loader asks four things, in order, in its **Training data** panel: w
 which folders play which part, and where the captions come from. Everything it sets is an ordinary setting of the
 node, so "Show these as plain settings" shows the same values.
 
+The Dataset Loader card lists the target and its matching Inputs in folder order. Hover over a label
+to see its file name, or select **Open preview** to compare the media side by side. During training,
+the card updates to the current item. The dialog shows image thumbnails, still frames for video,
+and file names for audio.
+
 ## What you train
 
 | Task | Target folder | Extra folders | Models |

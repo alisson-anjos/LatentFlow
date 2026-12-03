@@ -1,4 +1,7 @@
 {
+  "node.preview_open": "Открыть предпросмотр",
+  "node.preview_target_short": "Цель",
+  "node.preview_input": "Вход {number}",
   "templates.full_description": "Полное описание",
   "history.title": "История узла",
   "history.clear": "Удалить всё",

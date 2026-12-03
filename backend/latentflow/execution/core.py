@@ -20,6 +20,23 @@ from PIL import Image
 
 from latentflow.core.types import CompiledPlan, GraphNode
 from latentflow.engine.data_pipeline import Item
+from latentflow.engine.media import media_kind, still_image
+
+
+def input_previews(paths: tuple[Path, ...]) -> list[dict[str, str]]:
+    entries = []
+    for index, path in enumerate(paths, 1):
+        kind = media_kind(path)
+        src = ""
+        if kind in ("image", "video"):
+            try:
+                src = image_data_url(still_image(path), 240)
+            except Exception:
+                # Preview decoding must not prevent the workflow from loading.
+                pass
+        entries.append({"label": f"Input {index}", "kind": kind, "src": src,
+                        "filename": path.name, "folder": path.parent.name})
+    return entries
 
 
 @dataclass
@@ -31,11 +48,15 @@ class NodeResult:
     value: str = "done"
     preview: str | None = None  # data URL
     details: dict[str, Any] = field(default_factory=dict)
+    #: pictures shown beside the preview, such as the references of the first dataset item
+    preview_inputs: list[dict[str, str]] = field(default_factory=list)
 
     def snapshot(self) -> dict[str, Any]:
         out: dict[str, Any] = {"primary_label": self.label, "primary_value": self.value[:80], "details": self.details}
         if self.preview:
             out["preview_image"] = self.preview
+        if self.preview_inputs:
+            out["guide_items"] = self.preview_inputs
         return out
 
 

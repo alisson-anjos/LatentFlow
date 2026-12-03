@@ -29,7 +29,7 @@ from latentflow.engine.dataset_stream import IMAGE_EXTS
 from latentflow.engine.video import load_clip
 from latentflow.engine.optimizers import build_optimizer
 from latentflow.execution import ExecutionContext
-from latentflow.execution.core import image_data_url, in_thread
+from latentflow.execution.core import image_data_url, input_previews, in_thread
 from latentflow.execution.live import LiveGraph
 from latentflow.training.aux_losses import StepView, build_aux_stack
 from latentflow.training.backends.base import TrainingBackend
@@ -150,6 +150,7 @@ class TrainingRun:
                 self.infos.append(SampleInfo(
                     name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(picture, 320),
                     latent_shape=str(list(latent.shape)), text_shape=str(list(conditioning["embeds"].shape)),
+                    guide_items=tuple(input_previews(item.guides)),
                     reference_shapes=tuple(f"{'guide' if 'guide' in r else 'reference'} {list(r['video'].shape)}"
                                            for r in references if r.get("video") is not None)))
                 report.report("caching", "Encoding clips, sound and captions", 100.0 * index / len(items), f"{index}/{len(items)}")
@@ -182,6 +183,9 @@ class TrainingRun:
                 name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(image, 320),
                 latent_shape=str(list(latent.shape)), text_shape=str(list(seen[key]["embeds"].shape)),
                 guide_thumbnail=image_data_url(guides[0], 320) if guides else None,
+                guide_items=tuple({"label": f"Input {i}", "kind": "image", "src": image_data_url(g, 240),
+                                   "filename": path.name, "folder": path.parent.name}
+                                  for i, (path, g) in enumerate(zip(item.guides, guides), 1)),
                 reference_shapes=tuple(str(list(r.shape)) for r in references)))
             report.report("caching", "Encoding latents and captions", 100.0 * index / len(items), f"{index}/{len(items)}")
         # validation edits: the node's control images, otherwise the guides of the first training pair

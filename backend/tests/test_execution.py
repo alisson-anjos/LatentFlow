@@ -5,6 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
+import latentflow.nodes  # noqa: F401
 from latentflow.core import GraphCompiler, GraphEdge, GraphNode, GraphPayload, NodeRegistry
 from latentflow.execution import ExecutionContext, execute_graph, implemented_node_types
 from latentflow.engine.image_quality import psnr, ssim
@@ -67,6 +68,19 @@ def test_data_preview_exposes_every_item(tmp_path: Path) -> None:
     gallery = results["p"].details["gallery"]
     assert [e["caption"] for e in gallery] == [f"caption {i}" for i in range(7)]
     assert results["p"].details["total"] == 7
+
+
+def test_dataset_loader_preview_keeps_target_and_inputs_in_order(tmp_path: Path) -> None:
+    for folder, color in [(tmp_path, "red"), (tmp_path / "ref_1", "blue"), (tmp_path / "ref_2", "green")]:
+        folder.mkdir(exist_ok=True)
+        Image.new("RGB", (32, 32), color).save(folder / "sample.png")
+    node = GraphNode(id="ds", type="dataset_loader", params={
+        "source_uri": str(tmp_path), "guide_mode": "multi_control_folders",
+    })
+    snapshot = _run(tmp_path, [node], [])["ds"].snapshot()
+    inputs = snapshot["guide_items"]
+    assert [entry["label"] for entry in inputs] == ["Input 1", "Input 2"]
+    assert len({snapshot["preview_image"], *(entry["src"] for entry in inputs)}) == 3
 
 
 def test_runtime_nodes_do_real_work(tmp_path: Path) -> None:

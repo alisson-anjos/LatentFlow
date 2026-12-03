@@ -32,7 +32,8 @@ def test_two_gpu_gradient_reduction_matches_serial_and_broadcast(monkeypatch):
     monkeypatch.setattr(torch, "randn_like", lambda tensor: torch.zeros_like(tensor))
     primary = TinyBackend({}, torch.device("cuda:0"))
     primary.load_transformer(False)
-    config = SimpleNamespace(gradient_checkpointing=False, lora={}, grad_accum=2, batch_size=1, preview_x0=False)
+    config = SimpleNamespace(gradient_checkpointing=False, lora={}, grad_accum=2, batch_size=1,
+                             preview_x0=False, snr_gamma=0.0)
     parallel = NativeDataParallel(primary, 2, config)
     try:
         samples = [(torch.full((1, 4), value), {}, []) for value in (1., 2., 3., 4.)]

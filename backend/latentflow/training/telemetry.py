@@ -21,6 +21,7 @@ class SampleInfo:
     text_shape: str
     guide_thumbnail: str | None = None
     reference_shapes: tuple[str, ...] = ()
+    guide_items: tuple[dict[str, str], ...] = ()
 
 
 def gpu_state() -> dict[str, float]:
@@ -54,16 +55,18 @@ def node_cards(
         spent = round(stage_ms.get(node_id, 0.0), 1)
         if kind in ("dataset_loader", "load_image", "dataset_augment", "bucket_planner"):
             cards[node_id] = card(node_id, "Training on", sample.name, "step_ms", spent, preview_image=sample.thumbnail,
-                                  guide_image=sample.guide_thumbnail,
-                                  details={"caption": sample.caption or "(empty)", "images": images})
+                                  guide_image=sample.guide_thumbnail, guide_items=list(sample.guide_items),
+                                  details={"caption": sample.caption or "(empty)", "images": images, "current_file": sample.name})
         elif kind == "text_encoder":
             cards[node_id] = card(node_id, "Caption", (sample.caption or "(empty)")[:60], "tokens",
                                   float(len(sample.caption.split())), details={"caption": sample.caption, "embeddings": sample.text_shape})
         elif kind in ("vae_encoder", "latent_cache"):
             refs = sample.reference_shapes
             value = f"{sample.latent_shape} + {len(refs)} ref" if refs else sample.latent_shape
-            cards[node_id] = card(node_id, "Latent", value, "step_ms", spent, guide_image=sample.guide_thumbnail,
-                                  details={"cached": True, **{f"reference {i}": shape for i, shape in enumerate(refs, start=1)}})
+            cards[node_id] = card(node_id, "Latent", value, "step_ms", spent, preview_image=sample.thumbnail,
+                                  guide_items=list(sample.guide_items), guide_image=sample.guide_thumbnail,
+                                  details={"cached": True, "current_file": sample.name,
+                                           **{f"reference {i}": shape for i, shape in enumerate(refs, start=1)}})
         elif kind == "dit_model":
             cards[node_id] = card(node_id, "Forward + backward", f"{spent:.0f} ms", "step_ms", spent, vram_mb=vram_mb,
                                   load_ms=round(load_ms, 1), details={"peak_vram_mb": vram_mb})
