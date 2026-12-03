@@ -73,7 +73,7 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 | Plato's Key calibration between Qwen3 / Qwen3-VL encoders | Experimental |
 | Google Drive datasets | Not implemented |
 
-**Documentation:** [docs/INDEX.md](docs/INDEX.md) · [Multi-GPU Guide](docs/MULTI_GPU.md) · [Node reference](docs/NODES.md) · [Native models](docs/NATIVE_MODELS.md) · [Assistant](docs/ASSISTANT.md) · [custom_modules/](custom_modules/README.md) · [MCP Server](docs/MCP_SERVER.md) · [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](ROADMAP.md)
+**Documentation:** [docs/INDEX.md](docs/INDEX.md) · [Multi-GPU Guide](docs/MULTI_GPU.md) · [Node reference](docs/NODES.md) · [Native models](docs/NATIVE_MODELS.md) · [Preparing data](docs/DATASETS.md) · [Assistant](docs/ASSISTANT.md) · [custom_modules/](custom_modules/README.md) · [MCP Server](docs/MCP_SERVER.md) · [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](ROADMAP.md)
 
 ---
 
@@ -87,6 +87,8 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 - **Workspace file manager:** browse, edit captions, chunked uploads with auto-unzip; inspect the tensors and metadata of `.safetensors`, GGUF, ONNX, PyTorch and NumPy files; see and delete downloaded models.
 - **Model tools:** quantize or convert a model (ComfyUI int8, fp8, bf16, fp16), extract a LoRA from two models, merge a LoRA into its base, lower a LoRA's rank.
 - **Low memory training:** FLUX.2 Klein 4B templates for 12, 8 and 6 GB cards.
+- **Training data panel:** pick the task (T2I, edit, T2V, FL2V, R2V, V2V, A2V), the target and reference folders and the captions in the Dataset Loader; mixed image and video datasets are detected ([guide](docs/DATASETS.md)).
+- **LyCORIS adapters:** LoHa, LoKr, GLoRA, OFT and full difference besides LoRA and DoRA, saved in layouts ComfyUI loads.
 - **In-app assistant:** a draggable chat that builds and explains workflows, finds your data, reads errors and can research papers; you approve what it changes ([guide](docs/ASSISTANT.md)).
 - **Training conveniences:** resume or warm start, saved workflows with one-click `.json` export, live Engine Console auto-scroll, a latent and embedding cache reused between runs, and local ComfyUI model files used instead of downloading ([how](docs/NATIVE_MODELS.md)).
 - **MCP server:** let an AI agent inspect, build, validate and push workflows to your canvas.
