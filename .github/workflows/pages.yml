@@ -41,8 +41,9 @@ jobs:
       - name: Install lightweight schema deps & regenerate docs_data.json
         run: |
           # the node registry imports the whole package: the CPU build of torch is enough to read it
-          pip install -q pydantic pillow numpy
+          # the generator reads the node registry, templates and model plugins: the backend and the CPU build of torch
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q safetensors ./backend
           python scripts/build_docs_site.py
 
       - name: Configure Pages
