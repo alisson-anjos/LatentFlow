@@ -453,11 +453,11 @@ class TrainingManager:
 
     def request_save_checkpoint(self, tab_id: str | None = None) -> list[str]:
         """Signal active run(s) to save a manual checkpoint immediately after the current step."""
-        targets = (
-            [self._sessions[tab_id]]
-            if (tab_id and tab_id in self._sessions)
-            else list(self._sessions.values())
-        )
+        if tab_id is not None:
+            session = self._sessions.get(tab_id)
+            targets = [session] if session else []
+        else:
+            targets = list(self._sessions.values())
         signaled: list[str] = []
         for sess in targets:
             if sess.status == "running":

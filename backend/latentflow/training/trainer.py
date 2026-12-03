@@ -243,6 +243,10 @@ class TrainingRun:
             await self.log(f"[Sample] step {step}: {prompt[:80]}")
 
     async def _checkpoint(self, step: int, final: bool) -> Path:
+        manual = self.session.save_now_event.is_set()
+        # A request arriving during the write belongs to the next safe point.
+        if manual:
+            self.session.save_now_event.clear()
         self.stages.enter("checkpoint", step)
         suffix = "" if final else f"_step{step:06d}"
         path = self.config.output_dir / f"{self.config.output_name}{suffix}.safetensors"
@@ -255,9 +259,16 @@ class TrainingRun:
             state = path.parent / "latest_optimizer_state.pt"
             await in_thread(torch.save, {"step": step, "optimizer_state_dict": self.optimizer.state_dict()}, state)
         await self.log(f"[Checkpoint] LoRA saved ({path.stat().st_size / 1024**2:.1f} MB) -> {path}")
+        if manual:
+            await self.log(f"[Checkpoint] Manual save completed at step {step}.")
         await self.sync.sync_checkpoint(path, is_final=final)
         await self.alerts.evaluate("checkpoint", step=step, max_steps=self.config.steps, checkpoint_path=str(path))
         return path
+
+    async def _checkpoint_after_step(self, step: int) -> None:
+        scheduled = self.config.save_every and step % self.config.save_every == 0
+        if step < self.config.steps and (scheduled or self.session.save_now_event.is_set()):
+            await self._checkpoint(step, final=False)
 
     # --- loop ----------------------------------------------------------------------
     async def run(self) -> None:
@@ -560,12 +571,11 @@ class TrainingRun:
             sample = self.infos[latest["sample"]]
             await self._report_step(step, loss_value, grad_norm, current, (time.perf_counter() - started) * 1000.0, len(items),
                                     latest.get("blocks"), sample, step_samples(self.infos, latest.pop("used", [])), latest.get("terms") or {})
+            await self._checkpoint_after_step(step)
             if config.preview_x0 and config.preview_every and step % config.preview_every == 0:
                 await self._preview_x0(step, latest["x0"], sample)
             if prompts and config.sample_every and step % config.sample_every == 0 and step < config.steps:
                 await self._sample(step, prompts, conditioning, negative)
-            if config.save_every and step % config.save_every == 0 and step < config.steps:
-                await self._checkpoint(step, final=False)
 
         self.tracker.close()
         if rl:
