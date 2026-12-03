@@ -1,4 +1,7 @@
 {
+  "Input A": "Вход A",
+  "Input B": "Вход B",
+  "Merged Items": "Объединённые элементы",
   "Accelerated Compute": "Ускоренные вычисления",
   "Adapted Conditioning": "Адаптированный Cond.",
   "Adapted Latent": "Адаптированный латент",

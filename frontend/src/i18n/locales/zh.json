@@ -1,4 +1,6 @@
 {
+  "canvas.input_occupied": "此输入已连接一条线。请先断开它，或使用合并信号节点。",
+  "issue.input_already_connected": "输入 {port} 已连接一条线。请断开它，或使用合并信号节点。",
   "issue.dataset_prompts_missing": "数据集加载器：{path} 必须是提示词文件或含有 .txt 提示词的目录。",
   "layout.calibration": "校准模式",
   "layout.calibration_text": "仅文本",

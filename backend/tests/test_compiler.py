@@ -17,6 +17,25 @@ from latentflow.core import (
 from latentflow.models import ModelRegistry
 
 
+def test_one_wire_per_input_but_outputs_can_fan_out():
+    nodes = [
+        GraphNode(id="a", type="load_text"),
+        GraphNode(id="b", type="load_text"),
+        GraphNode(id="p", type="data_preview"),
+        GraphNode(id="q", type="data_preview"),
+    ]
+    edges = [
+        GraphEdge(id="a-p", source="a", source_handle="text", target="p", target_handle="data"),
+        GraphEdge(id="a-q", source="a", source_handle="text", target="q", target_handle="data"),
+        GraphEdge(id="b-p", source="b", source_handle="text", target="p", target_handle="data"),
+    ]
+    invalid = GraphCompiler.validate(GraphPayload(nodes=nodes, edges=edges))
+    assert not invalid.valid
+    assert any(issue.code == "input_already_connected" and issue.edge_id == "b-p" for issue in invalid.issues)
+    edges[-1] = edges[-1].model_copy(update={"target_handle": "comparison"})
+    assert GraphCompiler.validate(GraphPayload(nodes=nodes, edges=edges)).valid
+
+
 def test_builtin_nodes_registered():
     types = set(NodeRegistry.all_types())
     assert {

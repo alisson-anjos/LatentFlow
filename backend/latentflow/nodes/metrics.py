@@ -226,9 +226,10 @@ class DataPreviewNode(BaseNode):
         category="Observability",
         icon="eye",
         accent="#e2e8f0",
-        description="Universal type-aware probe! Plug ANY output (Media, Text, Latent, Conditioning, Prediction, Loss, Reward, Model, Optimizer, GPU) to inspect and print it live.",
+        description="Inspect any output item by item. Connect a second signal to Input B to compare it with Input A.",
         inputs=[
-            PortSpec(id="data", label="Any Signal", port_type=PortType.ANY),
+            PortSpec(id="data", label="Input A", port_type=PortType.ANY, required=False),
+            PortSpec(id="comparison", label="Input B", port_type=PortType.ANY, required=False),
         ],
         outputs=[
             PortSpec(id="passthrough", label="Passthrough", port_type=PortType.ANY, required=False),

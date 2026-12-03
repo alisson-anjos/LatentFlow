@@ -1,4 +1,8 @@
 {
+  "merge_signals": {
+    "title": "Combinar señales",
+    "desc": "Añade los elementos de la entrada B después de los de la entrada A y conserva su orden y tipo."
+  },
   "dataset_loader": {
     "title": "Cargador de Dataset",
     "desc": "Carga datasets de imagen, vídeo o mixtos (imagen + vídeo) desde una carpeta o Hugging Face, con descripciones y carpetas de referencia o guía emparejadas por nombre de archivo."

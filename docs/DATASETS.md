@@ -27,7 +27,9 @@ Opening a target shows the training caption saved for the selected step when ava
 `.txt` caption is shown separately if it differs. A predicted x₀ preview in the sample timeline
 uses the recorded training caption below the image.
 
-Connect one or more outputs to **Data Preview / Probe → Any Signal** to inspect them in wire order.
+Connect any output to **Data Preview / Probe → Input A** and optionally another to **Input B**.
+There is one cable per input port. Use **Merge Signals** to concatenate lists explicitly;
+outputs can still fan out to multiple nodes.
 The arrow controls page through each item, from decoded images and playable media to text, tensor
 shapes, and structured values. A latent thumbnail is a view of one spatial plane of the tensor.
 Connect a VAE Decoder for the RGB reconstruction of each latent.

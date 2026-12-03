@@ -161,6 +161,14 @@ class GraphCompiler:
                 )
                 continue
 
+            if connected_inputs[(edge.target, edge.target_handle)]:
+                issues.append(ValidationIssue(
+                    level="error", node_id=tgt_node.id, edge_id=edge.id, code="input_already_connected",
+                    args={"port": tgt_port.label},
+                    message=f"Input '{tgt_port.label}' already has a cable. Disconnect it or use a Merge node.",
+                ))
+                continue
+
             _tensor_compat = (
                 (src_port.port_type.value == "TENSOR" and tgt_port.port_type.value in {"TENSOR", "LATENT", "CONDITIONING", "PREDICTION", "MEDIA_BATCH", "GUIDE_BATCH"})
                 or (tgt_port.port_type.value == "TENSOR" and src_port.port_type.value in {"TENSOR", "LATENT", "CONDITIONING", "PREDICTION", "MEDIA_BATCH", "GUIDE_BATCH"})

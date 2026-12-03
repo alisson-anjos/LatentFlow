@@ -122,6 +122,24 @@ class KernelAcceleratorNode(BaseNode):
 
 
 @register_node
+class MergeSignalsNode(BaseNode):
+    spec = NodeSpec(
+        type="merge_signals",
+        title="Merge Signals",
+        category="Compute",
+        icon="layers",
+        accent="#818cf8",
+        description="Append items from Input B after Input A into a single list, preserving their order and types.",
+        inputs=[
+            PortSpec(id="a", label="Input A", port_type=PortType.ANY),
+            PortSpec(id="b", label="Input B", port_type=PortType.ANY),
+        ],
+        outputs=[PortSpec(id="items", label="Merged Items", port_type=PortType.ANY)],
+        params=[],
+    )
+
+
+@register_node
 class RerouteNode(BaseNode):
     spec = NodeSpec(
         type="reroute",

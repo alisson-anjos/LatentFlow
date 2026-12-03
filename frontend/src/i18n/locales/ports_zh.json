@@ -1,4 +1,7 @@
 {
+  "Input A": "输入 A",
+  "Input B": "输入 B",
+  "Merged Items": "合并后的项目",
   "Accelerated Compute": "加速计算",
   "Adapted Conditioning": "适配后条件",
   "Adapted Latent": "适配后潜变量",

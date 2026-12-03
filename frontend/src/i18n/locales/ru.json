@@ -1,4 +1,6 @@
 {
+  "canvas.input_occupied": "К этому входу уже подключён кабель. Отключите его или используйте объединение сигналов.",
+  "issue.input_already_connected": "К входу {port} уже подключён кабель. Отключите его или используйте объединение сигналов.",
   "issue.dataset_prompts_missing": "Dataset Loader: {path} должен быть файлом промптов или папкой с промптами в .txt.",
   "layout.calibration": "Режим калибровки",
   "layout.calibration_text": "Только текст",

@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Input ports accept one connection. Data Preview has A and B inputs, and Merge Signals combines lists explicitly.
+
 ## [1.0.8]
 
 ### Fixed

@@ -1,4 +1,6 @@
 {
+  "canvas.input_occupied": "Esta entrada já tem um cabo. Desconecte-o primeiro ou use Mesclar Sinais.",
+  "issue.input_already_connected": "A entrada {port} já tem um cabo. Desconecte-o ou use Mesclar Sinais.",
   "issue.dataset_prompts_missing": "Carregador de Dataset: {path} deve ser um arquivo de prompts ou uma pasta com prompts em .txt.",
   "layout.calibration": "Modo de calibração",
   "layout.calibration_text": "Somente texto",

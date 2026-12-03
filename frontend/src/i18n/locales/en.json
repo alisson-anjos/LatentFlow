@@ -1,4 +1,6 @@
 {
+  "canvas.input_occupied": "This input already has a cable. Disconnect it first, or use Merge Signals.",
+  "issue.input_already_connected": "Input {port} already has a cable. Disconnect it or use Merge Signals.",
   "issue.dataset_prompts_missing": "Dataset Loader: {path} must be a prompt file or a folder containing .txt prompts.",
   "layout.calibration": "Calibration mode",
   "layout.calibration_text": "Text only",

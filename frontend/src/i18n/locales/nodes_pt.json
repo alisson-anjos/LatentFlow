@@ -1,4 +1,8 @@
 {
+  "merge_signals": {
+    "title": "Mesclar Sinais",
+    "desc": "Acrescenta os itens da Entrada B aos da Entrada A, preservando a ordem e os tipos."
+  },
   "dataset_loader": {
     "title": "Carregador de Dataset",
     "desc": "Carrega datasets de imagem, vídeo ou mistos (imagem + vídeo) de uma pasta ou do Hugging Face, com legendas e pastas de referência ou guia pareadas pelo nome do arquivo."

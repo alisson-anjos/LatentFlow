@@ -1,4 +1,6 @@
 {
+  "canvas.input_occupied": "Esta entrada ya tiene un cable. Desconéctalo o usa Combinar señales.",
+  "issue.input_already_connected": "La entrada {port} ya tiene un cable. Desconéctalo o usa Combinar señales.",
   "issue.dataset_prompts_missing": "Dataset Loader: {path} debe ser un archivo de prompts o una carpeta con prompts en .txt.",
   "layout.calibration": "Modo de calibración",
   "layout.calibration_text": "Solo texto",

@@ -85,6 +85,10 @@ interface SerializedEdge {
   color?: string;
 }
 
+function inputOccupied(edges: Edge[], target: string, handle: string | null | undefined) {
+  return edges.some((edge) => edge.target === target && (edge.targetHandle || '') === (handle || ''));
+}
+
 interface WorkspaceTab {
   id: string;
   name: string;
@@ -801,15 +805,30 @@ function StudioCanvas() {
         }
       }
 
-      const builtEdges: Edge[] = tab.edges.map((se) => ({
-        id: se.id,
-        source: se.source,
-        sourceHandle: se.sourceHandle,
-        target: se.target,
-        targetHandle: se.targetHandle,
-        type: 'animated',
-        data: { color: se.color || '#818cf8', isRunning: false },
-      }));
+      // Old probes could have two wires on A. Move the second to B when B is free.
+      // Keep any additional wires visible so validation can point out the conflict.
+      const previews = new Set(tab.nodes.filter((n) => n.specType === 'data_preview').map((n) => n.id));
+      const occupiedB = new Set(tab.edges.filter((e) => e.targetHandle === 'comparison').map((e) => e.target));
+      const seenA = new Set<string>();
+      const builtEdges: Edge[] = tab.edges.map((se) => {
+        let targetHandle = se.targetHandle;
+        if (previews.has(se.target) && targetHandle === 'data') {
+          if (seenA.has(se.target) && !occupiedB.has(se.target)) {
+            targetHandle = 'comparison';
+            occupiedB.add(se.target);
+          }
+          seenA.add(se.target);
+        }
+        return {
+          id: se.id,
+          source: se.source,
+          sourceHandle: se.sourceHandle,
+          target: se.target,
+          targetHandle,
+          type: 'animated',
+          data: { color: se.color || '#818cf8', isRunning: false },
+        };
+      });
 
       setNodes(builtNodes);
       setEdges(builtEdges);
@@ -1529,8 +1548,13 @@ function StudioCanvas() {
   const onConnectStart = useCallback(
     (_event: unknown, params: OnConnectStartParams) => {
       didConnectRef.current = false;
+      connectOriginRef.current = null;
       setQuickMenu(null);
       if (!params.nodeId || !params.handleId || !params.handleType) return;
+      if (params.handleType === 'target' && inputOccupied(edges, params.nodeId, params.handleId)) {
+        setBanner({ kind: 'error', text: t('canvas.input_occupied') });
+        return;
+      }
       const node = nodes.find((n) => n.id === params.nodeId);
       const spec = (node?.data as FlowNodeData | undefined)?.spec;
       if (!spec) return;
@@ -1552,7 +1576,7 @@ function StudioCanvas() {
         });
       }
     },
-    [nodes]
+    [nodes, edges, t]
   );
 
   const onConnectEnd = useCallback(
@@ -1575,6 +1599,13 @@ function StudioCanvas() {
       const droppedNodeId = nodeEl?.getAttribute('data-id');
 
       if (droppedNodeId && droppedNodeId !== origin.nodeId) {
+        const handle = dropEl?.closest('.react-flow__handle');
+        if (handle) {
+          if (handle.classList.contains('target') && inputOccupied(edges, droppedNodeId, handle.getAttribute('data-handleid'))) {
+            setBanner({ kind: 'error', text: t('canvas.input_occupied') });
+          }
+          return;
+        }
         const droppedNode = nodes.find((n) => n.id === droppedNodeId);
         const droppedSpec = (droppedNode?.data as FlowNodeData | undefined)?.spec;
         if (droppedSpec) {
@@ -1597,15 +1628,14 @@ function StudioCanvas() {
               ...candidates.filter((p) => p.port_type !== origin.portType),
             ];
 
-            const isPortOccupied = (portId: string) =>
-              edges.some((e) =>
-                origin.handleType === 'source'
-                  ? e.target === droppedNodeId && e.targetHandle === portId
-                  : e.source === droppedNodeId && e.sourceHandle === portId
-              );
-
-            // Pick first unoccupied compatible port; if all occupied, fall back to first compatible
-            const chosen = ordered.find((p) => !isPortOccupied(p.id)) || ordered[0];
+            // Outputs may fan out. Body drops onto a node can only fill a free input.
+            const chosen = origin.handleType === 'source'
+              ? ordered.find((p) => !inputOccupied(edges, droppedNodeId, p.id))
+              : ordered[0];
+            if (!chosen) {
+              setBanner({ kind: 'error', text: t('canvas.input_occupied') });
+              return;
+            }
 
             const newEdge: Edge =
               origin.handleType === 'source'
@@ -1636,7 +1666,7 @@ function StudioCanvas() {
                 e.targetHandle === newEdge.targetHandle
             );
             if (!duplicate) {
-              setEdges((eds) => addEdge(newEdge, eds));
+              setEdges((eds) => inputOccupied(eds, newEdge.target, newEdge.targetHandle) ? eds : addEdge(newEdge, eds));
             }
           }
         }
@@ -1660,12 +1690,17 @@ function StudioCanvas() {
         color: origin.color,
       });
     },
-    [nodes, edges, isRunning, setEdges, screenToFlowPosition]
+    [nodes, edges, isRunning, setEdges, screenToFlowPosition, t]
   );
 
   const spawnAndConnectFromQuickMenu = useCallback(
     (spec: NodeSpec, matchingPortId: string) => {
       if (!quickMenu) return;
+      if (quickMenu.originHandleType === 'target' && inputOccupied(edges, quickMenu.originNodeId, quickMenu.originHandleId)) {
+        setQuickMenu(null);
+        setBanner({ kind: 'error', text: t('canvas.input_occupied') });
+        return;
+      }
       const defaults: Record<string, unknown> = {};
       for (const p of spec.params) defaults[p.name] = p.default;
       const newNodeId = `${spec.type}_${Date.now().toString(36)}`;
@@ -1705,15 +1740,16 @@ function StudioCanvas() {
               data: { color: quickMenu.color, isRunning },
             };
 
-      setEdges((eds) => addEdge(newEdge, eds));
+      setEdges((eds) => inputOccupied(eds, newEdge.target, newEdge.targetHandle) ? eds : addEdge(newEdge, eds));
       setQuickMenu(null);
     },
-    [quickMenu, handleParamChange, handleUpdateNodeMeta, handleValidateNode, isRunning, setNodes, setEdges]
+    [quickMenu, edges, t, handleParamChange, handleUpdateNodeMeta, handleValidateNode, isRunning, setNodes, setEdges]
   );
 
   const isValidConnection = useCallback(
     (connection: Edge | Connection) => {
       if (connection.source === connection.target) return false;
+      if (inputOccupied(edges, connection.target, connection.targetHandle)) return false;
       const srcNode = nodes.find((n) => n.id === connection.source);
       const tgtNode = nodes.find((n) => n.id === connection.target);
       const srcSpec = (srcNode?.data as FlowNodeData | undefined)?.spec;
@@ -1733,7 +1769,7 @@ function StudioCanvas() {
       }
       return false;
     },
-    [nodes]
+    [nodes, edges]
   );
 
   const onConnect = useCallback(
@@ -1743,7 +1779,7 @@ function StudioCanvas() {
       const srcSpec = (srcNode?.data as FlowNodeData | undefined)?.spec;
       const srcPort = srcSpec?.outputs.find((p) => p.id === connection.sourceHandle);
       setEdges((eds) =>
-        addEdge(
+        inputOccupied(eds, connection.target, connection.targetHandle) ? eds : addEdge(
           {
             ...connection,
             type: 'animated',

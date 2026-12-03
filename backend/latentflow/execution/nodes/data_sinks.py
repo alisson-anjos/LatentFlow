@@ -37,12 +37,14 @@ async def save_to_disk(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCo
 
 @executor("data_preview")
 async def data_preview(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
-    sources = inputs.get("preview_sources") or [(None, inputs.get("data"))]
+    sources = sorted(inputs.get("preview_sources") or [], key=lambda source: source[0].target_handle != "data")
+    if not sources:
+        sources = [(None, inputs["data"])] if "data" in inputs else []
     pages = []
     labels = []
     for edge, value in sources:
         upstream = ctx.plan.nodes_by_id.get(edge.source) if edge else None
-        label = f"{upstream.type}.{edge.source_handle}" if upstream else ""
+        label = f"{'A' if edge.target_handle == 'data' else 'B'} · {upstream.type}.{edge.source_handle}" if upstream else ""
         labels.append(label)
         pages.extend((item, label, bool(edge and edge.source_handle == "text")) for item in preview_values(value))
     gallery = await in_thread(build_gallery, pages, ctx.workspace)
@@ -61,3 +63,14 @@ async def data_preview(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCo
 async def reroute(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
     value = inputs.get("in")
     return NodeResult(values={"out": value}, label="Reroute", value="connected" if value is not None else "unconnected")
+
+
+@executor("merge_signals")
+async def merge_signals(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    if "a" not in inputs or "b" not in inputs:
+        raise RuntimeError("Merge Signals: connect both Input A and Input B.")
+    merged = []
+    for key in ("a", "b"):
+        value = inputs[key]
+        merged.extend(value if isinstance(value, (list, tuple)) else [value])
+    return NodeResult(values={"items": merged}, label="Items", value=str(len(merged)))

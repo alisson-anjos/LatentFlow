@@ -97,7 +97,7 @@ def test_preview_collects_all_any_signal_inputs_and_actual_decodes(tmp_path: Pat
         GraphNode(id="dec", type="vae_decoder", params=vae),
         GraphNode(id="p", type="data_preview"),
     ], [("ds", "media", "enc", "media"), ("enc", "latent", "dec", "latent"),
-        ("enc", "latent", "p", "data"), ("dec", "media", "p", "data")])
+        ("dec", "media", "p", "comparison"), ("enc", "latent", "p", "data")])
 
     assert [item.render()[0].getpixel((0, 0)) for item in results["dec"].values["media"]] == [
         (0, 40, 0), (0, 80, 0),
@@ -105,10 +105,21 @@ def test_preview_collects_all_any_signal_inputs_and_actual_decodes(tmp_path: Pat
     assert results["dec"].details["total"] == 2
     entries = results["p"].details["gallery"]
     assert [entry["kind"] for entry in entries] == ["tensor", "tensor", "image", "image"]
-    assert [entry["source"] for entry in entries] == ["vae_encoder.latent"] * 2 + ["vae_decoder.media"] * 2
+    assert [entry["source"] for entry in entries] == ["A · vae_encoder.latent"] * 2 + ["B · vae_decoder.media"] * 2
     assert "[1, 1, 4, 4]" in entries[0]["text"] and "torch.float32" in entries[0]["text"]
     assert entries[0]["src"] != entries[1]["src"]
     assert len(results["p"].values["passthrough"]) == 4
+
+
+def test_merge_preserves_items_in_input_order(tmp_path: Path) -> None:
+    results = _run(tmp_path, [
+        GraphNode(id="b", type="load_text", params={"text_content": "second"}),
+        GraphNode(id="a", type="load_text", params={"text_content": "first"}),
+        GraphNode(id="merge", type="merge_signals"),
+        GraphNode(id="probe", type="data_preview"),
+    ], [("b", "text", "merge", "b"), ("a", "text", "merge", "a"), ("merge", "items", "probe", "data")])
+    assert [item.caption for item in results["merge"].values["items"]] == ["first", "second"]
+    assert results["probe"].details["total"] == 2
 
 
 def test_preview_pages_through_mixed_values_without_dumping_tensors(tmp_path: Path) -> None:

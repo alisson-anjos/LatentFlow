@@ -147,7 +147,7 @@ async def execute_graph(
         for edge in ctx.plan.edges:
             if edge.target == node.id and edge.source in results:
                 value = results[edge.source].values.get(edge.source_handle)
-                if node.type == "data_preview" and edge.target_handle == "data":
+                if node.type == "data_preview" and edge.target_handle in ("data", "comparison"):
                     inputs.setdefault("preview_sources", []).append((edge, value))
                 else:
                     inputs[edge.target_handle] = value
