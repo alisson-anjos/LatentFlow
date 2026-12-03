@@ -19,7 +19,7 @@ import latentflow.models  # noqa: F401
 from latentflow.engine.training_gate import training_block_reason
 from latentflow.core.availability import annotate_template
 from latentflow.ai_loop.integrations import get_public_config, save_config, test_integration
-from latentflow.api import assistant, dataset_media, model_files, node_history, workspace_archives
+from latentflow.api import assistant, dataset_media, model_files, node_history, workspace_archives, workspace_downloads
 from latentflow.core import GraphCompiler, GraphPayload, NodeRegistry
 from latentflow.core.arch_specs import get_all_architecture_specs
 from latentflow.core.auth import cors_origins, get_auth_password, is_auth_enabled, is_origin_allowed, issue_ws_ticket, verify_ws_ticket, verify_credentials, verify_request_auth
@@ -51,6 +51,7 @@ app.include_router(node_history.router)
 app.include_router(model_files.router)
 app.include_router(assistant.router)
 app.include_router(workspace_archives.router)
+app.include_router(workspace_downloads.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(),

@@ -610,5 +610,12 @@
   "assistant.reply_tokens": "Respuesta máxima (tokens)",
   "assistant.context_server_note": "Usa el mismo tamaño donde se carga el modelo (Ollama: num_ctx / OLLAMA_CONTEXT_LENGTH; LM Studio: Context Length al cargar). Aquí decide cuánto de la conversación se envía.",
   "assistant.thinking": "Pensar antes de responder",
-  "assistant.thinking_help": "El modelo local razona primero: más lento, pero usa las herramientas con menos errores. El razonamiento no se muestra."
+  "assistant.thinking_help": "El modelo local razona primero: más lento, pero usa las herramientas con menos errores. El razonamiento no se muestra.",
+  "upload.stage_download": "Descargando",
+  "fm.from_url": "Desde URL",
+  "fm.from_url_hint": "El servidor lo descarga en esta carpeta",
+  "fm.download_here": "Descargar aquí",
+  "fm.from_url_note": "Un enlace directo (un .zip se descomprime al lado) o un repositorio de Hugging Face como hf:usuario/nombre. Lo descarga el servidor: puedes recargar o cerrar la página.",
+  "fm.download_started": "Descarga iniciada; aparece en la barra superior.",
+  "fm.download_done": "Descargado: {name}"
 }

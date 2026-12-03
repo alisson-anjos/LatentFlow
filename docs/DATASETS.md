@@ -86,6 +86,13 @@ Choose **Fill from a folder** and pick `HeadSwap`: `target` (or the first subfol
 others become references in name order; reorder or remove them with the arrows and ×. A reference folder can also
 hold one subfolder per reference (`refs/ref_1`, `refs/ref_2`): it then counts as several references.
 
+## Getting the data onto the machine
+
+- **Upload** (the Training data panel or the file manager): files or a .zip from your computer, unpacked into a folder.
+  It stops if the page is closed.
+- **From URL** (file manager): the server downloads a direct link or a Hugging Face repository (`hf:user/name`)
+  into the open folder. It keeps going when the page reloads or closes, which suits large datasets on a cloud GPU.
+
 ## How captions name the inputs
 
 The panel calls every extra folder Input 1, Input 2… in order. Whether a caption can name them depends on the model,

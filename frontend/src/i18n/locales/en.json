@@ -610,5 +610,12 @@
   "assistant.reply_tokens": "Longest reply (tokens)",
   "assistant.context_server_note": "Set the same context length where the model is loaded (Ollama: num_ctx / OLLAMA_CONTEXT_LENGTH; LM Studio: Context Length when loading). Here it decides how much of the conversation is sent.",
   "assistant.thinking": "Think before answering",
-  "assistant.thinking_help": "The local model reasons first: slower, but it follows the tools more reliably. The reasoning is not shown."
+  "assistant.thinking_help": "The local model reasons first: slower, but it follows the tools more reliably. The reasoning is not shown.",
+  "upload.stage_download": "Downloading",
+  "fm.from_url": "From URL",
+  "fm.from_url_hint": "The server downloads it into this folder",
+  "fm.download_here": "Download here",
+  "fm.from_url_note": "A direct link (a .zip is unpacked beside itself) or a Hugging Face repository as hf:user/name. The server downloads it: you can reload or close the page.",
+  "fm.download_started": "Download started; it shows in the bar at the top.",
+  "fm.download_done": "Downloaded {name}"
 }

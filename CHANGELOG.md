@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- File manager: From URL. The server downloads a direct link (a .zip is unpacked beside itself) or a Hugging Face dataset or model repository (hf:user/name) into the open folder. It goes on when the page reloads or the browser closes, and shows in the top progress bar.
+
+### Added
 - Assistant: 'Think before answering' for local transformers models (Qwen3.5 thinking mode). The reasoning gets its own token room and is never shown or kept in the reply.
 
 ## [1.0.13] - 2026-12-03

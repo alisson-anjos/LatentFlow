@@ -1,4 +1,4 @@
-import { PackageOpen,
+import { Link2, PackageOpen,
   ArrowLeft,
   ArrowUp,
   Check,
@@ -130,6 +130,8 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
   // Upload
   const [extractZip, setExtractZip] = useState(false);
   const [extractingRel, setExtractingRel] = useState<string | null>(null);
+  const [urlOpen, setUrlOpen] = useState(false);
+  const [downloadUrl, setDownloadUrl] = useState('');
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -416,6 +418,34 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
       await browse(data.current_rel);
     } catch (err) {
       showBanner('err', t('fm.msg_rename_failed').replace('{err}', String(err)));
+    }
+  };
+
+  /** The server downloads the address into the open folder; it goes on when the page reloads. */
+  const handleDownloadUrl = async () => {
+    if (!data || !downloadUrl.trim()) return;
+    try {
+      const res = await fetch('/api/fs/download-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: downloadUrl.trim(), target_dir: data.current_rel, extract: true }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+      showBanner('ok', t('fm.download_started'));
+      setDownloadUrl('');
+      setUrlOpen(false);
+      const folder = data.current_rel;
+      const timer = window.setInterval(async () => {
+        const jobs = await fetch('/api/fs/downloads').then((r) => r.json()).catch(() => []);
+        const job = jobs.find((j: { id: string }) => j.id === body.id);
+        if (!job || job.status === 'running') return;
+        window.clearInterval(timer);
+        showBanner(job.status === 'done' ? 'ok' : 'err', job.status === 'done' ? t('fm.download_done', { name: job.name }) : job.error);
+        await browse(folder);
+      }, 2000);
+    } catch (err) {
+      showBanner('err', (err as Error).message);
     }
   };
 
@@ -782,6 +812,15 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                   <Upload className="w-3.5 h-3.5" />
                   <span>{t('fm.upload')}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setUrlOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+                  title={t('fm.from_url_hint')}
+                >
+                  <Link2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>{t('fm.from_url')}</span>
+                </button>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -803,6 +842,29 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                 </label>
               </div>
             </div>
+
+            {urlOpen && (
+              <form
+                className="flex flex-wrap items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleDownloadUrl();
+                }}
+              >
+                <input
+                  id="fm-download-url"
+                  value={downloadUrl}
+                  onChange={(e) => setDownloadUrl(e.target.value)}
+                  placeholder="https://…/dataset.zip  ·  hf:user/dataset"
+                  className="flex-1 min-w-[220px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs font-mono text-slate-200"
+                  aria-label={t('fm.from_url')}
+                />
+                <button type="submit" disabled={!downloadUrl.trim()} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white cursor-pointer disabled:opacity-50">
+                  {t('fm.download_here')}
+                </button>
+                <span className="w-full text-[10.5px] text-slate-500">{t('fm.from_url_note')}</span>
+              </form>
+            )}
 
             {/* Search + Sort + View Toggle Row */}
             <div className="flex flex-wrap items-center justify-between gap-2">
