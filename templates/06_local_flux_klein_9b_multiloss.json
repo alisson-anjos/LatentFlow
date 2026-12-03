@@ -43,7 +43,7 @@
         "num_frames": 1,
         "caption_mode": "same_name_txt",
         "guide_mode": "none",
-        "batch_size": 2
+        "batch_size": 1
       }
     },
     {

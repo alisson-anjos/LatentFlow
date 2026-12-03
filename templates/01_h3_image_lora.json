@@ -25,7 +25,7 @@
         "source_uri": "./workspace/datasets/h3_portraits",
         "modality": "image",
         "resolution": "1024x1024",
-        "batch_size": 2,
+        "batch_size": 1,
         "caption_mode": "same_name_txt",
         "guide_mode": "none"
       }
@@ -144,7 +144,7 @@
         "precision": "bf16",
         "distributed_strategy": "single_gpu",
         "num_gpus": 1,
-        "grad_accum": 2,
+        "grad_accum": 1,
         "sample_every": 8
       }
     },

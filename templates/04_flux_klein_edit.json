@@ -28,7 +28,7 @@
         "guide_mapping": "edit_src",
         "resolution": "1024x1024",
         "num_frames": 1,
-        "batch_size": 4,
+        "batch_size": 1,
         "caption_mode": "same_name_txt",
         "guide_mode": "multi_control_folders",
         "guide_folder": "./workspace/datasets/klein_refs"

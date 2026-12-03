@@ -90,6 +90,10 @@ def test_all_templates_validate_and_compile() -> None:
     assert len(files) >= 15
     for f in files:
         d = json.load(open(f))
+        for node in d["nodes"]:
+            params = node.get("params", {})
+            for key in ("batch_size", "grad_accum"):
+                assert params.get(key, 1) == 1, f"{Path(f).name}: {key} must start at 1"
         gp = GraphPayload(
             name=d["name"],
             modality=d.get("modality", "image"),

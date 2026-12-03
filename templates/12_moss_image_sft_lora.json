@@ -19,7 +19,7 @@
         "modality": "image",
         "resolution": "1024x1024",
         "caption_mode": "metadata_json",
-        "batch_size": 2,
+        "batch_size": 1,
         "iteration_mode": "continuous_loop"
       }
     },
