@@ -217,3 +217,21 @@ def test_standalone_model_reuse_invalidates_only_affected_nodes(tmp_path: Path, 
 
     _run(tmp_path, nodes, edges, reuse, scope="other tab")
     assert calls == {"encode": 3, "decode": 5}
+
+
+def test_probe_guide_output_shows_references_in_target_order(tmp_path: Path) -> None:
+    for folder, color in [(tmp_path, "red"), (tmp_path / "body", "blue"), (tmp_path / "face", "green")]:
+        folder.mkdir(exist_ok=True)
+        for name in ("b.png", "c.png"):
+            Image.new("RGB", (32, 32), color).save(folder / name)
+    results = _run(tmp_path, [
+        GraphNode(id="ds", type="dataset_loader", params={
+            "source_uri": str(tmp_path), "guide_mode": "multi_control_folders", "guide_folder": f"{tmp_path / 'body'},{tmp_path / 'face'}",
+        }),
+        GraphNode(id="probe", type="data_preview"),
+    ], [("ds", "guide", "probe", "data")])
+    pages = results["probe"].details["gallery"]
+    assert [page["source"].split(" · ")[-2:] for page in pages] == [
+        ["body", "b.png"], ["face", "b.png"], ["body", "c.png"], ["face", "c.png"],
+    ]
+    assert [item.path.name for item in results["probe"].values["passthrough"]] == ["b.png", "c.png"]

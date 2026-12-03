@@ -35,7 +35,9 @@ Use **Ctrl+Z** (or **Cmd+Z**) to undo canvas edits in the current workflow tab.
 Use **Ctrl+Shift+Z**, **Cmd+Shift+Z**, or **Ctrl+Y** to redo. Text fields keep their own undo.
 The arrow controls page through each item, from decoded images and playable media to text, tensor
 shapes, and structured values. A latent thumbnail is a view of one spatial plane of the tensor.
-Connect a VAE Decoder for the RGB reconstruction of each latent.
+Connect a VAE Decoder for the RGB reconstruction of each latent. Connect **Guide / Edit Ref**
+to page through the references in target order, with the reference folder and target filename
+shown for each item.
 
 For models that support reference conditioning, configure the training inputs and their order in
 the Dataset Loader. Connect its guide output to the VAE Encoder's guide input. The backbone uses
