@@ -30,6 +30,7 @@ uses the recorded training caption below the image.
 Connect any output to **Data Preview / Probe → Input A** and optionally another to **Input B**.
 There is one cable per input port. Use **Merge Signals** to concatenate lists explicitly;
 outputs can still fan out to multiple nodes.
+Click a wire and use its **×** button to disconnect just that wire.
 The arrow controls page through each item, from decoded images and playable media to text, tensor
 shapes, and structured values. A latent thumbnail is a view of one spatial plane of the tensor.
 Connect a VAE Decoder for the RGB reconstruction of each latent.

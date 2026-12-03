@@ -1,11 +1,15 @@
 import {
   BaseEdge,
+  EdgeLabelRenderer,
   getBezierPath,
   getSmoothStepPath,
   getStraightPath,
+  useReactFlow,
   type EdgeProps,
 } from '@xyflow/react';
+import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
 
 const PACKET_DURATION_MS = 650;
 
@@ -19,9 +23,12 @@ export function AnimatedEdge({
   targetPosition,
   style,
   data,
+  selected,
 }: EdgeProps) {
+  const { t } = useI18n();
+  const { deleteElements } = useReactFlow();
   const edgeStyle = (data?.edgeStyle as string) || 'bezier';
-  const [edgePath] =
+  const [edgePath, labelX, labelY] =
     edgeStyle === 'smoothstep'
       ? getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
       : edgeStyle === 'straight'
@@ -73,12 +80,30 @@ export function AnimatedEdge({
         path={edgePath}
         style={{
           stroke: color,
-          strokeWidth: showActive ? 2.6 : 2,
-          strokeOpacity: showActive ? 0.98 : isRunning && animationMode !== 'off' ? 0.35 : 0.65,
+          strokeWidth: selected ? 3.5 : showActive ? 2.6 : 2,
+          strokeOpacity: selected || showActive ? 0.98 : isRunning && animationMode !== 'off' ? 0.35 : 0.65,
           ...style,
         }}
         className={showPackets ? 'edge-flowing' : undefined}
       />
+
+      {selected && (
+        <EdgeLabelRenderer>
+          <button
+            type="button"
+            className="nodrag nopan absolute z-10 grid h-6 w-6 place-items-center rounded-full border border-rose-400/60 bg-slate-950 text-rose-300 shadow-md hover:bg-rose-500/25 focus-visible:outline focus-visible:outline-rose-300"
+            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: 'all' }}
+            title={t('ctx.delete_wire')}
+            aria-label={t('ctx.delete_wire')}
+            onClick={(event) => {
+              event.stopPropagation();
+              void deleteElements({ edges: [{ id }] });
+            }}
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </EdgeLabelRenderer>
+      )}
 
       {showPackets && (
         <>
