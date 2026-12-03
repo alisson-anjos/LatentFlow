@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import latentflow.nodes  # noqa: F401
+from latentflow import __version__
 import latentflow.models  # noqa: F401
 from latentflow.engine.training_gate import training_block_reason
 from latentflow.core.availability import annotate_template
@@ -41,7 +42,7 @@ from latentflow.models import ModelRegistry
 
 app = FastAPI(
     title="LatentFlow API",
-    version="1.0.0",
+    version=__version__,
     description="Modular node-based generative AI training studio (MiniMax-H3-Image, Qwen-Image-2.1, FLUX.2 Klein, LTX-2.5)",
 )
 
@@ -111,7 +112,7 @@ class LoginRequest(BaseModel):
 def health() -> dict:
     return {
         "status": "ok",
-        "version": "1.0.0",
+        "version": __version__,
         "trainer_status": trainer.status,
         "auth_enabled": is_auth_enabled(),
     }

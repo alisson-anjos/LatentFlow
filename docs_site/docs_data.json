@@ -1,5 +1,5 @@
 {
-  "version": "0.16.0",
+  "version": "1.0.1",
   "node_count": 92,
   "template_count": 32,
   "nodes": [
@@ -9,6 +9,7 @@
       "category": "AI Loop",
       "accent": "#f43f5e",
       "description": "Converts VLM/LLM Reward signals into Reinforcement Learning policy gradients (GRPO, DPO, ReFL, DDPO).",
+      "implemented": true,
       "inputs": [
         {
           "id": "prediction",
@@ -100,6 +101,7 @@
       "category": "AI Loop",
       "accent": "#ec4899",
       "description": "Uses a Local VLM (Qwen 3.5 9B / Ollama / vLLM) or API (OpenAI, Claude, Gemini) to score dataset samples, auto-caption, or act as an RL Reward Judge.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -338,6 +340,7 @@
       "category": "Captions",
       "accent": "#facc15",
       "description": "Builds captions from a pattern with {caption}, {filename}, {folder}, {index} and {score}.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -382,6 +385,7 @@
       "category": "Captions",
       "accent": "#facc15",
       "description": "Removes boilerplate phrases, quotes and repeated spaces, and limits the length.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -474,6 +478,7 @@
       "category": "Captions",
       "accent": "#facc15",
       "description": "Joins the captions of two streams, matched by file name or order (e.g. tags + VLM description).",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -543,6 +548,7 @@
       "category": "Captions",
       "accent": "#facc15",
       "description": "Keeps or removes items by words in their caption or by caption length.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -617,6 +623,7 @@
       "category": "Captions",
       "accent": "#facc15",
       "description": "Plain or regular expression replacement in every caption.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -697,6 +704,7 @@
       "category": "Captions",
       "accent": "#facc15",
       "description": "For tag captions: shuffles tags, keeps the first ones in place and drops some at random.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -777,6 +785,7 @@
       "category": "Captions",
       "accent": "#facc15",
       "description": "Adds a trigger word, prefix or suffix, without repeating what is already there.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -845,6 +854,7 @@
       "category": "Compute",
       "accent": "#fb923c",
       "description": "Optional: selects hardware-accelerated attention kernels (PyTorch SDPA Flash, FlashAttention-2/3, SageAttention, xFormers), TF32, and torch.compile — with automatic GPU SM check and safe fallback when a kernel is not compiled on this machine.",
+      "implemented": true,
       "inputs": [
         {
           "id": "device",
@@ -961,6 +971,7 @@
       "category": "Compute",
       "accent": "#10b981",
       "description": "Assigns specific GPUs (single or multi-GPU), distributed strategy (DDP/FSDP2/DeepSpeed/Expert Parallel), or Cloud Pod target (RunPod / Vast.ai) to any Backbone, VLM, or Trainer node.",
+      "implemented": true,
       "inputs": [],
       "outputs": [
         {
@@ -1075,6 +1086,7 @@
       "category": "Compute",
       "accent": "#94a3b8",
       "description": "Compact signal junction node for organizing wires and fanning one output out to multiple target nodes.",
+      "implemented": true,
       "inputs": [
         {
           "id": "in",
@@ -1100,6 +1112,7 @@
       "category": "Data",
       "accent": "#06b6d4",
       "description": "Applies aspect-ratio bucketing, smart crop, flip, color jitter, and caption dropout before encoding.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -1195,6 +1208,7 @@
       "category": "Data",
       "accent": "#0284c7",
       "description": "Groups Image, Video, or Mixed samples into optimal spatial resolution buckets and temporal frame/FPS buckets (MusubiTuner / DiffusionPipe style).",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -1431,6 +1445,7 @@
       "category": "Data",
       "accent": "#0ea5e9",
       "description": "Removes low-resolution and duplicate samples; with the VLM Score input connected, also drops files below the minimum score.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -1513,6 +1528,7 @@
       "category": "Data",
       "accent": "#38bdf8",
       "description": "Loads Image, Video, or Mixed (Image + Video) datasets from Local Folder, Hugging Face, Zip, or Google Drive with dynamic caption/guide discovery and live path validation.",
+      "implemented": true,
       "inputs": [],
       "outputs": [
         {
@@ -1970,6 +1986,7 @@
       "category": "Data",
       "accent": "#6366f1",
       "description": "Caches pre-encoded VAE latents and text embeddings to disk (.safetensors) for fast zero-overhead epochs.",
+      "implemented": true,
       "inputs": [
         {
           "id": "latent",
@@ -2077,6 +2094,7 @@
       "category": "Data",
       "accent": "#38bdf8",
       "description": "Loads a single image file (with optional inline caption or paired .txt) for quick testing, Guide/Edit reference, VLM inspection, or single-image pipelines without creating a dataset folder.",
+      "implemented": true,
       "inputs": [],
       "outputs": [
         {
@@ -2157,6 +2175,7 @@
       "category": "Data",
       "accent": "#a78bfa",
       "description": "Provides inline text/prompts (1 per line) or loads a .txt / .json / .jsonl file directly into Text Encoder, VLM Critic, Plato's Key, or Data Preview.",
+      "implemented": true,
       "inputs": [],
       "outputs": [
         {
@@ -2225,6 +2244,7 @@
       "category": "Data",
       "accent": "#22d3ee",
       "description": "Loads a single video clip (.mp4, .webm, .mov) for quick testing, Video Frame Extraction, VLM captioning, or video-to-video pipelines without needing a full dataset folder.",
+      "implemented": true,
       "inputs": [],
       "outputs": [
         {
@@ -2279,6 +2299,7 @@
       "category": "Data",
       "accent": "#10b981",
       "description": "Exports processed Images, Videos, sidecar .txt Captions, Metadata JSON/JSONL, or Any Probe data cleanly to disk for building reusable datasets.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -2439,6 +2460,7 @@
       "category": "Data",
       "accent": "#22d3ee",
       "description": "Extracts sharp, deduplicated still images from video datasets (by interval, FPS, scene-change, or sharpest keyframes) for image training or dataset creation.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -2586,6 +2608,7 @@
       "category": "Dataset",
       "accent": "#22d3ee",
       "description": "Packs consecutive pictures into grids.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -2678,6 +2701,7 @@
       "category": "Dataset",
       "accent": "#22d3ee",
       "description": "Generates synthetic pictures (backgrounds, control inputs, regularisation or test data).",
+      "implemented": true,
       "inputs": [],
       "outputs": [
         {
@@ -2842,6 +2866,7 @@
       "category": "Dataset",
       "accent": "#22d3ee",
       "description": "Counts files, sizes, aspect ratios and caption lengths; the stream passes through.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -2873,6 +2898,7 @@
       "category": "Dataset",
       "accent": "#22d3ee",
       "description": "Joins up to four streams, optionally dropping repeated files.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -2938,6 +2964,7 @@
       "category": "Dataset",
       "accent": "#22d3ee",
       "description": "Builds edit / control pairs from a target stream and a guide stream, matched by file name or order.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -3013,6 +3040,7 @@
       "category": "Dataset",
       "accent": "#22d3ee",
       "description": "Repeats a stream so a small concept weighs more after merging.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -3057,6 +3085,7 @@
       "category": "Dataset",
       "accent": "#22d3ee",
       "description": "Takes the first, a random choice or every n-th item, or shuffles the stream.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -3161,6 +3190,7 @@
       "category": "Dataset",
       "accent": "#22d3ee",
       "description": "Orders a stream by file name, caption length, picture size or VLM score.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -3227,6 +3257,7 @@
       "category": "Dataset",
       "accent": "#22d3ee",
       "description": "Cuts every picture into a grid of tiles.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -3295,6 +3326,7 @@
       "category": "Dataset",
       "accent": "#22d3ee",
       "description": "Holds part of the dataset out of training.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -3357,6 +3389,7 @@
       "category": "Dataset",
       "accent": "#22d3ee",
       "description": "Selects the part of each video used for training and its frame rate.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -3425,6 +3458,7 @@
       "category": "Encoders",
       "accent": "#a78bfa",
       "description": "Loads any LLM, VLM, or Text Encoder (Qwen3/3.5, Qwen3-VL, Gemma, Llama, CLIP/T5/UMT5) for prompt conditioning or as Donor/Target in Plato's Key calibration.",
+      "implemented": true,
       "inputs": [
         {
           "id": "text",
@@ -3580,6 +3614,7 @@
       "category": "Encoders",
       "accent": "#f59e0b",
       "description": "Calibrates a closed-form Plato's Key (.safetensors) aligning a Donor LLM/VLM/Text Encoder to a Target Encoder (Orthogonal Procrustes SVD or Ridge Regression) — with optional PK-LoRA / Visual Adapter joint refinement.",
+      "implemented": true,
       "inputs": [
         {
           "id": "donor_encoder",
@@ -3872,6 +3907,7 @@
       "category": "Encoders",
       "accent": "#6366f1",
       "description": "Decodes latent tensors or denoised x0 predictions back into RGB Images/Videos for DINOv3, MediaPipe FaceMesh, VLM Reward Judge, or live visual previews.",
+      "implemented": true,
       "inputs": [
         {
           "id": "prediction",
@@ -3983,6 +4019,7 @@
       "category": "Encoders",
       "accent": "#818cf8",
       "description": "Encodes RGB images or video clips into latent tensors (H3 Image VAE, Qwen-Image-2.1 VAE, FLUX.2 VAE, LTX-2.5/Wan video VAE).",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -4114,6 +4151,7 @@
       "category": "Image · Adjust",
       "accent": "#f59e0b",
       "description": "Stretches the histogram, ignoring a small share of the darkest and brightest pixels.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -4202,6 +4240,7 @@
       "category": "Image · Adjust",
       "accent": "#f59e0b",
       "description": "Scales brightness and contrast, optionally with random variation.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -4302,6 +4341,7 @@
       "category": "Image · Adjust",
       "accent": "#f59e0b",
       "description": "Gives every picture the colour statistics of a reference picture.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -4390,6 +4430,7 @@
       "category": "Image · Adjust",
       "accent": "#f59e0b",
       "description": "Removes colour (still three channels).",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -4466,6 +4507,7 @@
       "category": "Image · Adjust",
       "accent": "#f59e0b",
       "description": "Rotates the hue and scales the saturation.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -4554,6 +4596,7 @@
       "category": "Image · Adjust",
       "accent": "#f59e0b",
       "description": "Photographic negative.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -4618,6 +4661,7 @@
       "category": "Image · Adjust",
       "accent": "#f59e0b",
       "description": "Remaps the black point, white point and midtones.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -4718,6 +4762,7 @@
       "category": "Image · Adjust",
       "accent": "#f59e0b",
       "description": "Black and white by a fixed level, by Otsu's method or relative to the neighbourhood.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -4862,6 +4907,7 @@
       "category": "Image · Channels",
       "accent": "#34d399",
       "description": "Makes pixels close to a key colour transparent.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -4950,6 +4996,7 @@
       "category": "Image · Channels",
       "accent": "#34d399",
       "description": "Shows one channel (red, green, blue, alpha or luminance) as a grey picture.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -5050,6 +5097,7 @@
       "category": "Image · Channels",
       "accent": "#34d399",
       "description": "Scales the alpha channel (adds one if the picture is opaque).",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -5114,6 +5162,7 @@
       "category": "Image · Channels",
       "accent": "#34d399",
       "description": "Composites transparent pictures over a colour (or just drops the alpha channel).",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -5200,6 +5249,7 @@
       "category": "Image · Compose",
       "accent": "#f472b6",
       "description": "Writes a line of text on each picture, or on a strip added below it.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -5338,6 +5388,7 @@
       "category": "Image · Compose",
       "accent": "#f472b6",
       "description": "Blends a second picture (logo, texture, frame) over every picture.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -5504,6 +5555,7 @@
       "category": "Image · Compose",
       "accent": "#f472b6",
       "description": "Places pictures of two streams side by side, one above the other, or blends them (pairs by order).",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -5619,6 +5671,7 @@
       "category": "Image · Dimension",
       "accent": "#38bdf8",
       "description": "Crop to an aspect ratio or to an exact size, anchored at the centre, an edge or a corner.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -5792,6 +5845,7 @@
       "category": "Image · Dimension",
       "accent": "#38bdf8",
       "description": "Removes flat or transparent borders around the subject.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -5868,6 +5922,7 @@
       "category": "Image · Dimension",
       "accent": "#38bdf8",
       "description": "Finds the face (built-in RetinaFace) and crops a square around it. Pictures without a face stay whole.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -5956,6 +6011,7 @@
       "category": "Image · Dimension",
       "accent": "#38bdf8",
       "description": "Mirrors pictures horizontally or vertically, always or at random.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -6040,6 +6096,7 @@
       "category": "Image · Dimension",
       "accent": "#38bdf8",
       "description": "Adds a border, or pads the picture to a square.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -6162,6 +6219,7 @@
       "category": "Image · Dimension",
       "accent": "#38bdf8",
       "description": "Shrinks and enlarges again: pixel art look, or low resolution inputs for restoration pairs.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -6286,6 +6344,7 @@
       "category": "Image · Dimension",
       "accent": "#38bdf8",
       "description": "Resize by longest or shortest side, exact size, megapixels or scale factor; sides can be snapped to a multiple.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -6531,6 +6590,7 @@
       "category": "Image · Dimension",
       "accent": "#38bdf8",
       "description": "Rotates by a fixed angle, optionally with random jitter. Expanding keeps the whole picture.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -6631,6 +6691,7 @@
       "category": "Image · Dimension",
       "accent": "#38bdf8",
       "description": "Moves the picture inside its frame; the uncovered area is filled or wraps around.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -6735,6 +6796,7 @@
       "category": "Image · Filter",
       "accent": "#a78bfa",
       "description": "Gaussian, uniform or salt-and-pepper noise, for robustness and restoration pairs.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -6843,6 +6905,7 @@
       "category": "Image · Filter",
       "accent": "#a78bfa",
       "description": "Gaussian, box, median, lens-like (disc) or edge preserving blur.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -6971,6 +7034,7 @@
       "category": "Image · Filter",
       "accent": "#a78bfa",
       "description": "Re-encodes as JPEG or WebP, for restoration and upscaling pairs.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -7077,6 +7141,7 @@
       "category": "Image · Filter",
       "accent": "#a78bfa",
       "description": "Median smoothing blended with the original.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -7165,6 +7230,7 @@
       "category": "Image · Filter",
       "accent": "#a78bfa",
       "description": "Grows or shrinks bright regions (useful on masks and edge maps).",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -7263,6 +7329,7 @@
       "category": "Image · Filter",
       "accent": "#a78bfa",
       "description": "Canny or Sobel edge maps, for control pairs.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -7389,6 +7456,7 @@
       "category": "Image · Filter",
       "accent": "#a78bfa",
       "description": "Keeps only fine detail, around middle grey.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -7477,6 +7545,7 @@
       "category": "Image · Filter",
       "accent": "#a78bfa",
       "description": "Unsharp mask or high boost.",
+      "implemented": true,
       "inputs": [
         {
           "id": "media",
@@ -7583,6 +7652,7 @@
       "category": "Model Tools",
       "accent": "#14b8a6",
       "description": "The difference between a tuned model and its base, reduced to a LoRA (ComfyUI key names). Connect a Save Model node.",
+      "implemented": true,
       "inputs": [
         {
           "id": "base",
@@ -7677,6 +7747,7 @@
       "category": "Model Tools",
       "accent": "#14b8a6",
       "description": "Writes a LoRA into the weights of its base model. Connect a Save Model node.",
+      "implemented": true,
       "inputs": [
         {
           "id": "base",
@@ -7722,6 +7793,7 @@
       "category": "Model Tools",
       "accent": "#14b8a6",
       "description": "A .safetensors model on this machine, for conversion or LoRA extraction.",
+      "implemented": true,
       "inputs": [],
       "outputs": [
         {
@@ -7752,6 +7824,7 @@
       "category": "Model Tools",
       "accent": "#14b8a6",
       "description": "Converts the matrices of a model: ComfyUI int8 (ConvRot), fp8, bf16 or fp16. Connect a Save Model node.",
+      "implemented": true,
       "inputs": [
         {
           "id": "file",
@@ -7814,6 +7887,7 @@
       "category": "Model Tools",
       "accent": "#14b8a6",
       "description": "Lowers the rank of an existing LoRA (smaller file). Connect a Save Model node.",
+      "implemented": true,
       "inputs": [
         {
           "id": "lora",
@@ -7889,6 +7963,7 @@
       "category": "Model Tools",
       "accent": "#14b8a6",
       "description": "Runs the connected conversion, extraction, merge or resize and writes the file.",
+      "implemented": true,
       "inputs": [
         {
           "id": "model",
@@ -7932,6 +8007,7 @@
       "category": "Models",
       "accent": "#fb923c",
       "description": "Pluggable Model Adapter node supporting H3 Image (MoE), Qwen-Image-2.1, FLUX.2 Klein, LTX-2.5, Flux.1, and Wan2.1.",
+      "implemented": true,
       "inputs": [
         {
           "id": "latent",
@@ -8350,6 +8426,7 @@
       "category": "Models",
       "accent": "#facc15",
       "description": "Adds trainable adapters to DiT or Unified MoE blocks: LoRA, DoRA and the LyCORIS algorithms (LoHa, LoKr, GLoRA, OFT, full difference).",
+      "implemented": true,
       "inputs": [],
       "outputs": [
         {
@@ -8642,6 +8719,7 @@
       "category": "Models",
       "accent": "#f59e0b",
       "description": "Bridges incompatible model architectures by projecting latent channels (e.g. 16ch -> 24ch), text hidden dims (e.g. 3584d -> 5376d), or spatial scales (8x <-> 16x) using a trainable Conv1x1, MLP connector, Perceiver Resampler, or deterministic pad/slice.",
+      "implemented": true,
       "inputs": [
         {
           "id": "latent",
@@ -8806,6 +8884,7 @@
       "category": "Observability",
       "accent": "#e2e8f0",
       "description": "Universal type-aware probe! Plug ANY output (Media, Text, Latent, Conditioning, Prediction, Loss, Reward, Model, Optimizer, GPU) to inspect and print it live.",
+      "implemented": true,
       "inputs": [
         {
           "id": "data",
@@ -8878,6 +8957,7 @@
       "category": "Observability",
       "accent": "#14b8a6",
       "description": "Compares two media streams (Reference vs Generated/Decoded) using PSNR, SSIM, MS-SSIM, LPIPS, DINOv3 Cosine, CLIP-Score, L1/RMSE, Color Delta-E, Sharpness, and FVD (Video). Can also export a differentiable metric loss.",
+      "implemented": true,
       "inputs": [
         {
           "id": "reference",
@@ -9033,6 +9113,7 @@
       "category": "Observability",
       "accent": "#2dd4bf",
       "description": "Tracks Loss, Grad Norm, PSNR, VRAM, and streams live metrics & sample images to Local UI, Weights & Biases (W&B), TensorBoard, or SwanLab.",
+      "implemented": true,
       "inputs": [
         {
           "id": "metrics",
@@ -9188,6 +9269,7 @@
       "category": "Observability",
       "accent": "#f59e0b",
       "description": "Plays a browser sound alert and/or sends an HTTP POST webhook (Discord, Slack, n8n, custom API) when a training condition fires (loss threshold, checkpoint saved, completion, error).",
+      "implemented": true,
       "inputs": [
         {
           "id": "metrics",
@@ -9355,6 +9437,7 @@
       "category": "Observability",
       "accent": "#38bdf8",
       "description": "Generates periodic validation images or videos using fixed test prompts and seeds so you can track visual progress across training steps.",
+      "implemented": true,
       "inputs": [
         {
           "id": "model",
@@ -9602,6 +9685,7 @@
       "category": "Training",
       "accent": "#38bdf8",
       "description": "Optional: automatically uploads saved LoRA / Plato's Key .safetensors checkpoints (and optional optimizer state) to HuggingFace Hub, S3/R2/B2, or a backup folder — and can auto-download a starting checkpoint before training.",
+      "implemented": true,
       "inputs": [
         {
           "id": "metrics",
@@ -9797,6 +9881,7 @@
       "category": "Training",
       "accent": "#f87171",
       "description": "Compiles custom mathematical loss formulas safely into PyTorch ops (mse, l1, huber, cosine, charbonnier).",
+      "implemented": true,
       "inputs": [
         {
           "id": "prediction",
@@ -9874,6 +9959,7 @@
       "category": "Training",
       "accent": "#e879f9",
       "description": "Domain-specific structural loss using MediaPipe FaceMesh (expressions), DWPose/MediaPipe Pose (body posture), ArcFace (identity), or MediaPipe Hands.",
+      "implemented": true,
       "inputs": [
         {
           "id": "prediction",
@@ -10070,6 +10156,7 @@
       "category": "Training",
       "accent": "#a3e635",
       "description": "Controls learning rate warmup and decay curve across training steps.",
+      "implemented": true,
       "inputs": [],
       "outputs": [
         {
@@ -10191,6 +10278,7 @@
       "category": "Training",
       "accent": "#fb7185",
       "description": "Combines up to 4 independent LOSS streams (e.g. Flow Matching + DINOv3 + MediaPipe FaceMesh + GRPO RL) with manual weights or GradNorm auto-balancing.",
+      "implemented": true,
       "inputs": [
         {
           "id": "loss_1",
@@ -10318,6 +10406,7 @@
       "category": "Training",
       "accent": "#22d3ee",
       "description": "Controls timestep / noise sampling distribution for Flow Matching & Diffusion (Logit-Normal, Uniform, High-Noise / Low-Noise Expert ranges, Resolution Flow Shift, Beta, Min-SNR weighting) with live PDF plot.",
+      "implemented": true,
       "inputs": [],
       "outputs": [
         {
@@ -10498,6 +10587,7 @@
       "category": "Training",
       "accent": "#fbbf24",
       "description": "Updates trainable parameters using modern adaptive & low-bit optimizers (Automagic, Muon, Prodigy, CAME, SOAP, AdamW8bit, Lion, Adafactor).",
+      "implemented": true,
       "inputs": [
         {
           "id": "model",
@@ -10746,6 +10836,7 @@
       "category": "Training",
       "accent": "#f43f5e",
       "description": "Computes semantic, structural, or high-frequency perceptual loss using DINOv3, DINOv2, LPIPS, SigLIP, DreamSim, or FFT spectrum matching.",
+      "implemented": true,
       "inputs": [
         {
           "id": "prediction",
@@ -10944,6 +11035,7 @@
       "category": "Training",
       "accent": "#34d399",
       "description": "Orchestrates forward/backward steps, mixed precision, checkpointing, and Multi-GPU Accelerate DDP/FSDP.",
+      "implemented": true,
       "inputs": [
         {
           "id": "loss",
@@ -11292,323 +11384,1197 @@
   "templates": [
     {
       "file": "00_minimal_image_lora.json",
+      "number": "00",
       "id": "minimal_image_lora",
       "name": "Clean Image LoRA (Minimal Starter)",
       "badge": "Starter · 12GB",
       "modality": "image",
       "family": "FLUX.2 Klein",
+      "tags": [
+        "Clean",
+        "LoRA",
+        "Flow Matching",
+        "Beginner Friendly"
+      ],
+      "vram": "8-24 GB (depends on chosen DiT backbone)",
       "description": "Minimal, distraction-free Image LoRA pipeline with only the core essentials (Dataset -> Text Encoder + VAE -> DiT + LoRA -> FlowMatch Loss + Optimizer -> Trainer). Swap the DiT architecture to FLUX.2, Qwen-Image, or MiniMax-H3 in one click.",
-      "node_count": 8
+      "node_count": 8,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "optimizer",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "01_h3_image_lora.json",
+      "number": "01",
       "id": "h3-image-lora",
       "name": "MiniMax-H3-Image LoRA (Hailuo 33B DiT)",
       "badge": "H3 Image · MoE",
       "modality": "image",
       "family": "MiniMax-H3",
+      "tags": [
+        "MiniMax-H3",
+        "Hailuo",
+        "33B DiT",
+        "24ch VAE",
+        "FP8"
+      ],
+      "vram": "",
       "description": "Flagship LoRA training workflow for MiniMax-H3-Image (Hailuo 33.1B DiT, 24ch 16x CNN/ViT VAE, Qwen3-VL) with Augment & Bucket, Disk Latent Cache, Custom Loss, and Block-Swapping.",
-      "node_count": 10
+      "node_count": 10,
+      "node_types": [
+        "custom_loss",
+        "dataset_augment",
+        "dataset_loader",
+        "dit_model",
+        "latent_cache",
+        "lora_adapter",
+        "metrics_monitor",
+        "optimizer",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "02_h3_image_vlm_rl.json",
+      "number": "02",
       "id": "h3-image-vlm-rl",
       "name": "MiniMax-H3-Image + VLM Curation & GRPO RL",
       "badge": "VLM + GRPO RL",
       "modality": "image",
       "family": "MiniMax-H3",
+      "tags": [
+        "MiniMax-H3",
+        "Hailuo",
+        "VLM Filter",
+        "GRPO RL"
+      ],
+      "vram": "",
       "description": "Advanced AI-in-the-loop pipeline with a local VLM curating & filtering dataset samples before caching, plus a VLM Reward Judge driving GRPO Reinforcement Learning alongside Flow Matching.",
-      "node_count": 13
+      "node_count": 13,
+      "node_types": [
+        "custom_loss",
+        "dataset_filter",
+        "dataset_loader",
+        "dit_model",
+        "latent_cache",
+        "lora_adapter",
+        "metrics_monitor",
+        "optimizer",
+        "rl_objective",
+        "trainer_engine",
+        "vae_encoder",
+        "vlm_critic"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "04_flux_klein_edit.json",
+      "number": "04",
       "id": "flux-klein-edit",
       "name": "FLUX.2 Klein — Multi-Ref & Image Edit LoRA",
       "badge": "Multi-Ref · Edit",
       "modality": "image",
       "family": "FLUX.2 Klein",
+      "tags": [
+        "FLUX.2 Klein",
+        "Edit Training",
+        "Prodigy",
+        "BF16"
+      ],
+      "vram": "",
       "description": "Clean FLUX.2 Klein 4B/9B multi-reference & image-edit LoRA workflow with Qwen3 Text Encoder, FLUX.2 32ch VAE, Guide/Control references, and Prodigy optimizer.",
-      "node_count": 9
+      "node_count": 9,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "metrics_monitor",
+        "optimizer",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "05_ltx_2_5_lora.json",
+      "number": "05",
       "id": "ltx-2-5-lora",
       "name": "LTX-2.5 LoRA (22B Audio-Video)",
       "badge": "LTX-2.5",
       "modality": "video",
       "family": "LTX-2.5",
+      "tags": [
+        "LTX-2.5",
+        "Video",
+        "Audio"
+      ],
+      "vram": "",
       "description": "Trains a LoRA on LTX-2.5 (22B audio-video) with the int8 transformer; the sound track is supervised when a clip has one. Video samples are not implemented.",
-      "node_count": 9
+      "node_count": 9,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "latent_cache",
+        "metrics_monitor",
+        "optimizer",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "06_local_flux_klein_9b_multiloss.json",
+      "number": "06",
       "id": "local-flux-klein-9b-multiloss",
       "name": "FLUX.2 Klein 9B — Character LoRA with Perceptual + Face Losses",
       "badge": "9B · Multi-Loss",
       "modality": "mixed",
       "family": "FLUX.2 Klein",
+      "tags": [
+        "Local .safetensors",
+        "Automagic",
+        "DINOv3",
+        "FaceMesh",
+        "Data Probe"
+      ],
+      "vram": "",
       "description": "FLUX.2 Klein 9B LoRA with DINOv3 perceptual and face mesh losses, fp8 weights and block swapping. Put your photos (with .txt captions) in workspace/datasets/my_character.",
-      "node_count": 14
+      "node_count": 14,
+      "node_types": [
+        "bucket_planner",
+        "custom_loss",
+        "data_preview",
+        "dataset_loader",
+        "dit_model",
+        "facial_pose_loss",
+        "gpu_device",
+        "lora_adapter",
+        "loss_mixer",
+        "metrics_monitor",
+        "optimizer",
+        "perceptual_loss",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "07_minimax_h3_full_ft_sampler.json",
+      "number": "07",
       "id": "minimax-h3-full-ft-sampler",
       "name": "MiniMax-H3-Image LoRA + Muon + Live Sampler",
       "badge": "LoRA · Muon",
       "modality": "image",
       "family": "MiniMax-H3",
+      "tags": [
+        "MiniMax-H3",
+        "LoRA",
+        "Muon",
+        "VAE Decoder",
+        "Validation Sampler"
+      ],
+      "vram": "",
       "description": "MiniMax-H3-Image LoRA with the Qwen3-VL prompt encoder, 24 channel VAE encoder, live VAE decoder, Muon optimizer and a fixed seed Validation Sampler. (A full fine-tune of this 33B model does not fit one GPU.)",
-      "node_count": 11
+      "node_count": 11,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "metrics_monitor",
+        "optimizer",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_decoder",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "08_video_to_image_dataset_forge.json",
+      "number": "08",
       "id": "video-to-image-dataset-forge",
       "name": "Video → Curated Image Dataset Forge (Extract + VLM + Save)",
       "badge": "Dataset ETL",
       "modality": "mixed",
       "family": "Dataset Forge",
+      "tags": [
+        "Frame Extractor",
+        "VLM Auto-Caption",
+        "Filter",
+        "Save to Disk",
+        "JSONL"
+      ],
+      "vram": "",
       "description": "Takes frames from videos, captions and scores each with the built-in Qwen3-VL, keeps the good ones and writes an image dataset. Put videos in workspace/datasets/raw_videos.",
-      "node_count": 6
+      "node_count": 6,
+      "node_types": [
+        "data_preview",
+        "dataset_filter",
+        "dataset_loader",
+        "save_to_disk",
+        "video_frame_extractor",
+        "vlm_critic"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "09_h3_video_ref2va_guide_lora.json",
+      "number": "09",
       "id": "h3_video_ref2va_guide",
       "name": "MiniMax-H3-Video Ref2VA (Guide Latents + IC-LoRA)",
       "badge": "Ref2VA · Multi-Ref",
       "modality": "video",
       "family": "MiniMax-H3",
+      "tags": [],
+      "vram": "24-32 GB (Int8ConvRot + Block Swap)",
       "description": "Omni-Reference Video+Audio (up to 12 refs, align_video_refs, optional VLM bypass)",
-      "node_count": 8
+      "node_count": 8,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "optimizer",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "10_h3_video_fl2va_anchor_lora.json",
+      "number": "10",
       "id": "h3_video_fl2va_anchor",
       "name": "MiniMax-H3-Video FL2VA (First/Last Frame Anchor)",
       "badge": "FL2VA · Video",
       "modality": "video",
       "family": "MiniMax-H3",
+      "tags": [],
+      "vram": "24-32 GB (Int8ConvRot + Block Swap)",
       "description": "First & Last Frame to Video+Audio with hard anchor latents and Qwen3-VL L50",
-      "node_count": 8
+      "node_count": 8,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "optimizer",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "11_qwen_image_2_1_rgba_edit.json",
+      "number": "11",
       "id": "qwen_image_2_1_rgba",
       "name": "Qwen-Image-2.1 (7B DiT + 64ch RGBA + Multi-Ref)",
       "badge": "Multi-Ref · RGBA",
       "modality": "image",
       "family": "Qwen-Image-2.1",
+      "tags": [],
+      "vram": "16-24 GB (BF16 / FP8)",
       "description": "32L Block-Causal DiT + Qwen3-VL-8B (up to 10 control images) + 64ch 16x RGBA VAE",
-      "node_count": 8
+      "node_count": 8,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "optimizer",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "12_moss_image_sft_lora.json",
+      "number": "12",
       "id": "moss_image_sft_lora",
       "name": "MOSS-Image SFT LoRA (5.1B DiT + Qwen3.5-9B + FLUX.2 VAE)",
       "badge": "MOSS · SFT",
       "modality": "image",
       "family": "MOSS-Image",
+      "tags": [],
+      "vram": "16-24 GB (BF16)",
       "description": "42L Single-Stream DiT for multilingual long-form typography & JSON layouts",
-      "node_count": 8
+      "node_count": 8,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "optimizer",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "13_character_lora_face_similarity.json",
+      "number": "13",
       "id": "character_lora_face_similarity",
       "name": "Character LoRA + Face Identity Similarity",
       "badge": "Character · Face Sim",
       "modality": "image",
       "family": "FLUX.2 Klein",
+      "tags": [
+        "Character LoRA",
+        "Face Similarity",
+        "DINOv3",
+        "Multi-Loss",
+        "Validation"
+      ],
+      "vram": "12-24 GB (BF16 / Int8-ConvRot + LoRA)",
       "description": "General-purpose Character / Subject LoRA workflow combining Flow Matching with Face Identity & Expression Similarity (FaceMesh) and Perceptual DINOv3 similarity via Loss Mixer, plus periodic Validation Samples.",
-      "node_count": 13
+      "node_count": 13,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "facial_pose_loss",
+        "lora_adapter",
+        "loss_mixer",
+        "metrics_monitor",
+        "optimizer",
+        "perceptual_loss",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "14_platos_key_calibrator.json",
+      "number": "14",
       "id": "platos_key_calibrator",
       "name": "Plato's Key — Linear Text Alignment",
       "badge": "SVD / Ridge",
       "modality": "text",
       "family": "Plato's Key",
+      "tags": [
+        "Plato's Key",
+        "LLM / VLM",
+        "Text Encoder"
+      ],
+      "vram": "Depends on encoder sizes, precision and calibration batch size; encoders are loaded sequentially.",
       "description": "Calibrate a linear text-feature projection from a donor encoder to a target encoder using Procrustes, Ridge or Ridge-Norm. Requires calibration prompts and both encoders. Optional low-rank refinement updates the projection matrix; it does not train a text-encoder LoRA or a vision tower. Exports R, scale and centering vectors in platos_key_v1 format for a compatible ComfyUI Plato's Key loader. Native extraction supports Qwen3/Qwen3-VL; optional Transformers extraction requires compatible hidden states and a fast tokenizer. Match the donor model and extraction layers when using the exported key.",
-      "node_count": 6
+      "node_count": 6,
+      "node_types": [
+        "dataset_loader",
+        "lora_adapter",
+        "metrics_monitor",
+        "platos_key",
+        "text_encoder"
+      ],
+      "runnable": true,
+      "needs": [
+        "downloading both text encoders (tens of GB)"
+      ]
     },
     {
       "file": "15_h3_image_multiref_edit_lora.json",
+      "number": "15",
       "id": "h3-image-multiref-edit",
       "name": "MiniMax-H3-Image — Multi-Ref & Edit LoRA",
       "badge": "H3 · Multi-Ref",
       "modality": "image",
       "family": "MiniMax-H3",
+      "tags": [
+        "MiniMax-H3",
+        "Multi-Ref",
+        "Image Edit",
+        "LoRA",
+        "Int8ConvRot"
+      ],
+      "vram": "",
       "description": "Train MiniMax-H3-Image with multiple reference/control images per target (character consistency, style transfer, or image editing) using Qwen3-VL vision conditioning + 24ch H3 VAE.",
-      "node_count": 8
+      "node_count": 8,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "optimizer",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "16_vlm_dataset_auto_captioner.json",
+      "number": "16",
       "id": "vlm-dataset-auto-captioner",
       "name": "VLM Dataset Auto-Captioner (Images & Video → .txt)",
       "badge": "VLM Auto-Caption",
       "modality": "mixed",
       "family": "Dataset Tools",
+      "tags": [
+        "VLM",
+        "Auto-Caption",
+        "Images",
+        "Video Frames",
+        "Ollama",
+        "Gemini",
+        "OpenAI"
+      ],
+      "vram": "",
       "description": "Inspects every image or sampled frames of every video in a folder using a Local VLM (Ollama / LM Studio / vLLM) or Cloud API (Gemini / OpenAI / Claude) with your custom prompt template, and saves .txt captions + metadata.jsonl directly to disk.",
-      "node_count": 3
+      "node_count": 3,
+      "node_types": [
+        "dataset_loader",
+        "save_to_disk",
+        "vlm_critic"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "17_flux2_klein_4b_real_lora.json",
+      "number": "17",
       "id": "flux2_klein_4b_real_lora",
       "name": "FLUX.2 Klein 4B LoRA — Real Training",
       "badge": "Real training",
       "modality": "image",
       "family": "FLUX.2 Klein",
+      "tags": [
+        "FLUX.2",
+        "LoRA",
+        "Real Training"
+      ],
+      "vram": "16 GB+",
       "description": "Trains a LoRA on the public dog example dataset (5 images) with LatentFlow's pure PyTorch FLUX.2. Needs a 16 GB+ GPU and downloads the FLUX.2 Klein base 4B files on first run.",
-      "node_count": 9
+      "node_count": 9,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "optimizer",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "18_flux2_klein_4b_12gb.json",
+      "number": "18",
       "id": "flux2-klein-12gb",
       "name": "FLUX.2 Klein 4B LoRA · 12 GB GPU",
       "badge": "12 GB",
       "modality": "image",
       "family": "FLUX.2 Klein",
+      "tags": [
+        "FLUX.2",
+        "Low VRAM",
+        "12 GB"
+      ],
+      "vram": "16 GB+",
       "description": "For 12 GB cards: fp8 transformer weights, fp8 text encoder sent layer by layer, 768 px.",
-      "node_count": 9
+      "node_count": 9,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "optimizer",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "19_flux2_klein_4b_8gb.json",
+      "number": "19",
       "id": "flux2-klein-8gb",
       "name": "FLUX.2 Klein 4B LoRA · 8 GB GPU",
       "badge": "8 GB",
       "modality": "image",
       "family": "FLUX.2 Klein",
+      "tags": [
+        "FLUX.2",
+        "Low VRAM",
+        "8 GB"
+      ],
+      "vram": "16 GB+",
       "description": "For 8 GB cards: nf4 transformer weights, nf4 text encoder sent layer by layer, 512 px.",
-      "node_count": 9
+      "node_count": 9,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "optimizer",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "20_flux2_klein_4b_6gb.json",
+      "number": "20",
       "id": "flux2-klein-6gb",
       "name": "FLUX.2 Klein 4B LoRA · 6 GB GPU",
       "badge": "6 GB",
       "modality": "image",
       "family": "FLUX.2 Klein",
+      "tags": [
+        "FLUX.2",
+        "Low VRAM",
+        "6 GB"
+      ],
+      "vram": "16 GB+",
       "description": "For 6 GB cards: nf4 weights with every transformer block kept in system memory (slower), 512 px.",
-      "node_count": 9
+      "node_count": 9,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "lora_adapter",
+        "optimizer",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "21_quantize_model.json",
+      "number": "21",
       "id": "quantize-model",
       "name": "Quantize a Model (int8 / fp8)",
       "badge": "Quantize",
       "modality": "image",
-      "family": "",
+      "family": "Tools",
+      "tags": [
+        "Model Tools"
+      ],
+      "vram": "",
       "description": "Pick a .safetensors model, choose a weight format and save the converted file. int8 files use ComfyUI's layout.",
-      "node_count": 3
+      "node_count": 3,
+      "node_types": [
+        "model_file",
+        "model_quantize",
+        "model_save"
+      ],
+      "runnable": true,
+      "needs": [
+        "your model file(s)"
+      ]
     },
     {
       "file": "22_extract_lora.json",
+      "number": "22",
       "id": "extract-lora",
       "name": "Extract a LoRA from Two Models",
       "badge": "Extract LoRA",
       "modality": "image",
-      "family": "",
+      "family": "Tools",
+      "tags": [
+        "Model Tools"
+      ],
+      "vram": "",
       "description": "The difference between a tuned model and its base becomes a LoRA with ComfyUI key names; rank fixed, or chosen per layer by the Frobenius norm kept.",
-      "node_count": 4
+      "node_count": 4,
+      "node_types": [
+        "lora_extract",
+        "model_file",
+        "model_save"
+      ],
+      "runnable": true,
+      "needs": [
+        "your model file(s)"
+      ]
     },
     {
       "file": "23_merge_lora.json",
+      "number": "23",
       "id": "merge-lora",
       "name": "Merge a LoRA into a Model",
       "badge": "Merge LoRA",
       "modality": "image",
-      "family": "",
+      "family": "Tools",
+      "tags": [
+        "Model Tools"
+      ],
+      "vram": "",
       "description": "Writes a LoRA into the weights of its base model at the chosen strength and saves one file.",
-      "node_count": 4
+      "node_count": 4,
+      "node_types": [
+        "lora_merge",
+        "model_file",
+        "model_save"
+      ],
+      "runnable": true,
+      "needs": [
+        "your model file(s)"
+      ]
     },
     {
       "file": "24_resize_lora.json",
+      "number": "24",
       "id": "resize-lora",
       "name": "Resize a LoRA (lower the rank)",
       "badge": "Resize LoRA",
       "modality": "image",
-      "family": "",
+      "family": "Tools",
+      "tags": [
+        "Model Tools"
+      ],
+      "vram": "",
       "description": "Makes a LoRA smaller by keeping, per layer, the rank that preserves the chosen share of its Frobenius norm.",
-      "node_count": 3
+      "node_count": 3,
+      "node_types": [
+        "lora_resize",
+        "model_file",
+        "model_save"
+      ],
+      "runnable": true,
+      "needs": [
+        "your model file(s)"
+      ]
     },
     {
       "file": "25_platos_key_text_lora.json",
+      "number": "25",
       "id": "platos_key_text_lora",
       "name": "Plato's Key — Text Encoder LoRA + Projection",
       "badge": "PK-LoRA Text",
       "modality": "text",
       "family": "Plato's Key",
+      "tags": [
+        "Plato's Key",
+        "Text Encoder",
+        "LoRA"
+      ],
+      "vram": "Depends on encoder sizes, precision and calibration batch size; encoders are loaded sequentially.",
       "description": "Train a native Qwen3 or Qwen3-VL text-encoder LoRA together with a projection into a frozen target encoder space. Requires calibration text and both checkpoints. Uses sentence-mean alignment; this template does not train a vision tower. Exports a unified safetensors key with R, centering vectors and te_lora module pairs for ComfyUI-H3-Text-Encoders. Use the same donor checkpoint and layers in ComfyUI. Short calibration runs do not establish generation quality.",
-      "node_count": 6
+      "node_count": 6,
+      "node_types": [
+        "dataset_loader",
+        "lora_adapter",
+        "metrics_monitor",
+        "platos_key",
+        "text_encoder"
+      ],
+      "runnable": true,
+      "needs": [
+        "downloading both text encoders (tens of GB)"
+      ]
     },
     {
       "file": "26_platos_key_text_vision_lora.json",
+      "number": "26",
       "id": "platos_key_text_vision_lora",
       "name": "Plato's Key — Text + Vision Tower LoRA",
       "badge": "PK-LoRA Vision",
       "modality": "text",
       "family": "Plato's Key",
+      "tags": [
+        "Plato's Key",
+        "Text Encoder",
+        "Vision Tower",
+        "LoRA"
+      ],
+      "vram": "Depends on encoder sizes, precision and calibration batch size; encoders are loaded sequentially.",
       "description": "Train a native Qwen3-VL text-encoder LoRA and a vision-tower LoRA with separate calibrated text and vision projections. Requires calibration text, both Qwen3-VL checkpoints, and at least four images in Vision Calibration Folder; both vision towers see the same images. Exports te_lora.*, vis_lora.*, vision_R and vision centering vectors with the text key for ComfyUI-H3-Text-Encoders. Uses sentence-mean text alignment and paired visual token grids; incompatible vision grids are rejected. Select the same donor checkpoint and layers in ComfyUI. Experimental: generation quality and reference-image behavior require validation on your data.",
-      "node_count": 6
+      "node_count": 6,
+      "node_types": [
+        "dataset_loader",
+        "lora_adapter",
+        "metrics_monitor",
+        "platos_key",
+        "text_encoder"
+      ],
+      "runnable": true,
+      "needs": [
+        "downloading both text encoders (tens of GB)"
+      ]
     },
     {
       "file": "27_moss_image_character_lora.json",
+      "number": "27",
       "id": "moss_image_character_lora",
       "name": "MOSS-Image Character LoRA (Face Identity + Clean-End Curriculum)",
       "badge": "Character · Face Sim",
       "modality": "image",
       "family": "MOSS-Image",
+      "tags": [
+        "MOSS-Image",
+        "Character LoRA",
+        "FaceMesh",
+        "DINOv3",
+        "Automagic",
+        "Auto Grad Ckpt"
+      ],
+      "vram": "16-24 GB (BF16 / Auto Ckpt)",
       "description": "Character / Subject LoRA recipe for MOSS-Image combining Flow Matching + FaceMesh + DINOv3 perceptual loss, Clean-End Likeness curriculum, Automagic, Flash SDPA, and Auto Gradient Checkpointing.",
-      "node_count": 15
+      "node_count": 15,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "facial_pose_loss",
+        "kernel_accelerator",
+        "lora_adapter",
+        "loss_mixer",
+        "metrics_monitor",
+        "noise_scheduler",
+        "optimizer",
+        "perceptual_loss",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "28_moss_image_style_came_lora.json",
+      "number": "28",
       "id": "moss_image_style_came_lora",
       "name": "MOSS-Image Style LoRA (CAME 5e-5 Fast Recipe)",
       "badge": "Style · CAME 5e-5",
       "modality": "image",
       "family": "MOSS-Image",
+      "tags": [
+        "MOSS-Image",
+        "Style LoRA",
+        "CAME",
+        "Flash SDPA",
+        "Auto Grad Ckpt"
+      ],
+      "vram": "16-24 GB (BF16 / Auto Ckpt)",
       "description": "Fast art-style & aesthetic LoRA preset for MOSS-Image using Pure-PyTorch CAME at fixed 5e-5, Low-Noise texture focus, Flash SDPA, and Auto Gradient Checkpointing.",
-      "node_count": 12
+      "node_count": 12,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "kernel_accelerator",
+        "lora_adapter",
+        "metrics_monitor",
+        "noise_scheduler",
+        "optimizer",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "29_flux2_klein_9b_character_blocks_lora.json",
+      "number": "29",
       "id": "flux2_klein_9b_character_blocks",
       "name": "FLUX.2 Klein 9B Character LoRA (Identity Blocks 1-16)",
       "badge": "9B · Identity Blocks",
       "modality": "image",
       "family": "FLUX.2 Klein",
+      "tags": [
+        "FLUX.2 Klein 9B",
+        "Block Map",
+        "Identity",
+        "Character LoRA",
+        "FP8",
+        "Automagic"
+      ],
+      "vram": "16-24 GB (FP8 / Auto Ckpt)",
       "description": "Surgical character identity recipe for FLUX.2 Klein 9B targeting single_blocks:1-16 with Clean-End Likeness curriculum, Automagic, FP8 weights, and Auto Gradient Checkpointing.",
-      "node_count": 12
+      "node_count": 12,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "kernel_accelerator",
+        "lora_adapter",
+        "metrics_monitor",
+        "noise_scheduler",
+        "optimizer",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "30_flux2_klein_9b_style_blocks_lora.json",
+      "number": "30",
       "id": "flux2_klein_9b_style_blocks",
       "name": "FLUX.2 Klein 9B Style LoRA (Double 0-7 + Single 0-1 + CAME)",
       "badge": "9B · Style Blocks",
       "modality": "image",
       "family": "FLUX.2 Klein",
+      "tags": [
+        "FLUX.2 Klein 9B",
+        "Block Map",
+        "Style LoRA",
+        "CAME",
+        "FP8"
+      ],
+      "vram": "16-24 GB (FP8 / Auto Ckpt)",
       "description": "Targeted style & composition LoRA for FLUX.2 Klein 9B focusing exclusively on double_blocks:0-7 and single_blocks:0-1 at late style timesteps (t in [0.60, 1.0]) with CAME @ 5e-5.",
-      "node_count": 12
+      "node_count": 12,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "kernel_accelerator",
+        "lora_adapter",
+        "metrics_monitor",
+        "noise_scheduler",
+        "optimizer",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "31_h3_image_character_likeness_lora.json",
+      "number": "31",
       "id": "h3_image_character_likeness",
       "name": "MiniMax-H3-Image Character & Style LoRA (CAME + Clean-End Likeness)",
       "badge": "Character · Likeness",
       "modality": "image",
       "family": "MiniMax-H3",
+      "tags": [
+        "MiniMax-H3",
+        "Character LoRA",
+        "Clean-End Likeness",
+        "CAME",
+        "Training Adapter V1",
+        "int8convrot"
+      ],
+      "vram": "24-48 GB (Int8-ConvRot / Block Parallel)",
       "description": "High-likeness MiniMax-H3-Image LoRA workflow with Clean-End weighted sampling over the 6-step distilled grid, CAME @ 5e-5, Flash SDPA, and the optional V1 de-distillation adapter.",
-      "node_count": 12
+      "node_count": 12,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "kernel_accelerator",
+        "lora_adapter",
+        "metrics_monitor",
+        "noise_scheduler",
+        "optimizer",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     },
     {
       "file": "32_qwen_image_2_1_character_lora.json",
+      "number": "32",
       "id": "qwen_image_2_1_character_lora",
       "name": "Qwen-Image-2.1 Character & Style LoRA (CAME + Clean-End Curriculum)",
       "badge": "Character · Style",
       "modality": "image",
       "family": "Qwen-Image-2.1",
+      "tags": [
+        "Qwen-Image-2.1",
+        "Character LoRA",
+        "CAME",
+        "Clean-End Likeness",
+        "FP8",
+        "Auto Grad Ckpt"
+      ],
+      "vram": "16-24 GB (FP8 / Auto Ckpt)",
       "description": "Ready-to-run Character & Style LoRA workflow for Qwen-Image-2.1 (T2I without required guide folders) using FP8 weights, CAME @ 5e-5, Clean-End Likeness sampling, Flash SDPA, and Auto Gradient Checkpointing.",
-      "node_count": 12
+      "node_count": 12,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "kernel_accelerator",
+        "lora_adapter",
+        "metrics_monitor",
+        "noise_scheduler",
+        "optimizer",
+        "sample_generator",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
+    }
+  ],
+  "models": [
+    {
+      "name": "MiniMax-H3-Image",
+      "family": "MiniMax-H3",
+      "modality": "image",
+      "params": "33B (50L Int8-ConvRot256)",
+      "latent_channels": 24,
+      "text_dim": 5120,
+      "spatial": "16×",
+      "temporal": "1× (Image)",
+      "trains": true,
+      "summary": "MiniMax-H3 picture model (MoE): text to image and multi reference edits.",
+      "templates": [
+        "01",
+        "02",
+        "07",
+        "15",
+        "31"
+      ]
+    },
+    {
+      "name": "MiniMax-H3-Video-Ref2VA",
+      "family": "MiniMax-H3-Video",
+      "modality": "video",
+      "params": "33B Omni Video+Audio (50L Int8-ConvRot256)",
+      "latent_channels": 24,
+      "text_dim": 5120,
+      "spatial": "16×",
+      "temporal": "1× (Image)",
+      "trains": true,
+      "summary": "MiniMax-H3 video with N references (pictures, clips, audio) to video and audio.",
+      "templates": [
+        "09"
+      ]
+    },
+    {
+      "name": "MiniMax-H3-Video-FL2VA",
+      "family": "MiniMax-H3-Video",
+      "modality": "video",
+      "params": "33B FL2VA Anchor Video+Audio (50L Int8-ConvRot256)",
+      "latent_channels": 24,
+      "text_dim": 5120,
+      "spatial": "16×",
+      "temporal": "1× (Image)",
+      "trains": true,
+      "summary": "MiniMax-H3 video from first and last frame to video and audio.",
+      "templates": [
+        "10"
+      ]
+    },
+    {
+      "name": "FLUX.2-Klein-4B",
+      "family": "FLUX.2",
+      "modality": "image",
+      "params": "4B DiT (FP8 / BF16)",
+      "latent_channels": 32,
+      "text_dim": 2560,
+      "spatial": "16×",
+      "temporal": "1× (Image)",
+      "trains": true,
+      "summary": "FLUX.2 Klein base 4B: light and fast; trains on 6 to 12 GB cards with the low memory templates.",
+      "templates": [
+        "00",
+        "04",
+        "13",
+        "17",
+        "18",
+        "19",
+        "20"
+      ]
+    },
+    {
+      "name": "FLUX.2-Klein-9B",
+      "family": "FLUX.2",
+      "modality": "image",
+      "params": "9B DiT (FP8 / BF16)",
+      "latent_channels": 32,
+      "text_dim": 4096,
+      "spatial": "16×",
+      "temporal": "1× (Image)",
+      "trains": true,
+      "summary": "FLUX.2 Klein base 9B: higher quality, needs about twice the memory of 4B. Gated.",
+      "templates": [
+        "06",
+        "29",
+        "30"
+      ]
+    },
+    {
+      "name": "Qwen-Image-2.1",
+      "family": "Qwen-Image-2.1",
+      "modality": "image",
+      "params": "7B Single-Stream DiT (64ch RGBA Int8-ConvRot)",
+      "latent_channels": 64,
+      "text_dim": 4096,
+      "spatial": "16×",
+      "temporal": "1× (Image)",
+      "trains": true,
+      "summary": "Qwen-Image 2.1: strong text rendering, RGBA and reference edits.",
+      "templates": [
+        "11",
+        "32"
+      ]
+    },
+    {
+      "name": "MOSS-Image",
+      "family": "MOSS-Image",
+      "modality": "image",
+      "params": "5.1B Single-Stream DiT",
+      "latent_channels": 32,
+      "text_dim": 4096,
+      "spatial": "16×",
+      "temporal": "1× (Image)",
+      "trains": true,
+      "summary": "MOSS-Image: Qwen3.5 text encoder, good typography.",
+      "templates": [
+        "12",
+        "27",
+        "28"
+      ]
+    },
+    {
+      "name": "LTX-2.5",
+      "family": "LTX-2.5",
+      "modality": "video",
+      "params": "22B Audio-Video DiT",
+      "latent_channels": 128,
+      "text_dim": 4096,
+      "spatial": "16×",
+      "temporal": "1× (Image)",
+      "trains": true,
+      "summary": "LTX-2.5 text to video with audio. Gated.",
+      "templates": [
+        "05"
+      ]
+    }
+  ],
+  "mcp_tools": [
+    {
+      "name": "latentflow_health",
+      "description": "Check LatentFlow Studio health, version, active trainer status, and live GPU/VRAM telemetry."
+    },
+    {
+      "name": "latentflow_list_nodes",
+      "description": "List all available LatentFlow visual nodes (ports, required/optional inputs, outputs, and params with visible_when rules)."
+    },
+    {
+      "name": "latentflow_list_architectures",
+      "description": "List all registered DiT, VAE, and LLM/VLM/Text Encoder tensor contracts (channels, hidden dims, compression, compatibility)."
+    },
+    {
+      "name": "latentflow_list_templates",
+      "description": "List all built-in validated workflow templates (MiniMax-H3, FLUX.2, Qwen-Image-2.1, MOSS, LTX-2.5, Plato's Key, Dataset Forge)."
+    },
+    {
+      "name": "latentflow_list_datasets",
+      "description": "List available datasets inside the LatentFlow workspace."
+    },
+    {
+      "name": "latentflow_validate_graph",
+      "description": "Validate a LatentFlow workflow graph (DAG order, port types, VAE/TextEncoder/DiT tensor contracts, disk paths, and loss formulas)."
+    },
+    {
+      "name": "latentflow_push_workflow_to_ui",
+      "description": "Create or update a workflow tab in LatentFlow and display it LIVE in the user's open browser canvas via WebSocket."
+    },
+    {
+      "name": "latentflow_upload_ref_image",
+      "description": "Upload a local reference image to LatentFlow's Validation Sampler storage and return its server path."
+    },
+    {
+      "name": "latentflow_start_training",
+      "description": "Start a training run or Plato's Key calibration immediately (streams live progress & telemetry to the browser UI)."
+    },
+    {
+      "name": "latentflow_enqueue_training",
+      "description": "Add a training workflow to LatentFlow's FIFO execution queue."
+    },
+    {
+      "name": "latentflow_stop_training",
+      "description": "Stop an active training run for a given tab_id (or all active runs if omitted)."
+    },
+    {
+      "name": "latentflow_list_runs",
+      "description": "List recent training & calibration runs from LatentFlow's SQLite history."
+    },
+    {
+      "name": "latentflow_get_run_detail",
+      "description": "Fetch full details of a run from SQLite: loss/grad/LR/PSNR metrics, optional block_grads heatmap, per_node metrics, logs, and samples."
+    },
+    {
+      "name": "latentflow_list_checkpoints",
+      "description": "List saved .safetensors LoRAs, Plato's Keys, and the latest rolling optimizer state (optionally filtered by run_id or output_dir)."
+    },
+    {
+      "name": "latentflow_get_storage",
+      "description": "Inspect workspace disk usage, downloaded models grouped by family, and shared TE/VAE dependency flags."
+    },
+    {
+      "name": "latentflow_save_checkpoint_now",
+      "description": "Trigger an immediate checkpoint (+ rolling optimizer state) save right after the current step without stopping training."
+    },
+    {
+      "name": "latentflow_browse_workspace",
+      "description": "Browse folders and files inside the LatentFlow workspace (datasets, models, runs, cache, custom_modules)."
+    },
+    {
+      "name": "latentflow_list_dataset_prompts",
+      "description": "List paired image + .txt caption samples inside a workspace dataset folder (useful for inspecting datasets or picking Validation prompts)."
+    },
+    {
+      "name": "latentflow_read_text_file",
+      "description": "Read a text/caption/JSON/YAML/Python file inside the LatentFlow workspace (up to 256 KB)."
+    },
+    {
+      "name": "latentflow_write_text_file",
+      "description": "Create or update a text/caption/JSON/YAML/config file inside the LatentFlow workspace."
+    },
+    {
+      "name": "latentflow_list_custom_modules",
+      "description": "List all installed ComfyUI-style custom modules (nodes, templates, locales, and assets) discovered in custom_modules/."
     }
   ]
 }
