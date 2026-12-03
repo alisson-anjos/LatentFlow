@@ -1728,12 +1728,14 @@
             "same_name_txt",
             "metadata_json",
             "folder_trigger",
+            "fixed_text",
             "vlm_auto"
           ],
           "option_help": {
             "same_name_txt": "photo.png + photo.txt (the common layout).",
             "metadata_json": "One JSON / JSONL file with every caption.",
-            "folder_trigger": "The folder name is the caption.",
+            "folder_trigger": "The name of the folder each file is in is its caption (underscores become spaces).",
+            "fixed_text": "Every item gets the Default Caption; .txt files are ignored.",
             "vlm_auto": "Captions written by a connected VLM node."
           },
           "min": null,
@@ -1772,6 +1774,18 @@
             ]
           },
           "description": "Field of each JSON entry that holds the caption."
+        },
+        {
+          "name": "default_caption",
+          "label": "Default Caption",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Caption for items that have none. With Caption Format 'fixed_text', the caption of every item (their .txt files are ignored)."
         },
         {
           "name": "trigger_word",
@@ -8351,9 +8365,9 @@
             "last_only"
           ],
           "option_help": {
-            "first_only": "Only the first frame is given.",
-            "first_and_last": "First and last frames are given.",
-            "last_only": "Only the last frame is given."
+            "first_only": "Not available yet: training always gives the first and last frames.",
+            "first_and_last": "First and last frames are given (what training does).",
+            "last_only": "Not available yet: training always gives the first and last frames."
           },
           "min": null,
           "max": null,

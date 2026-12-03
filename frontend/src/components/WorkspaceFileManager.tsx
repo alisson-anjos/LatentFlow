@@ -443,6 +443,17 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
     }
   };
 
+  /** Copies a workspace path in the form nodes accept (./workspace/...). */
+  const copyPath = async (rel: string) => {
+    const path = rel ? `./workspace/${rel}` : './workspace';
+    try {
+      await navigator.clipboard.writeText(path);
+      showBanner('ok', t('fm.msg_path_copied', { path }));
+    } catch {
+      showBanner('err', path);
+    }
+  };
+
   const handleDeleteSingle = async (relPath: string) => {
     if (!data) return;
     setBusyAction(true);
@@ -727,6 +738,15 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                       </span>
                     );
                   })}
+                  <button
+                    type="button"
+                    onClick={() => void copyPath(data?.current_rel || '')}
+                    className="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-700 text-[10.5px] font-sans text-slate-300 hover:text-white hover:border-indigo-400 cursor-pointer"
+                    title={t('fm.copy_path_hint')}
+                  >
+                    <Copy className="w-3 h-3" />
+                    {t('fm.copy_path')}
+                  </button>
                 </div>
               </div>
 
@@ -1105,6 +1125,14 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                           <>
                             <button
                               type="button"
+                              onClick={() => void copyPath(d.rel_path)}
+                              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                              title={t('fm.copy_path_hint')}
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => {
                                 setRenamingRel(d.rel_path);
                                 setRenameValue(d.name);
@@ -1241,6 +1269,14 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                             {extractingRel === f.rel_path ? t('upload.stage_extract') : t('fm.extract')}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => void copyPath(f.rel_path)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                          title={t('fm.copy_path_hint')}
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => {

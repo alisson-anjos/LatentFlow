@@ -14,6 +14,7 @@
 - **[EXTENDING_NODES_AND_BACKENDS.md](./EXTENDING_NODES_AND_BACKENDS.md)** — Step-by-step playbook for adding new Nodes, new Architecture Contracts, new Native Training Backends, custom Loss formulas, and Workflow Templates.
 - **[DEPLOYMENT_AND_RUNPOD.md](./DEPLOYMENT_AND_RUNPOD.md)** — Local install (Linux & Windows), Docker CUDA 12.8 image, GitHub Actions image builds for version tags (keeps latest 3 versions), authentication, SQLite persistence, RunPod & Vast.ai deployment.
 - **[MULTI_GPU.md](./MULTI_GPU.md)** — Native pure-PyTorch multi-GPU training (`pytorch_block_parallel` & `pytorch_data_parallel`), model support matrix, 2× NVIDIA A40 benchmarks, and setup guide.
+- **[DATASETS.md](./DATASETS.md)** — Preparing training data: tasks (T2I, edit, T2V, FL2V, R2V, V2V, A2V), folder layouts, captions.
 - **[ASSISTANT.md](./ASSISTANT.md)** — The in-app assistant: setup, tools, approvals, external MCP servers.
 - **[NATIVE_MODELS.md](./NATIVE_MODELS.md)** — Native PyTorch model implementations, weight sources, LoRA format and verification status.
 - **[NODES.md](./NODES.md)** — Every node with its ports, generated from the registry (`scripts/build_node_reference.py`).

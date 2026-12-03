@@ -22,6 +22,7 @@ import FamilyFilter from './FamilyFilter';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { beginTransfer } from '../lib/transfers';
+import { DATASET_LAYOUT_FIELDS, DatasetLayout } from './DatasetLayout';
 import { uploadFile } from '../lib/upload';
 import { NodeHistory } from './NodeHistory';
 import type { FlowNodeData, NodeMetricSnapshot, NodeValidationState } from '../types/graph';
@@ -86,6 +87,11 @@ function getPathFieldConfig(
     return { mode: 'any', initialDir: 'models', acceptExts: WEIGHT_PICK_EXTS };
   }
   return null;
+}
+
+/** Long paths: show their end (the folder that matters) while the field is not being edited. */
+function showPathEnd(input: HTMLInputElement | null) {
+  if (input && document.activeElement !== input) requestAnimationFrame(() => (input.scrollLeft = input.scrollWidth));
 }
 
 interface NodeInspectorProps {
@@ -270,8 +276,11 @@ export function NodeInspector({
     mode: PickerMode;
     initialPath: string;
     acceptExts?: string[];
+    /** when set, the chosen path goes here instead of into a setting */
+    onPicked?: (path: string) => void;
   } | null>(null);
   const [promptPickerOpen, setPromptPickerOpen] = useState(false);
+  const [showLayoutFields, setShowLayoutFields] = useState(false);
   const [loadingPrompts, setLoadingPrompts] = useState(false);
   const [datasetPrompts, setDatasetPrompts] = useState<
     Array<{ name: string; rel_path: string; image_rel_path: string | null; caption: string }>
@@ -385,10 +394,13 @@ export function NodeInspector({
   };
 
   // Dynamically evaluate visible_when conditions (and hide raw prompt/ref textareas replaced by Visual Builder)
+  // the Target and references editor fills these for a local folder; they stay reachable under "Show as settings"
+  const layoutManaged = spec.type === 'dataset_loader' && !showLayoutFields;
   const visibleParams = spec.params.filter((p) => {
     if (spec.type === 'sample_generator' && (p.name === 'test_prompts' || p.name === 'control_input_paths')) {
       return false;
     }
+    if (layoutManaged && DATASET_LAYOUT_FIELDS.includes(p.name)) return false;
     if (!p.visible_when) return true;
     return Object.entries(p.visible_when).every(([depKey, allowedValues]) => {
       const depSpec = spec.params.find((x) => x.name === depKey);
@@ -768,6 +780,18 @@ export function NodeInspector({
               );
             })()}
 
+            {spec.type === 'dataset_loader' && (
+              <DatasetLayout
+                showingFields={showLayoutFields}
+                onToggleFields={() => setShowLayoutFields((v) => !v)}
+                params={params}
+                onChange={(key, value) => onParamChange(nodeId, key, value)}
+                pickFolder={(initialPath, onPicked, mode = 'folder') =>
+                  setFsPicker({ paramName: '', label: t('layout.title'), mode, initialPath, onPicked })
+                }
+              />
+            )}
+
             {/* Cloud Pod / Browser Dataset Uploader for Dataset Loader */}
             {spec.type === 'dataset_loader' && (
               <div className="p-3 rounded-xl bg-sky-500/5 border border-sky-500/30 space-y-2">
@@ -999,6 +1023,9 @@ export function NodeInspector({
                             type="text"
                             value={String(val ?? '')}
                             placeholder={p.placeholder}
+                            ref={showPathEnd}
+                            onBlur={(e) => showPathEnd(e.currentTarget)}
+                            title={String(val ?? '')}
                             onChange={(e) => onParamChange(nodeId, p.name, e.target.value)}
                             className="w-full rounded-xl bg-slate-900/90 border border-slate-700/80 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-indigo-400 font-mono"
                           />
@@ -1409,7 +1436,7 @@ export function NodeInspector({
           mode={fsPicker.mode}
           initialPath={fsPicker.initialPath}
           acceptExts={fsPicker.acceptExts}
-          onSelect={(selectedPath) => onParamChange(nodeId, fsPicker.paramName, selectedPath)}
+          onSelect={(selectedPath) => (fsPicker.onPicked ? fsPicker.onPicked(selectedPath) : onParamChange(nodeId, fsPicker.paramName, selectedPath))}
           onClose={() => setFsPicker(null)}
         />
       )}

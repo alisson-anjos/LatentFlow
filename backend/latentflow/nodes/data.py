@@ -110,7 +110,7 @@ class DatasetLoaderNode(BaseNode):
                 label="Caption Format",
                 kind="select",
                 default="same_name_txt",
-                options=["same_name_txt", "metadata_json", "folder_trigger", "vlm_auto"],
+                options=["same_name_txt", "metadata_json", "folder_trigger", "fixed_text", "vlm_auto"],
                 description="Sidecar .txt matching target filename, metadata.json/jsonl, folder trigger, or VLM auto-caption.",
                 group="Captions",
             ),
@@ -131,6 +131,15 @@ class DatasetLoaderNode(BaseNode):
                 placeholder="caption | prompt | text",
                 visible_when={"caption_mode": ["metadata_json"]},
                 group="Captions",
+            ),
+            ParamSpec(
+                name="default_caption",
+                label="Default Caption",
+                kind="string",
+                default="",
+                placeholder="e.g. replace the head of the person with the one from <Picture 2>",
+                description="Caption for items that have none. With Caption Format 'fixed_text', the caption of every item "
+                            "(their .txt files are ignored).",
             ),
             ParamSpec(
                 name="trigger_word",

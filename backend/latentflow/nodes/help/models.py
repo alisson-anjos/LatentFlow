@@ -70,9 +70,9 @@ HELP = {
             },
             "guide_rope_layout": {"overlap": "Guide frames share the positions of the frames they guide.",
                                   "sidecar": "Guide frames get positions of their own, beside the video."},
-            "fl2va_anchor_mode": {"first_only": "Only the first frame is given.",
-                                  "first_and_last": "First and last frames are given.",
-                                  "last_only": "Only the last frame is given."},
+            "fl2va_anchor_mode": {"first_only": "Not available yet: training always gives the first and last frames.",
+                                  "first_and_last": "First and last frames are given (what training does).",
+                                  "last_only": "Not available yet: training always gives the first and last frames."},
             "grad_checkpoint_mode": {
                 "full": "Every block recomputes its activations in the backward pass: least memory, slowest.",
                 "auto": "Chooses from the free memory after the weights and the picture size: off, half or full.",

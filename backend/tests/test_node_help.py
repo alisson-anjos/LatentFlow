@@ -34,3 +34,4 @@ def test_refused_choices_are_marked() -> None:
     adapter = next(s for s in NodeRegistry.list_specs() if s.type == "lora_adapter")
     kinds = next(p for p in adapter.params if p.name == "adapter_type").option_help
     assert kinds["Full Fine-Tune"].startswith(NOT_AVAILABLE) and not kinds["LoKr"].startswith(NOT_AVAILABLE)
+

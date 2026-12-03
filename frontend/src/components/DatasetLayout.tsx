@@ -1,0 +1,376 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, FolderOpen, Loader2, Plus, X } from 'lucide-react';
+import { useI18n } from '../i18n';
+
+/** Dataset Loader settings this editor writes; the inspector hides them while it shows the editor. */
+export const DATASET_LAYOUT_FIELDS = ['source_type', 'source_uri', 'guide_mode', 'guide_folder', 'caption_mode', 'default_caption', 'modality'];
+
+type Kind = 'Picture' | 'Video' | 'Audio';
+type TaskId = 't2i' | 'r2i' | 't2v' | 'fl2v' | 'r2v' | 'v2v' | 'a2v';
+
+interface Task {
+  id: TaskId;
+  label: string;
+  modality: 'image' | 'video';
+  /** where the conditioning comes from: nothing, reference folders, or the clip's own first and last frames */
+  conditioning: 'none' | 'folders' | 'frames';
+  /** what a new reference folder is expected to hold */
+  adds?: Kind;
+  models: string;
+}
+
+const TASKS: Task[] = [
+  { id: 't2i', label: 'T2I', modality: 'image', conditioning: 'none', models: 'FLUX.2 Klein · Qwen-Image 2.1 · MOSS-Image · MiniMax-H3 Image' },
+  { id: 'r2i', label: 'Edit / R2I', modality: 'image', conditioning: 'folders', adds: 'Picture', models: 'FLUX.2 Klein · Qwen-Image 2.1 · MiniMax-H3 Image' },
+  { id: 't2v', label: 'T2V', modality: 'video', conditioning: 'none', models: 'LTX-2.5' },
+  { id: 'fl2v', label: 'FL2V / I2V', modality: 'video', conditioning: 'frames', models: 'MiniMax-H3 Video FL2VA' },
+  { id: 'r2v', label: 'R2V', modality: 'video', conditioning: 'folders', adds: 'Picture', models: 'MiniMax-H3 Video Ref2VA' },
+  { id: 'v2v', label: 'V2V', modality: 'video', conditioning: 'folders', adds: 'Video', models: 'MiniMax-H3 Video Ref2VA (guide latents)' },
+  { id: 'a2v', label: 'A2V', modality: 'video', conditioning: 'folders', adds: 'Audio', models: 'MiniMax-H3 Video Ref2VA' },
+];
+
+const SOURCES = [
+  { id: 'local_folder', key: 'layout.source_local' },
+  { id: 'huggingface', key: 'layout.source_hf' },
+  { id: 'zip_archive', key: 'layout.source_zip' },
+] as const;
+
+const IMAGE = /\.(png|jpe?g|webp|bmp|gif|tiff?)$/i;
+const VIDEO = /\.(mp4|webm|mov|mkv|avi)$/i;
+const AUDIO = /\.(wav|mp3|flac|ogg|m4a)$/i;
+const toRel = (path: string) => path.trim().replace(/^\.?\/?workspace\/?/, '').replace(/\/+$/, '');
+const toWorkspace = (rel: string) => (rel ? `./workspace/${rel}` : './workspace');
+const lastName = (path: string) => toRel(path).split('/').pop() || path;
+const isGuide = (path: string) => /^guide/i.test(lastName(path));
+
+interface FolderInfo {
+  kind: Kind | null;
+  files: number;
+  pictures: number;
+  videos: number;
+  /** subfolders: a folder without media of its own stands for one reference per subfolder */
+  slots: number;
+}
+
+async function inspect(path: string): Promise<FolderInfo> {
+  const body = await fetch(`/api/fs/browse?path=${encodeURIComponent(toRel(path))}`).then((r) => r.json()).catch(() => ({ files: [] }));
+  const names: string[] = (body.files || []).map((f: { name: string }) => f.name);
+  const count = (re: RegExp) => names.filter((n) => re.test(n)).length;
+  const counts: [Kind, number][] = [['Picture', count(IMAGE)], ['Video', count(VIDEO)], ['Audio', count(AUDIO)]];
+  const [kind, files] = counts.sort((a, b) => b[1] - a[1])[0];
+  return { kind: files ? kind : null, files: counts.reduce((sum, [, n]) => sum + n, 0), pictures: count(IMAGE), videos: count(VIDEO), slots: (body.dirs || []).length };
+}
+
+interface Props {
+  params: Record<string, unknown>;
+  onChange: (key: string, value: unknown) => void;
+  /** opens the workspace folder picker; the chosen folder comes back as ./workspace/... */
+  pickFolder: (initialPath: string, onPicked: (path: string) => void, mode?: 'folder' | 'file') => void;
+  showingFields: boolean;
+  onToggleFields: () => void;
+}
+
+/**
+ * The data a training needs, asked in order: where it is, what is trained, which folders play which part, and the
+ * captions. Writes the Dataset Loader's own settings, which stay editable as plain settings.
+ */
+export function DatasetLayout({ params, onChange, pickFolder, showingFields, onToggleFields }: Props) {
+  const { t } = useI18n();
+  const source = String(params.source_type ?? 'local_folder');
+  const target = String(params.source_uri ?? '');
+  const mode = String(params.guide_mode ?? 'none');
+  const refs = useMemo(
+    () => (mode === 'none' || mode === 'first_last_video_frames' ? [] : String(params.guide_folder ?? '').split(',').map((p) => p.trim()).filter(Boolean)),
+    [mode, params.guide_folder],
+  );
+  const modality = String(params.modality ?? 'mixed');
+
+  const [info, setInfo] = useState<Record<string, FolderInfo>>({});
+
+  // the task is read back from the settings, so a workflow opened later shows the same choice
+  const derived: TaskId = useMemo(() => {
+    if (mode === 'first_last_video_frames') return 'fl2v';
+    // 'mixed' is what most image templates carry: it is a video task only when the target folder holds clips
+    const video = modality === 'video' || (modality === 'mixed' && (info[target]?.videos ?? 0) > 0);
+    if (video) {
+      if (!refs.length) return 't2v';
+      if (refs.every(isGuide)) return 'v2v';
+      return 'r2v';
+    }
+    return refs.length ? 'r2i' : 't2i';
+  }, [mode, modality, refs, info, target]);
+  const [taskId, setTaskId] = useState<TaskId>(derived);
+  useEffect(() => setTaskId(derived), [derived]);
+  const task = TASKS.find((x) => x.id === taskId) ?? TASKS[0];
+
+  useEffect(() => {
+    if (source !== 'local_folder') return;
+    [target, ...refs].filter((p) => p && !info[p]).forEach((p) => void inspect(p).then((i) => setInfo((prev) => ({ ...prev, [p]: i }))));
+  }, [source, target, refs, info]);
+
+  const targetInfo = info[target];
+
+  const [scanning, setScanning] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  /** A video training takes pictures too (one frame each): a target folder with both is a mixed dataset. */
+  const modalityFor = (nextTask: Task, nextTarget: string) => {
+    const found = info[nextTarget];
+    return nextTask.modality === 'video' && found && found.pictures > 0 && found.videos > 0 ? 'mixed' : nextTask.modality;
+  };
+
+  const write = (nextTarget: string, nextRefs: string[], nextTask: Task = task) => {
+    const clean = nextTask.conditioning === 'folders' ? nextRefs.filter(Boolean) : [];
+    setNote(null);
+    onChange('source_uri', nextTarget);
+    onChange('modality', modalityFor(nextTask, nextTarget));
+    onChange(
+      'guide_mode',
+      // a single listed folder may hold one slot per subfolder; multi_control_folders reads both layouts
+      nextTask.conditioning === 'frames' ? 'first_last_video_frames' : clean.length === 0 ? 'none' : 'multi_control_folders',
+    );
+    onChange('guide_folder', clean.join(','));
+  };
+
+  const chooseTask = (next: Task) => {
+    setTaskId(next.id);
+    write(target, refs, next);
+  };
+
+  /** Reads a folder's subfolders: target* (or the first) becomes the target, the others references in name order. */
+  const fillFrom = async (root: string) => {
+    setScanning(true);
+    setNote(null);
+    try {
+      const res = await fetch(`/api/fs/browse?path=${encodeURIComponent(toRel(root))}`);
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+      const dirs = (body.dirs as { name: string; rel_path: string }[]).map((d) => ({ name: d.name, path: toWorkspace(d.rel_path) }));
+      if (!dirs.length) {
+        setNote(t('layout.no_subfolders'));
+        return;
+      }
+      const chosen = dirs.find((d) => /^targets?$/i.test(d.name)) ?? dirs[0];
+      const rest = dirs.filter((d) => d !== chosen).map((d) => d.path);
+      const nextTask = task.conditioning === 'folders' ? task : TASKS.find((x) => x.id === (task.modality === 'video' ? 'r2v' : 'r2i'))!;
+      setTaskId(nextTask.id);
+      write(chosen.path, rest, nextTask);
+      setNote(t('layout.filled', { count: rest.length }));
+    } catch (err) {
+      setNote((err as Error).message);
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  // <Picture N>, <Video N>, <Audio N> are numbered per kind, in folder order; guide folders are not named in prompts
+  const labels = useMemo(() => {
+    const seen: Record<Kind, number> = { Picture: 0, Video: 0, Audio: 0 };
+    return refs.map((p) => {
+      if (task.modality === 'video' && isGuide(p)) return t('layout.guide');
+      const kind = info[p]?.kind ?? (task.modality === 'video' ? task.adds ?? 'Picture' : 'Picture');
+      seen[kind] += 1;
+      return `<${kind} ${seen[kind]}>`;
+    });
+  }, [refs, info, task, t]);
+
+  const setRef = (index: number, path: string) => write(target, refs.map((r, i) => (i === index ? path : r)));
+  const removeRef = (index: number) => write(target, refs.filter((_, i) => i !== index));
+  const moveRef = (index: number, by: number) => {
+    const next = [...refs];
+    const [item] = next.splice(index, 1);
+    next.splice(index + by, 0, item);
+    write(target, next);
+  };
+
+  const folderButton = (path: string, onPick: (p: string) => void) => {
+    const found = info[path];
+    return (
+      <button
+        type="button"
+        onClick={() => pickFolder(path || './workspace/datasets', onPick)}
+        className="flex-1 min-w-0 inline-flex items-center gap-1.5 rounded-lg bg-slate-950 border border-slate-700 hover:border-violet-400 px-2 py-1 text-left cursor-pointer"
+        title={path || t('layout.choose')}
+      >
+        <FolderOpen className="w-3 h-3 shrink-0 text-violet-300" />
+        <span className={`truncate text-[11px] font-mono ${path ? 'text-slate-200' : 'text-slate-500'}`}>{path ? lastName(path) : t('layout.choose')}</span>
+        {found && (
+          <span className={`ml-auto shrink-0 text-[9.5px] font-mono ${found.files || found.slots ? 'text-slate-500' : 'text-rose-300'}`}>
+            {found.files || !found.slots ? t('layout.files', { count: found.files }) : t('layout.slots', { count: found.slots })}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  const [caption, setCaption] = useState(String(params.default_caption ?? ''));
+  useEffect(() => setCaption(String(params.default_caption ?? '')), [params.default_caption]);
+  const fixed = String(params.caption_mode ?? 'same_name_txt') === 'fixed_text';
+  const [captionChoice, setCaptionChoice] = useState<'files' | 'missing' | 'all'>(fixed ? 'all' : caption ? 'missing' : 'files');
+  const chooseCaptions = (choice: 'files' | 'missing' | 'all') => {
+    setCaptionChoice(choice);
+    onChange('caption_mode', choice === 'all' ? 'fixed_text' : 'same_name_txt');
+    if (choice === 'files') {
+      setCaption('');
+      onChange('default_caption', '');
+    }
+  };
+
+  const step = (n: number, title: string) => (
+    <div className="flex items-center gap-2 text-[11px] font-semibold text-violet-200">
+      <span className="w-4 h-4 rounded-full bg-violet-500/25 text-violet-200 text-[9.5px] flex items-center justify-center">{n}</span>
+      {title}
+    </div>
+  );
+
+  return (
+    <div className="p-3 rounded-xl bg-violet-500/5 border border-violet-500/30 space-y-3.5">
+      <div className="space-y-1.5">
+        {step(1, t('layout.where'))}
+        <div className="grid grid-cols-3 gap-1">
+          {SOURCES.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-pressed={source === s.id}
+              onClick={() => onChange('source_type', s.id)}
+              className={`px-1.5 py-1 rounded-md border text-[10.5px] cursor-pointer ${source === s.id ? 'border-violet-400 bg-violet-500/20 text-white' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}
+            >
+              {t(s.key)}
+            </button>
+          ))}
+        </div>
+        {source === 'huggingface' && (
+          <input
+            id="layout-hf"
+            value={target}
+            onChange={(e) => onChange('source_uri', e.target.value)}
+            placeholder="user/dataset-name"
+            className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-[11px] font-mono text-slate-200"
+            aria-label={t('layout.source_hf')}
+          />
+        )}
+        {source === 'zip_archive' && (
+          <div className="flex gap-1.5">
+            <input
+              id="layout-zip"
+              value={target}
+              onChange={(e) => onChange('source_uri', e.target.value)}
+              placeholder="./workspace/uploads/dataset.zip or https://…/dataset.zip"
+              className="flex-1 min-w-0 rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-[11px] font-mono text-slate-200"
+              aria-label={t('layout.source_zip')}
+            />
+            <button type="button" onClick={() => pickFolder(target || './workspace', (p) => onChange('source_uri', p), 'file')} className="shrink-0 px-2 rounded-lg border border-slate-700 text-violet-300 cursor-pointer" aria-label={t('layout.choose')}>
+              <FolderOpen className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-1.5">
+        {step(2, t('layout.task'))}
+        <div className="flex flex-wrap gap-1">
+          {TASKS.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              aria-pressed={task.id === x.id}
+              onClick={() => chooseTask(x)}
+              className={`px-2 py-0.5 rounded-full border text-[10.5px] font-mono cursor-pointer ${task.id === x.id ? 'border-violet-400 bg-violet-500/20 text-white' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[10.5px] text-slate-300">{t(`layout.task_${task.id}`)}</p>
+        <p className="text-[10px] text-slate-500">{task.models}</p>
+      </div>
+
+      {source === 'local_folder' && (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            {step(3, t('layout.folders'))}
+            {task.conditioning === 'folders' && (
+              <button
+                type="button"
+                disabled={scanning}
+                onClick={() => pickFolder('./workspace/datasets', (root) => void fillFrom(root))}
+                className="inline-flex items-center gap-1 text-[10.5px] text-violet-300 hover:text-violet-100 cursor-pointer disabled:opacity-50"
+                title={t('layout.fill_hint')}
+              >
+                {scanning && <Loader2 className="w-3 h-3 animate-spin" />}
+                {t('layout.fill')}
+              </button>
+            )}
+          </div>
+          {note && <div className="text-[10.5px] text-violet-200">{note}</div>}
+          <div className="flex items-center gap-1.5">
+            <span className="w-[74px] shrink-0 text-[10.5px] font-mono text-violet-200">{t('layout.target')}</span>
+            {folderButton(target, (p) => write(p, refs))}
+          </div>
+          {targetInfo && targetInfo.pictures > 0 && targetInfo.videos > 0 && task.modality === 'video' && (
+            <p className="text-[10.5px] text-emerald-300">{t('layout.mixed_note', { videos: targetInfo.videos, pictures: targetInfo.pictures })}</p>
+          )}
+          {targetInfo && targetInfo.videos > 0 && task.modality === 'image' && (
+            <p className="text-[10.5px] text-amber-300">{t('layout.videos_in_image', { count: targetInfo.videos })}</p>
+          )}
+          {task.conditioning === 'frames' && <p className="text-[10.5px] text-slate-400">{t('layout.frames_note')}</p>}
+          {task.conditioning === 'folders' &&
+            refs.map((path, i) => (
+              <div key={`${path}-${i}`} className="flex items-center gap-1.5">
+                <span className="w-[74px] shrink-0 text-[10.5px] font-mono text-violet-200 truncate" title={labels[i]}>{labels[i]}</span>
+                {folderButton(path, (p) => setRef(i, p))}
+                <div className="flex items-center shrink-0">
+                  <button type="button" disabled={i === 0} onClick={() => moveRef(i, -1)} className="p-1 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer" aria-label={t('layout.up')}>
+                    <ArrowUp className="w-3 h-3" />
+                  </button>
+                  <button type="button" disabled={i === refs.length - 1} onClick={() => moveRef(i, 1)} className="p-1 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer" aria-label={t('layout.down')}>
+                    <ArrowDown className="w-3 h-3" />
+                  </button>
+                  <button type="button" onClick={() => removeRef(i)} className="p-1 text-slate-400 hover:text-rose-300 cursor-pointer" aria-label={t('layout.remove')}>
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          {task.conditioning === 'folders' && (
+            <button
+              type="button"
+              onClick={() => pickFolder(target || './workspace/datasets', (p) => write(target, [...refs, p]))}
+              className="w-full inline-flex items-center justify-center gap-1 rounded-lg border border-dashed border-violet-500/40 hover:border-violet-400 py-1 text-[11px] text-violet-200 cursor-pointer"
+            >
+              <Plus className="w-3 h-3" />
+              {t(`layout.add_${task.id === 'v2v' ? 'guide' : task.id === 'a2v' ? 'audio' : 'ref'}`)}
+            </button>
+          )}
+          {task.conditioning === 'folders' && <p className="text-[10px] text-slate-500">{t(task.id === 'v2v' ? 'layout.guide_note' : 'layout.pairing_note')}</p>}
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        {step(source === 'local_folder' ? 4 : 3, t('layout.captions'))}
+        {(['files', 'missing', 'all'] as const).map((choice) => (
+          <label key={choice} className="flex items-start gap-2 text-[11px] text-slate-300 cursor-pointer">
+            <input type="radio" name="layout-captions" checked={captionChoice === choice} onChange={() => chooseCaptions(choice)} className="mt-0.5 accent-violet-500" />
+            <span>{t(`layout.captions_${choice}`)}</span>
+          </label>
+        ))}
+        {captionChoice !== 'files' && (
+          <textarea
+            id="layout-caption"
+            value={caption}
+            onChange={(e) => setCaption(e.target.value)}
+            onBlur={() => onChange('default_caption', caption.trim())}
+            rows={2}
+            placeholder={t('layout.caption_placeholder')}
+            className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-[11px] text-slate-200"
+          />
+        )}
+      </div>
+
+      <button type="button" onClick={onToggleFields} className="text-[10px] text-slate-500 hover:text-slate-300 cursor-pointer">
+        {showingFields ? t('layout.hide_fields') : t('layout.show_fields')}
+      </button>
+    </div>
+  );
+}

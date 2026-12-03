@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Dataset Loader 'Training data' panel: where the data is, the task (T2I, Edit/R2I, T2V, FL2V, R2V, V2V, A2V), target and reference folders picked from the workspace (or filled from a folder's subfolders), and captions; mixed image and video datasets are detected. Opening a saved workflow changes nothing.
+- Default Caption, and the caption formats 'fixed_text' (one caption for every item) and 'folder_trigger' (which did nothing before).
+- File manager: copy the path of the current folder or of any file or folder.
+- docs/DATASETS.md.
+
 ## [1.0.2] - 2026-12-03
 
 ### Fixed

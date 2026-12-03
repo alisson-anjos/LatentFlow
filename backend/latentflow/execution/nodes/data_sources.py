@@ -30,11 +30,18 @@ def _captioned(items: list[Item], params: dict[str, Any], folder: Path) -> list[
     mode = str(params.get("caption_mode", "same_name_txt"))
     from_metadata = read_captions(folder, params)
     trigger = str(params.get("trigger_word", "")).strip()
+    default = str(params.get("default_caption", "") or "").strip()
     out = []
     for item in items:
         caption = from_metadata.get(item.path.name) or item.caption
         if mode in ("filename", "file_name"):
             caption = item.path.stem.replace("_", " ")
+        elif mode == "folder_trigger":
+            caption = item.path.parent.name.replace("_", " ")
+        elif mode == "fixed_text":
+            caption = default
+        if not caption and default:  # items without a caption of their own
+            caption = default
         if caption and trigger and trigger not in caption:
             caption = f"{trigger}, {caption}"
         out.append(replace(item, caption=caption))
