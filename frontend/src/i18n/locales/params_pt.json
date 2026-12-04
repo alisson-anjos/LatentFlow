@@ -40,6 +40,7 @@
   "Brightness": "Brilho",
   "Cache Directory": "Diretório de Cache",
   "Cache Dtype": "Precisão do Cache (Dtype)",
+  "Cached Image Variations": "Variações de imagem em cache",
   "Cache Latents": "Fazer Cache de Latents",
   "Cache to Disk": "Salvar Cache em Disco",
   "Cache-Only Mode (Stop After Caching)": "Modo Somente Cache (Parar Após Cache)",

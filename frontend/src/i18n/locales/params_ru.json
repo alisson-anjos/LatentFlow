@@ -40,6 +40,7 @@
   "Brightness": "Яркость",
   "Cache Directory": "Каталог кэша",
   "Cache Dtype": "Тип данных кэша",
+  "Cached Image Variations": "Кэшируемые варианты изображений",
   "Cache Latents": "Кэшировать латенты",
   "Cache to Disk": "Кэшировать на диск",
   "Cache-Only Mode (Stop After Caching)": "Только кэширование (стоп после)",

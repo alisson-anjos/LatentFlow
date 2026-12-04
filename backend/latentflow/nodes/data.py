@@ -304,6 +304,8 @@ class DatasetAugmentNode(BaseNode):
             ParamSpec(name="hflip_prob", label="Horizontal Flip Prob", kind="number", default=0.0, min=0.0, max=1.0, step=0.1),
             ParamSpec(name="color_jitter", label="Color Jitter", kind="number", default=0.0, min=0.0, max=0.5, step=0.05),
             ParamSpec(name="caption_dropout", label="Caption Dropout", kind="number", default=0.0, min=0.0, max=0.5, step=0.05),
+            ParamSpec(name="cached_variations", label="Cached Image Variations", kind="integer", default=0, min=0, max=16,
+                      description="Use a repeatable set of image augmentations that can be reused by the latent cache between runs. Zero draws a new augmentation per image each run."),
         ],
     )
 

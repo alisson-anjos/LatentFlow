@@ -235,3 +235,49 @@ def test_probe_guide_output_shows_references_in_target_order(tmp_path: Path) -> 
         ["body", "b.png"], ["face", "b.png"], ["body", "c.png"], ["face", "c.png"],
     ]
     assert [item.path.name for item in results["probe"].values["passthrough"]] == ["b.png", "c.png"]
+
+
+def test_cached_image_variations_are_repeatable_and_extend_the_previous_set(tmp_path: Path) -> None:
+    image_path = tmp_path / "source.png"
+    Image.new("RGB", (48, 32)).save(image_path)
+    nodes = [
+        GraphNode(id="src", type="load_image", params={"image_path": str(image_path), "caption": "source caption"}),
+        GraphNode(id="aug", type="dataset_augment", params={"cached_variations": 2, "hflip_prob": 0.5}),
+    ]
+    edges = [("src", "media", "aug", "media")]
+    first = _run(tmp_path, nodes, edges)["aug"].values["media"]
+    assert len(first) == 2 and first[0].seed != first[1].seed
+    assert _run(tmp_path, nodes, edges)["aug"].values["media"] == first
+
+    nodes[1].params["cached_variations"] = 3
+    extended = _run(tmp_path, nodes, edges)["aug"].values["media"]
+    assert len(extended) == 3 and extended[:2] == first
+
+
+def test_dataset_report_counts_assigned_spatial_and_temporal_buckets(tmp_path: Path) -> None:
+    from latentflow.engine.data_pipeline import Item
+    from latentflow.streams.base import StreamContext
+    from latentflow.streams.dataset import Statistics
+
+    path = tmp_path / "source.png"
+    Image.new("RGB", (48, 32)).save(path)
+    items = [Item(path=path, bucket=(256, 256)), Item(path=path, bucket=(256, 256)),
+             Item(path=path, bucket=(512, 256), frames=9), Item(path=path)]
+    outputs, report = Statistics().run({"media": items}, {}, StreamContext(tmp_path))
+    assert outputs["media"] == items
+    assert "2 buckets · 256×256: 2, 512×256×9f: 1" in report
+
+
+def test_validation_split_keeps_all_variants_of_a_source_together(tmp_path: Path) -> None:
+    from latentflow.engine.data_pipeline import Item
+    from latentflow.streams.base import StreamContext
+    from latentflow.streams.dataset import Split
+
+    sources = [tmp_path / "a.png", tmp_path / "b.png"]
+    items = [Item(path=path, seed=seed) for seed in range(1, 5) for path in sources]
+    output, _ = Split().run({"media": items}, {"seed": 42, "validation": 0.5}, StreamContext(tmp_path))
+    train_paths = {item.path for item in output["media"]}
+    validation_paths = {item.path for item in output["validation"]}
+    assert len(output["media"]) == len(output["validation"]) == 4
+    assert train_paths.isdisjoint(validation_paths)
+    assert train_paths | validation_paths == set(sources)

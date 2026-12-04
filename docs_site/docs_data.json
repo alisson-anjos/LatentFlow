@@ -1232,6 +1232,18 @@
           "max": 0.5,
           "visible_when": null,
           "description": "Chance of training a step with an empty caption: helps the model work without the trigger and with classifier-free guidance."
+        },
+        {
+          "name": "cached_variations",
+          "label": "Cached Image Variations",
+          "kind": "integer",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 16.0,
+          "visible_when": null,
+          "description": "Use a repeatable set of image augmentations that can be reused by the latent cache between runs. Zero draws a new augmentation per image each run."
         }
       ]
     },
@@ -2948,7 +2960,7 @@
       "title": "Dataset Report",
       "category": "Dataset",
       "accent": "#22d3ee",
-      "description": "Counts files, sizes, aspect ratios and caption lengths; the stream passes through.",
+      "description": "Counts files, sizes, aspect ratios, caption lengths and assigned buckets; the stream passes through.",
       "implemented": true,
       "inputs": [
         {
@@ -3408,7 +3420,7 @@
       "title": "Train / Validation Split",
       "category": "Dataset",
       "accent": "#22d3ee",
-      "description": "Holds part of the dataset out of training.",
+      "description": "Holds out source files for validation. Variations of the same file stay together.",
       "implemented": true,
       "inputs": [
         {

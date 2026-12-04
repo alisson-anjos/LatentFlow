@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Augment & Bucket can produce a repeatable set of image variations for reuse by the latent cache.
+- Dataset Report lists the most populated assigned buckets.
+
+### Fixed
+- Train / Validation Split keeps variants of one file together. Training reports an empty VAE input instead of substituting a different split.
+- Loss Mask supports transparency in indexed PNGs.
+- Concurrent writes to the same latent cache entry use separate temporary files.
+
 ## [1.0.16] - 2026-12-04
 
 ### Changed

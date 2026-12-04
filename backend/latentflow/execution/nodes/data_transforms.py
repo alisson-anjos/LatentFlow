@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 from dataclasses import replace
 from typing import Any
 
@@ -68,8 +69,20 @@ async def dataset_augment(node: GraphNode, inputs: dict[str, Any], ctx: Executio
     if not items:
         raise RuntimeError("dataset_augment: no input items. Connect a media source.")
     loader = next((n for n in ctx.plan.nodes_by_id.values() if n.type == "dataset_loader"), None)
-    size = items[0].bucket or dataset_target_size(loader.params if loader else None)
-    out = [item.augmented(dict(node.params), size) for item in items]
+    fallback_size = dataset_target_size(loader.params if loader else None)
+    params = dict(node.params)
+    variants = max(0, min(16, int(params.pop("cached_variations", 0) or 0)))
+    if variants:
+        out = [
+            item.augmented(params, item.bucket or fallback_size, random.Random(f"{item.draw_seed}:{variant}"))
+            if item.path.suffix.lower() in IMAGE_EXTS else item
+            for variant in range(variants)
+            for item in items
+            if variant == 0 or item.path.suffix.lower() in IMAGE_EXTS
+        ]
+        await ctx.log("info", f"[Augment] {variants} repeatable image variation(s) per input | {len(out)} items")
+    else:
+        out = [item.augmented(params, item.bucket or fallback_size) for item in items]
     preview, applied, note = None, [], "video is not augmented yet"
     if items[0].path.suffix.lower() in IMAGE_EXTS:
         image, applied = await in_thread(out[0].render)

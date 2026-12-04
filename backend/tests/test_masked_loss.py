@@ -54,6 +54,18 @@ def test_the_alpha_channel_is_a_mask(tmp_path: Path) -> None:
     assert abs(coverage(mask) - 0.25) < 0.01
 
 
+def test_palette_png_transparency_is_a_mask(tmp_path: Path) -> None:
+    path = tmp_path / "palette.png"
+    picture = Image.new("P", (32, 32), 0)
+    picture.putpalette([0, 0, 0, 255, 0, 0])
+    picture.paste(1, (0, 0, 32, 8))
+    picture.save(path, transparency=0)
+
+    mask = render_mask(Item(path=path, mask=path))
+    assert mask is not None
+    assert coverage(mask) == 0.25
+
+
 def test_weights_reach_the_latent_grid() -> None:
     mask = Image.new("L", (64, 64), 0)
     mask.paste(255, (0, 0, 32, 64))

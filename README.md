@@ -61,7 +61,7 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 | :--- | :--- |
 | Graph editor, 32 templates, saved workflows (`.json` export), Engine Console auto-scroll, 5 full UI languages (`EN/PT/ES/ZH/RU`) | Working |
 | Datasets: local folder, zip, Hugging Face, drag and drop; single image / video / text nodes + Workspace File Manager | Working |
-| 92 nodes, including image operations, dataset and caption operations, video trim ([reference](docs/NODES.md)) | Working |
+| 94 nodes, including image operations, dataset and caption operations, video trim ([reference](docs/NODES.md)) | Working |
 | Multi-GPU training (`pytorch_block_parallel` & `pytorch_data_parallel`) across all 6 pure-PyTorch models | Verified on 2× NVIDIA A40 ([Multi-GPU guide](docs/MULTI_GPU.md)) |
 | LoRA / DoRA, block-targeted `target_blocks`, and reference-image edit training: FLUX.2 Klein base 4B and 9B | Working, [verified](docs/NATIVE_MODELS.md) |
 | Qwen-Image 2.1 LoRA (T2I Character/Style & Multi-Ref RGBA Edit) | Working, [verified](docs/NATIVE_MODELS.md) |

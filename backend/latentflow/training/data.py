@@ -19,13 +19,21 @@ _CONSUMERS = ("vae_encoder", "latent_cache", "dit_model", "text_encoder")
 def _training_stream(plan: CompiledPlan, nodes: dict, edges: list, data_ids: list[str], results: dict) -> list[Item]:
     """The output wired into the model; a graph with side branches (previews, validation splits) stays unambiguous."""
     for consumer in _CONSUMERS:
+        empty_media_inputs = []
         for edge in plan.edges:
             target = plan.nodes_by_id.get(edge.target)
-            if edge.source in nodes and target is not None and target.type == consumer:
-                values = results[edge.source].values
-                found = values.get(str(edge.source_handle)) or values.get("media")
-                if isinstance(found, list) and found and isinstance(found[0], Item):
-                    return found
+            if edge.source not in nodes or target is None or target.type != consumer:
+                continue
+            if consumer == "vae_encoder" and edge.target_handle != "media":
+                continue
+            values = results[edge.source].values
+            found = values.get(str(edge.source_handle))
+            if isinstance(found, list) and found and isinstance(found[0], Item):
+                return found
+            if consumer == "vae_encoder":
+                empty_media_inputs.append(f"{edge.source}.{edge.source_handle}")
+        if empty_media_inputs:
+            raise RuntimeError(f"No training media reached VAE Encoder from {', '.join(empty_media_inputs)}.")
     # otherwise the stream leaving the last data node that no other data node consumes
     consumed = {e.source for e in edges}
     final = [results[n] for n in data_ids if n not in consumed and results[n].values.get("media")]

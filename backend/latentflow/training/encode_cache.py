@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any, Callable
 
 import torch
@@ -17,7 +18,7 @@ import torch
 from latentflow.engine.data_pipeline import Item
 
 #: raise when the way samples are encoded changes, so older entries are no longer used
-VERSION = 1
+VERSION = 2
 
 
 def file_stamp(path: Path | str) -> list[Any]:
@@ -88,18 +89,23 @@ class EncodeCache:
             try:
                 with torch.serialization.safe_globals(_safe_types()):
                     stored = torch.load(file, map_location="cpu", weights_only=True)
+                restored = self._restore(stored["value"], stored["dtypes"])
                 self.hits += 1
-                return self._restore(stored["value"], stored["dtypes"])
-            except Exception:  # unreadable entry (cut short, older format): encode it again
-                file.unlink(missing_ok=True)
+                return restored
+            except Exception:  # recompute and atomically replace an unreadable entry
+                pass
         self.misses += 1
         value = make()
         dtypes: list[str] = []
         packed = _convert(value, lambda t: self._pack(t, dtypes))
         self.folder.mkdir(parents=True, exist_ok=True)
-        partial = file.with_suffix(f".{os.getpid()}.tmp")
-        torch.save({"value": packed, "dtypes": dtypes}, partial)
-        partial.replace(file)
+        with NamedTemporaryFile(dir=self.folder, prefix=f".{key}.", suffix=".tmp", delete=False) as pending:
+            partial = Path(pending.name)
+        try:
+            torch.save({"value": packed, "dtypes": dtypes}, partial)
+            partial.replace(file)
+        finally:
+            partial.unlink(missing_ok=True)
         # with a smaller storage type the first run trains on exactly what later runs will read
         return self._restore(packed, dtypes)
 

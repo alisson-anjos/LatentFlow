@@ -54,14 +54,17 @@ class Item:
         shared = tuple(op for op in self.ops if op.guides)
         return [replace(self, path=path, guides=(), ops=shared, seed=self.draw_seed).render()[0] for path in self.guides]
 
-    def augmented(self, params: dict[str, Any], size: tuple[int, int] | None) -> "Item":
-        dropped = random.random() < float(params.get("caption_dropout", 0.0) or 0.0)
-        return replace(self, augment=params, size=size, seed=random.randrange(2**31), caption="" if dropped else self.caption)
+    def augmented(self, params: dict[str, Any], size: tuple[int, int] | None,
+                  rng: random.Random | None = None) -> "Item":
+        source = rng or random
+        dropped = source.random() < float(params.get("caption_dropout", 0.0) or 0.0)
+        return replace(self, augment=params, size=size, seed=source.randrange(1, 2**31), caption="" if dropped else self.caption)
 
     def render(self) -> tuple[Image.Image, list[str]]:
         """The image as the graph defines it: bucket fit and augmentation applied."""
         with Image.open(self.path) as source:
-            image = source.convert("RGBA" if source.mode in ("RGBA", "LA", "PA") else "RGB")
+            has_alpha = "A" in source.getbands() or "transparency" in source.info
+            image = source.convert("RGBA" if has_alpha else "RGB")
         image = self.operated(image)
         applied: list[str] = [op.name for op in self.ops]
         if self.augment is not None:

@@ -40,6 +40,7 @@
   "Brightness": "亮度",
   "Cache Directory": "缓存目录",
   "Cache Dtype": "缓存精度 (Dtype)",
+  "Cached Image Variations": "缓存的图像变体",
   "Cache Latents": "缓存潜变量",
   "Cache to Disk": "缓存到磁盘",
   "Cache-Only Mode (Stop After Caching)": "仅缓存模式（缓存后停止）",

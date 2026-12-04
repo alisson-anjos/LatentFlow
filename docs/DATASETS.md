@@ -154,3 +154,16 @@ A trigger word is added in front of every caption when set.
 ### Reuse when running up to a node
 
 Standalone graph runs reuse completed VAE encodes, text encodes and VAE decodes in the same workflow tab when their inputs and settings match. Changing a source image, caption, connection or model setting refreshes the affected results. Sources are checked on each run, and previews and exports run again with the current results. The cache uses bounded server memory and clears when the server restarts. It does not affect training or its latent cache.
+
+
+### Repeatable augmentation and bucket counts
+
+In **Augment & Bucket**, set **Cached Image Variations** to a positive number to produce that
+many repeatable image variants per input. The latent cache can reuse those variants when the
+source, augmentation settings and encoders are unchanged. Increasing the count adds samples
+to the training dataset and can increase cache size. Zero keeps the existing behavior of
+drawing a new augmentation per image on each run. **Train / Validation Split** holds out
+source files as a group, keeping all variants of an image on the same side.
+
+Connect **Dataset Report** after **Bucket Planner** to see how many samples land in each
+of the most populated spatial or temporal buckets.

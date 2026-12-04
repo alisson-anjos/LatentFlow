@@ -88,19 +88,20 @@ class Sample(StreamNode):
 @stream_node
 class Split(StreamNode):
     name, title = "dataset_split", "Train / Validation Split"
-    description = "Holds part of the dataset out of training."
+    description = "Holds out source files for validation. Variations of the same file stay together."
     outputs = (Port("media", "Training"), Port("text", "Training Prompts", PortType.TEXT_BATCH, False),
                Port("validation", "Validation"))
     params = (number("validation", "Validation share", 0.1, 0.0, 0.9, 0.01), integer("seed", "Seed", 42, 0, 2**31 - 1))
 
     def run(self, streams, p, ctx):
         items = list(streams["media"])
-        order = list(range(len(items)))
-        random.Random(int(p["seed"])).shuffle(order)
-        count = min(len(items) - 1, round(len(items) * float(p["validation"]))) if items else 0
-        held = set(order[: max(0, count)])
-        train = [x for i, x in enumerate(items) if i not in held]
-        validation = [x for i, x in enumerate(items) if i in held]
+        paths = [item.path.resolve() for item in items]
+        sources = list(dict.fromkeys(paths))
+        random.Random(int(p["seed"])).shuffle(sources)
+        count = min(max(0, len(sources) - 1), round(len(sources) * float(p["validation"])))
+        held = set(sources[:count])
+        train = [item for item, path in zip(items, paths) if path not in held]
+        validation = [item for item, path in zip(items, paths) if path in held]
         return {**both(train), "validation": validation}, f"training {len(train)} | validation {len(validation)}"
 
 
@@ -156,7 +157,7 @@ def _ready(folder: Path) -> bool:
 @stream_node
 class Statistics(StreamNode):
     name, title = "dataset_stats", "Dataset Report"
-    description = "Counts files, sizes, aspect ratios and caption lengths; the stream passes through."
+    description = "Counts files, sizes, aspect ratios, caption lengths and assigned buckets; the stream passes through."
     icon = "bar-chart"
 
     def run(self, streams, p, ctx):
@@ -171,4 +172,13 @@ class Statistics(StreamNode):
                   f"height {min(h for _, h in sizes)}-{max(h for _, h in sizes)} | "
                   f"common aspects {', '.join(f'{a} ({n})' for a, n in aspects.most_common(3))} | "
                   f"caption words avg {sum(words) / len(words):.1f}, empty {empty}")
+        buckets = Counter((item.bucket, item.frames) for item in items if item.bucket is not None)
+        if buckets:
+            labels = []
+            for ((width, height), frames), count in buckets.most_common(8):
+                dimensions = f"{width}×{height}" + (f"×{frames}f" if frames else "")
+                labels.append(f"{dimensions}: {count}")
+            report += f" | {len(buckets)} buckets · {', '.join(labels)}"
+            if len(buckets) > len(labels):
+                report += f" · +{len(buckets) - len(labels)} more"
         return both(items), report

@@ -54,3 +54,26 @@ def test_a_smaller_storage_type_gives_the_first_run_what_later_runs_read(tmp_pat
     first = EncodeCache(tmp_path, {}, storage="fp16").fetch("k", lambda: value)
     second = EncodeCache(tmp_path, {}, storage="fp16").fetch("k", lambda: value)
     assert first.dtype == torch.float32 and torch.equal(first, second) and not torch.equal(first, value)
+
+
+def test_concurrent_writers_publish_a_complete_entry(tmp_path: Path, monkeypatch) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    writing = Barrier(2, timeout=5)
+    save = torch.save
+
+    def concurrent_save(value, filename):
+        writing.wait()
+        save(value, filename)
+
+    monkeypatch.setattr(torch, "save", concurrent_save)
+
+    def write(number):
+        return EncodeCache(tmp_path, {}).fetch("shared", lambda: torch.tensor([number]))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert [int(value.item()) for value in pool.map(write, (1, 2))] == [1, 2]
+    restored = EncodeCache(tmp_path, {}).fetch("shared", lambda: torch.tensor([0]))
+    assert int(restored.item()) in (1, 2)
+    assert list(tmp_path.iterdir()) == [tmp_path / "shared.pt"]
