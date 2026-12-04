@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import shutil
 import time
@@ -72,7 +73,9 @@ DATASETS_DIR = WORKSPACE_DIR / "datasets"
 FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 
 for _sub in ("datasets", "models", "cache", "runs"):
-    (WORKSPACE_DIR / _sub).mkdir(parents=True, exist_ok=True)
+    _sub_path = WORKSPACE_DIR / _sub
+    if not _sub_path.is_symlink():
+        _sub_path.mkdir(parents=True, exist_ok=True)
 
 if is_auth_enabled():
     get_auth_password()  # prints the generated password at startup when none is configured
@@ -214,7 +217,13 @@ def list_templates() -> list[dict]:
             except Exception:
                 continue
     items.extend(get_custom_module_templates())
-    return [annotate_template(item) for item in items]
+    annotated = []
+    for item in items:
+        try:
+            annotated.append(annotate_template(item))
+        except Exception as exc:  # one malformed template must not empty the whole gallery
+            logging.getLogger("latentflow").warning("Skipping template %r: %s", item.get("id") if isinstance(item, dict) else item, exc)
+    return annotated
 
 
 @app.get("/api/datasets")
@@ -838,7 +847,9 @@ def browse_workspace_fs(path: str = "") -> dict[str, Any]:
     ws_root = WORKSPACE_DIR.resolve()
     # Ensure standard workspace subdirs exist so cloud users always see clean shortcuts
     for std in ("models", "datasets", "runs", "platos_keys", "cache"):
-        (ws_root / std).mkdir(parents=True, exist_ok=True)
+        std_path = ws_root / std
+        if not std_path.is_symlink():
+            std_path.mkdir(parents=True, exist_ok=True)
 
     target = _resolve_workspace_subpath(path)
     if target.is_file():

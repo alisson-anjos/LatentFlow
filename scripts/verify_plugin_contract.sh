@@ -20,9 +20,10 @@ run_backend() {
 }
 
 run_frontend() {
-  echo "== frontend: npm ci, plugin contract tests, build"
+  echo "== frontend: npm ci, audit, plugin contract tests, build"
   cd "$ROOT/frontend"
   npm ci --ignore-scripts
+  npm audit --audit-level=high --omit=dev
   npm test
   npm run build
 }

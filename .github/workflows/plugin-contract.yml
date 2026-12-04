@@ -97,6 +97,10 @@ jobs:
       - name: Install dependencies (no install scripts)
         run: npm ci --ignore-scripts
 
+      # Dependency tripwire: fails the job on a known high or critical advisory in a runtime dependency.
+      - name: Audit runtime dependencies
+        run: npm audit --audit-level=high --omit=dev
+
       - name: Plugin contract tests
         run: npm test
 

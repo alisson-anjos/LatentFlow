@@ -77,6 +77,9 @@ workspace/                   # local data, gitignored
    - When a change would alter what an existing caller gets, treat the new case separately instead: a new option, a new format branch, a new optional parameter with the old behaviour as its default, or a type the old path never receives. Old saved workflows, templates, checkpoints, caches and converted files must keep loading and producing the same result.
    - Prefer generic implementations that work for any model (any tensor names, shapes, shard layouts) over code for one model, but keep the model-specific paths that already work untouched.
    - Prove it: run the tests of every module the change touches, not only the new ones, and add a test for the old behaviour whenever the change goes near it. Report what was checked and what was not.
+13. **Custom Module Plugin Contract (API v1)**: see [docs/CUSTOM_MODULES.md](docs/CUSTOM_MODULES.md).
+   - Within a major, changes to `PLUGIN_API_VERSION` (`core/custom_modules.py` and `frontend/src/plugins/types.ts`, kept equal) are additive only: never remove or rename record/payload keys, `UIExtensionSpec` fields, `__all__` names, members of the frozen JS `api` object, the `data-lf-plugin-*` slot anchors, the `--lf-plugin-*` / `lf-plugin-*` style contract, or the slot mounts in `App.tsx`, `TopBar.tsx`, `NodeInspector.tsx` and `SettingsModal.tsx`.
+   - `backend/tests/test_custom_modules_*.py` and `frontend/src/plugins/__tests__/` (`scripts/verify_plugin_contract.sh`, CI `plugin-contract.yml`) must pass; `custom_modules/_example_module` changes only together with them. Module code is trusted code: never describe it as sandboxed.
 
 ---
 
