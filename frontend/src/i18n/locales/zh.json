@@ -555,6 +555,7 @@
   "layout.fill": "从文件夹填充",
   "layout.fill_hint": "选择一个文件夹，其子文件夹为目标和参考：'target'（或第一个）为目标，其余按名称顺序为参考。",
   "layout.filled": "已填充：目标和 {count} 个参考。请检查顺序。",
+  "layout.masks_found": "'{folder}' 存放损失遮罩（已设置损失遮罩；添加“遮罩损失”节点即可使用）。",
   "layout.no_subfolders": "该文件夹没有子文件夹。",
   "layout.target": "目标",
   "layout.choose": "选择文件夹",

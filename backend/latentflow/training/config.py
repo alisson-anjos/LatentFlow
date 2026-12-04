@@ -20,7 +20,7 @@ SUPPORTED_NODES = {
     "save_to_disk", "data_preview", "reroute", "text_encoder", "vae_encoder", "vae_decoder", "latent_cache",
     "dit_model", "lora_adapter", "custom_loss", "optimizer", "lr_scheduler", "noise_scheduler", "trainer_engine",
     "sample_generator", "gpu_device", "kernel_accelerator", "metrics_monitor", "trigger_alert", "checkpoint_sync",
-    "perceptual_loss", "facial_pose_loss", "loss_mixer", "vlm_critic", "rl_objective",
+    "perceptual_loss", "facial_pose_loss", "loss_mixer", "masked_loss", "vlm_critic", "rl_objective",
 }
 DATA_NODES = {"dataset_loader", "load_image", "dataset_augment", "dataset_filter", "bucket_planner", "video_frame_extractor", "reroute",
               "vlm_critic"}
@@ -133,7 +133,7 @@ class TrainConfig:
 
 #: nodes that only configure the training and therefore must be wired into the graph to count
 MUST_BE_WIRED = ("lora_adapter", "lr_scheduler", "noise_scheduler", "sample_generator", "perceptual_loss", "facial_pose_loss",
-                 "loss_mixer")
+                 "loss_mixer", "masked_loss")
 
 
 def unwired_nodes(plan: CompiledPlan) -> list[str]:

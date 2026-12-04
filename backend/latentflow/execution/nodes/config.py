@@ -24,3 +24,15 @@ async def lora_adapter(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCo
         raise RuntimeError("lora_adapter: rank and alpha must be positive.")
     value = kind if kind == "Full Fine-Tune" else f"{kind} r{rank} α{alpha:g}"
     return NodeResult(values={"lora": dict(node.params)}, label="Adapter", value=value)
+
+
+@executor("masked_loss")
+async def masked_loss(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    from latentflow.training.masked_loss import MaskedLoss
+
+    upstream = inputs.get("loss")
+    if upstream is None:
+        raise RuntimeError("masked_loss: connect the loss it masks (a Custom Loss node).")
+    settings = MaskedLoss.from_params(node.params)
+    shown = upstream if isinstance(upstream, dict) else {"value": upstream}
+    return NodeResult(values={"loss": {**shown, "mask": dict(node.params)}}, label="Mask", value=settings.summary())

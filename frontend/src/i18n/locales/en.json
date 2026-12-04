@@ -555,6 +555,7 @@
   "layout.fill": "Fill from a folder",
   "layout.fill_hint": "Choose a folder whose subfolders are the target and the references: 'target' (or the first) becomes the target, the others the references in name order.",
   "layout.filled": "Filled: target plus {count} reference(s). Check the order.",
+  "layout.masks_found": "'{folder}' holds the loss masks (Loss Mask is set; add a Masked Loss node to use them).",
   "layout.no_subfolders": "That folder has no subfolders.",
   "layout.target": "Target",
   "layout.choose": "Choose a folder",

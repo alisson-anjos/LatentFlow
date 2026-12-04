@@ -300,3 +300,71 @@ class LossMixerNode(BaseNode):
             ),
         ],
     )
+
+
+@register_node
+class MaskedLossNode(BaseNode):
+    spec = NodeSpec(
+        type="masked_loss",
+        title="Masked Loss",
+        category="Training",
+        icon="scan",
+        accent="#f97316",
+        description="Trains only where the dataset's masks are white: the main loss of every latent pixel is weighted by "
+                    "its mask, so the background, clothes or watermarks are not learned. The masks come from the Dataset "
+                    "Loader (Loss Mask: mask folder or alpha channel).",
+        inputs=[
+            PortSpec(id="loss", label="Loss", port_type=PortType.LOSS),
+        ],
+        outputs=[
+            PortSpec(id="loss", label="Masked Loss", port_type=PortType.LOSS),
+        ],
+        params=[
+            ParamSpec(
+                name="unmasked_weight",
+                label="Weight Outside the Mask",
+                kind="number",
+                default=0.0,
+                min=0.0,
+                max=1.0,
+                step=0.05,
+                description="Loss weight of the black part: 0 ignores it, 0.1 still learns a little of it, 1 turns the mask off.",
+            ),
+            ParamSpec(
+                name="unmasked_probability",
+                label="Whole Picture Probability",
+                kind="number",
+                default=0.0,
+                min=0.0,
+                max=1.0,
+                step=0.05,
+                description="Share of the steps that train on the whole picture, without the mask (keeps the model "
+                            "able to draw a coherent background).",
+            ),
+            ParamSpec(
+                name="feather_px",
+                label="Feather Edge (px)",
+                kind="integer",
+                default=0,
+                min=0,
+                max=64,
+                description="Blurs the mask edge by this many pixels before it is reduced to the latent, so the border "
+                            "between trained and ignored areas leaves no seam.",
+            ),
+            ParamSpec(
+                name="invert",
+                label="Invert Mask",
+                kind="boolean",
+                default=False,
+                description="Trains the black part and ignores the white one.",
+            ),
+            ParamSpec(
+                name="normalize_area",
+                label="Normalize by Mask Area",
+                kind="boolean",
+                default=False,
+                description="Divides the loss by the share of the picture the mask keeps, so a small mask trains as "
+                            "strongly as the whole picture (off: a small mask gives a smaller loss).",
+            ),
+        ],
+    )

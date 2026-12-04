@@ -555,6 +555,7 @@
   "layout.fill": "Preencher de uma pasta",
   "layout.fill_hint": "Escolha uma pasta cujas subpastas são o alvo e as referências: 'target' (ou a primeira) vira o alvo, as outras as referências em ordem alfabética.",
   "layout.filled": "Preenchido: alvo e {count} referência(s). Confira a ordem.",
+  "layout.masks_found": "'{folder}' tem as máscaras da loss (Máscara da Loss ativada; adicione um node Loss com Máscara para usá-las).",
   "layout.no_subfolders": "Essa pasta não tem subpastas.",
   "layout.target": "Alvo",
   "layout.choose": "Escolher pasta",

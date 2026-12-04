@@ -370,5 +370,9 @@
   "model_save": {
     "title": "Salvar Modelo",
     "desc": "Executa a conversão, extração, mesclagem ou redimensionamento conectado e grava o arquivo."
+  },
+  "masked_loss": {
+    "title": "Loss com Máscara",
+    "desc": "Treina só onde as máscaras do dataset são brancas: a loss de cada pixel do latent é ponderada pela máscara, então fundo, roupa ou marca d'água não são aprendidos. As máscaras vêm do Carregador de Dataset (Máscara da Loss: pasta de máscaras ou canal alpha)."
   }
 }

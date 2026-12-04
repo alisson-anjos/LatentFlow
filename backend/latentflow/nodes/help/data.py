@@ -40,6 +40,9 @@ HELP = {
                         "modified_oldest": "Oldest first.", "random": "Shuffled."},
             "preview_mode": {"side_by_side": "Target and guide together.", "target_only": "Only the target.",
                              "guide_only": "Only the guide.", "off": "No preview (faster with big datasets)."},
+            "mask_source": {"none": "No masks: the loss sees the whole picture.",
+                            "mask_folder": "A greyscale picture per target, same name, in a mask folder (white = train).",
+                            "alpha_channel": "The transparency of each picture: opaque = train, transparent = ignore."},
         },
     },
     "dataset_augment": {
@@ -129,6 +132,7 @@ HELP = {
 LIST_SETTINGS = {
     "dataset_loader": {
         "source_type": "Where the dataset comes from.",
+        "mask_source": "Where the loss masks of a Masked Loss node come from.",
         "resolution": "Size pictures are trained at (aspect buckets keep the area)."
     },
     "dataset_augment": {

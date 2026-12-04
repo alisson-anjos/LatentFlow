@@ -117,5 +117,7 @@
   "Video Clip": "视频片段",
   "Video Prompts": "视频提示词",
   "Video Stream": "视频流",
-  "Visual / VLM Media (Opt.)": "视觉 / VLM 媒体（可选）"
+  "Visual / VLM Media (Opt.)": "视觉 / VLM 媒体（可选）",
+  "Loss": "损失",
+  "Masked Loss": "遮罩损失"
 }

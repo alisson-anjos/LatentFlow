@@ -370,5 +370,9 @@
   "model_save": {
     "title": "Guardar Modelo",
     "desc": "Ejecuta la conversión, extracción, fusión o redimensionado conectado y escribe el archivo."
+  },
+  "masked_loss": {
+    "title": "Loss con Máscara",
+    "desc": "Entrena solo donde las máscaras del dataset son blancas: la loss de cada píxel del latente se pondera con su máscara, así el fondo, la ropa o las marcas de agua no se aprenden. Las máscaras vienen del Cargador de Dataset (Máscara de Loss: carpeta de máscaras o canal alfa)."
   }
 }

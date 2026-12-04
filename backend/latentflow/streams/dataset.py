@@ -18,7 +18,16 @@ def materialise(item, folder: Path, index: int):
         return item
     target = folder / f"{index:05d}_{item.path.stem}.png"
     item.render()[0].save(target)
-    return replace(item, path=target, ops=(), augment=None)
+    mask = item.mask
+    if mask is not None and Path(mask) != Path(item.path):  # the mask is baked the same way (the alpha travels in the png)
+        from latentflow.engine.masks import render_mask
+
+        mask = folder / "masks" / target.name
+        mask.parent.mkdir(parents=True, exist_ok=True)
+        render_mask(item).save(mask)
+    elif mask is not None:
+        mask = target
+    return replace(item, path=target, ops=(), augment=None, mask=mask)
 
 
 @stream_node

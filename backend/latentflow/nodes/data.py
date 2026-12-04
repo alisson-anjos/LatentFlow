@@ -169,6 +169,27 @@ class DatasetLoaderNode(BaseNode):
                 group="Guide",
             ),
             ParamSpec(
+                name="mask_source",
+                label="Loss Mask",
+                kind="select",
+                default="none",
+                options=["none", "mask_folder", "alpha_channel"],
+                description="Optional masks that tell a Masked Loss node which part of each picture to train on "
+                            "(white = train, black = ignore). Without a Masked Loss node they are not used.",
+                group="Mask",
+            ),
+            ParamSpec(
+                name="mask_folder",
+                label="Mask Folder",
+                kind="string",
+                default="",
+                placeholder="empty = the masks subfolder of the dataset",
+                visible_when={"mask_source": ["mask_folder"]},
+                description="Folder with one greyscale mask per target, paired by name (photo.png -> masks/photo.png "
+                            "or masks/photo_mask.png). A bare name is a subfolder of the dataset.",
+                group="Mask",
+            ),
+            ParamSpec(
                 name="batch_size",
                 label="Batch Size",
                 kind="integer",

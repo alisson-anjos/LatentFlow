@@ -36,3 +36,6 @@
 - A different adapter (LoKr, LoHa, DoRA, OFT): change lora_adapter.adapter_type; get_node_type lists them with what
   they do. tensor_adapter is unrelated: it reshapes latents between models.
 - Folders on disk that already hold the pairs: Dataset Loader with guide_folder (see docs DATASETS), no Pair Builder.
+- Train only part of each picture (a face, a character, no background): set the Dataset Loader's mask_source
+  (mask_folder with a masks subfolder, or alpha_channel) and insert a masked_loss on the custom_loss -> trainer_engine
+  wire. Both halves are needed; read_guide DATASETS "Loss masks" has the settings.

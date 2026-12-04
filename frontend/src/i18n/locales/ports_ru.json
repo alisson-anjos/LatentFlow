@@ -117,5 +117,7 @@
   "Video Clip": "Видеоклип",
   "Video Prompts": "Видео-промпты",
   "Video Stream": "Видеопоток",
-  "Visual / VLM Media (Opt.)": "Визуал / VLM (Опц.)"
+  "Visual / VLM Media (Opt.)": "Визуал / VLM (Опц.)",
+  "Loss": "Лосс",
+  "Masked Loss": "Лосс по маске"
 }

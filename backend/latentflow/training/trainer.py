@@ -46,6 +46,7 @@ from latentflow.training.encode_cache import item_identity
 from latentflow.training.encoding import Encoders, build_cache
 from latentflow.training.node_history import NodeHistory
 from latentflow.training.loss_weighting import clip_gradients, min_snr_weight, steps_for_epochs
+from latentflow.training.masked_loss import MaskedLoss
 from latentflow.training.resume import find_resume_point, load_optimizer
 from latentflow.training.rl import build_rl_stage
 from latentflow.training.step_samples import step_samples
@@ -78,6 +79,8 @@ class TrainingRun:
         self.infos: list[SampleInfo] = []
         self.sample_references: list = []
         self.load_ms = 0.0
+        self.masked = MaskedLoss.from_plan(plan)
+        self.mask_weights: list[torch.Tensor | None] = []  # per sample, with Masked Loss
         self.optimizer: Any = None
         self.parallel: Any = None
         metrics_params = next((n.params for n in plan.nodes_by_id.values() if n.type == "metrics_monitor"), {})
@@ -147,7 +150,8 @@ class TrainingRun:
                     ("clip", item_identity(item), caption), lambda: self._encode_clip(item, caption))
                 picture = Image.fromarray(shown.numpy())
                 samples.append((latent, conditioning, references))
-                self.infos.append(SampleInfo(
+                mask_card = self._mask(item, latent.shape)
+                self.infos.append(SampleInfo(**mask_card,
                     name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(picture, 320),
                     latent_shape=str(list(latent.shape)), text_shape=str(list(conditioning["embeds"].shape)),
                     guide_items=tuple(input_previews(item.guides)),
@@ -180,7 +184,8 @@ class TrainingRun:
             latent = self._cached(("target", item_identity(item)), encode_target)
             references = [self._picture(g) for g in guides]
             samples.append((latent, seen[key], references))
-            self.infos.append(SampleInfo(
+            mask_card = self._mask(item, latent.shape)
+            self.infos.append(SampleInfo(**mask_card,
                 name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(image, 320),
                 latent_shape=str(list(latent.shape)), text_shape=str(list(seen[key]["embeds"].shape)),
                 guide_thumbnail=image_data_url(guides[0], 320) if guides else None,
@@ -203,6 +208,18 @@ class TrainingRun:
             self.encoders.vae()
         self.backend.release_text_encoder()
         return samples, conditioning, negative
+
+    def _mask(self, item: Item, shape: torch.Size) -> dict[str, Any]:
+        """Latent weights of the item's loss mask (kept in ``mask_weights``) and what its card shows."""
+        if self.masked is None:
+            return {}
+        from latentflow.engine.masks import coverage, render_mask
+
+        mask = render_mask(item)
+        self.mask_weights.append(None if mask is None else self.masked.weights(mask, shape))
+        if mask is None:
+            return {}
+        return {"mask_thumbnail": image_data_url(mask.convert("RGB"), 320), "mask_coverage": coverage(mask)}
 
     def _encode_clip(self, item: Item, caption: str) -> tuple:
         self.encoders.vae()
@@ -287,6 +304,17 @@ class TrainingRun:
             raise RuntimeError(f"Real training does not support these nodes yet: {', '.join(refused)}. Remove or bypass them.")
         adapter = str(config.lora.get("adapter_type", "LoRA"))
         spec = AdapterSpec.from_params(config.lora)
+        # checked before any encoding, so an impossible combination fails at once and not after the cache
+        named = str(config.lora.get("distillation_adapter_path", "") or "").strip()
+        wanted = named or self.backend.default_assistant
+        if wanted and wanted.lower() != "none" and not spec.runs_base_layer:
+            kind = f"{adapter} with weight decomposition" if spec.weight_decompose else adapter
+            if named:
+                raise RuntimeError(f"A training adapter does not combine with {kind}: use LoRA, LoHa, LoKr, GLoRA or "
+                                   "Full (diff) without weight decomposition, or set the adapter path to 'none'.")
+            await self.log(f"[{self.backend.name}] {kind} cannot use the model's de-distillation training adapter, so this "
+                           "run trains without it; long runs on this checkpoint tend to break the pictures", "warn")
+            wanted = ""
 
         if config.vram_limit_gb:
             await self.log(f"[Memory] the training is limited to {config.vram_limit_gb:g} GB of GPU memory")
@@ -335,6 +363,14 @@ class TrainingRun:
         samples, conditioning, negative = await in_thread(self._encode, items, prompts, report, decodes and not cache_only)
         if self.cache is not None:
             await self.log(f"[Cache] {self.cache.hits} reused from disk, {self.cache.misses} encoded -> {self.cache.folder}")
+        if self.masked is not None and not self.session.stop_event.is_set():
+            with_mask = sum(1 for w in self.mask_weights if w is not None)
+            if not with_mask:
+                raise RuntimeError("Masked Loss: no item has a mask. Set 'Loss Mask' on the Dataset Loader (a mask folder "
+                                   "or the alpha channel), or remove the Masked Loss node.")
+            await self.log(f"[Loss] masked: {with_mask}/{len(self.mask_weights)} items have a mask | {self.masked.summary()}"
+                           + ("" if with_mask == len(self.mask_weights) else "; the others train on the whole picture"),
+                           "info" if with_mask == len(self.mask_weights) else "warn")
         if self.infos and self.infos[0].reference_shapes:
             await self.log(f"[{self.backend.name}] {len(self.infos[0].reference_shapes)} visual condition(s) per target, encoded by the VAE"
                            + (" and shown to the text encoder" if self.backend.prompt_sees_references else ""))
@@ -364,14 +400,11 @@ class TrainingRun:
                 await self.log(f"[Memory] gradient checkpointing: {ckpt_blocks}/{total_blocks} blocks ({resolved_mode})")
         if self.backend.block_devices:
             await self.log(f"[Multi-GPU] block parallel across {len(self.backend.block_devices)} GPUs")
-        wanted = str(config.lora.get("distillation_adapter_path", "") or "").strip() or self.backend.default_assistant
         if wanted and wanted.lower() != "none":
-            if spec.kind != "LoRA" or spec.decomposed:
-                raise RuntimeError("A training adapter only combines with plain LoRA; use LoRA, or set the adapter path to 'none'.")
             layers = await in_thread(self.backend.load_assistant, wanted,
                                              float(config.lora.get("distillation_adapter_weight", 1.0) or 1.0))
             await self.log(f"[{self.backend.name}] training adapter on {layers} layers (off in samples, not exported): {wanted}")
-        elif self.backend.default_assistant:
+        elif self.backend.default_assistant and spec.runs_base_layer:
             await self.log(f"[{self.backend.name}] training WITHOUT the de-distillation adapter: long runs on this checkpoint "
                            "tend to break the pictures", "warn")
         self.stages.enter("attach_lora")
@@ -401,9 +434,9 @@ class TrainingRun:
                            f" | {aux.mixer.settings.strategy}")
         optimizer, label = build_optimizer(trainable, {**config.optimizer, "learning_rate": config.learning_rate})
         self.optimizer = optimizer
-        if config.distributed_strategy == "pytorch_data_parallel" and config.num_gpus > 1 and (aux or rl or getattr(optimizer, "fused_backward", False)):
-            raise RuntimeError("Native data parallel currently requires supervised training without auxiliary losses or RL, "
-                               "and an optimizer without fused backward updates (for example AdamW).")
+        if config.distributed_strategy == "pytorch_data_parallel" and config.num_gpus > 1 and (aux or rl or self.masked or getattr(optimizer, "fused_backward", False)):
+            raise RuntimeError("Native data parallel currently requires supervised training without auxiliary losses, "
+                               "Masked Loss or RL, and an optimizer without fused backward updates (for example AdamW).")
         source = resume.weights if resume else (self._file(warm) if warm else None)
         if source:
             try:
@@ -520,8 +553,12 @@ class TrainingRun:
                     pred = self.backend.predict(noisy.to(self.backend.dtype), sigma, cond,
                                                 **({"references": references} if references else {}))
                     self.stages.enter("loss", step)
-                    loss = loss_fn(pred=pred.float(), target=target.float(), noise=noise.float(), latent=clean.float(),
-                                   weight=1.0, step=step) * min_snr_weight(level, config.snr_gamma)
+                    seen, scale = pred.float(), 1.0
+                    weights = self.mask_weights[index] if self.masked is not None else None
+                    if weights is not None and not self.masked.skip_step():
+                        seen, scale = self.masked.view(seen, target.float(), weights)
+                    loss = loss_fn(pred=seen, target=target.float(), noise=noise.float(), latent=clean.float(),
+                                   weight=1.0, step=step) * min_snr_weight(level, config.snr_gamma) * scale
                     further = self.backend.extra_loss()
                     if further is not None:
                         loss = loss + further

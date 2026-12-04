@@ -1,6 +1,6 @@
 {
-  "version": "1.0.14",
-  "node_count": 93,
+  "version": "1.0.15",
+  "node_count": 94,
   "template_count": 32,
   "nodes": [
     {
@@ -1876,6 +1876,42 @@
             ]
           },
           "description": "Leave empty to use the control_1, control_2 (or ref_1, ref_2) subfolders of the dataset. For MiniMax-H3 Video, folders named guide* are guide latents on the video timeline and the others are references. Or give one folder (its subfolders count as slots) or several separated by commas. Files are paired with targets by name."
+        },
+        {
+          "name": "mask_source",
+          "label": "Loss Mask",
+          "kind": "select",
+          "default": "none",
+          "options": [
+            "none",
+            "mask_folder",
+            "alpha_channel"
+          ],
+          "option_help": {
+            "none": "No masks: the loss sees the whole picture.",
+            "mask_folder": "A greyscale picture per target, same name, in a mask folder (white = train).",
+            "alpha_channel": "The transparency of each picture: opaque = train, transparent = ignore."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Optional masks that tell a Masked Loss node which part of each picture to train on (white = train, black = ignore). Without a Masked Loss node they are not used."
+        },
+        {
+          "name": "mask_folder",
+          "label": "Mask Folder",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "mask_source": [
+              "mask_folder"
+            ]
+          },
+          "description": "Folder with one greyscale mask per target, paired by name (photo.png -> masks/photo.png or masks/photo_mask.png). A bare name is a subfolder of the dataset."
         },
         {
           "name": "batch_size",
@@ -8682,7 +8718,10 @@
           "visible_when": {
             "adapter_type": [
               "LoRA",
-              "DoRA"
+              "LoHa",
+              "LoKr",
+              "GLoRA",
+              "Full (diff)"
             ]
           },
           "description": "Optional (De-distillation / Context LoRA): a frozen adapter active while training, off in samples and not exported. Use de-distillation adapters (ostris/minimax_h3_training_adapter, ShootTheSound/Fizgig-MiniMax-H3-Image-Training-Adapter, ShootTheSound/Fizgig-Qwen-Image-2.1-Training-Adapter) or any frozen Context LoRA (character/style) on MOSS-Image, FLUX.2 Klein, Qwen-Image-2.1, MiniMax-H3, or LTX-2.5. Set to 'none' to disable."
@@ -8699,7 +8738,10 @@
           "visible_when": {
             "adapter_type": [
               "LoRA",
-              "DoRA"
+              "LoHa",
+              "LoKr",
+              "GLoRA",
+              "Full (diff)"
             ]
           },
           "description": "Scaling strength of the frozen Distillation / Assistant adapter (1.0 default; negative values can de-distill)."
@@ -10451,6 +10493,93 @@
           "max": 5000.0,
           "visible_when": null,
           "description": "Ramps up auxiliary losses (B/C/D) linearly over N steps so early training stays stable."
+        }
+      ]
+    },
+    {
+      "type": "masked_loss",
+      "title": "Masked Loss",
+      "category": "Training",
+      "accent": "#f97316",
+      "description": "Trains only where the dataset's masks are white: the main loss of every latent pixel is weighted by its mask, so the background, clothes or watermarks are not learned. The masks come from the Dataset Loader (Loss Mask: mask folder or alpha channel).",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "loss",
+          "label": "Loss",
+          "port_type": "LOSS",
+          "required": true,
+          "color": "#f87171"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "loss",
+          "label": "Masked Loss",
+          "port_type": "LOSS",
+          "color": "#f87171"
+        }
+      ],
+      "params": [
+        {
+          "name": "unmasked_weight",
+          "label": "Weight Outside the Mask",
+          "kind": "number",
+          "default": 0.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 1.0,
+          "visible_when": null,
+          "description": "Loss weight of the black part: 0 ignores it, 0.1 still learns a little of it, 1 turns the mask off."
+        },
+        {
+          "name": "unmasked_probability",
+          "label": "Whole Picture Probability",
+          "kind": "number",
+          "default": 0.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 1.0,
+          "visible_when": null,
+          "description": "Share of the steps that train on the whole picture, without the mask (keeps the model able to draw a coherent background)."
+        },
+        {
+          "name": "feather_px",
+          "label": "Feather Edge (px)",
+          "kind": "integer",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 64.0,
+          "visible_when": null,
+          "description": "Blurs the mask edge by this many pixels before it is reduced to the latent, so the border between trained and ignored areas leaves no seam."
+        },
+        {
+          "name": "invert",
+          "label": "Invert Mask",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Trains the black part and ignores the white one."
+        },
+        {
+          "name": "normalize_area",
+          "label": "Normalize by Mask Area",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Divides the loss by the share of the picture the mask keeps, so a small mask trains as strongly as the whole picture (off: a small mask gives a smaller loss)."
         }
       ]
     },

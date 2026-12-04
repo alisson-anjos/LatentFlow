@@ -184,7 +184,10 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
       const res = await fetch(`/api/fs/browse?path=${encodeURIComponent(toRel(root))}`);
       const body = await res.json();
       if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
-      const dirs = (body.dirs as { name: string; rel_path: string }[]).map((d) => ({ name: d.name, path: toWorkspace(d.rel_path) }));
+      const found = (body.dirs as { name: string; rel_path: string }[]).map((d) => ({ name: d.name, path: toWorkspace(d.rel_path) }));
+      // a masks folder holds loss masks for a Masked Loss node, never a reference
+      const masks = found.find((d) => /^masks?$/i.test(d.name));
+      const dirs = found.filter((d) => d !== masks);
       if (!dirs.length) {
         setNote(t('layout.no_subfolders'));
         return;
@@ -194,7 +197,11 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
       const nextTask = task.conditioning === 'folders' ? task : TASKS.find((x) => x.id === (task.modality === 'video' ? 'r2v' : 'r2i'))!;
       setTaskId(nextTask.id);
       write(chosen.path, rest, nextTask);
-      setNote(t('layout.filled', { count: rest.length }));
+      if (masks) {
+        onChange('mask_source', 'mask_folder');
+        onChange('mask_folder', masks.path);
+      }
+      setNote(t('layout.filled', { count: rest.length }) + (masks ? ` ${t('layout.masks_found', { folder: masks.name })}` : ''));
     } catch (err) {
       setNote((err as Error).message);
     } finally {

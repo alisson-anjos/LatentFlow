@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.15] - 2026-12-04
+
+### Added
+- Masked loss: the Dataset Loader can read loss masks (a mask folder paired by name, or the alpha channel), and a new Masked Loss node weights the main loss of every latent pixel by its mask, with a weight outside the mask, a share of whole picture steps, edge feathering, inversion and area normalisation. Masks follow every geometric step of their picture (operations, augmentation, bucket fit, Pair Builder), the training card shows the mask of the current sample, and the graph check warns when masks or the node are missing their other half. Fill from a folder recognises a masks subfolder.
+
+### Fixed
+- A model's de-distillation training adapter (MiniMax-H3 Image) now works with LoKr, LoHa, GLoRA and Full (diff), not only plain LoRA. The combinations it cannot join (weight decomposition, OFT) are found before the cache is built: a named adapter stops the run at once, the model's default one is skipped with a warning.
+- The run's first dataset count left out neither reference nor mask folders inside the dataset, so it counted their files as training pictures (and the step count of a run without a trainer was too high).
+
 ## [1.0.14] - 2026-12-03
 
 ### Fixed

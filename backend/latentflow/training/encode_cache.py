@@ -48,8 +48,8 @@ def canonical(value: Any) -> Any:
 
 
 def item_identity(item: Item) -> Any:
-    """The parts of an item that change its pixels or sound; the score of a curator does not."""
-    return canonical(dataclasses.replace(item, score=None, caption=""))
+    """The parts of an item that change its pixels or sound; the score of a curator and the loss mask do not."""
+    return canonical(dataclasses.replace(item, score=None, caption="", mask=None))
 
 
 def _convert(value: Any, change: Callable[[torch.Tensor], torch.Tensor]) -> Any:

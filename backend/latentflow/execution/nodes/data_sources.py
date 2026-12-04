@@ -13,6 +13,7 @@ from latentflow.core.types import GraphNode
 from latentflow.engine.data_pipeline import Item, items_from_files
 from latentflow.engine.dataset_sources import prepare_dataset_params, read_captions
 from latentflow.engine.guides import find_guides, guide_folders
+from latentflow.engine.masks import find_mask, mask_folder, non_target_folders
 from latentflow.engine.dataset_stream import IMAGE_EXTS, VIDEO_EXTS, resolve_dataset_selection
 from latentflow.engine.media import still_image
 from latentflow.execution.core import ExecutionContext, NodeResult, executor, image_data_url, input_previews, in_thread
@@ -55,14 +56,27 @@ async def dataset_loader(node: GraphNode, inputs: dict[str, Any], ctx: Execution
     params = await in_thread(prepare_dataset_params, node.params, ctx.workspace / "datasets", ctx.resolve_path, messages.append)
     for message in messages:
         await ctx.log("info", f"[Dataset] {message}")
-    folders = guide_folders(node.params, ctx.resolve_path, ctx.resolve_path(str(params.get("source_uri") or ".")))
-    selection = resolve_dataset_selection(node.id, {**params, "exclude_folders": [str(f) for f in folders]})
+    dataset = ctx.resolve_path(str(params.get("source_uri") or "."))
+    folders = guide_folders(node.params, ctx.resolve_path, dataset)
+    masks = mask_folder(node.params, ctx.resolve_path, dataset)
+    hidden = non_target_folders(node.params, ctx.resolve_path, dataset)
+    selection = resolve_dataset_selection(node.id, {**params, "exclude_folders": [str(f) for f in hidden]})
     if not selection.files:
         raise RuntimeError(f"Dataset Loader: no matching files in '{node.params.get('source_uri', '')}'.")
     items = _captioned(items_from_files(selection.files), params, Path(params["source_uri"]))
     if folders:
         items = [replace(item, guides=find_guides(item.path, folders)) for item in items]
         await ctx.log("info", f"[Dataset] {len(folders)} reference(s) per target: {', '.join(f.name for f in folders)}")
+    masked = 0
+    if masks is not None:
+        items = [replace(item, mask=find_mask(item.path, masks)) for item in items]
+        masked = sum(1 for item in items if item.mask)
+        await ctx.log("info" if masked == len(items) else "warn",
+                      f"[Dataset] masks for {masked}/{len(items)} items from {masks}"
+                      + ("" if masked == len(items) else "; the others train on the whole picture"))
+    elif str(node.params.get("mask_source", "none")) == "alpha_channel":
+        items = [replace(item, mask=item.path) if item.path.suffix.lower() in IMAGE_EXTS else item for item in items]
+        masked = sum(1 for item in items if item.mask)
     selection.save_next_cursor(len(items))
     await ctx.log("info", f"[Dataset] mode={selection.iteration_mode} | selected={len(items)}/{selection.total_in_folder} files")
     with_caption = sum(1 for i in items if i.caption)
@@ -79,6 +93,14 @@ async def dataset_loader(node: GraphNode, inputs: dict[str, Any], ctx: Execution
                     result.preview = await in_thread(lambda: image_data_url(still_image(items[0].path)))
                 except Exception:
                     pass
+    if masks is not None:
+        result.details["masks"] = f"{masked}/{len(items)}"
+        first = next((item for item in items if item.mask), None)
+        if first is not None and node.params.get("preview_mode") != "off":
+            shown = await in_thread(input_previews, (first.mask,))
+            result.preview_inputs = [*(result.preview_inputs or []), *({**entry, "label": "Mask"} for entry in shown)]
+    elif masked:
+        result.details["masks"] = "alpha channel"
     return result
 
 

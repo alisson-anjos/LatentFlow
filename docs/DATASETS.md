@@ -86,6 +86,41 @@ Choose **Fill from a folder** and pick `HeadSwap`: `target` (or the first subfol
 others become references in name order; reorder or remove them with the arrows and ×. A reference folder can also
 hold one subfolder per reference (`refs/ref_1`, `refs/ref_2`): it then counts as several references.
 
+## Loss masks
+
+A mask tells the training which part of each picture to learn: white is trained, black is ignored, grey is in
+between. Use it to train a face, a character or a product without learning the background, the clothes or a
+watermark. Two nodes work together:
+
+1. **Dataset Loader → Loss Mask** says where the masks are:
+   - `mask_folder`: one greyscale picture per target with the same name (`photo.png` → `masks/photo.png`, or
+     `masks/photo_mask.png`). Empty **Mask Folder** means the `masks` subfolder of the dataset; it is never read as
+     training pictures. **Fill from a folder** in the Training data panel recognises a `masks` subfolder by itself.
+   - `alpha_channel`: the transparency of each picture, as the graph renders it (opaque = train).
+2. **Masked Loss** (Training), wired between the Custom Loss and the Trainer Engine (or the Loss Mixer), turns it on.
+
+```
+datasets/Character/
+├── 001.png 002.png …
+└── masks/  001.png 002.png …
+```
+
+A mask follows every geometric step of its picture (crop, resize, flip, rotate, the augmentation draw and the bucket
+fit) and none of the colour steps, so it always covers the same pixels. It is then reduced to the latent grid.
+Pictures without a mask train on the whole picture, and the log says how many had one. One mask picture also
+works for a video clip: it applies to every frame.
+
+| Masked Loss setting | What it does |
+| :--- | :--- |
+| Weight Outside the Mask | 0 ignores the black part; 0.1 still learns a little of it |
+| Whole Picture Probability | share of the steps trained without the mask, so the model still draws a coherent background |
+| Feather Edge (px) | blurs the mask border so no seam is learned |
+| Invert Mask | trains the black part instead |
+| Normalize by Mask Area | a small mask trains as strongly as the whole picture |
+
+The mask weighs the main loss only; auxiliary losses (perceptual, face) still look at the whole picture. Masked Loss
+does not combine with native data parallel training yet.
+
 ## Getting the data onto the machine
 
 - **Upload** (the Training data panel or the file manager): files or a .zip from your computer, unpacked into a folder.

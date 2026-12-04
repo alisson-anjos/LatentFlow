@@ -555,6 +555,7 @@
   "layout.fill": "Rellenar desde una carpeta",
   "layout.fill_hint": "Elige una carpeta cuyas subcarpetas son el objetivo y las referencias: 'target' (o la primera) es el objetivo, las demás las referencias por orden alfabético.",
   "layout.filled": "Rellenado: objetivo y {count} referencia(s). Revisa el orden.",
+  "layout.masks_found": "'{folder}' contiene las máscaras de loss (Máscara de Loss activada; añade un nodo Loss con Máscara para usarlas).",
   "layout.no_subfolders": "Esa carpeta no tiene subcarpetas.",
   "layout.target": "Objetivo",
   "layout.choose": "Elegir carpeta",

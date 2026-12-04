@@ -117,5 +117,7 @@
   "Video Clip": "Clipe de Vídeo",
   "Video Prompts": "Prompts de Vídeo",
   "Video Stream": "Fluxo de Vídeo",
-  "Visual / VLM Media (Opt.)": "Mídia Visual / VLM (Opc.)"
+  "Visual / VLM Media (Opt.)": "Mídia Visual / VLM (Opc.)",
+  "Loss": "Loss",
+  "Masked Loss": "Loss com Máscara"
 }

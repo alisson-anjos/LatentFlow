@@ -421,5 +421,12 @@
   "Factor / Block Size": "Фактор / размер блока",
   "Decompose Both Factors": "Разложить оба фактора",
   "Weight Decomposition (DoRA)": "Разложение весов (DoRA)",
-  "Default Caption": "Подпись по умолчанию"
+  "Default Caption": "Подпись по умолчанию",
+  "Loss Mask": "Маска лосса",
+  "Mask Folder": "Папка масок",
+  "Weight Outside the Mask": "Вес вне маски",
+  "Whole Picture Probability": "Вероятность всего кадра",
+  "Feather Edge (px)": "Растушёвка края (px)",
+  "Invert Mask": "Инвертировать маску",
+  "Normalize by Mask Area": "Нормировать по площади маски"
 }

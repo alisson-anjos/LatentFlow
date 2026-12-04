@@ -335,6 +335,20 @@ class GraphCompiler:
                     level="warning", node_id=node.id, code="pairs_unused",
                     message="The Pair Builder's output is not connected, so the training does not use its pairs. "
                             "Wire its Target output to the node the targets went to (Augment or the VAE Encoder)."))
+        # masks and the Masked Loss node only work together
+        masking = [n for n in graph.nodes if n.type == "masked_loss" and n.id in feeds]
+        loaders = [n for n in graph.nodes if n.type == "dataset_loader"]
+        with_masks = [n for n in loaders if str(n.params.get("mask_source", "none") or "none") != "none"]
+        if masking and loaders and not with_masks:
+            issues.append(ValidationIssue(
+                level="warning", node_id=masking[0].id, code="masked_loss_without_masks",
+                message="Masked Loss has no masks to read: set 'Loss Mask' on the Dataset Loader to a mask folder or "
+                        "the alpha channel."))
+        if with_masks and not masking:
+            issues.append(ValidationIssue(
+                level="warning", node_id=with_masks[0].id, code="masks_unused",
+                message="The Dataset Loader reads loss masks, but no Masked Loss node uses them. Put a Masked Loss "
+                        "between the Custom Loss and the Trainer Engine, or set 'Loss Mask' to none."))
 
         # 4. Topological sort (detect cycles)
         queue = deque([nid for nid, deg in in_degree.items() if deg == 0])

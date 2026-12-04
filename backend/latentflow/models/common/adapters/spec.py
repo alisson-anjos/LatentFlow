@@ -46,6 +46,12 @@ class AdapterSpec:
     def decomposed(self) -> bool:
         return self.kind == "DoRA" or self.weight_decompose
 
+    @property
+    def runs_base_layer(self) -> bool:
+        """The frozen layer's own forward still runs, so a training adapter hooked on it (assistant.py) applies.
+        Weight decomposition builds the weight itself and OFT turns the whole output, so they do not qualify."""
+        return not self.decomposed and self.kind != "OFT"
+
     def build(self, base: nn.Linear, rank: int, alpha: float, device: torch.device | None = None) -> AdapterLinear:
         if self.kind in ("LoRA", "DoRA"):
             layer: AdapterLinear = LoRALinear(base, rank, alpha, False, device)

@@ -421,5 +421,12 @@
   "Factor / Block Size": "Factor / Tamaño de bloque",
   "Decompose Both Factors": "Descomponer ambos factores",
   "Weight Decomposition (DoRA)": "Descomposición de pesos (DoRA)",
-  "Default Caption": "Descripción por defecto"
+  "Default Caption": "Descripción por defecto",
+  "Loss Mask": "Máscara de Loss",
+  "Mask Folder": "Carpeta de Máscaras",
+  "Weight Outside the Mask": "Peso Fuera de la Máscara",
+  "Whole Picture Probability": "Probabilidad de Imagen Completa",
+  "Feather Edge (px)": "Suavizar Borde (px)",
+  "Invert Mask": "Invertir Máscara",
+  "Normalize by Mask Area": "Normalizar por Área de Máscara"
 }

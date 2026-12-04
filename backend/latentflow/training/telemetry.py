@@ -24,6 +24,8 @@ class SampleInfo:
     reference_shapes: tuple[str, ...] = ()
     guide_items: tuple[dict[str, str], ...] = ()
     guide_paths: tuple[Path, ...] = ()
+    mask_thumbnail: str | None = None  # the loss mask on the encoded pixels (Masked Loss)
+    mask_coverage: float | None = None
 
 
 def gpu_state() -> dict[str, float]:
@@ -74,6 +76,10 @@ def node_cards(
                                   load_ms=round(load_ms, 1), details={"peak_vram_mb": vram_mb})
         elif kind in ("custom_loss", "trainer_engine"):
             cards[node_id] = card(node_id, "Loss", f"{loss:.5f}", "loss", loss, details={"step_ms": round(step_ms, 1)})
+        elif kind == "masked_loss":
+            shown = "no mask" if sample.mask_coverage is None else f"{sample.mask_coverage:.0%} trained"
+            cards[node_id] = card(node_id, "Mask", shown, "loss", loss, preview_image=sample.mask_thumbnail,
+                                  details={"current_file": sample.name})
         elif terms and node_id in terms:
             term = terms[node_id]
             cards[node_id] = card(node_id, term.get("card", "Loss term"), f"{term['raw']:.5f}", "loss", term["raw"],

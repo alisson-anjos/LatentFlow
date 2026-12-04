@@ -39,6 +39,7 @@ class Item:
     score: float | None = None  # 0-10 from a VLM curator
     ops: tuple[AppliedOp, ...] = ()  # image operations of the graph, applied when rendered
     start: float = 0.0  # seconds skipped at the beginning of a video
+    mask: Path | None = None  # loss mask picture; the item's own path means its alpha channel (engine/masks.py)
 
     @property
     def draw_seed(self) -> int:
