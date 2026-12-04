@@ -65,7 +65,7 @@
       "type": "lora_adapter",
       "position": {
         "x": 400,
-        "y": 692
+        "y": 714
       },
       "params": {
         "adapter_type": "LoRA",

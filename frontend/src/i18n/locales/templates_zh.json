@@ -7,7 +7,7 @@
   "h3-image-lora": {
     "name": "MiniMax-H3-Image LoRA（Hailuo 33B DiT）",
     "badge": "H3 图像 · MoE",
-    "desc": "MiniMax-H3-Image 主力 LoRA 训练工作流（Hailuo 33.1B DiT、24 通道 16x CNN/ViT VAE、Qwen3-VL），支持增强与分桶、磁盘潜空间缓存、自定义损失及 Block-Swapping。"
+    "desc": "MiniMax-H3-Image 主力 LoRA 训练工作流（Hailuo 33.1B DiT、24 通道 16x CNN/ViT VAE、Qwen3-VL），支持磁盘潜空间缓存、自定义损失及 Block-Swapping。"
   },
   "h3-image-vlm-rl": {
     "name": "MiniMax-H3-Image + VLM 筛选与 GRPO 强化学习",

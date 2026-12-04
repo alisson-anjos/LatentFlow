@@ -61,7 +61,7 @@
       "type": "lora_adapter",
       "position": {
         "x": 720,
-        "y": 540
+        "y": 712
       },
       "params": {
         "adapter_type": "LoRA",
@@ -110,7 +110,7 @@
       "type": "optimizer",
       "position": {
         "x": 1060,
-        "y": 503
+        "y": 865
       },
       "params": {
         "optimizer_type": "AdamW8bit",
@@ -138,7 +138,7 @@
       "type": "latent_cache",
       "position": {
         "x": 550,
-        "y": 826
+        "y": 970
       },
       "params": {
         "cache_dir": "./workspace/cache/h3_video_fl2va_anchor_lora",
@@ -151,7 +151,7 @@
       "type": "noise_scheduler",
       "position": {
         "x": 1080,
-        "y": 490
+        "y": 497
       },
       "params": {
         "distribution": "uniform",

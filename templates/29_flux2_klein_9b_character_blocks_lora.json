@@ -36,7 +36,7 @@
     {
       "id": "vae_fk9c",
       "type": "vae_encoder",
-      "position": {"x": 380, "y": 350},
+      "position": {"x": 380, "y": 360},
       "params": {
         "vae_type": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
         "vae_repo_or_path": "",
@@ -83,7 +83,7 @@
     {
       "id": "opt_fk9c",
       "type": "optimizer",
-      "position": {"x": 1080, "y": 430},
+      "position": {"x": 1080, "y": 497},
       "params": {
         "optimizer_type": "AdamW8bit",
         "learning_rate": 0.0001,
@@ -94,7 +94,7 @@
     {
       "id": "noise_fk9c",
       "type": "noise_scheduler",
-      "position": {"x": 1080, "y": 680},
+      "position": {"x": 1080, "y": 811},
       "params": {
         "distribution": "clean_end_likeness",
         "flow_shift": 1.0,
@@ -105,7 +105,7 @@
     {
       "id": "kern_fk9c",
       "type": "kernel_accelerator",
-      "position": {"x": 1080, "y": 900},
+      "position": {"x": 1080, "y": 1207},
       "params": {
         "attention_backend": "sdpa_flash",
         "enable_tf32": true,
@@ -116,7 +116,7 @@
     {
       "id": "sampler_fk9c",
       "type": "sample_generator",
-      "position": {"x": 1440, "y": 540},
+      "position": {"x": 1440, "y": 576},
       "params": {
         "sample_attention_backend": "sdpa_flash",
         "sample_every_n_steps": 200,
@@ -156,7 +156,7 @@
     {
       "id": "latent_cache",
       "type": "latent_cache",
-      "position": {"x": 550, "y": 650},
+      "position": {"x": 550, "y": 792},
       "params": {"cache_dir": "./workspace/cache/flux2_klein_9b_character_blocks_lora", "storage_dtype": "bf16", "reuse_existing": true}
     }
   ],

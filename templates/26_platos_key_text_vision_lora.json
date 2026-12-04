@@ -50,7 +50,7 @@
       "type": "text_encoder",
       "position": {
         "x": 400,
-        "y": 366
+        "y": 388
       },
       "params": {
         "encoder_arch": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
@@ -66,7 +66,7 @@
       "type": "lora_adapter",
       "position": {
         "x": 400,
-        "y": 692
+        "y": 736
       },
       "params": {
         "adapter_type": "LoRA",

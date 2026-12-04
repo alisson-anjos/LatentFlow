@@ -11,7 +11,7 @@
     "24ch VAE",
     "FP8"
   ],
-  "description": "Flagship LoRA training workflow for MiniMax-H3-Image (Hailuo 33.1B DiT, 24ch 16x CNN/ViT VAE, Qwen3-VL) with Augment & Bucket, Disk Latent Cache, Custom Loss, and Block-Swapping.",
+  "description": "Flagship LoRA training workflow for MiniMax-H3-Image (Hailuo 33.1B DiT, 24ch 16x CNN/ViT VAE, Qwen3-VL) with Disk Latent Cache, Custom Loss, and Block-Swapping.",
   "nodes": [
     {
       "id": "ds_h3",
@@ -31,26 +31,11 @@
       }
     },
     {
-      "id": "aug_h3",
-      "type": "dataset_augment",
-      "position": {
-        "x": 350,
-        "y": 190
-      },
-      "params": {
-        "aspect_bucketing": true,
-        "crop_mode": "smart_center_crop",
-        "hflip_prob": 0.0,
-        "color_jitter": 0.0,
-        "caption_dropout": 0.0
-      }
-    },
-    {
       "id": "vae_h3",
       "type": "vae_encoder",
       "position": {
-        "x": 670,
-        "y": 90
+        "x": 350,
+        "y": 60
       },
       "params": {
         "vae_type": "MiniMax-H3 Image VAE (24ch 16x CNN/ViT)",
@@ -166,8 +151,8 @@
       "id": "te_h3",
       "type": "text_encoder",
       "position": {
-        "x": 700,
-        "y": 40
+        "x": 670,
+        "y": 230
       },
       "params": {
         "encoder_arch": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
@@ -179,22 +164,8 @@
   ],
   "edges": [
     {
-      "id": "e1",
-      "source": "ds_h3",
-      "sourceHandle": "media",
-      "target": "aug_h3",
-      "targetHandle": "media"
-    },
-    {
-      "id": "e2",
-      "source": "ds_h3",
-      "sourceHandle": "text",
-      "target": "aug_h3",
-      "targetHandle": "text"
-    },
-    {
       "id": "e3",
-      "source": "aug_h3",
+      "source": "ds_h3",
       "sourceHandle": "media",
       "target": "vae_h3",
       "targetHandle": "media"
@@ -264,7 +235,7 @@
     },
     {
       "id": "te_in",
-      "source": "aug_h3",
+      "source": "ds_h3",
       "sourceHandle": "text",
       "target": "te_h3",
       "targetHandle": "text"

@@ -182,7 +182,7 @@
       "type": "data_preview",
       "position": {
         "x": 1680,
-        "y": 586
+        "y": 976
       },
       "params": {
         "display_mode": "auto_by_type",
@@ -252,7 +252,7 @@
       "type": "noise_scheduler",
       "position": {
         "x": 1690,
-        "y": 400
+        "y": 580
       },
       "params": {
         "distribution": "logit_normal",

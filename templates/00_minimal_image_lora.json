@@ -102,7 +102,7 @@
       "type": "optimizer",
       "position": {
         "x": 1120,
-        "y": 483
+        "y": 876
       },
       "params": {
         "optimizer_type": "AdamW8bit",
@@ -132,7 +132,7 @@
       "type": "latent_cache",
       "position": {
         "x": 580,
-        "y": 666
+        "y": 812
       },
       "params": {
         "cache_dir": "./workspace/cache/minimal_image_lora",

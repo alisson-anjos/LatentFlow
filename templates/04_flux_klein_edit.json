@@ -168,7 +168,7 @@
       "type": "noise_scheduler",
       "position": {
         "x": 1040,
-        "y": 470
+        "y": 777
       },
       "params": {
         "distribution": "logit_normal",

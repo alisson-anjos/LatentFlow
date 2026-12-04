@@ -147,7 +147,7 @@
       "type": "latent_cache",
       "position": {
         "x": 550,
-        "y": 666
+        "y": 796
       },
       "params": {
         "cache_dir": "./workspace/cache/h3_image_multiref_edit_lora",

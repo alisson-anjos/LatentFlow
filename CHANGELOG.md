@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.23] - 2026-12-04
+
+- The MiniMax-H3-Image LoRA template no longer includes an Augment & Bucket node that did nothing (every augmentation was off and its bucketing option is not read; buckets are planned by the trainer either way).
+- Template nodes no longer overlap on the canvas: nodes added in 1.0.22 (Noise & Timestep Scheduler, Text Encoder, LoRA) and a few older ones are moved below their neighbours.
+
 ## [1.0.22] - 2026-12-04
 
 - Training templates follow the recipe most trainers agree on (ai-toolkit, musubi-tuner, its AkaneTendo25 fork, diffusion-pipe, OneTrainer): AdamW8bit at 1e-4 with weight decay 0.01 and gradient clipping 1.0, plain MSE, no flips, colour jitter or caption dropout, 3000 steps saved every 250, LoRA rank 16 for MiniMax-H3 and 32 for the other models. Templates named after a technique (Muon, CAME, Clean-End Likeness, face losses) keep it.

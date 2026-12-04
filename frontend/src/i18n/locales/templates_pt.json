@@ -7,7 +7,7 @@
   "h3-image-lora": {
     "name": "MiniMax-H3-Image LoRA (Hailuo 33B DiT)",
     "badge": "H3 Imagem · MoE",
-    "desc": "Fluxo principal de treino de LoRA para MiniMax-H3-Image (Hailuo 33.1B DiT, VAE CNN/ViT 24ch 16x, Qwen3-VL) com Augment & Bucket, Cache de Latents em Disco, Loss Customizada e Block-Swapping."
+    "desc": "Fluxo principal de treino de LoRA para MiniMax-H3-Image (Hailuo 33.1B DiT, VAE CNN/ViT 24ch 16x, Qwen3-VL) com Cache de Latents em Disco, Loss Customizada e Block-Swapping."
   },
   "h3-image-vlm-rl": {
     "name": "MiniMax-H3-Image + Curadoria VLM & GRPO RL",

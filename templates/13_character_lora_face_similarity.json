@@ -154,7 +154,7 @@
       "type": "optimizer",
       "position": {
         "x": 1480,
-        "y": 556
+        "y": 946
       },
       "params": {
         "optimizer_type": "AdamW8bit",
@@ -168,7 +168,7 @@
       "type": "sample_generator",
       "position": {
         "x": 1480,
-        "y": 876
+        "y": 1260
       },
       "params": {
         "sample_every_n_steps": 250,
@@ -216,7 +216,7 @@
       "type": "latent_cache",
       "position": {
         "x": 580,
-        "y": 666
+        "y": 812
       },
       "params": {
         "cache_dir": "./workspace/cache/character_lora_face_similarity",
@@ -229,7 +229,7 @@
       "type": "noise_scheduler",
       "position": {
         "x": 1520,
-        "y": 500
+        "y": 550
       },
       "params": {
         "distribution": "logit_normal",

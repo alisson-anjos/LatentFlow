@@ -7,7 +7,7 @@
   "h3-image-lora": {
     "name": "MiniMax-H3-Image LoRA (Hailuo 33B DiT)",
     "badge": "H3 Фото · MoE",
-    "desc": "Флагманский пайплайн обучения LoRA для MiniMax-H3-Image (Hailuo 33.1B DiT, 24ch 16x CNN/ViT VAE, Qwen3-VL) с Augment & Bucket, дисковым кэшем латентов, настраиваемым лоссом и Block-Swapping."
+    "desc": "Флагманский пайплайн обучения LoRA для MiniMax-H3-Image (Hailuo 33.1B DiT, 24ch 16x CNN/ViT VAE, Qwen3-VL) с дисковым кэшем латентов, настраиваемым лоссом и Block-Swapping."
   },
   "h3-image-vlm-rl": {
     "name": "MiniMax-H3-Image + Отбор VLM и GRPO RL",

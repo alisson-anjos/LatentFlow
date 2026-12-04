@@ -1,5 +1,5 @@
 {
-  "version": "1.0.22",
+  "version": "1.0.23",
   "node_count": 94,
   "template_count": 32,
   "nodes": [
@@ -11690,11 +11690,10 @@
         "FP8"
       ],
       "vram": "",
-      "description": "Flagship LoRA training workflow for MiniMax-H3-Image (Hailuo 33.1B DiT, 24ch 16x CNN/ViT VAE, Qwen3-VL) with Augment & Bucket, Disk Latent Cache, Custom Loss, and Block-Swapping.",
-      "node_count": 11,
+      "description": "Flagship LoRA training workflow for MiniMax-H3-Image (Hailuo 33.1B DiT, 24ch 16x CNN/ViT VAE, Qwen3-VL) with Disk Latent Cache, Custom Loss, and Block-Swapping.",
+      "node_count": 10,
       "node_types": [
         "custom_loss",
-        "dataset_augment",
         "dataset_loader",
         "dit_model",
         "latent_cache",

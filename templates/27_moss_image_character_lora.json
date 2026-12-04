@@ -83,7 +83,7 @@
     {
       "id": "loss_face_mc",
       "type": "facial_pose_loss",
-      "position": {"x": 1080, "y": 300},
+      "position": {"x": 1080, "y": 377},
       "params": {
         "detector": "mediapipe_facemesh",
         "expression_blendshapes": true,
@@ -97,7 +97,7 @@
     {
       "id": "loss_dino_mc",
       "type": "perceptual_loss",
-      "position": {"x": 1080, "y": 590},
+      "position": {"x": 1080, "y": 691},
       "params": {
         "backbone": "DINOv3-ViT-B/16",
         "feature_layers": "multi_scale",
@@ -125,7 +125,7 @@
     {
       "id": "opt_mc",
       "type": "optimizer",
-      "position": {"x": 1440, "y": 460},
+      "position": {"x": 1440, "y": 510},
       "params": {
         "optimizer_type": "AdamW8bit",
         "learning_rate": 0.0001,
@@ -136,7 +136,7 @@
     {
       "id": "noise_mc",
       "type": "noise_scheduler",
-      "position": {"x": 1440, "y": 720},
+      "position": {"x": 1440, "y": 824},
       "params": {
         "distribution": "clean_end_likeness",
         "flow_shift": 1.5,
@@ -147,7 +147,7 @@
     {
       "id": "kern_mc",
       "type": "kernel_accelerator",
-      "position": {"x": 1440, "y": 950},
+      "position": {"x": 1440, "y": 1220},
       "params": {
         "attention_backend": "sdpa_flash",
         "enable_tf32": true,
@@ -158,7 +158,7 @@
     {
       "id": "sampler_mc",
       "type": "sample_generator",
-      "position": {"x": 1800, "y": 540},
+      "position": {"x": 1800, "y": 576},
       "params": {
         "sample_attention_backend": "sdpa_flash",
         "sample_every_n_steps": 200,
@@ -198,7 +198,7 @@
     {
       "id": "latent_cache",
       "type": "latent_cache",
-      "position": {"x": 550, "y": 660},
+      "position": {"x": 550, "y": 792},
       "params": {"cache_dir": "./workspace/cache/moss_image_character_lora", "storage_dtype": "bf16", "reuse_existing": true}
     }
   ],
