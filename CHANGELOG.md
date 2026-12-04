@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.18] - 2026-12-04
+
+### Fixed
+- Missing validation references block training before caching and appear on the Validation Sampler and in the workflow log. Training uses the references configured for each validation sample.
+
 ## [1.0.17] - 2026-12-04
 
 ### Added
