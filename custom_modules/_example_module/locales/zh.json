@@ -1,0 +1,15 @@
+{
+  "nodes": {
+    "example_color_balance": {
+      "title": "色彩平衡（示例）",
+      "desc": "自定义模块示例节点，演示类型化端口、参数和可选翻译。"
+    }
+  },
+  "ports": {
+    "Balanced Media": "已平衡媒体"
+  },
+  "params": {
+    "Color Temperature": "色温",
+    "Preserve Luminance": "保持亮度"
+  }
+}

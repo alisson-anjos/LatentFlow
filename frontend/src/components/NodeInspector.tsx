@@ -29,6 +29,7 @@ import { CustomSelect } from './CustomSelect';
 import { NodeArtwork } from './NodeArtwork';
 import { NoiseDistributionPlot } from './NoiseDistributionPlot';
 import { WorkspaceFilePickerModal, type PickerMode } from './WorkspaceFilePickerModal';
+import { PluginInspectorSlot } from '../plugins/PluginHost';
 import { ParamTooltip } from './ParamTooltip';
 import { ErrorFix } from './ErrorFix';
 
@@ -1471,6 +1472,13 @@ export function NodeInspector({
             <NodeHistory tabId={tabId} nodeId={nodeId} color={spec.accent} refresh={historyKey} onLatest={setStoredValues} />
 
             {/* Module Details Breakdown */}
+            <PluginInspectorSlot
+              nodeType={spec.type}
+              nodeId={nodeId}
+              params={params}
+              onParamChange={onParamChange}
+            />
+
             <div>
               <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-400 mb-1.5">
                 Live Module Telemetry

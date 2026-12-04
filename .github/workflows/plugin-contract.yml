@@ -1,0 +1,104 @@
+# Plugin contract: custom modules (custom_modules/<folder>) must keep loading and rendering after a
+# core change. Runs the backend custom-module tests and the frontend plugin contract tests, and builds
+# the Studio. CPU only; nothing here trains or needs a GPU.
+name: Plugin contract
+
+on:
+  pull_request:
+    paths:
+      - "backend/latentflow/core/custom_modules.py"
+      - "backend/latentflow/main.py"
+      - "backend/tests/test_custom_modules_*"
+      - "custom_modules/**"
+      - "frontend/src/plugins/**"
+      - "frontend/src/index.css"
+      - "frontend/src/App.tsx"
+      - "frontend/src/components/TopBar.tsx"
+      - "frontend/src/components/NodeInspector.tsx"
+      - "frontend/src/components/SettingsModal.tsx"
+      - "frontend/package.json"
+      - "frontend/package-lock.json"
+      - "frontend/vitest.config.ts"
+      - "frontend/tsconfig.json"
+      - ".github/workflows/plugin-contract.yml"
+  push:
+    paths:
+      - "backend/latentflow/core/custom_modules.py"
+      - "backend/latentflow/main.py"
+      - "backend/tests/test_custom_modules_*"
+      - "custom_modules/**"
+      - "frontend/src/plugins/**"
+      - "frontend/src/index.css"
+      - "frontend/src/App.tsx"
+      - "frontend/src/components/TopBar.tsx"
+      - "frontend/src/components/NodeInspector.tsx"
+      - "frontend/src/components/SettingsModal.tsx"
+      - "frontend/package.json"
+      - "frontend/package-lock.json"
+      - "frontend/vitest.config.ts"
+      - "frontend/tsconfig.json"
+      - ".github/workflows/plugin-contract.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend custom-module tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install backend (CPU)
+        run: |
+          python -m pip install --upgrade pip
+          # same pattern as the docs workflow: the CPU build of torch is enough to import the package
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install safetensors -e "./backend[dev]"
+
+      - name: Run custom-module tests
+        working-directory: backend
+        run: python -m pytest -v tests/test_custom_modules_*.py
+
+  frontend:
+    name: Frontend plugin contract tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies (no install scripts)
+        run: npm ci --ignore-scripts
+
+      - name: Plugin contract tests
+        run: npm test
+
+      - name: Build Studio
+        run: npm run build

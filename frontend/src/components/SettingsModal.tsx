@@ -10,6 +10,7 @@ import {
   HardDrive,
   Heart,
   Palette,
+  Puzzle,
   RefreshCw,
   RotateCcw,
   Search,
@@ -36,6 +37,7 @@ import {
 } from '../hooks/useStudioSettings';
 import { LOCALE_OPTIONS, useI18n } from '../i18n';
 import { AssistantSettingsSection } from './assistant/AssistantSettingsSection';
+import { PluginSettingsPanel } from '../plugins/PluginHost';
 
 interface StorageFileItem {
   filename: string;
@@ -71,7 +73,7 @@ interface SettingsModalProps {
   onStorageChanged?: () => void;
 }
 
-type SettingsTab = 'appearance' | 'workflow' | 'assistant' | 'storage' | 'about';
+type SettingsTab = 'appearance' | 'workflow' | 'assistant' | 'plugins' | 'storage' | 'about';
 
 function formatSize(mb: number): string {
   if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
@@ -238,6 +240,7 @@ export function SettingsModal({
     { id: 'appearance', label: t('settings.tab.appearance'), icon: Palette },
     { id: 'workflow', label: t('settings.tab.workflow'), icon: Sliders },
     { id: 'assistant', label: t('assistant.title'), icon: Sparkles },
+    { id: 'plugins', label: t('settings.tab.plugins'), icon: Puzzle },
     { id: 'storage', label: t('settings.tab.storage'), icon: HardDrive },
     { id: 'about', label: t('settings.tab.about'), icon: Heart },
   ];
@@ -1026,6 +1029,8 @@ export function SettingsModal({
                 </div>
               </div>
             )}
+
+            {tab === 'plugins' && <PluginSettingsPanel />}
 
             {tab === 'about' && (
               <div className="space-y-4">

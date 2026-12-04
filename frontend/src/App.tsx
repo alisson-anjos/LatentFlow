@@ -43,6 +43,7 @@ import { WorkflowSummaryFlyout } from './components/WorkflowSummaryFlyout';
 import { WorkspaceFileManager } from './components/WorkspaceFileManager';
 import { THEME_META, useStudioSettings } from './hooks/useStudioSettings';
 import { I18nProvider, useI18n } from './i18n';
+import { PluginHostProvider, PluginModalHost } from './plugins/PluginHost';
 import { TopProgress, TransferProgress } from './components/TopProgress';
 import { WORKFLOW_TEMPLATES } from './templates/workflows';
 import type {
@@ -2489,6 +2490,7 @@ function StudioCanvas() {
   const assistantTabName = tabs.find((tab) => tab.id === activeTabId)?.name ?? activeTabId;
 
   return (
+    <PluginHostProvider enabled={authChecked && !authRequired}>
     <div className="h-screen w-screen flex flex-col bg-[#090b10] text-slate-100 overflow-hidden">
       <TopBar
         activeWorkflowName={activeTabName}
@@ -3034,6 +3036,8 @@ function StudioCanvas() {
 
       {!isPhone && <Assistant tabId={activeTabId} tabName={assistantTabName} />}
 
+      <PluginModalHost />
+
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
@@ -3521,6 +3525,7 @@ function StudioCanvas() {
         );
       })()}
     </div>
+    </PluginHostProvider>
   );
 }
 

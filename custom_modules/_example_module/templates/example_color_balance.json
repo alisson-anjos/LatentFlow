@@ -1,0 +1,24 @@
+{
+  "id": "example_module_color_balance",
+  "name": "Example Module: Color Balance",
+  "description": "Smallest workflow that uses the example module's node: a dataset feeding Example Color Balance. Templates are data, but running one runs its nodes; keep module templates small and readable.",
+  "modality": "image",
+  "tags": ["example", "custom-module"],
+  "nodes": [
+    {
+      "id": "ex_ds",
+      "type": "dataset_loader",
+      "position": { "x": 40, "y": 180 },
+      "params": { "source_type": "local_folder", "source_uri": "./workspace/datasets/my_dataset", "modality": "image" }
+    },
+    {
+      "id": "ex_balance",
+      "type": "example_color_balance",
+      "position": { "x": 420, "y": 180 },
+      "params": { "temperature": 0.1, "preserve_luminance": true }
+    }
+  ],
+  "edges": [
+    { "id": "ex_e1", "source": "ex_ds", "sourceHandle": "media", "target": "ex_balance", "targetHandle": "media" }
+  ]
+}

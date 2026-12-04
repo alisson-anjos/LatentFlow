@@ -11,6 +11,11 @@ from latentflow.core.database import get_db_path
 from fastapi import Request, HTTPException
 from starlette.requests import HTTPConnection
 
+# Paths the HTTP auth middleware in main.py lets through without authentication, for every method.
+# The custom-module route policy (core/custom_modules.py) refuses any module route that would answer
+# one of them, so both read this one constant.
+PUBLIC_API_PATHS = frozenset({"/api/health", "/api/auth/status", "/api/auth/login"})
+
 _session_secrets: dict[str, bytes] = {}
 
 

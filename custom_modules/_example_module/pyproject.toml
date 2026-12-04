@@ -1,6 +1,32 @@
 [project]
 name = "latentflow-example-module"
-version = "0.1.0"
-description = "Starter template showing how to build a custom node, model plugin, template & optional translations for LatentFlow."
+version = "0.2.0"
+description = "Starter template showing how to build a custom node, a backend route, a UI extension, templates and optional translations for LatentFlow."
 requires-python = ">=3.11"
+# Declared for operators to audit (shown in Settings -> Plugins). LatentFlow never installs these
+# automatically; requirements.txt is only auto-installed when the operator opts in with
+# LATENTFLOW_AUTO_INSTALL_MODULES=true. Pin exact versions (and hashes) for anything you add.
 dependencies = []
+
+[tool.latentflow]
+# Plugin API major this module was written for. A different major (or a newer minor than the
+# running LatentFlow provides) marks the module "incompatible" and none of its code runs.
+api_version = "1.0"
+# Optional LatentFlow version requirement (>=, <=, >, <, ==, != clauses joined by commas).
+requires_latentflow = ">=1.0.20"
+
+# Declarative UI (data only, no code): a sandboxed iframe panel in Settings -> Plugins and one in the
+# Node Inspector for this module's node. They render even in safe mode, when web/index.js is not loaded.
+[[tool.latentflow.ui]]
+id = "example_module.panel"
+title = "Example Panel"
+subtitle = "Declarative sandboxed panel (web/panel.html)"
+slot = "settings"          # topbar | settings | inspector
+panel = "panel.html"       # resolved to /api/custom-modules/web/<folder>/panel.html
+
+[[tool.latentflow.ui]]
+id = "example_module.node_panel"
+title = "Example Node Panel"
+slot = "inspector"
+node_types = ["example_color_balance"]
+panel = "panel.html"

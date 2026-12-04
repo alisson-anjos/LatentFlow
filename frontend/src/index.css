@@ -405,3 +405,279 @@ body {
 .equipment-scan {
   animation: scanSweep 1.8s ease-in-out infinite;
 }
+
+/* =================================================================================================
+ * PLUGIN STYLE CONTRACT (stable, public, versioned with PLUGIN_API_VERSION in src/plugins/types.ts)
+ *
+ * Custom modules (custom_modules/<folder>/web/index.js) should style themselves ONLY with:
+ *   - the CSS variables --lf-plugin-bg, --lf-plugin-surface, --lf-plugin-border, --lf-plugin-text,
+ *     --lf-plugin-muted, --lf-plugin-accent, --lf-plugin-danger, --lf-plugin-radius
+ *     (defined for every theme: obsidian, midnight, oled, light; also exposed as api.theme.tokens);
+ *   - the classes lf-plugin-card, lf-plugin-btn, lf-plugin-btn-primary, lf-plugin-input,
+ *     lf-plugin-label, lf-plugin-muted, lf-plugin-code.
+ * Core promises to keep these names and their meaning within a plugin API major version. They are
+ * plain CSS, so they do not depend on which Tailwind utilities core source happens to use.
+ * They live in the `components` layer, so a module may still override them with utilities.
+ * Classes named lf-plugin-host-* are the host's own chrome and are NOT part of the contract.
+ * ================================================================================================= */
+:root {
+  --lf-plugin-bg: #0e131f;
+  --lf-plugin-surface: rgba(2, 6, 23, 0.7);
+  --lf-plugin-border: rgba(51, 65, 85, 0.8);
+  --lf-plugin-text: #e2e8f0;
+  --lf-plugin-muted: #94a3b8;
+  --lf-plugin-accent: var(--lf-accent, #818cf8);
+  --lf-plugin-danger: #fb7185;
+  --lf-plugin-radius: 12px;
+  /* host-only helpers (not part of the contract) */
+  --lf-plugin-host-header: #0b0f19;
+  --lf-plugin-host-hover: rgba(30, 41, 59, 0.9);
+}
+
+:root[data-theme="midnight"] {
+  --lf-plugin-bg: #0b142c;
+  --lf-plugin-surface: #0a1226;
+  --lf-plugin-border: rgba(56, 102, 168, 0.35);
+  --lf-plugin-text: #e2e8f0;
+  --lf-plugin-muted: #94a3b8;
+  --lf-plugin-danger: #fb7185;
+  --lf-plugin-host-header: #091027;
+  --lf-plugin-host-hover: rgba(30, 58, 95, 0.6);
+}
+
+:root[data-theme="oled"] {
+  --lf-plugin-bg: #050507;
+  --lf-plugin-surface: #040406;
+  --lf-plugin-border: #1c1c22;
+  --lf-plugin-text: #e4e4e7;
+  --lf-plugin-muted: #a1a1aa;
+  --lf-plugin-danger: #fb7185;
+  --lf-plugin-host-header: #000000;
+  --lf-plugin-host-hover: #18181b;
+}
+
+:root[data-theme="light"] {
+  --lf-plugin-bg: #ffffff;
+  --lf-plugin-surface: #f1f5f9;
+  --lf-plugin-border: #cbd5e1;
+  --lf-plugin-text: #0f172a;
+  --lf-plugin-muted: #475569;
+  --lf-plugin-danger: #be123c;
+  --lf-plugin-host-header: #f8fafc;
+  --lf-plugin-host-hover: #e2e8f0;
+}
+
+@layer components {
+  .lf-plugin-card {
+    background-color: var(--lf-plugin-surface);
+    border: 1px solid var(--lf-plugin-border);
+    border-radius: var(--lf-plugin-radius);
+    color: var(--lf-plugin-text);
+    padding: 12px 14px;
+  }
+
+  .lf-plugin-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: calc(var(--lf-plugin-radius) - 4px);
+    border: 1px solid var(--lf-plugin-border);
+    background-color: var(--lf-plugin-surface);
+    color: var(--lf-plugin-text);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+  }
+
+  .lf-plugin-btn:hover {
+    border-color: var(--lf-plugin-accent);
+  }
+
+  .lf-plugin-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .lf-plugin-btn-primary {
+    background-color: var(--lf-plugin-accent);
+    border-color: var(--lf-plugin-accent);
+    color: #ffffff;
+  }
+
+  .lf-plugin-btn-primary:hover {
+    filter: brightness(1.08);
+  }
+
+  .lf-plugin-input {
+    width: 100%;
+    padding: 5px 10px;
+    border-radius: calc(var(--lf-plugin-radius) - 4px);
+    border: 1px solid var(--lf-plugin-border);
+    background-color: var(--lf-plugin-bg);
+    color: var(--lf-plugin-text);
+    font-size: 12px;
+    outline: none;
+  }
+
+  .lf-plugin-input:focus {
+    border-color: var(--lf-plugin-accent);
+  }
+
+  .lf-plugin-label {
+    display: block;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--lf-plugin-muted);
+  }
+
+  .lf-plugin-muted {
+    color: var(--lf-plugin-muted);
+  }
+
+  .lf-plugin-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--lf-plugin-border);
+    background-color: var(--lf-plugin-bg);
+    color: var(--lf-plugin-text);
+  }
+
+  /* ---- host chrome (internal, may change) ---- */
+  .lf-plugin-host-modal {
+    background-color: var(--lf-plugin-bg);
+    border: 1px solid var(--lf-plugin-border);
+    border-radius: 16px;
+    color: var(--lf-plugin-text);
+  }
+
+  .lf-plugin-host-modal-header {
+    background-color: var(--lf-plugin-host-header);
+    border-bottom: 1px solid var(--lf-plugin-border);
+  }
+
+  .lf-plugin-host-icon-btn {
+    color: var(--lf-plugin-muted);
+  }
+
+  .lf-plugin-host-icon-btn:hover {
+    color: var(--lf-plugin-text);
+    background-color: var(--lf-plugin-host-hover);
+  }
+
+  .lf-plugin-host-topbar-btn {
+    background-color: var(--lf-plugin-surface);
+    color: var(--lf-plugin-text);
+  }
+
+  .lf-plugin-host-topbar-btn:hover,
+  .lf-plugin-host-menu-item:hover {
+    background-color: var(--lf-plugin-host-hover);
+  }
+
+  .lf-plugin-host-menu {
+    background-color: var(--lf-plugin-bg);
+    border: 1px solid var(--lf-plugin-border);
+    border-radius: var(--lf-plugin-radius);
+    color: var(--lf-plugin-text);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+  }
+
+  .lf-plugin-host-menu-item {
+    border-radius: calc(var(--lf-plugin-radius) - 4px);
+    color: var(--lf-plugin-text);
+  }
+
+  .lf-plugin-host-badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 0 6px;
+    border-radius: 9999px;
+    color: var(--lf-plugin-accent);
+    background-color: color-mix(in srgb, var(--lf-plugin-accent) 20%, transparent);
+  }
+
+  .lf-plugin-host-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: calc(var(--lf-plugin-radius) - 2px);
+    border: 1px solid var(--lf-plugin-border);
+    background-color: var(--lf-plugin-surface);
+    color: var(--lf-plugin-text);
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .lf-plugin-host-notice-danger {
+    border-color: color-mix(in srgb, var(--lf-plugin-danger) 45%, transparent);
+    background-color: color-mix(in srgb, var(--lf-plugin-danger) 10%, var(--lf-plugin-surface));
+  }
+
+  .lf-plugin-host-notice-warn {
+    border-color: color-mix(in srgb, #f59e0b 45%, transparent);
+    background-color: color-mix(in srgb, #f59e0b 10%, var(--lf-plugin-surface));
+  }
+
+  .lf-plugin-host-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px;
+  }
+
+  .lf-plugin-host-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    border: 1px solid var(--lf-plugin-border);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .lf-plugin-host-status-ok {
+    color: #10b981;
+    border-color: rgba(16, 185, 129, 0.35);
+    background-color: rgba(16, 185, 129, 0.12);
+  }
+
+  .lf-plugin-host-status-warn {
+    color: #f59e0b;
+    border-color: rgba(245, 158, 11, 0.35);
+    background-color: rgba(245, 158, 11, 0.12);
+  }
+
+  .lf-plugin-host-status-off {
+    color: var(--lf-plugin-muted);
+  }
+
+  .lf-plugin-host-status-danger {
+    color: var(--lf-plugin-danger);
+    border-color: color-mix(in srgb, var(--lf-plugin-danger) 35%, transparent);
+    background-color: color-mix(in srgb, var(--lf-plugin-danger) 12%, transparent);
+  }
+}
+
+/*
+ * LEGACY-COMPAT safelist for modules written before the plugin style contract.
+ * Tailwind v4 only emits utilities that appear in core source; custom_modules/ is outside the
+ * scanned sources, so these are the utilities used by the existing web/index.js files
+ * (_example_module, model_mapper, nvfp4_runtime), kept so those modules keep rendering.
+ * This list is NOT a promise: new modules should use the lf-plugin-* contract above.
+ */
+@source inline("accent-purple-500 accent-sky-500 align-top bg-emerald-500/15 bg-emerald-950/40 bg-indigo-600 bg-pink-600 bg-purple-500/15 bg-purple-500/20 bg-rose-500/15 bg-rose-600/20 bg-rose-950/50 bg-sky-500/15 bg-sky-500/20 bg-slate-800 bg-slate-900 bg-slate-950 bg-slate-950/70 bg-violet-500/15 block border border-b border-collapse border-emerald-500/35 border-emerald-700/50 border-purple-400/50 border-purple-500/35 border-purple-500/40 border-rose-500/35 border-rose-500/40 border-rose-700/60 border-sky-400 border-sky-400/50 border-sky-500/35 border-sky-500/40 border-slate-700 border-slate-800 border-slate-800/80 border-t border-violet-500/35 break-all cursor-pointer disabled:opacity-50 flex flex-wrap focus:border-purple-400 focus:border-sky-400 focus:outline-none font-bold font-medium font-mono font-semibold gap-1 gap-1.5 gap-2 gap-3 grid grid-cols-1 h-96 hover:bg-indigo-500 hover:bg-pink-500 hover:bg-purple-500/25 hover:bg-purple-500/35 hover:bg-rose-600/35 hover:bg-sky-500/25 hover:bg-sky-500/30 hover:bg-slate-700 hover:text-slate-200 inline-block inline-flex items-center justify-between justify-center justify-end mb-1 md:grid-cols-2 md:grid-cols-3 mt-0.5 overflow-x-auto p-3 p-4 pb-2 pr-3 pt-1 pt-2 px-2 px-2.5 px-3 px-3.5 px-4 py-0.5 py-1 py-1.5 py-2 py-2.5 py-6 rounded-full rounded-lg rounded-md rounded-xl select-all space-y-0.5 space-y-1.5 space-y-2 space-y-2.5 space-y-3 space-y-3.5 space-y-4 text-[10px] text-[11px] text-center text-emerald-200 text-emerald-300 text-left text-pink-300 text-purple-200 text-rose-200 text-rose-300 text-sky-200 text-sky-300 text-slate-100 text-slate-200 text-slate-300 text-slate-400 text-slate-500 text-violet-300 text-white text-xs tracking-wider transition-colors uppercase w-28 w-40 w-52 w-full whitespace-nowrap");
+
+/* Light-theme readability for legacy module accents not covered by the core overrides above. */
+:root[data-theme="light"] .text-purple-200 {
+  color: #7e22ce !important;
+}
+:root[data-theme="light"] .text-pink-300 {
+  color: #be185d !important;
+}

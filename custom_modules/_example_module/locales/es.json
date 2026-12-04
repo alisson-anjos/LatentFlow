@@ -1,0 +1,15 @@
+{
+  "nodes": {
+    "example_color_balance": {
+      "title": "Balance de Color (Ejemplo)",
+      "desc": "Nodo de ejemplo de un módulo personalizado que muestra puertos tipados, parámetros y traducción opcional."
+    }
+  },
+  "ports": {
+    "Balanced Media": "Medios Balanceados"
+  },
+  "params": {
+    "Color Temperature": "Temperatura de Color",
+    "Preserve Luminance": "Preservar Luminancia"
+  }
+}

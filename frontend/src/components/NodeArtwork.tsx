@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { useHasCustomNodeAsset } from '../plugins/PluginHost';
+
 interface NodeArtworkProps {
   type: string;
   accent: string;
@@ -10,6 +13,30 @@ interface NodeArtworkProps {
  * Animates subtly during active processing / training steps.
  */
 export function NodeArtwork({ type, accent, active = false, size = 36 }: NodeArtworkProps) {
+  const hasCustomAsset = useHasCustomNodeAsset(type);
+  // A missing or broken module asset falls back to the built-in artwork instead of a broken image.
+  const [brokenAssetType, setBrokenAssetType] = useState<string | null>(null);
+  if (hasCustomAsset && brokenAssetType !== type) {
+    return (
+      <div
+        style={{
+          width: size,
+          height: size,
+          borderColor: `${accent}${active ? 'dd' : '55'}`,
+          backgroundColor: `${accent}14`,
+        }}
+        className="shrink-0 rounded-[10px] border overflow-hidden flex items-center justify-center p-0.5"
+      >
+        <img
+          src={`/api/custom-modules/asset/${encodeURIComponent(type)}`}
+          alt={type}
+          draggable={false}
+          onError={() => setBrokenAssetType(type)}
+          className="w-full h-full object-contain select-none"
+        />
+      </div>
+    );
+  }
   return (
     <svg
       width={size}

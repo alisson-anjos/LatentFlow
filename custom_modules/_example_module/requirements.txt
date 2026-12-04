@@ -1,2 +1,6 @@
-# Add optional pip dependencies for your custom module here (one per line), e.g.:
-# einops>=0.8.0
+# Optional pip dependencies for your custom module, one per line.
+# Pin exact versions so operators can audit what they install, e.g.:
+# einops==0.8.0
+# For hash-checked installs (LATENTFLOW_MODULE_REQUIRE_HASHES=true), every line needs hashes:
+# einops==0.8.0 --hash=sha256:<hash from `pip hash` or `pip-compile --generate-hashes`>
+# Nothing here is installed unless the operator sets LATENTFLOW_AUTO_INSTALL_MODULES=true.
