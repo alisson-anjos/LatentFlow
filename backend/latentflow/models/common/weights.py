@@ -12,6 +12,20 @@ from latentflow.core.cancel import check
 from latentflow.models.common.comfy_files import ComfyFile
 
 
+def vae_weight_files(source: str, default: Callable[[], list[Path]]) -> list[Path]:
+    """Use local VAE weights when provided, leaving the model family's defaults lazy."""
+    if not source:
+        return default()
+    path = Path(source).expanduser()
+    if path.is_file() and path.suffix.lower() == ".safetensors":
+        return [path]
+    if path.is_dir():
+        shards = sorted(file for file in path.glob("*.safetensors") if file.is_file())
+        if shards:
+            return shards
+    raise RuntimeError(f"VAE weights not found: '{source}'. Select a .safetensors file or its shard directory.")
+
+
 def build_and_load(
     factory: Callable[[], nn.Module],
     files: list[Path],

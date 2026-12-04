@@ -343,6 +343,17 @@ def db_list_runs(limit: int = 50) -> list[dict[str, Any]]:
         return out
 
 
+def db_get_run_artifact_scope(run_id: str) -> dict[str, Any] | None:
+    with _DB_LOCK, _connect() as conn:
+        row = conn.execute(
+            "SELECT graph_json, started_at, finished_at FROM runs WHERE run_id = ?", (run_id,)
+        ).fetchone()
+    if not row:
+        return None
+    return {"graph": json.loads(row["graph_json"] or "{}"), "started_at": row["started_at"],
+            "finished_at": row["finished_at"]}
+
+
 def db_get_run_detail(run_id: str) -> dict[str, Any] | None:
     with _DB_LOCK, _connect() as conn:
         row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()

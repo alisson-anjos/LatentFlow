@@ -1,4 +1,6 @@
 {
+  "Inference LoRA (.safetensors)": "LoRA de inferência (.safetensors)",
+  "Inference LoRA Strength": "Força da LoRA de inferência",
   "API / Local Endpoint URL": "URL da API / Endpoint Local",
   "API Key (Optional / Env)": "Chave de API (Opcional / Env)",
   "Action": "Ação",

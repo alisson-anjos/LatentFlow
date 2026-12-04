@@ -131,6 +131,9 @@ def test_storage_and_scoped_checkpoints_api() -> None:
     assert bad_batch.status_code == 403
 
     # Scoped checkpoints query succeeds cleanly
+    from latentflow.core.database import init_db
+
+    init_db()
     r_ck = client.get("/api/checkpoints", params={"run_id": "nonexistent_run_xyz"})
     assert r_ck.status_code == 200
     assert r_ck.json() == []
@@ -178,3 +181,41 @@ def test_storage_and_scoped_checkpoints_api() -> None:
     # Clean up test file via storage API
     del_r = client.delete("/api/storage/file", params={"path": saved_rel})
     assert del_r.status_code == 200
+
+
+def test_checkpoint_run_scope_ignores_shared_output_and_similar_run_ids(tmp_path, monkeypatch) -> None:
+    from latentflow import main
+    from latentflow.core.database import init_db
+
+    init_db()
+    monkeypatch.setattr(main, "WORKSPACE_DIR", tmp_path)
+    for folder in ("run123", "run1234", "older"):
+        target = tmp_path / "runs" / folder / "lora.safetensors"
+        target.parent.mkdir(parents=True)
+        target.touch()
+    response = TestClient(app).get("/api/checkpoints", params={"run_id": "run123", "output_dir": "runs"})
+    assert response.status_code == 200
+    assert [item["rel_path"] for item in response.json()] == ["runs/run123/lora.safetensors"]
+    assert len(TestClient(app).get("/api/checkpoints").json()) == 3
+
+
+def test_platos_key_checkpoint_belongs_to_the_run_that_wrote_it(tmp_path, monkeypatch) -> None:
+    import os
+    from latentflow import main
+    from latentflow.core.database import db_create_run, init_db
+
+    init_db()
+    workspace = tmp_path / "workspace"
+    monkeypatch.setattr(main, "WORKSPACE_DIR", workspace)
+    target = workspace / "platos_keys" / "shared.safetensors"
+    target.parent.mkdir(parents=True)
+    target.touch()
+    os.utime(target, (1, 1))
+    db_create_run("key-run", "tab", "Calibration", graph={"nodes": [
+        {"type": "platos_key", "params": {"output_path": "./workspace/platos_keys/shared.safetensors"}},
+    ]})
+    client = TestClient(app)
+    assert client.get("/api/checkpoints", params={"run_id": "key-run"}).json() == []
+    target.touch()
+    result = client.get("/api/checkpoints", params={"run_id": "key-run"}).json()
+    assert [item["filename"] for item in result] == ["shared.safetensors"]

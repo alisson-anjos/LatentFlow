@@ -90,6 +90,9 @@ function getPathFieldConfig(
         : 'datasets';
     return { mode: 'folder', initialDir };
   }
+  if (n === 'inference_lora_path') {
+    return { mode: 'file', initialDir: 'runs', acceptExts: ['.safetensors'] };
+  }
   if (n === 'distillation_adapter_path') {
     return { mode: 'file', initialDir: 'models', acceptExts: WEIGHT_PICK_EXTS };
   }
@@ -136,6 +139,9 @@ interface NodeInspectorProps {
   activeDatasetPath?: string;
   /** Model family of the backbone in this graph. */
   graphFamily?: string;
+  hasSamplerModel?: boolean;
+  samplerNeedsVae?: boolean;
+  hasTrainer?: boolean;
   datasetCalibration?: DatasetCalibration;
   onOpenFileManager?: (initialPath?: string) => void;
 }
@@ -261,6 +267,9 @@ export function NodeInspector({
   onRunUpToNode,
   onClose,
   graphFamily,
+  hasSamplerModel,
+  samplerNeedsVae,
+  hasTrainer,
   datasetCalibration,
   activeDatasetPath = '',
   onOpenFileManager,
@@ -300,6 +309,7 @@ export function NodeInspector({
     mode: PickerMode;
     initialPath: string;
     acceptExts?: string[];
+    referenceSelection?: boolean;
     /** when set, the chosen path goes here instead of into a setting */
     onPicked?: (path: string) => void;
   } | null>(null);
@@ -624,6 +634,11 @@ export function NodeInspector({
               </div>
             )}
 
+            {spec.type === 'sample_generator' && !hasTrainer && (
+              <p className="rounded-lg border border-sky-500/25 bg-sky-950/25 p-2.5 text-[11px] leading-relaxed text-sky-100">
+                {t(!hasSamplerModel ? 'sampler.inference_connect' : samplerNeedsVae ? 'sampler.inference_vae_required' : 'sampler.inference_connected')}
+              </p>
+            )}
             {/* Visual Validation Samples & Multi-Ref Uploader for ValidationSampler */}
             {spec.type === 'sample_generator' && (() => {
               type ValSample = { prompt: string; refs: string[] };
@@ -723,11 +738,12 @@ export function NodeInspector({
                                 onClick={() => setFsPicker({
                                   paramName: '',
                                   label: t('references.validation'),
+                                  referenceSelection: true,
                                   mode: 'file',
                                   initialPath: activeDatasetPath || 'datasets',
                                   acceptExts: [...IMAGE_PICK_EXTS, ...VIDEO_PICK_EXTS, '.wav', '.mp3', '.flac', '.ogg', '.m4a'],
                                   onPicked: (path) => commitSamples(valSamples.map((sample, index) =>
-                                    index === sIdx ? { ...sample, refs: [...sample.refs, path] } : sample)),
+                                    index === sIdx ? { ...sample, refs: [...new Set([...sample.refs, path])] } : sample)),
                                 })}
                               >
                                 <FolderOpen className="w-3.5 h-3.5" />
@@ -1487,6 +1503,7 @@ export function NodeInspector({
           mode={fsPicker.mode}
           initialPath={fsPicker.initialPath}
           acceptExts={fsPicker.acceptExts}
+          referenceSelection={fsPicker.referenceSelection}
           allowCachedWeights={spec.type === 'model_file' && fsPicker.paramName === 'path'}
           onSelect={(selectedPath) => (fsPicker.onPicked ? fsPicker.onPicked(selectedPath) : onParamChange(nodeId, fsPicker.paramName, selectedPath))}
           onClose={() => setFsPicker(null)}

@@ -27,38 +27,47 @@ def resolve_adapter(source: str) -> Path:
     return fetch_file("/".join(parts[:2]), parts[2])
 
 
-def read_adapter(file: Path) -> dict[str, tuple[Tensor, Tensor, float]]:
+def read_adapter(file: Path, *, strict: bool = False) -> dict[str, tuple[Tensor, Tensor, float]]:
     """Layer name -> (down, up, scale). Both common key styles are read."""
     from safetensors.torch import load_file
 
     state = load_file(str(file))
     layers: dict[str, tuple[Tensor, Tensor, float]] = {}
+    consumed = set()
     for key, down in state.items():
         for suffix, up_suffix in ((".lora_A.weight", ".lora_B.weight"), (".lora_down.weight", ".lora_up.weight")):
             if not key.endswith(suffix):
                 continue
             stem = key[: -len(suffix)]
-            alpha = state.get(f"{stem}.alpha")
+            alpha_key = f"{stem}.alpha"
+            alpha = state.get(alpha_key)
+            up_key = stem + up_suffix
+            if up_key not in state:
+                raise RuntimeError(f"{file.name}: missing LoRA tensor '{up_key}'.")
+            consumed.update((key, up_key, alpha_key))
             name = stem
             for prefix in _PREFIXES:
                 name = name.removeprefix(prefix)
-            layers[name] = (down, state[stem + up_suffix], 1.0 if alpha is None else float(alpha) / down.shape[0])
+            layers[name] = (down, state[up_key], 1.0 if alpha is None else float(alpha) / down.shape[0])
+    if strict and state.keys() - consumed:
+        raise RuntimeError(f"{file.name}: inference supports standard LoRA weights. Unsupported tensor: {min(state.keys() - consumed)}.")
     if not layers:
         raise RuntimeError(f"No LoRA layers found in {file.name}.")
     return layers
 
 
 class Assistant:
-    def __init__(self, model: nn.Module, file: Path, device: torch.device, weight: float = 1.0) -> None:
+    def __init__(self, model: nn.Module, file: Path, device: torch.device, weight: float = 1.0, *, strict: bool = False) -> None:
         self.enabled = True
         modules = dict(model.named_modules())
-        layers = read_adapter(file)
+        layers = read_adapter(file, strict=strict)
         unknown = [name for name in layers if not isinstance(modules.get(name), nn.Linear)]
         if unknown:
             raise RuntimeError(f"{file.name} does not fit this model: no layer '{unknown[0]}' ({len(unknown)} unmatched).")
         for name, (down, up, scale) in layers.items():
             module = modules[name]
-            if down.shape[1] != module.in_features or up.shape[0] != module.out_features:
+            if (down.ndim != 2 or up.ndim != 2 or down.shape[1] != module.in_features
+                    or up.shape != (module.out_features, down.shape[0])):
                 raise RuntimeError(f"{file.name} does not fit this model: wrong size for '{name}'.")
             ref = getattr(module, "stored", None)
             if isinstance(ref, torch.Tensor):

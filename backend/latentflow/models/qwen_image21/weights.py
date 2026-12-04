@@ -8,7 +8,7 @@ from typing import Any
 import torch
 
 from latentflow.models.common.downloads import fetch_folder
-from latentflow.models.common.weights import build_and_load
+from latentflow.models.common.weights import build_and_load, vae_weight_files
 from latentflow.models.qwen3_vl.config import read_config
 from latentflow.models.qwen3_vl.model import Qwen3VL
 from latentflow.models.qwen3_vl.tokenizer import QwenVLTokenizer
@@ -33,6 +33,7 @@ class QwenImage21Files:
     always come from the model repository."""
 
     def __init__(self, dit_params: dict[str, Any]) -> None:
+        self.vae_path = str(dit_params.get("sampling_vae_path") or "")
         self.local: Path | None = None
         if str(dit_params.get("model_source")) == "local_safetensors_or_folder":
             path = Path(str(dit_params.get("local_model_path", ""))).expanduser()
@@ -47,8 +48,10 @@ class QwenImage21Files:
                               convert=split_fused_mlp)
 
     def autoencoder(self, device: torch.device, dtype: torch.dtype) -> QwenImage21AutoEncoder:
-        folder = fetch_folder(REPO, ["vae/*.safetensors"]) / "vae"
-        return build_and_load(QwenImage21AutoEncoder, sorted(folder.glob("*.safetensors")), device, dtype)
+        def default_files():
+            return sorted((fetch_folder(REPO, ["vae/*.safetensors"]) / "vae").glob("*.safetensors"))
+
+        return build_and_load(QwenImage21AutoEncoder, vae_weight_files(self.vae_path, default_files), device, dtype)
 
     def text_encoder(self, device: torch.device, dtype: torch.dtype) -> Qwen3VL:
         root = fetch_folder(REPO, ["text_encoder/*", "processor/tokenizer.json"])

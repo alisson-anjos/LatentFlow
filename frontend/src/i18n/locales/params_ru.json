@@ -1,4 +1,6 @@
 {
+  "Inference LoRA (.safetensors)": "LoRA для инференса (.safetensors)",
+  "Inference LoRA Strength": "Сила LoRA для инференса",
   "API / Local Endpoint URL": "URL API / Локальный Endpoint",
   "API Key (Optional / Env)": "API-ключ (опц. / Env)",
   "Action": "Действие",

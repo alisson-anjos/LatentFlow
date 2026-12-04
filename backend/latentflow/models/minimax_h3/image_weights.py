@@ -10,7 +10,7 @@ from torch import Tensor
 
 from latentflow.models.common.convrot import int8_key, int8_markers, use_int8_layers
 from latentflow.models.common.downloads import fetch_file
-from latentflow.models.common.weights import build_and_load
+from latentflow.models.common.weights import build_and_load, vae_weight_files
 from latentflow.models.minimax_h3.image_transformer import ImageTransformer
 from latentflow.models.minimax_h3.image_vae import ImageAutoEncoder
 from latentflow.models.minimax_h3.text_encoder import H3TextEncoder, load_text_encoder
@@ -24,6 +24,7 @@ _NATIVE = ("video_patch_proj.", "final_layer.video_out.", "adaln_t_table", "adal
 
 class H3ImageFiles:
     def __init__(self, dit_params: dict[str, Any]) -> None:
+        self.vae_path = str(dit_params.get("sampling_vae_path") or "")
         self.local: Path | None = None
         if str(dit_params.get("model_source")) == "local_safetensors_or_folder":
             path = Path(str(dit_params.get("local_model_path", ""))).expanduser()
@@ -44,7 +45,7 @@ class H3ImageFiles:
 
     def autoencoder(self, device: torch.device) -> ImageAutoEncoder:
         """Always single precision: the pictures are decoded from it."""
-        return build_and_load(ImageAutoEncoder, [fetch_file(ORIGINAL, "vae/diffusion_pytorch_model.safetensors")], device,
+        return build_and_load(ImageAutoEncoder, vae_weight_files(self.vae_path, lambda: [fetch_file(ORIGINAL, "vae/diffusion_pytorch_model.safetensors")]), device,
                               torch.float32, ignore_unused=("decoder.mask_token",))
 
     def text_encoder(self, device: torch.device, dtype: torch.dtype) -> H3TextEncoder:

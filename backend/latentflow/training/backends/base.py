@@ -5,10 +5,10 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from contextlib import nullcontext
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 
 
 class TrainingBackend(ABC):
@@ -72,6 +72,36 @@ class TrainingBackend(ABC):
     @abstractmethod
     def encode_prompt(self, prompt: str) -> dict[str, torch.Tensor]:
         """Text conditioning for one prompt (CPU tensors)."""
+
+    def prepare_sampling_references(
+        self, paths: tuple[Path, ...], size: tuple[int, int],
+    ) -> tuple[Callable[[str], dict], list]:
+        """Prepare per-sample conditioning and latent references for the standalone sampler.
+
+        Backends with their own media packing can override this method.
+        """
+        if not paths:
+            return self.encode_prompt, []
+        if not self.supports_references or self.owns_samples:
+            raise RuntimeError(f"Validation Sampler: standalone image references are unavailable for {self.name}.")
+
+        pictures = []
+        for path in paths:
+            try:
+                with Image.open(path) as source:
+                    picture = ImageOps.contain(ImageOps.exif_transpose(source).convert("RGB"), size)
+            except OSError as exc:
+                raise RuntimeError(f"Validation Sampler: cannot open reference image '{path}'.") from exc
+            multiple = self.size_multiple
+            aligned = tuple(max(multiple, side // multiple * multiple) for side in picture.size)
+            if picture.size != aligned:
+                picture = picture.resize(aligned, Image.Resampling.LANCZOS)
+            pictures.append(picture)
+
+        def encode(text: str) -> dict:
+            return self.encode_prompt(text, pictures) if self.prompt_sees_references else self.encode_prompt(text)
+
+        return encode, [self.encode_image(picture) for picture in pictures]
 
     @abstractmethod
     def decode_latent(self, latent: torch.Tensor) -> Image.Image: ...

@@ -52,6 +52,7 @@ interface WorkspaceFilePickerModalProps {
   initialPath?: string;
   acceptExts?: string[];
   allowCachedWeights?: boolean;
+  referenceSelection?: boolean;
   onSelect: (workspacePath: string) => void;
   onClose: () => void;
 }
@@ -69,6 +70,7 @@ export function WorkspaceFilePickerModal({
   initialPath = '',
   acceptExts,
   allowCachedWeights = false,
+  referenceSelection = false,
   onSelect,
   onClose,
 }: WorkspaceFilePickerModalProps) {
@@ -665,7 +667,7 @@ export function WorkspaceFilePickerModal({
                         : 'bg-slate-900/70 hover:bg-slate-800/90 border-slate-800/80'
                     }`}
                   >
-                    {canDelete && (
+                    {canDelete && !referenceSelection && (
                       <input
                         type="checkbox"
                         checked={isChecked}
@@ -766,13 +768,15 @@ export function WorkspaceFilePickerModal({
                             : 'bg-slate-950/40 border-slate-900 text-slate-300'
                     }`}
                   >
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleChecked(f.rel_path)}
-                      className="accent-indigo-500 cursor-pointer shrink-0"
-                      title={t('fp.select_file_tip').replace('{name}', f.name)}
-                    />
+                    {!referenceSelection && (
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleChecked(f.rel_path)}
+                        className="accent-indigo-500 cursor-pointer shrink-0"
+                        title={t('fp.select_file_tip').replace('{name}', f.name)}
+                      />
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -806,6 +810,15 @@ export function WorkspaceFilePickerModal({
                       <span className="text-[10.5px] font-mono text-slate-400 tabular-nums">
                         {formatSize(f.size_mb)}
                       </span>
+                      {referenceSelection && clickable && (
+                        <button
+                          type="button"
+                          className="shrink-0 rounded px-2 py-1 text-[10px] text-cyan-200 hover:bg-cyan-500/15 cursor-pointer"
+                          onClick={() => { onSelect(f.workspace_path); onClose(); }}
+                        >
+                          {t('fs.select_file')}
+                        </button>
+                      )}
                       {(isImg || isTxt) && (
                         <button
                           type="button"

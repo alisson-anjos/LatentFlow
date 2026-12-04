@@ -20,6 +20,23 @@ from .types import (
 )
 
 
+def uses_local_transformer_file(node: GraphNode) -> bool:
+    return (
+        node.type == "dit_model" and node.params.get("model_source") == "local_safetensors_or_folder"
+        and str(node.params.get("local_model_path") or "").strip().lower().endswith(".safetensors")
+    )
+
+
+def is_sampler_backbone(node_id: str, nodes: dict[str, GraphNode], edges: list[GraphEdge]) -> bool:
+    """A standalone backbone that supplies a model to samplers rather than a prediction."""
+    outputs = [edge for edge in edges if edge.source == node_id]
+    return bool(outputs) and all(
+        edge.source_handle == "model" and edge.target_handle == "model"
+        and edge.target in nodes and nodes[edge.target].type == "sample_generator"
+        for edge in outputs
+    )
+
+
 class GraphCompiler:
     """Validates a node graph, checks port type compatibility, and builds a CompiledPlan."""
 
@@ -318,6 +335,8 @@ class GraphCompiler:
             if not node_cls:
                 continue
             for inp in node_cls.spec.inputs:
+                if node.type == "dit_model" and inp.id == "latent" and is_sampler_backbone(node.id, nodes_by_id, graph.edges):
+                    continue
                 if inp.required and connected_inputs[(node.id, inp.id)] == 0:
                     issues.append(
                         ValidationIssue(
@@ -326,6 +345,28 @@ class GraphCompiler:
                             message=f"Required input '{inp.label}' on '{node_cls.spec.title}' is not connected.",
                         )
                     )
+
+        if not any(node.type == "trainer_engine" for node in graph.nodes):
+            for edge in graph.edges:
+                source, sampler = nodes_by_id.get(edge.source), nodes_by_id.get(edge.target)
+                if (source and sampler and sampler.type == "sample_generator"
+                        and edge.source_handle == "model" and edge.target_handle == "model"
+                        and uses_local_transformer_file(source) and not connected_inputs[(sampler.id, "vae_weights")]):
+                    issues.append(ValidationIssue(
+                        level="error", node_id=sampler.id, code="inference_vae_required",
+                        message="Validation Sampler: connect a Model File with compatible VAE weights when the Backbone uses a local .safetensors.",
+                    ))
+
+        for edge in graph.edges:
+            source, sampler = nodes_by_id.get(edge.source), nodes_by_id.get(edge.target)
+            if (source and source.type == "model_file" and sampler and sampler.type == "sample_generator"
+                    and edge.target_handle == "vae_weights"):
+                path = str(source.params.get("path") or "").strip()
+                if path and not path.lower().endswith(".safetensors"):
+                    issues.append(ValidationIssue(
+                        level="error", node_id=source.id, code="inference_vae_file_type",
+                        message="Select a VAE .safetensors file in the Model File connected to VAE Weights.",
+                    ))
 
         # 3b. Pairs and references that go nowhere: the training would quietly not use them
         feeds = {e.source for e in graph.edges}

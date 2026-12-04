@@ -87,6 +87,7 @@ class ValidationSamplerNode(BaseNode):
         description="Generates periodic validation images or videos using fixed test prompts and seeds so you can track visual progress across training steps.",
         inputs=[
             PortSpec(id="model", label="Trainable Model", port_type=PortType.MODEL),
+            PortSpec(id="vae_weights", label="VAE Weights", port_type=PortType.MODEL_FILE, required=False),
             PortSpec(id="conditioning", label="Prompt Cond", port_type=PortType.CONDITIONING, required=False),
             PortSpec(id="guide", label="Guide / Source Ref", port_type=PortType.GUIDE_BATCH, required=False),
             PortSpec(id="device", label="GPU Target", port_type=PortType.DEVICE, required=False),
@@ -95,6 +96,24 @@ class ValidationSamplerNode(BaseNode):
             PortSpec(id="media", label="Validation Samples", port_type=PortType.MEDIA_BATCH),
         ],
         params=[
+            ParamSpec(
+                name="inference_lora_path",
+                label="Inference LoRA (.safetensors)",
+                kind="string",
+                default="",
+                placeholder="./workspace/runs/.../lora.safetensors",
+                description="Optional trained LoRA for Run Up To Here without a Trainer Engine. Blank uses the base model.",
+            ),
+            ParamSpec(
+                name="inference_lora_strength",
+                label="Inference LoRA Strength",
+                kind="number",
+                default=1.0,
+                min=0.0,
+                max=2.0,
+                step=0.05,
+                description="Multiplier for the selected LoRA at inference. Zero uses the base model.",
+            ),
             ParamSpec(
                 name="sample_attention_backend",
                 label="Sample Attention",

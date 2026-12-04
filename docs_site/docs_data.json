@@ -1,5 +1,5 @@
 {
-  "version": "1.0.16",
+  "version": "1.0.17",
   "node_count": 94,
   "template_count": 32,
   "nodes": [
@@ -9555,6 +9555,13 @@
           "color": "#fb923c"
         },
         {
+          "id": "vae_weights",
+          "label": "VAE Weights",
+          "port_type": "MODEL_FILE",
+          "required": false,
+          "color": "#14b8a6"
+        },
+        {
           "id": "conditioning",
           "label": "Prompt Cond",
           "port_type": "CONDITIONING",
@@ -9585,6 +9592,30 @@
         }
       ],
       "params": [
+        {
+          "name": "inference_lora_path",
+          "label": "Inference LoRA (.safetensors)",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Optional trained LoRA for Run Up To Here without a Trainer Engine. Blank uses the base model."
+        },
+        {
+          "name": "inference_lora_strength",
+          "label": "Inference LoRA Strength",
+          "kind": "number",
+          "default": 1.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 2.0,
+          "visible_when": null,
+          "description": "Multiplier for the selected LoRA at inference. Zero uses the base model."
+        },
         {
           "name": "sample_attention_backend",
           "label": "Sample Attention",

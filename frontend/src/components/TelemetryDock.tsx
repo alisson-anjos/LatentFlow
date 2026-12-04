@@ -28,7 +28,6 @@ interface TelemetryDockProps {
   backendEngine: string;
   isAlignmentWorkflow?: boolean;
   activeRunId?: string | null;
-  activeOutputDir?: string | null;
   phaseProgress?: { phase: string; label: string; percent: number; detail?: string } | null;
   metrics: StepMetric[];
   samples: SamplePreview[];
@@ -698,7 +697,6 @@ export function TelemetryDock({
   backendEngine,
   isAlignmentWorkflow = false,
   activeRunId,
-  activeOutputDir,
   phaseProgress,
   metrics,
   samples,
@@ -768,45 +766,37 @@ export function TelemetryDock({
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const [ckptDrawerOpen, setCkptDrawerOpen] = useState(false);
-  const [ckptScope, setCkptScope] = useState<'run' | 'all'>('run');
-  const [runCkpts, setRunCkpts] = useState<
-    Array<{ filename: string; rel_path: string; folder: string; size_mb: number; kind: string }>
-  >([]);
-  const [allCkpts, setAllCkpts] = useState<
-    Array<{ filename: string; rel_path: string; folder: string; size_mb: number; kind: string }>
-  >([]);
-
-  const hasRunScope = Boolean((activeRunId && activeRunId.trim()) || (activeOutputDir && activeOutputDir.trim()));
-  const dockCkpts = ckptScope === 'run' && hasRunScope ? runCkpts : allCkpts;
-
-  const fetchDockCheckpoints = () => {
-    const params = new URLSearchParams();
-    if (activeRunId && activeRunId.trim()) params.set('run_id', activeRunId.trim());
-    if (activeOutputDir && activeOutputDir.trim()) params.set('output_dir', activeOutputDir.trim());
-    const qs = params.toString();
-
-    if (qs) {
-      fetch(`/api/checkpoints?${qs}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (Array.isArray(data)) setRunCkpts(data);
-        })
-        .catch(() => {});
-    } else {
-      setRunCkpts([]);
-    }
-
-    fetch('/api/checkpoints')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (Array.isArray(data)) setAllCkpts(data);
-      })
-      .catch(() => {});
-  };
+  type Checkpoint = { filename: string; rel_path: string; folder: string; size_mb: number; kind: string };
+  const [historyScope, setHistoryScope] = useState<{ runId: typeof activeRunId } | null>(null);
+  const [runListing, setRunListing] = useState<{ runId: string; files: Checkpoint[] }>();
+  const [allCkpts, setAllCkpts] = useState<Checkpoint[]>([]);
+  const [ckptRefresh, setCkptRefresh] = useState(0);
+  const ckptScope = historyScope && historyScope.runId === activeRunId ? 'all' : 'run';
+  const setCkptScope = (scope: 'all' | 'run') => setHistoryScope(scope === 'all' ? { runId: activeRunId } : null);
+  const runCkpts = runListing?.runId === activeRunId ? runListing?.files || [] : [];
+  const dockCkpts = ckptScope === 'all' ? allCkpts : runCkpts;
+  const fetchDockCheckpoints = () => setCkptRefresh((value) => value + 1);
+  const checkpointLog = [...logs].reverse().find((log) => /\[Checkpoint\]|saved ->/.test(log.message))?.id;
 
   useEffect(() => {
-    fetchDockCheckpoints();
-  }, [isRunning, activeRunId, activeOutputDir, logs.length > 0 && logs[logs.length - 1]?.message.includes('[Checkpoint]')]);
+    const controller = new AbortController();
+    const read = async (url: string, receive: (files: Checkpoint[]) => void) => {
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        const files = response.ok ? await response.json() : [];
+        if (!controller.signal.aborted && Array.isArray(files)) receive(files);
+      } catch {
+        if (!controller.signal.aborted) receive([]);
+      }
+    };
+    if (activeRunId) {
+      void read(`/api/checkpoints?run_id=${encodeURIComponent(activeRunId)}`, (files) => {
+        setRunListing({ runId: activeRunId, files });
+      });
+    }
+    if (ckptDrawerOpen) void read('/api/checkpoints', setAllCkpts);
+    return () => controller.abort();
+  }, [activeRunId, ckptDrawerOpen, ckptRefresh, isRunning, checkpointLog]);
 
   useEffect(() => {
     if (autoScrollLogs && consoleBoxRef.current) {
@@ -1281,9 +1271,7 @@ export function TelemetryDock({
               onClick={(e) => {
                 e.stopPropagation();
                 setExportMenuOpen(false);
-                const next = !ckptDrawerOpen;
-                setCkptDrawerOpen(next);
-                if (next) fetchDockCheckpoints();
+                setCkptDrawerOpen(!ckptDrawerOpen);
               }}
               className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[10.5px] font-mono whitespace-nowrap cursor-pointer transition-colors ${
                 dockCkpts.length > 0
@@ -1294,7 +1282,7 @@ export function TelemetryDock({
             >
               <Download className="w-3 h-3 shrink-0" />
               <span>
-                {t('ckpt.button')}{hasRunScope ? ` (${runCkpts.length})` : allCkpts.length > 0 ? ` (${allCkpts.length})` : ''}
+                {t('ckpt.button')} ({runCkpts.length})
               </span>
             </button>
 
@@ -1664,7 +1652,7 @@ export function TelemetryDock({
                   {t('ckpt.title')} ({dockCkpts.length})
                 </h3>
                 <p className="text-[10px] text-slate-400 mt-0.5">
-                  {ckptScope === 'run' && hasRunScope
+                  {ckptScope === 'run'
                     ? 'Filtered to artifacts generated by this workflow / run'
                     : 'All saved LoRAs, Plato\u2019s Keys & optimizer states'}
                 </p>
@@ -1688,7 +1676,7 @@ export function TelemetryDock({
               </div>
             </div>
 
-            {hasRunScope && (
+            {ckptDrawerOpen && (
               <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
                 <button
                   type="button"
@@ -1719,11 +1707,11 @@ export function TelemetryDock({
               {dockCkpts.length === 0 ? (
                 <div className="text-xs text-slate-500 text-center py-12 px-4 space-y-2">
                   <div>
-                    {ckptScope === 'run' && hasRunScope
+                    {ckptScope === 'run'
                       ? 'No checkpoints saved for this workflow/run yet.'
                       : 'No saved .safetensors checkpoints yet.'}
                   </div>
-                  {ckptScope === 'run' && hasRunScope && allCkpts.length > 0 && (
+                  {ckptScope === 'run' && allCkpts.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setCkptScope('all')}

@@ -114,6 +114,7 @@ export interface PhaseProgress {
 }
 
 interface TabRunState {
+  runId?: string;
   isRunning: boolean;
   pulsingNodeId: string | null;
   backendEngine: string;
@@ -304,6 +305,28 @@ function StudioCanvas() {
   }, [banner]);
 
   const activeRun = tabRuns[activeTabId] || EMPTY_RUN;
+  useEffect(() => {
+    if (!activeTabId.startsWith('history_') || activeRun.runId || !authChecked || authRequired) return;
+    const runId = activeTabId.slice('history_'.length);
+    const controller = new AbortController();
+    fetch(`/api/runs/${encodeURIComponent(runId)}`, { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((detail) => {
+        if (!detail || controller.signal.aborted) return;
+        setTabRuns((prev) => prev[activeTabId] ? prev : {
+          ...prev,
+          [activeTabId]: {
+            ...EMPTY_RUN,
+            runId,
+            perNodeMetrics: detail.per_node || {},
+            samples: detail.samples || [],
+            targetImage: detail.target_image,
+          },
+        });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [activeTabId, activeRun.runId, authChecked, authRequired]);
   const {
     isRunning,
     pulsingNodeId,
@@ -1194,6 +1217,7 @@ function StudioCanvas() {
         .then((r) => r.json())
         .then((runsMap: Record<string, {
           tab_id: string;
+          run_id: string;
           status: string;
           backend_engine: string;
           target_image?: string;
@@ -1219,6 +1243,7 @@ function StudioCanvas() {
               }
             }
             hydratedRuns[tid] = {
+              runId: snap.run_id,
               isRunning: running,
               // what was on screen before a reload: the working node and the loading bar
               pulsingNodeId: running ? snap.pulsing_node_id || null : null,
@@ -1363,6 +1388,7 @@ function StudioCanvas() {
               [tid]: {
                 ...EMPTY_RUN,
                 isRunning: true,
+                runId: msg.run_id,
                 backendEngine: msg.backend_engine || '',
                 logs: prev[tid]?.logs || [],
               },
@@ -2069,6 +2095,11 @@ function StudioCanvas() {
         body: JSON.stringify(payload),
       });
       if (res.ok) {
+        const { run_id } = await res.json();
+        setTabRuns((prev) => ({
+          ...prev,
+          [startTabId]: { ...(prev[startTabId] || EMPTY_RUN), runId: prev[startTabId]?.runId || run_id },
+        }));
         if (targetNodeId) {
           setBanner({ kind: 'ok', text: `Running upstream pipeline up to '${targetNodeId}'...` });
         }
@@ -2200,7 +2231,7 @@ function StudioCanvas() {
         return;
       }
       const isLiveRunning = detail.status === 'running';
-      const newTabId = isLiveRunning && detail.tab_id ? String(detail.tab_id) : `tab_run_${Date.now().toString(36)}`;
+      const newTabId = isLiveRunning && detail.tab_id ? String(detail.tab_id) : `history_${runId}`;
       const restoredTab: WorkspaceTab = {
         id: newTabId,
         name: `${detail.workflow_name} (${detail.run_id.slice(0, 6)})`,
@@ -2263,6 +2294,7 @@ function StudioCanvas() {
         [newTabId]: {
           ...EMPTY_RUN,
           isRunning: isLiveRunning,
+          runId: runId,
           backendEngine: detail.backend_engine || '',
           targetImage: detail.target_image || undefined,
           samples: Array.isArray(detail.samples) ? detail.samples : [],
@@ -2399,25 +2431,10 @@ function StudioCanvas() {
     };
   });
 
-  const activeRunId =
-    runHistory.find((r) => r.tab_id === activeTabId)?.run_id ||
-    (activeTabId.startsWith('history_') ? activeTabId.replace('history_', '') : null);
-
-  let activeOutputDir: string | null = null;
-  for (const n of nodes) {
-    if (n.type === 'noteNode') continue;
-    const d = n.data as FlowNodeData | undefined;
-    const p = d?.params;
-    if (!p) continue;
-    if (typeof p.output_dir === 'string' && p.output_dir.trim()) {
-      activeOutputDir = p.output_dir.trim();
-      break;
-    }
-    if (typeof p.output_path === 'string' && p.output_path.trim()) {
-      activeOutputDir = p.output_path.trim();
-      break;
-    }
-  }
+  const activeRunId = activeRun?.runId || (activeRun?.isRunning
+    ? null
+    : runHistory.find((run) => run.tab_id === activeTabId && run.status !== 'queued')?.run_id
+      || (activeTabId.startsWith('history_') ? activeTabId.slice('history_'.length) : null));
 
   const activeTabModality = tabs.find((x) => x.id === activeTabId)?.modality || 'image';
 
@@ -2825,6 +2842,16 @@ function StudioCanvas() {
               onRunUpToNode={(nid) => handleStart(nid)}
               onClose={() => setSelectedNodeId(null)}
               activeDatasetPath={activeDatasetPath}
+              hasSamplerModel={edges.some((edge) => edge.target === selectedNode.id && edge.targetHandle === 'model')}
+              samplerNeedsVae={(() => {
+                if (edges.some((edge) => edge.target === selectedNode.id && edge.targetHandle === 'vae_weights')) return false;
+                const wire = edges.find((edge) => edge.target === selectedNode.id && edge.targetHandle === 'model');
+                const source = nodes.find((node) => node.id === wire?.source)?.data as FlowNodeData | undefined;
+                return source?.spec?.type === 'dit_model' && source.params.model_source === 'local_safetensors_or_folder'
+                  && /\.safetensors$/i.test(String(source.params.local_model_path || '').trim());
+              })()}
+              hasTrainer={nodes.some((node) => (node.data as FlowNodeData)?.spec?.type === 'trainer_engine'
+                && !(node.data as FlowNodeData).bypassed)}
               datasetCalibration={(() => {
                 if ((selectedNode.data as FlowNodeData).spec?.type !== 'dataset_loader') return undefined;
                 const calibrator = nodes.find((node) =>
@@ -2858,7 +2885,6 @@ function StudioCanvas() {
         isRunning={isRunning}
         backendEngine={backendEngine}
         activeRunId={activeRunId}
-        activeOutputDir={activeOutputDir}
         phaseProgress={phaseProgress}
         metrics={metrics}
         samples={samples}

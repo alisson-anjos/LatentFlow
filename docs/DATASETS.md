@@ -167,3 +167,25 @@ source files as a group, keeping all variants of an image on the same side.
 
 Connect **Dataset Report** after **Bucket Planner** to see how many samples land in each
 of the most populated spatial or temporal buckets.
+
+### Run inference with a trained LoRA
+
+In a separate workflow, connect **Generative Backbone → Validation Sampler → Data Preview / Probe**
+using **Model → Trainable Model** and **Validation Samples → Input A**. Select the same backbone
+architecture and base model used for training. In the sampler, select the exported standard LoRA
+in **Inference LoRA (.safetensors)** and adjust **Inference LoRA Strength**. An empty path or
+zero strength uses the base model. The adapter rank and target layers come from the file.
+
+Set a prompt, resolution and seed, then select **Run Up To Here** on the sampler or preview.
+Use **View result** on the Data Preview node to open the result and browse all items.
+With a Hugging Face backbone, the sampler loads the architecture's default VAE when
+**VAE Weights** is empty. To override it, select a compatible VAE `.safetensors` in a
+**Model File** node and connect **Model File → VAE Weights**. A local backbone
+`.safetensors` requires this connection for standalone inference. The sampler uses the selected
+VAE both to encode references and decode outputs.
+
+The sampler generates its initial noise. **Noisy Latent** on the Backbone is for reading
+**Model Pred** directly. For image editing, add ordered references to each sample, or connect a
+compatible reference stream to the sampler's guide input. Per-sample references take precedence.
+The standalone path supports standard LoRA and image references on backends with image-reference
+sampling. Other adapter formats and video reference packing use separate implementations.

@@ -10,7 +10,7 @@ from torch import Tensor, nn
 
 from latentflow.models.common.convrot import int8_key, int8_markers, use_int8_layers
 from latentflow.models.common.downloads import fetch_file
-from latentflow.models.common.weights import build_and_load
+from latentflow.models.common.weights import build_and_load, vae_weight_files
 from latentflow.models.ltx2.audio_vae import AudioEncoder
 from latentflow.models.ltx2.connector import FeatureProjection
 from latentflow.models.ltx2.gemma import MAX_TOKENS, GemmaTextModel
@@ -69,6 +69,7 @@ class LtxTextEncoder:
 
 class LtxFiles:
     def __init__(self, dit_params: dict[str, Any]) -> None:
+        self.vae_path = str(dit_params.get("sampling_vae_path") or "")
         self.local: Path | None = None
         if str(dit_params.get("model_source")) == "local_safetensors_or_folder":
             path = Path(str(dit_params.get("local_model_path", ""))).expanduser()
@@ -85,7 +86,7 @@ class LtxFiles:
         return LtxTextEncoder(fetch_file(REPO, TEXT_ENCODER), device, dtype)
 
     def video_encoder(self, device: torch.device, dtype: torch.dtype) -> VideoEncoder:
-        return build_and_load(VideoEncoder, [fetch_file(REPO, VIDEO_VAE)], device, dtype, ignore_unused=("decoder.",))
+        return build_and_load(VideoEncoder, vae_weight_files(self.vae_path, lambda: [fetch_file(REPO, VIDEO_VAE)]), device, dtype, ignore_unused=("decoder.",))
 
     def audio_encoder(self, device: torch.device) -> AudioEncoder:
         def convert(name: str, tensor: Tensor) -> tuple[str, Tensor]:

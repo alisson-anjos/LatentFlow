@@ -10,7 +10,7 @@ from torch import Tensor
 
 from latentflow.models.common.convrot import int8_key, int8_markers, use_int8_layers
 from latentflow.models.common.downloads import fetch_file
-from latentflow.models.common.weights import build_and_load
+from latentflow.models.common.weights import build_and_load, vae_weight_files
 from latentflow.models.minimax_h3.audio_vae import AudioEncoder
 from latentflow.models.minimax_h3.image_weights import TEXT_ENCODER
 from latentflow.models.minimax_h3.text_encoder import H3TextEncoder, load_text_encoder
@@ -25,6 +25,7 @@ _NATIVE = ("video_patch_proj.", "audio_patch_proj.", "final_layer.video_out.", "
 
 class H3VideoFiles:
     def __init__(self, dit_params: dict[str, Any], mode: str) -> None:
+        self.vae_path = str(dit_params.get("sampling_vae_path") or "")
         self.mode = mode  # "fl2va" or "ref2va"
         self.local: Path | None = None
         if str(dit_params.get("model_source")) == "local_safetensors_or_folder":
@@ -45,7 +46,7 @@ class H3VideoFiles:
                               native=lambda n: any(part in n for part in _NATIVE), ignore_unused=("skip:", "rope."))
 
     def video_autoencoder(self, device: torch.device, dtype: torch.dtype) -> VideoAutoEncoder:
-        return build_and_load(VideoAutoEncoder, [fetch_file(REPO, "vae/minimax_h3_video_vae_fp16.safetensors")], device, dtype,
+        return build_and_load(VideoAutoEncoder, vae_weight_files(self.vae_path, lambda: [fetch_file(REPO, "vae/minimax_h3_video_vae_fp16.safetensors")]), device, dtype,
                               ignore_unused=("decoder.mask_token", "latents_"))
 
     def audio_encoder(self, device: torch.device) -> AudioEncoder:

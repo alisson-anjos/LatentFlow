@@ -1,4 +1,6 @@
 {
+  "Inference LoRA (.safetensors)": "推理 LoRA (.safetensors)",
+  "Inference LoRA Strength": "推理 LoRA 强度",
   "API / Local Endpoint URL": "API / 本地端点 URL",
   "API Key (Optional / Env)": "API 密钥（可选 / 环境变量）",
   "Action": "操作",

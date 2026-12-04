@@ -281,3 +281,88 @@ def test_validation_split_keeps_all_variants_of_a_source_together(tmp_path: Path
     assert len(output["media"]) == len(output["validation"]) == 4
     assert train_paths.isdisjoint(validation_paths)
     assert train_paths | validation_paths == set(sources)
+
+
+def test_standalone_sampler_uses_connected_backbone_lora_and_ordered_references(tmp_path: Path, monkeypatch) -> None:
+    from safetensors.torch import save_file
+    from latentflow.training.backends.base import TrainingBackend
+
+    calls = []
+
+    class Backend:
+        prepare_sampling_references = TrainingBackend.prepare_sampling_references
+        supports_references = prompt_sees_references = True
+        owns_samples = False
+        size_multiple = 16
+        vae = text_encoder = transformer = None
+        device = torch.device("cpu")
+
+        def load_encoders(self):
+            pass
+
+        def release_text_encoder(self):
+            pass
+
+        def load_transformer(self, checkpointing):
+            calls.append("load")
+            self.transformer = torch.nn.Sequential(torch.nn.Linear(2, 2, bias=False))
+            self.transformer[0].weight.data.zero_()
+
+        def encode_image(self, image):
+            return image.getpixel((0, 0))
+
+        def encode_prompt(self, prompt, pictures):
+            return prompt, [picture.getpixel((0, 0)) for picture in pictures]
+
+        def sample(self, cond, negative, width, height, steps, cfg, seed, refs):
+            assert cond == ("test", refs) and negative[1] == refs
+            assert refs == [(255, 0, 0), (0, 0, 255)] and seed == 91
+            torch.testing.assert_close(self.transformer(torch.ones(1, 2)), torch.ones(1, 2))
+            return Image.new("RGB", (width, height))
+
+    vae = tmp_path / "custom-vae.safetensors"
+    vae.touch()
+
+    def create(family, params):
+        assert family == "MiniMax-H3"
+        assert params["sampling_vae_path"] == str(vae)
+        return Backend()
+
+    monkeypatch.setattr(models, "create_backend", create)
+    refs = [tmp_path / "body.png", tmp_path / "face.png"]
+    for path, color in zip(refs, ("red", "blue")):
+        Image.new("RGB", (32, 32), color).save(path)
+    lora = tmp_path / "trained.safetensors"
+    save_file({"diffusion_model.0.lora_down.weight": torch.ones(1, 2),
+               "diffusion_model.0.lora_up.weight": torch.ones(2, 1),
+               "diffusion_model.0.alpha": torch.tensor(1.0)}, str(lora))
+    nodes = [
+        GraphNode(id="backbone", type="dit_model", params={
+            "architecture": "MiniMax-H3-Image", "model_source": "local_safetensors_or_folder",
+            "local_model_path": str(tmp_path / "dit.safetensors"),
+        }),
+        GraphNode(id="vae_weights", type="model_file", params={"path": str(vae)}),
+        GraphNode(id="sample", type="sample_generator", params={
+            "inference_lora_path": str(lora), "inference_lora_strength": 0.5,
+            "validation_samples": [{"prompt": "test", "refs": [str(path) for path in refs]}],
+            "sample_resolution": "custom", "custom_width": 32, "custom_height": 32, "seed": 91,
+        }),
+        GraphNode(id="probe", type="data_preview"),
+    ]
+    edges = [("backbone", "model", "sample", "model"), ("sample", "media", "probe", "data"),
+             ("vae_weights", "file", "sample", "vae_weights")]
+    results = _run(tmp_path, nodes, edges)
+    assert calls == ["load"]
+    assert results["sample"].values["media"][0].guides == tuple(refs)
+    assert results["probe"].details["total"] == 1
+    graph = GraphPayload(nodes=nodes, edges=[
+        GraphEdge(id=str(i), source=a, source_handle=ah, target=b, target_handle=bh)
+        for i, (a, ah, b, bh) in enumerate(edges)
+    ])
+    assert not any("Noisy Latent" in issue.message for issue in GraphCompiler.validate(graph).issues)
+    graph.edges.pop()
+    assert any(issue.code == "inference_vae_required" for issue in GraphCompiler.validate(graph).issues)
+    graph.nodes[0].params["model_source"] = "huggingface_auto"
+    assert not any(issue.code == "inference_vae_required" for issue in GraphCompiler.validate(graph).issues)
+    graph.edges.append(GraphEdge(id="direct", source="backbone", source_handle="prediction", target="probe", target_handle="comparison"))
+    assert any("Noisy Latent" in issue.message for issue in GraphCompiler.validate(graph).issues)

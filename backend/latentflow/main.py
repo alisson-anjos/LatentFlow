@@ -28,6 +28,7 @@ from latentflow.core.database import (
     db_delete_run,
     db_get_info,
     db_get_run_detail,
+    db_get_run_artifact_scope,
     db_list_runs,
     db_list_workspaces,
     db_save_workspaces,
@@ -496,21 +497,12 @@ def _allowed_storage_roots() -> dict[str, Path]:
     }
 
 
-def _checkpoint_matches_scope(rel_path: str, folder: str, run_id: str | None, output_dir: str | None) -> bool:
-    rel_low = rel_path.replace("\\", "/").lower()
-    folder_low = folder.lower()
-    if run_id:
-        rid = run_id.strip().lower()
-        if rid and (rid in rel_low or rid[:8] in folder_low):
-            return True
-    if output_dir:
-        raw_out = output_dir.strip().replace("\\", "/").rstrip("/")
-        if raw_out:
-            out_low = raw_out.lower()
-            out_name = Path(raw_out).name.lower()
-            if out_low in rel_low or (out_name and (out_name == folder_low or f"/{out_name}/" in f"/{rel_low}")):
-                return True
-    return False
+def _checkpoint_output_path(raw: str) -> Path:
+    path = Path(raw).expanduser()
+    if path.is_absolute():
+        return path.resolve()
+    root = WORKSPACE_DIR.parent if path.parts[:1] == (WORKSPACE_DIR.name,) else WORKSPACE_DIR
+    return (root / path).resolve()
 
 
 @app.get("/api/checkpoints")
@@ -520,7 +512,17 @@ def list_checkpoints(run_id: str | None = None, output_dir: str | None = None) -
     """
     ws_root = WORKSPACE_DIR.resolve()
     items: list[dict[str, Any]] = []
-    has_filter = bool((run_id and run_id.strip()) or (output_dir and output_dir.strip()))
+    run_id = (run_id or "").strip()
+    output_dir = (output_dir or "").strip()
+    scope = db_get_run_artifact_scope(run_id) if run_id else None
+    output = _checkpoint_output_path(output_dir) if output_dir and not run_id else None
+    key_output = None
+    if scope and scope["started_at"]:
+        key_node = next((node for node in scope["graph"].get("nodes", []) if node["type"] == "platos_key"), None)
+        if key_node:
+            raw = key_node.get("params", {}).get("output_path", "./workspace/platos_keys/platos_key.safetensors")
+            path = Path(raw).expanduser()
+            key_output = (WORKSPACE_DIR.parent / path).resolve().with_suffix(".safetensors")
     for root in _allowed_checkpoint_roots():
         if not root.exists():
             continue
@@ -532,11 +534,17 @@ def list_checkpoints(run_id: str | None = None, output_dir: str | None = None) -
                 continue
             try:
                 st = f.stat()
-                rel = str(f.resolve().relative_to(ws_root))
+                resolved = f.resolve()
+                relative = resolved.relative_to(ws_root)
+                rel = str(relative)
             except Exception:
                 continue
             folder = f.parent.name
-            if has_filter and not _checkpoint_matches_scope(rel, folder, run_id, output_dir):
+            if run_id and run_id not in relative.parts[:-1]:
+                if not (key_output == resolved and scope["started_at"] <= st.st_mtime
+                        and (scope["finished_at"] is None or st.st_mtime <= scope["finished_at"])):
+                    continue
+            if output is not None and resolved != output and not resolved.is_relative_to(output):
                 continue
             kind = (
                 "optimizer_state"

@@ -9,6 +9,7 @@ from tempfile import mkdtemp
 from typing import Any, Callable
 
 from latentflow.core.arch_specs import TEXT_ENCODER_SPECS, VAE_SPECS, resolve_dit_spec
+from latentflow.core.compiler import is_sampler_backbone, uses_local_transformer_file
 from latentflow.core.types import GraphNode
 from latentflow.engine.data_pipeline import Item, plan_buckets
 from latentflow.execution.core import Encoded, ExecutionContext, NodeResult, executor, image_data_url, in_thread, stream
@@ -161,9 +162,12 @@ async def dit_model(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionConte
     """Loads the real transformer; with latents and conditioning connected it also runs one prediction."""
     import torch
 
+    values: dict[str, Any] = {"model": {"architecture": node.params.get("architecture"), "node_id": node.id}, "prediction": []}
+    if is_sampler_backbone(node.id, ctx.plan.nodes_by_id, ctx.plan.edges):
+        return NodeResult(values=values, label="Backbone", value=str(node.params.get("architecture", "")))
+
     backend = create_backend(_family(node, "architecture"), dict(node.params))
     latents, conditioning = inputs.get("latent") or [], inputs.get("conditioning") or []
-    values: dict[str, Any] = {"model": {"architecture": node.params.get("architecture")}, "prediction": []}
     try:
         await in_thread(backend.load_transformer, False)
         total = sum(p.numel() for p in backend.transformer.parameters())
@@ -186,46 +190,100 @@ async def dit_model(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionConte
     return NodeResult(values=values, label="Backbone", value=summary, details={"kind": "tensor", "shape": summary})
 
 
+def _sampling_requests(params: dict[str, Any]) -> list[tuple[str, list[str]]]:
+    samples = params.get("validation_samples")
+    if isinstance(samples, list) and samples:
+        return [(str(sample["prompt"]).strip(), sample.get("refs") or []) for sample in samples
+                if isinstance(sample, dict) and str(sample.get("prompt") or "").strip()]
+    rows = str(params.get("control_input_paths", "")).splitlines()
+    return [(prompt.strip(), [path.strip() for path in rows[index].split("|") if path.strip()] if index < len(rows) else [])
+            for index, prompt in enumerate(str(params.get("test_prompts", "")).splitlines()) if prompt.strip()]
+
+
 @executor("sample_generator")
 async def sample_generator(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
-    """Generates the test prompts with the connected FLUX.2 backbone."""
-    dit = next((n for n in ctx.plan.nodes_by_id.values() if n.type == "dit_model"), None)
-    if dit is None:
-        raise RuntimeError("sample_generator: connect a Generative Backbone.")
-    family = _family(dit, "architecture")
+    """Generate with the connected backbone, optionally using an exported LoRA."""
+    from latentflow.models.common.assistant import Assistant
+    from latentflow.training.attention import sdpa_context
+
+    model = inputs.get("model") or {}
+    dit = ctx.plan.nodes_by_id.get(model.get("node_id"))
+    if dit is None or dit.type != "dit_model":
+        raise RuntimeError("Validation Sampler: connect Model from a Generative Backbone.")
     params = node.params
-    prompts = [p.strip() for p in str(params.get("test_prompts", "")).splitlines() if p.strip()][:4]
-    if not prompts:
-        raise RuntimeError("sample_generator: write at least one test prompt.")
+    requests = _sampling_requests(params)
+    if not requests:
+        raise RuntimeError("Validation Sampler: add a sample prompt.")
     size = str(params.get("sample_resolution", "1024x1024"))
     width, height = ((int(params.get("custom_width", 1024)), int(params.get("custom_height", 1024))) if size == "custom"
                      else tuple(int(v) for v in size.split("x")))
-    backend = create_backend(family, dict(dit.params))
-    folder = ctx.workspace / "samples" / node.id
-    folder.mkdir(parents=True, exist_ok=True)
+    raw_lora = str(params.get("inference_lora_path") or "").strip()
+    strength = float(params.get("inference_lora_strength", 1.0))
+    lora = ctx.resolve_path(raw_lora) if raw_lora and strength else None
+    if lora is not None and (lora.suffix.lower() != ".safetensors" or not lora.is_file()):
+        raise RuntimeError(f"Validation Sampler: choose an existing LoRA .safetensors file ({raw_lora}).")
+
+    guides = stream(inputs.get("guide"))
+    grouped = next((item.guides for item in guides if item.guides), ())
+    fallback = list(grouped) if grouped else [item.path for item in guides]
+    refs = [[ctx.resolve_path(path) for path in paths] if paths else fallback for _, paths in requests]
+    backend_params = dict(dit.params)
+    model_path = str(backend_params.get("local_model_path") or "").strip()
+    if model_path and backend_params.get("model_source") == "local_safetensors_or_folder":
+        backend_params["local_model_path"] = str(ctx.resolve_path(model_path))
+    vae = inputs.get("vae_weights")
+    if vae is None and uses_local_transformer_file(dit):
+        raise RuntimeError("Validation Sampler: connect Model File to VAE Weights for a local Backbone checkpoint.")
+    if vae is not None:
+        if not isinstance(vae, Path) or vae.suffix.lower() != ".safetensors" or not vae.is_file():
+            raise RuntimeError("Validation Sampler: VAE Weights needs a Model File with a compatible .safetensors.")
+        backend_params["sampling_vae_path"] = str(vae.absolute())
+    backend = create_backend(_family(dit, "architecture"), backend_params)
+
+    cache = ctx.workspace / "samples" / node.id
+    cache.mkdir(parents=True, exist_ok=True)
+    folder = Path(mkdtemp(dir=cache))
     made: list[Item] = []
     preview = None
-    try:
-        def prepare() -> tuple[list[Any], Any]:
-            backend.load_encoders()
-            conditioning = [backend.encode_prompt(p) for p in prompts]
-            negative = backend.encode_prompt(str(params.get("negative_prompt", "")))
-            backend.release_text_encoder()
-            backend.load_transformer(False)
-            return conditioning, negative
 
-        conditioning, negative = await in_thread(prepare)
-        for index, (prompt, cond) in enumerate(zip(prompts, conditioning), start=1):
+    def prepare():
+        backend.load_encoders()
+        prepared = []
+        reference_sets = {}
+        for (prompt, _), paths in zip(requests, refs):
             if ctx.should_stop():
                 break
-            image = await in_thread(backend.sample, cond, negative, width, height, int(params.get("inference_steps", 28)),
-                                    float(params.get("cfg_scale", 4.0)), int(params.get("seed", 42)))
+            key = tuple(paths)
+            if key not in reference_sets:
+                reference_sets[key] = backend.prepare_sampling_references(key, (width, height))
+            encode, latents = reference_sets[key]
+            prepared.append((prompt, paths, encode(prompt), encode(str(params.get("negative_prompt", ""))), latents))
+        backend.release_text_encoder()
+        if not ctx.should_stop():
+            backend.load_transformer(False)
+        layers = Assistant(backend.transformer, lora, backend.device, strength, strict=True).layers if lora and not ctx.should_stop() else 0
+        return prepared, layers
+
+    def generate(cond, negative, latents):
+        with sdpa_context(str(params.get("sample_attention_backend", "auto"))):
+            return backend.sample(cond, negative, width, height, int(params.get("inference_steps", 28)),
+                                  float(params.get("cfg_scale", 4.0)), int(params.get("seed", 42)),
+                                  *([latents] if latents else []))
+
+    try:
+        prepared, layers = await in_thread(prepare)
+        if layers:
+            await ctx.log("info", f"[Inference] Applied {lora.name} at strength {strength:g} ({layers} layers).")
+        for index, (prompt, paths, cond, negative, latents) in enumerate(prepared, start=1):
+            if ctx.should_stop():
+                break
+            image = await in_thread(generate, cond, negative, latents)
             path = folder / f"sample_{index}.png"
             image.save(path)
-            made.append(Item(path=path, caption=prompt))
+            made.append(Item(path=path, caption=prompt, guides=tuple(paths)))
             preview = image_data_url(image)
-            await ctx.progress(node.id, index, len(prompts), preview)
+            await ctx.progress(node.id, index, len(requests), preview)
     finally:
         _free(backend)
-    return NodeResult(values={"media": made}, label="Samples", value=f"{len(made)} image(s)", preview=preview,
+    return NodeResult(values={"media": made}, label="Samples", value=f"{len(made)} item(s)", preview=preview,
                       details={"folder": str(folder)})

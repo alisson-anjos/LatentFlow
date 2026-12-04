@@ -7,14 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.17] - 2026-12-04
+
 ### Added
-- Augment & Bucket can produce a repeatable set of image variations for reuse by the latent cache.
-- Dataset Report lists the most populated assigned buckets.
+- Standalone inference: connect a Generative Backbone to Validation Sampler, load a trained LoRA, provide prompts and optional reference images, and inspect generated results in Data Preview. A local transformer checkpoint requires an explicit compatible VAE; Hugging Face model sources can use their family default.
+- Data Preview opens generated media in a navigable full-size viewer, including results restored from a previous workflow run.
+- Validation Sampler reference images can be selected individually from the workspace file manager.
+- Augment & Bucket can produce a repeatable set of image variations for reuse by the latent cache. Dataset Report lists the most populated assigned buckets.
 
 ### Fixed
+- Checkpoints are scoped to the selected run or output directory, preventing stale checkpoints from other workflows appearing in the list.
 - Train / Validation Split keeps variants of one file together. Training reports an empty VAE input instead of substituting a different split.
-- Loss Mask supports transparency in indexed PNGs.
-- Concurrent writes to the same latent cache entry use separate temporary files.
+- Loss Mask supports transparency in indexed PNGs. Concurrent writes to the same latent cache entry use separate temporary files.
 
 ## [1.0.16] - 2026-12-04
 

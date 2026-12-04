@@ -1,4 +1,4 @@
-import { Handle, NodeResizer, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
+import { Handle, NodeResizer, Position, useStore, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import PreviewGallery, { type GalleryEntry } from './PreviewGallery';
 import {
   AlertTriangle,
@@ -84,10 +84,34 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   const [manualWidth, setManualWidth] = useState<number | null>(null);
   const accent = customColor || spec.accent;
   const { locale, t, tNodeTitle, tPortLabel, tParamLabel, tCategory } = useI18n();
+  const samplerBackbone = useStore((state) => {
+    if (spec.type !== 'dit_model') return false;
+    const outgoing = state.edges.filter((edge) => edge.source === id);
+    return outgoing.length > 0 && outgoing.every((edge) =>
+      edge.sourceHandle === 'model' && edge.targetHandle === 'model' &&
+      (state.nodeLookup.get(edge.target)?.data as FlowNodeData | undefined)?.spec?.type === 'sample_generator');
+  });
   // translated labels can wrap, which moves the handles: React Flow has to measure them again
   useEffect(() => {
     updateNodeInternals(id);
   }, [locale, id, updateNodeInternals]);
+  const requiresSamplerVae = useStore((state) => {
+    if (spec.type !== 'sample_generator') return false;
+    const wire = state.edges.find((edge) => edge.target === id && edge.targetHandle === 'model');
+    const source = wire && state.nodeLookup.get(wire.source)?.data as FlowNodeData | undefined;
+    if (source?.spec?.type !== 'dit_model' || source.params.model_source !== 'local_safetensors_or_folder'
+      || !/\.safetensors$/i.test(String(source.params.local_model_path || '').trim())) return false;
+    return !state.nodes.some((node) => {
+      const trainer = node.data as FlowNodeData;
+      return trainer.spec?.type === 'trainer_engine' && !trainer.bypassed;
+    });
+  });
+  const probeEntries = spec.type === 'data_preview' && Array.isArray(nodeMetric?.details?.gallery)
+    ? nodeMetric.details.gallery as GalleryEntry[]
+    : spec.type === 'data_preview' && nodeMetric?.details?.kind === 'media' && nodeMetric.preview_image
+      ? [{ name: String(nodeMetric.details.shape || ''), src: nodeMetric.preview_image, kind: 'image' }]
+      : [];
+  const probeTotal = Number(nodeMetric?.details?.total || probeEntries.length);
   const displayTitle = customTitle?.trim() || tNodeTitle(spec.type, spec.title);
   const equipmentImg = EQUIPMENT_IMAGES[spec.type];
 
@@ -350,6 +374,9 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         <div className="flex justify-between gap-4 px-3 py-2 border-b border-slate-800/70 bg-slate-950/40">
           <div className="lf-ports flex flex-col gap-2 flex-auto min-w-0">
             {spec.inputs.map((port) => {
+              const isNoisyLatent = spec.type === 'dit_model' && port.id === 'latent';
+              const isVaeWeights = spec.type === 'sample_generator' && port.id === 'vae_weights';
+              const required = (port.required && !(isNoisyLatent && samplerBackbone)) || (isVaeWeights && requiresSamplerVae);
               const TENSOR_TYPES = new Set(['TENSOR', 'LATENT', 'CONDITIONING', 'PREDICTION', 'MEDIA_BATCH', 'GUIDE_BATCH']);
               const isCompatible =
                 draggingPort?.handleType === 'source' &&
@@ -365,36 +392,36 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                   className={`relative flex items-center gap-1.5 min-h-5 max-w-full transition-opacity duration-150 ${
                     isDimmed ? 'opacity-25' : 'opacity-100'
                   }`}
-                  title={`${port.required ? 'Required' : 'Optional'} Input · Type: ${port.port_type}`}
+                  title={isNoisyLatent ? t('port.noisy_latent_help') : `${required ? 'Required' : 'Optional'} Input · Type: ${port.port_type}`}
                 >
                   <Handle
                     type="target"
                     position={Position.Left}
                     id={port.id}
                     style={{
-                      background: port.required ? port.color : '#0b0f19',
+                      background: required ? port.color : '#0b0f19',
                       border: isCompatible
                         ? '2.5px solid #ffffff'
-                        : port.required
+                        : required
                           ? '2px solid #090b10'
                           : `2px solid ${port.color}`,
-                      borderRadius: port.required ? '3px' : '9999px',
-                      width: port.required ? 11 : 12,
-                      height: port.required ? 11 : 12,
+                      borderRadius: required ? '3px' : '9999px',
+                      width: required ? 11 : 12,
+                      height: required ? 11 : 12,
                       left: -13,
                       boxShadow: isCompatible
                         ? `0 0 0 4px ${port.color}55, 0 0 16px 4px ${port.color}`
-                        : port.required
+                        : required
                           ? `0 0 7px 0 ${port.color}66`
                           : 'none',
                     }}
-                    className={port.required ? 'lf-handle-required' : undefined}
+                    className={required ? 'lf-handle-required' : undefined}
                   />
                   <span
                     className={`min-w-0 break-words text-[11px] leading-[13px] ${
                       isCompatible
                         ? 'text-white font-semibold'
-                        : port.required
+                        : required
                           ? 'text-slate-100 font-medium'
                           : 'text-slate-400 font-normal'
                     }`}
@@ -462,6 +489,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               ? String(params[summaryPills[0].name] ?? summaryPills[0].default ?? '').replace(/_/g, ' ')
               : tCategory(spec.category)}
           </span>
+          {probeEntries.length > 0 && <PreviewGallery entries={probeEntries} total={probeTotal} expandable compact />}
           {nodeMetric && (
             <span
               style={{ color: accent }}
@@ -616,27 +644,8 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                     </span>
                   </div>
 
-                  {Array.isArray(nodeMetric.details?.gallery) && (
-                    <PreviewGallery
-                      entries={nodeMetric.details.gallery as GalleryEntry[]}
-                      total={Number(nodeMetric.details.total || 0)}
-                    />
-                  )}
-
-                  {nodeMetric.details?.kind === 'media' && !Array.isArray(nodeMetric.details.gallery) && nodeMetric.preview_image && (
-                    <>
-                      <div className="rounded-lg bg-[#070a12] border border-cyan-500/30 p-1 flex items-center justify-center overflow-hidden">
-                        <img
-                          src={nodeMetric.preview_image}
-                          alt="Media Probe"
-                          draggable={false}
-                          className="w-full max-h-40 object-contain rounded select-none pointer-events-none"
-                        />
-                      </div>
-                      <div className="text-cyan-300 text-[9px] break-all leading-snug">
-                        {String(nodeMetric.details.shape || '')}
-                      </div>
-                    </>
+                  {probeEntries.length > 0 && (
+                    <PreviewGallery entries={probeEntries} total={probeTotal} expandable />
                   )}
 
                   {nodeMetric.details?.kind === 'tensor' && (

@@ -62,7 +62,7 @@ Just point `LATENTFLOW_URL` to your pod proxy URL and set `LATENTFLOW_PASSWORD`:
 | `latentflow_stop_training` | Stop an active run (by `tab_id` or all) |
 | `latentflow_list_runs` | List recent runs from SQLite history |
 | `latentflow_get_run_detail` | Inspect full metrics (`loss`, `grad_norm`, `lr`, `psnr`, `block_grads`), `per_node`, samples, and logs |
-| `latentflow_list_checkpoints` | List saved `.safetensors` LoRAs, Plato's Keys & latest rolling optimizer state (optionally scoped by `run_id` / `output_dir`) |
+| `latentflow_list_checkpoints` | List saved `.safetensors` LoRAs, Plato's Keys & latest rolling optimizer state (scoped to `run_id` when supplied, or to an exact `output_dir` otherwise) |
 | `latentflow_get_storage` | Inspect disk space, downloaded models grouped by family, and shared TE/VAE dependency warnings |
 | `latentflow_save_checkpoint_now` | Queue a checkpoint at the next completed training step without stopping the run. The completion log confirms the write, including the rolling optimizer state when enabled. |
 | `latentflow_browse_workspace` | Browse folders and files inside the workspace (`datasets`, `models`, `runs`, `cache`, `custom_modules`) |
