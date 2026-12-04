@@ -211,12 +211,38 @@ for the run mean. Hover to inspect, click to pin, or use the arrow buttons to mo
 appearances. Values above the run's 90th percentile are marked when at least ten steps have been
 recorded. A high loss is a signal to review the step. Targets in the same step share its batch loss.
 
-Use **Skip target in training** in the sample modal. **Ignored targets** in the telemetry toolbar
-opens a searchable gallery. Each card shows the target and the references from the recorded
-step when they are available. Restore targets individually from this dialog. Exclusions are stored for the
-workflow tab and take effect before the next step is assembled. They do not delete the dataset
-files. Use **Export** for an HTML report, CSV or JSON. The assistant can also review targets that
-appear during loss spikes.
+### Skip a target during training
+
+You can remove a sample from training while the run is in progress. Use it for broken or mislabeled
+items, such as a wrong crop, a bad caption, a guide that does not match its target, or a target
+whose loss stays far above the rest. Restart is not required.
+
+1. In the Telemetry chart, select a step and click its sample thumbnail.
+2. Inspect the target, its references and its loss history in the modal.
+3. Click **Skip target in training**. The button changes to **Restore target**.
+
+What happens:
+
+- The whole training item is skipped: the target together with its references, caption and cached
+  latents. A single reference cannot be skipped on its own; to drop one, remove it from the dataset
+  and prepare the cache again.
+- The change is applied before the next step is assembled. The sampling order is rebuilt without the
+  target, and the engine console logs `[Dataset] Ignoring target from step N: <path>`.
+- Steps that already used the target stay in the weights. Skipping prevents future steps only.
+- Exclusions belong to the workflow tab, not to a single run. They also apply when you resume or start
+  a new run in the same tab, until you restore them.
+- Dataset files and the disk cache are not deleted. Restoring a target makes it eligible again from
+  the next step.
+- At least one target must remain. If every target is excluded, the run stops with an error asking
+  you to restore one.
+
+**Ignored targets** in the telemetry toolbar shows how many targets are skipped and opens a
+searchable gallery. Each card shows the target and the references recorded for its step when they are
+available, with **Restore target** for that item. The MCP tools `latentflow_list_sample_exclusions`
+and `latentflow_set_sample_exclusion` do the same from an agent (see [MCP_SERVER.md](MCP_SERVER.md)).
+
+Use **Export** for an HTML report, CSV or JSON. The assistant can also review targets that appear
+repeatedly during loss spikes.
 
 Use **Latent & Embed Cache** with **Reuse Disk Cache** enabled to reuse encodings across runs. The console reports cache hits and misses after preparation.
 
