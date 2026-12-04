@@ -72,6 +72,11 @@ workspace/                   # local data, gitignored
 11. **Plato's Key & Text/VLM Modalities**:
    - `GraphPayload.modality` and `DatasetLoaderNode.modality` support `image`, `video`, `mixed`, `text`, and `vlm_image_text`.
    - `PlatosKeyNode` (`type="platos_key"`) + `engine/platos_key_engine.py` align any Donor → Target `LLM / VLM / Text Encoder` (`procrustes`, `ridge`, `ridge_norm`, `procrustes_pk_lora`) and export `platos_key_v1` `.safetensors` (`R`, `scale`, `donor_mean`, `target_mean`) compatible with `ComfyUI-H3-Text-Encoders`.
+12. **Analyse the Impact of Every Change: Never Break What Already Works**:
+   - Everything is modular and shared: a reader, a node, a port type, a template or a helper is used by other nodes, models, templates, saved workflows, files already written and the assistant's tools. Before changing one, find every caller (`grep` the name, the node `type`, the param name, the file format) and decide what each one needs.
+   - When a change would alter what an existing caller gets, treat the new case separately instead: a new option, a new format branch, a new optional parameter with the old behaviour as its default, or a type the old path never receives. Old saved workflows, templates, checkpoints, caches and converted files must keep loading and producing the same result.
+   - Prefer generic implementations that work for any model (any tensor names, shapes, shard layouts) over code for one model, but keep the model-specific paths that already work untouched.
+   - Prove it: run the tests of every module the change touches, not only the new ones, and add a test for the old behaviour whenever the change goes near it. Report what was checked and what was not.
 
 ---
 

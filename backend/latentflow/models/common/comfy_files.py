@@ -32,6 +32,38 @@ def from_tiled(scales: Tensor, rows: int, columns: int) -> Tensor:
     return tiles.reshape(tall, wide, 128, 4).permute(0, 2, 1, 3).reshape(tall * 128, wide * 4)[:rows, :columns]
 
 
+def to_tiled(scales: Tensor) -> Tensor:
+    """(rows, columns) block scales -> the cuBLAS tiled order read by :func:`from_tiled`, padded to whole tiles."""
+    rows, columns = scales.shape
+    tall, wide = -(-rows // 128), -(-columns // 4)
+    padded = scales.new_zeros(tall * 128, wide * 4)
+    padded[:rows, :columns] = scales
+    tiles = padded.reshape(tall, 128, wide, 4).permute(0, 2, 1, 3).reshape(tall * wide, 4, 32, 4)
+    return tiles.transpose(1, 2).reshape(tall * 128, wide * 4)
+
+
+_FP4_MAX, _FP8_MAX = 6.0, 448.0
+
+
+def encode_nvfp4(weight: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+    """A 2D float weight -> (packed 4 bit codes, tiled fp8 block scales, fp32 tensor scale), the inverse of
+    :func:`decode_nvfp4`. Rows and columns are padded with zeros to multiples of 16."""
+    rows, columns = weight.shape
+    up = lambda value: -(-value // _BLOCK) * _BLOCK  # noqa: E731
+    padded = weight.new_zeros(up(rows), up(columns), dtype=torch.float32)
+    padded[:rows, :columns] = weight.float()
+    blocks = padded.reshape(padded.shape[0], -1, _BLOCK)
+    tensor_scale = (padded.abs().amax() / (_FP4_MAX * _FP8_MAX)).clamp(min=1e-12)
+    block_scales = (blocks.abs().amax(dim=-1) / _FP4_MAX / tensor_scale).clamp(max=_FP8_MAX).to(torch.float8_e4m3fn)
+    divisor = (block_scales.float() * tensor_scale)[:, :, None]
+    scaled = torch.where(divisor > 0, blocks / divisor.clamp(min=1e-30), torch.zeros_like(blocks))
+    magnitudes = torch.tensor(_E2M1[:8], device=weight.device)
+    codes = torch.bucketize(scaled.abs().clamp(max=_FP4_MAX), (magnitudes[1:] + magnitudes[:-1]) / 2)
+    codes = (codes + 8 * (scaled < 0)).to(torch.uint8).reshape(padded.shape)
+    packed = (codes[:, 0::2] << 4) | codes[:, 1::2]
+    return packed, to_tiled(block_scales), tensor_scale.float()
+
+
 def decode_nvfp4(packed: Tensor, block_scales: Tensor, tensor_scale: Tensor) -> Tensor:
     rows, half = packed.shape
     table = torch.tensor(_E2M1, device=packed.device)
@@ -86,8 +118,15 @@ class ComfyFile:
                 if layer not in self.kept or leaf == "comfy_quant"}
         return [k for k in self.ordered_keys if k not in side and not k.endswith("scaled_fp8")]
 
+    def layer_of(self, key: str) -> str | None:
+        """The quantized layer ``key`` belongs to: ``<layer>.weight`` for linear layers, or the tensor itself for
+        stacked weights stored under their own name (for example the experts of a mixture-of-experts block)."""
+        if key.endswith(".weight") and key.removesuffix(".weight") in self.formats:
+            return key.removesuffix(".weight")
+        return key if key in self.formats else None
+
     def quantized(self, key: str) -> bool:
-        return key.endswith(".weight") and key.removesuffix(".weight") in self.formats
+        return self.layer_of(key) is not None
 
     def _side(self, layer: str, leaf: str) -> Tensor | None:
         key = f"{layer}.{leaf}"
@@ -95,9 +134,9 @@ class ComfyFile:
 
     def tensor(self, key: str) -> Tensor:
         value = self.handle.get_tensor(key)
-        if not self.quantized(key) or key.removesuffix(".weight") in self.kept:
+        layer = self.layer_of(key)
+        if layer is None or layer in self.kept:
             return value
-        layer = key.removesuffix(".weight")
         weight = self._expand(layer, value)
         smoothing = self._side(layer, "pre_quant_scale")
         # AWQ files scale the layer's input before the product: the same as scaling the columns of the weight
@@ -111,7 +150,16 @@ class ComfyFile:
         if scale is None:
             raise RuntimeError(f"{self.path.name}: '{layer}' is {kind} but has no weight_scale.")
         if kind == "nvfp4":
-            return decode_nvfp4(value, scale, self._side(layer, "weight_scale_2"))
+            tensor_scale = self._side(layer, "weight_scale_2")
+            if value.dim() == 3:  # an expert bank: every expert has its own block and tensor scales
+                scales = tensor_scale.reshape(-1).expand(value.shape[0]) if tensor_scale.numel() == 1 else tensor_scale
+                weight = torch.stack([decode_nvfp4(value[i], scale[i], scales[i]) for i in range(value.shape[0])])
+            else:
+                weight = decode_nvfp4(value, scale, tensor_scale)
+            shape = description.get("orig_shape")  # written when padded to whole blocks: crop back
+            if shape:
+                weight = weight[..., : shape[-2], : shape[-1]]
+            return weight
         settings = {**description.get("params", {}), **description}
         weight = value.float() * scale.float()
         return rotate_groups(weight, int(settings.get("convrot_groupsize", 256))) if settings.get("convrot") else weight

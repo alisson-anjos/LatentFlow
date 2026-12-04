@@ -234,6 +234,19 @@
         "track_psnr": true,
         "track_grad_norm": true
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {
+        "x": 835,
+        "y": 760
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/local_flux_klein_9b_multiloss",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
     }
   ],
   "edges": [
@@ -253,7 +266,7 @@
     },
     {
       "id": "lk3",
-      "source": "vae_lk",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "dit_lk",
       "targetHandle": "latent"
@@ -281,7 +294,7 @@
     },
     {
       "id": "lk7",
-      "source": "vae_lk",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "loss_fm_lk",
       "targetHandle": "target_latent"
@@ -295,7 +308,7 @@
     },
     {
       "id": "lk9",
-      "source": "vae_lk",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "loss_dino_lk",
       "targetHandle": "target_latent"
@@ -309,7 +322,7 @@
     },
     {
       "id": "lk11",
-      "source": "vae_lk",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "loss_face_lk",
       "targetHandle": "target_latent"
@@ -369,6 +382,13 @@
       "sourceHandle": "metrics",
       "target": "met_lk",
       "targetHandle": "metrics"
+    },
+    {
+      "id": "cache_in_latent",
+      "source": "vae_lk",
+      "sourceHandle": "latent",
+      "target": "latent_cache",
+      "targetHandle": "latent"
     }
   ]
 }

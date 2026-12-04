@@ -244,6 +244,11 @@ and `latentflow_set_sample_exclusion` do the same from an agent (see [MCP_SERVER
 Use **Export** for an HTML report, CSV or JSON. The assistant can also review targets that appear
 repeatedly during loss spikes.
 
-Use **Latent & Embed Cache** with **Reuse Disk Cache** enabled to reuse encodings across runs. The console reports cache hits and misses after preparation.
+Use **Latent & Embed Cache** with **Reuse Disk Cache** enabled to reuse encodings across runs. Every
+training template includes it, wired between the encoders and the DiT, with a cache folder under
+`./workspace/cache/<template>`. Without this node nothing is written to disk, and every run encodes the
+whole dataset again. The cache key covers each file (path, size, modification time), the bucket,
+crop, augmentation draw, caption and guides, and the encoder settings, so changing any of these encodes
+only the affected items. The console reports cache hits and misses after preparation.
 
 The top of the workflow shows recent notices for checkpoint selection, rank changes, optimizer restoration, cache reuse, and run failures. Checkpoint and sample actions are also reported there. The engine console keeps the messages after the notices are dismissed.

@@ -152,22 +152,30 @@
         "track_psnr": true,
         "track_grad_norm": true
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {"x": 550, "y": 650},
+      "params": {"cache_dir": "./workspace/cache/moss_image_style_came_lora", "storage_dtype": "bf16", "reuse_existing": true}
     }
   ],
   "edges": [
     {"id": "ms1", "source": "ds_ms", "sourceHandle": "text", "target": "te_ms", "targetHandle": "text"},
     {"id": "ms2", "source": "ds_ms", "sourceHandle": "media", "target": "vae_ms", "targetHandle": "media"},
-    {"id": "ms3", "source": "te_ms", "sourceHandle": "conditioning", "target": "dit_ms", "targetHandle": "conditioning"},
-    {"id": "ms4", "source": "vae_ms", "sourceHandle": "latent", "target": "dit_ms", "targetHandle": "latent"},
+    {"id": "ms3", "source": "latent_cache", "sourceHandle": "conditioning", "target": "dit_ms", "targetHandle": "conditioning"},
+    {"id": "ms4", "source": "latent_cache", "sourceHandle": "latent", "target": "dit_ms", "targetHandle": "latent"},
     {"id": "ms5", "source": "lora_ms", "sourceHandle": "lora", "target": "dit_ms", "targetHandle": "lora"},
     {"id": "ms6", "source": "dit_ms", "sourceHandle": "prediction", "target": "loss_ms", "targetHandle": "prediction"},
-    {"id": "ms7", "source": "vae_ms", "sourceHandle": "latent", "target": "loss_ms", "targetHandle": "target_latent"},
+    {"id": "ms7", "source": "latent_cache", "sourceHandle": "latent", "target": "loss_ms", "targetHandle": "target_latent"},
     {"id": "ms8", "source": "dit_ms", "sourceHandle": "model", "target": "opt_ms", "targetHandle": "model"},
     {"id": "ms9", "source": "loss_ms", "sourceHandle": "loss", "target": "tr_ms", "targetHandle": "loss"},
     {"id": "ms10", "source": "opt_ms", "sourceHandle": "optimizer", "target": "tr_ms", "targetHandle": "optimizer"},
     {"id": "ms11", "source": "noise_ms", "sourceHandle": "schedule", "target": "tr_ms", "targetHandle": "noise_schedule"},
     {"id": "ms12", "source": "kern_ms", "sourceHandle": "device", "target": "tr_ms", "targetHandle": "device"},
     {"id": "ms13", "source": "dit_ms", "sourceHandle": "model", "target": "sampler_ms", "targetHandle": "model"},
-    {"id": "ms14", "source": "tr_ms", "sourceHandle": "metrics", "target": "met_ms", "targetHandle": "metrics"}
+    {"id": "ms14", "source": "tr_ms", "sourceHandle": "metrics", "target": "met_ms", "targetHandle": "metrics"},
+    {"id": "cache_in_latent", "source": "vae_ms", "sourceHandle": "latent", "target": "latent_cache", "targetHandle": "latent"},
+    {"id": "cache_in_cond", "source": "te_ms", "sourceHandle": "conditioning", "target": "latent_cache", "targetHandle": "conditioning"}
   ]
 }

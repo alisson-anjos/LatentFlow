@@ -349,11 +349,11 @@
   },
   "model_file": {
     "title": "Archivo de Modelo",
-    "desc": "Un modelo .safetensors en esta máquina, para conversión o extracción de LoRA."
+    "desc": "Un modelo para convertir: un archivo .safetensors, una carpeta de shards o un id de repositorio de Hugging Face (descarga pesos, configuración y tokenizador; nunca el código del repositorio). Las herramientas de LoRA usan un archivo."
   },
   "model_quantize": {
     "title": "Cuantizar / Convertir Modelo",
-    "desc": "Convierte las matrices de un modelo: ComfyUI int8 (ConvRot), fp8, bf16 o fp16. Conecta a Guardar Modelo."
+    "desc": "Convierte las matrices de pesos de cualquier modelo, incluidos los pesos apilados de mixture-of-experts: ComfyUI int8 (ConvRot), nvfp4 (4 bits), fp8, bf16 o fp16. Los modelos en shards se convierten un shard a la vez en una carpeta. Conecta Guardar Modelo."
   },
   "lora_extract": {
     "title": "Extraer LoRA",

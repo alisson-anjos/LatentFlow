@@ -154,22 +154,30 @@
         "track_psnr": true,
         "track_grad_norm": true
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {"x": 550, "y": 650},
+      "params": {"cache_dir": "./workspace/cache/h3_image_character_likeness_lora", "storage_dtype": "bf16", "reuse_existing": true}
     }
   ],
   "edges": [
     {"id": "h3l1", "source": "ds_h3l", "sourceHandle": "text", "target": "te_h3l", "targetHandle": "text"},
     {"id": "h3l2", "source": "ds_h3l", "sourceHandle": "media", "target": "vae_h3l", "targetHandle": "media"},
-    {"id": "h3l3", "source": "te_h3l", "sourceHandle": "conditioning", "target": "dit_h3l", "targetHandle": "conditioning"},
-    {"id": "h3l4", "source": "vae_h3l", "sourceHandle": "latent", "target": "dit_h3l", "targetHandle": "latent"},
+    {"id": "h3l3", "source": "latent_cache", "sourceHandle": "conditioning", "target": "dit_h3l", "targetHandle": "conditioning"},
+    {"id": "h3l4", "source": "latent_cache", "sourceHandle": "latent", "target": "dit_h3l", "targetHandle": "latent"},
     {"id": "h3l5", "source": "lora_h3l", "sourceHandle": "lora", "target": "dit_h3l", "targetHandle": "lora"},
     {"id": "h3l6", "source": "dit_h3l", "sourceHandle": "prediction", "target": "loss_h3l", "targetHandle": "prediction"},
-    {"id": "h3l7", "source": "vae_h3l", "sourceHandle": "latent", "target": "loss_h3l", "targetHandle": "target_latent"},
+    {"id": "h3l7", "source": "latent_cache", "sourceHandle": "latent", "target": "loss_h3l", "targetHandle": "target_latent"},
     {"id": "h3l8", "source": "dit_h3l", "sourceHandle": "model", "target": "opt_h3l", "targetHandle": "model"},
     {"id": "h3l9", "source": "loss_h3l", "sourceHandle": "loss", "target": "tr_h3l", "targetHandle": "loss"},
     {"id": "h3l10", "source": "opt_h3l", "sourceHandle": "optimizer", "target": "tr_h3l", "targetHandle": "optimizer"},
     {"id": "h3l11", "source": "noise_h3l", "sourceHandle": "schedule", "target": "tr_h3l", "targetHandle": "noise_schedule"},
     {"id": "h3l12", "source": "kern_h3l", "sourceHandle": "device", "target": "tr_h3l", "targetHandle": "device"},
     {"id": "h3l13", "source": "dit_h3l", "sourceHandle": "model", "target": "sampler_h3l", "targetHandle": "model"},
-    {"id": "h3l14", "source": "tr_h3l", "sourceHandle": "metrics", "target": "met_h3l", "targetHandle": "metrics"}
+    {"id": "h3l14", "source": "tr_h3l", "sourceHandle": "metrics", "target": "met_h3l", "targetHandle": "metrics"},
+    {"id": "cache_in_latent", "source": "vae_h3l", "sourceHandle": "latent", "target": "latent_cache", "targetHandle": "latent"},
+    {"id": "cache_in_cond", "source": "te_h3l", "sourceHandle": "conditioning", "target": "latent_cache", "targetHandle": "conditioning"}
   ]
 }

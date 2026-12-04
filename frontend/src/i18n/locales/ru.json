@@ -1,4 +1,13 @@
 {
+  "topbar.more": "Другие действия",
+  "topbar.canvas": "Холст",
+  "topbar.saved_workflows": "Сохранённые процессы",
+  "topbar.new_canvas": "Новый холст",
+  "topbar.import_json": "Импорт JSON",
+  "topbar.export_json": "Экспорт JSON",
+  "topbar.expand_all": "Развернуть все узлы",
+  "topbar.collapse_all": "Свернуть все узлы",
+  "topbar.settings": "Настройки",
   "samples.ignored_modal_help": "Просмотрите записанные цели и референсы. Верните цель, чтобы снова включить её в обучение.",
   "samples.ignored_refs_unavailable": "Референсы отсутствуют в сохранённой истории.",
   "samples.open_target": "Открыть цель и референсы",

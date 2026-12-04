@@ -246,9 +246,9 @@ class PlatosKeyNode(BaseNode):
                 name="feature_backend",
                 label="Encoder Backend",
                 kind="select",
-                default="native",
-                options=["native", "transformers"],
-                description="Native Qwen3/Qwen3-VL or optional Transformers text hidden states. Visual features are not transferred.",
+                default="auto",
+                options=["auto", "native", "transformers"],
+                description="Auto picks native PyTorch for Qwen3 / Qwen3-VL and the optional Transformers backend for any other model, separately for donor and target. Transformers needs the inference extra and offloads layers to CPU RAM when the model is larger than the GPU. Visual features are not transferred.",
             ),
             ParamSpec(
                 name="export_variant",

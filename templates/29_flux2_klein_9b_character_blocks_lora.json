@@ -154,22 +154,30 @@
         "track_psnr": true,
         "track_grad_norm": true
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {"x": 550, "y": 650},
+      "params": {"cache_dir": "./workspace/cache/flux2_klein_9b_character_blocks_lora", "storage_dtype": "bf16", "reuse_existing": true}
     }
   ],
   "edges": [
     {"id": "fkc1", "source": "ds_fk9c", "sourceHandle": "text", "target": "te_fk9c", "targetHandle": "text"},
     {"id": "fkc2", "source": "ds_fk9c", "sourceHandle": "media", "target": "vae_fk9c", "targetHandle": "media"},
-    {"id": "fkc3", "source": "te_fk9c", "sourceHandle": "conditioning", "target": "dit_fk9c", "targetHandle": "conditioning"},
-    {"id": "fkc4", "source": "vae_fk9c", "sourceHandle": "latent", "target": "dit_fk9c", "targetHandle": "latent"},
+    {"id": "fkc3", "source": "latent_cache", "sourceHandle": "conditioning", "target": "dit_fk9c", "targetHandle": "conditioning"},
+    {"id": "fkc4", "source": "latent_cache", "sourceHandle": "latent", "target": "dit_fk9c", "targetHandle": "latent"},
     {"id": "fkc5", "source": "lora_fk9c", "sourceHandle": "lora", "target": "dit_fk9c", "targetHandle": "lora"},
     {"id": "fkc6", "source": "dit_fk9c", "sourceHandle": "prediction", "target": "loss_fk9c", "targetHandle": "prediction"},
-    {"id": "fkc7", "source": "vae_fk9c", "sourceHandle": "latent", "target": "loss_fk9c", "targetHandle": "target_latent"},
+    {"id": "fkc7", "source": "latent_cache", "sourceHandle": "latent", "target": "loss_fk9c", "targetHandle": "target_latent"},
     {"id": "fkc8", "source": "dit_fk9c", "sourceHandle": "model", "target": "opt_fk9c", "targetHandle": "model"},
     {"id": "fkc9", "source": "loss_fk9c", "sourceHandle": "loss", "target": "tr_fk9c", "targetHandle": "loss"},
     {"id": "fkc10", "source": "opt_fk9c", "sourceHandle": "optimizer", "target": "tr_fk9c", "targetHandle": "optimizer"},
     {"id": "fkc11", "source": "noise_fk9c", "sourceHandle": "schedule", "target": "tr_fk9c", "targetHandle": "noise_schedule"},
     {"id": "fkc12", "source": "kern_fk9c", "sourceHandle": "device", "target": "tr_fk9c", "targetHandle": "device"},
     {"id": "fkc13", "source": "dit_fk9c", "sourceHandle": "model", "target": "sampler_fk9c", "targetHandle": "model"},
-    {"id": "fkc14", "source": "tr_fk9c", "sourceHandle": "metrics", "target": "met_fk9c", "targetHandle": "metrics"}
+    {"id": "fkc14", "source": "tr_fk9c", "sourceHandle": "metrics", "target": "met_fk9c", "targetHandle": "metrics"},
+    {"id": "cache_in_latent", "source": "vae_fk9c", "sourceHandle": "latent", "target": "latent_cache", "targetHandle": "latent"},
+    {"id": "cache_in_cond", "source": "te_fk9c", "sourceHandle": "conditioning", "target": "latent_cache", "targetHandle": "conditioning"}
   ]
 }

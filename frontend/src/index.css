@@ -29,10 +29,13 @@ body {
   user-select: none;
 }
 
-/* Custom sleek dark studio scrollbars everywhere */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+/* Custom sleek dark studio scrollbars everywhere. In the base layer so utilities such as
+   [scrollbar-width:none] on the tab strips still win. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+  }
 }
 
 ::-webkit-scrollbar {

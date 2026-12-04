@@ -5,6 +5,7 @@ from __future__ import annotations
 from latentflow.core.registry import BaseNode, register_node
 from latentflow.core.types import NodeSpec, ParamSpec, PortSpec, PortType
 from latentflow.engine.model_tools.extract import METHODS
+from latentflow.engine.model_tools.hf_compressed import TARGETS
 from latentflow.engine.model_tools.quantize import DEFAULT_SKIP, FORMATS
 
 _ACCENT = "#14b8a6"
@@ -18,10 +19,11 @@ def _file_port(identifier: str, label: str) -> PortSpec:
 class ModelFileNode(BaseNode):
     spec = NodeSpec(
         type="model_file", title="Model File", category="Model Tools", icon="file", accent=_ACCENT,
-        description="A .safetensors model on this machine, for conversion or LoRA extraction.",
+        description="A model to convert: one .safetensors file, a folder of shards, or a Hugging Face repository id "
+                    "(weights, configuration and tokenizer are downloaded; repository code never is). LoRA tools take one file.",
         outputs=[_file_port("file", "Model File")],
-        params=[ParamSpec(name="path", label="Model Path", kind="string", default="",
-                          placeholder="./workspace/models/diffusion_models/model.safetensors")],
+        params=[ParamSpec(name="path", label="Model Path, Folder or HF Repo", kind="string", default="",
+                          placeholder="./workspace/models/model.safetensors, ./workspace/models/my_model/ or Qwen/Qwen4-35B-A3B")],
     )
 
 
@@ -29,9 +31,13 @@ class ModelFileNode(BaseNode):
 class ModelQuantizeNode(BaseNode):
     spec = NodeSpec(
         type="model_quantize", title="Quantize / Convert Model", category="Model Tools", icon="cpu", accent=_ACCENT,
-        description="Converts the matrices of a model: ComfyUI int8 (ConvRot), fp8, bf16 or fp16. Connect a Save Model node.",
+        description="Converts the weight matrices of any model, including stacked mixture-of-experts weights: ComfyUI "
+                    "int8 (ConvRot), nvfp4 (4 bit), fp8, bf16 or fp16. Sharded models are converted one shard at a time into a folder. "
+                    "Connect a Save Model node.",
         inputs=[_file_port("file", "Model File")], outputs=[_file_port("result", "Converted Model")],
         params=[
+            ParamSpec(name="target", label="Target", kind="select", default=TARGETS[0], options=list(TARGETS),
+                      description="Who loads the file: ComfyUI and LatentFlow, or Hugging Face transformers / vLLM."),
             ParamSpec(name="format", label="Weight Format", kind="select", default=FORMATS[0], options=list(FORMATS)),
             ParamSpec(name="skip_layers", label="Keep in Float (names containing)", kind="string", default=DEFAULT_SKIP,
                       description="Comma separated. Matrices whose name contains one of these are copied unchanged."),

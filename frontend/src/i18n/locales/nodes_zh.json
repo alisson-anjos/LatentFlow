@@ -349,11 +349,11 @@
   },
   "model_file": {
     "title": "模型文件",
-    "desc": "本机上的 .safetensors 模型文件，用于转换或提取 LoRA。"
+    "desc": "要转换的模型：单个 .safetensors 文件、分片文件夹或 Hugging Face 仓库 id（下载权重、配置和分词器；从不下载仓库代码）。LoRA 工具只接受单个文件。"
   },
   "model_quantize": {
     "title": "量化 / 转换模型",
-    "desc": "转换模型权重矩阵：ComfyUI int8 (ConvRot)、fp8、bf16 或 fp16。请连接「保存模型」节点。"
+    "desc": "转换任意模型的权重矩阵，包括堆叠的混合专家权重：ComfyUI int8（ConvRot）、nvfp4（4 位）、fp8、bf16 或 fp16。分片模型逐个分片转换到文件夹中。请连接“保存模型”节点。"
   },
   "lora_extract": {
     "title": "提取 LoRA",

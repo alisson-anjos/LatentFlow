@@ -1,4 +1,13 @@
 {
+  "topbar.more": "Más acciones",
+  "topbar.canvas": "Lienzo",
+  "topbar.saved_workflows": "Flujos guardados",
+  "topbar.new_canvas": "Nuevo lienzo",
+  "topbar.import_json": "Importar JSON",
+  "topbar.export_json": "Exportar JSON",
+  "topbar.expand_all": "Expandir todos los nodos",
+  "topbar.collapse_all": "Minimizar todos los nodos",
+  "topbar.settings": "Ajustes",
   "samples.ignored_modal_help": "Revisa los objetivos y las referencias registradas. Restaura un objetivo para volver a incluirlo en el entrenamiento.",
   "samples.ignored_refs_unavailable": "Las referencias no están disponibles en el historial guardado.",
   "samples.open_target": "Abrir objetivo y referencias",

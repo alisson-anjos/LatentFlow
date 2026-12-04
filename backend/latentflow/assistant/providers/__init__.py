@@ -9,6 +9,7 @@ from latentflow.assistant.providers.anthropic import AnthropicProvider
 from latentflow.assistant.providers.base import Provider
 from latentflow.assistant.providers.local import LocalProvider
 from latentflow.assistant.providers.openai_compatible import OpenAICompatibleProvider
+from latentflow.assistant.providers.openai_responses import OpenAIResponsesProvider
 from latentflow.assistant.types import AssistantError
 
 
@@ -37,6 +38,9 @@ def _make(settings: dict[str, Any]) -> Provider:
     base = str(config.get("base_url", "")).rstrip("/")
     if name == "openai" and not key:
         raise AssistantError("OpenAI needs an API key: add it under Integrations > OpenAI, or choose another provider.")
+    if name == "openai":
+        # function tools with reasoning models only work on the Responses API
+        return OpenAIResponsesProvider(base or "https://api.openai.com/v1", model, key)
     if name == "ollama" and not base.endswith("/v1"):
         base += "/v1"
     return OpenAICompatibleProvider(name, base, model, key)

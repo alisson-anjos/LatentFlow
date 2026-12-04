@@ -116,6 +116,19 @@
         "precision": "bf16",
         "output_dir": "./workspace/runs/qwen_image_2_1"
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {
+        "x": 550,
+        "y": 666
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/qwen_image_2_1_rgba_edit",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
     }
   ],
   "edges": [
@@ -149,14 +162,14 @@
     },
     {
       "id": "e4",
-      "source": "te_q21",
+      "source": "latent_cache",
       "sourceHandle": "conditioning",
       "target": "dit_q21",
       "targetHandle": "conditioning"
     },
     {
       "id": "e5",
-      "source": "vae_q21",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "dit_q21",
       "targetHandle": "latent"
@@ -177,7 +190,7 @@
     },
     {
       "id": "e8",
-      "source": "vae_q21",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "loss_q21",
       "targetHandle": "target_latent"
@@ -202,6 +215,20 @@
       "sourceHandle": "optimizer",
       "target": "tr_q21",
       "targetHandle": "optimizer"
+    },
+    {
+      "id": "cache_in_latent",
+      "source": "vae_q21",
+      "sourceHandle": "latent",
+      "target": "latent_cache",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "cache_in_cond",
+      "source": "te_q21",
+      "sourceHandle": "conditioning",
+      "target": "latent_cache",
+      "targetHandle": "conditioning"
     }
   ],
   "badge": "Multi-Ref · RGBA",

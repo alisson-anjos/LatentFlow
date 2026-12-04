@@ -155,22 +155,30 @@
         "track_psnr": true,
         "track_grad_norm": true
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {"x": 550, "y": 650},
+      "params": {"cache_dir": "./workspace/cache/qwen_image_2_1_character_lora", "storage_dtype": "bf16", "reuse_existing": true}
     }
   ],
   "edges": [
     {"id": "q21c1", "source": "ds_q21c", "sourceHandle": "text", "target": "te_q21c", "targetHandle": "text"},
     {"id": "q21c2", "source": "ds_q21c", "sourceHandle": "media", "target": "vae_q21c", "targetHandle": "media"},
-    {"id": "q21c3", "source": "te_q21c", "sourceHandle": "conditioning", "target": "dit_q21c", "targetHandle": "conditioning"},
-    {"id": "q21c4", "source": "vae_q21c", "sourceHandle": "latent", "target": "dit_q21c", "targetHandle": "latent"},
+    {"id": "q21c3", "source": "latent_cache", "sourceHandle": "conditioning", "target": "dit_q21c", "targetHandle": "conditioning"},
+    {"id": "q21c4", "source": "latent_cache", "sourceHandle": "latent", "target": "dit_q21c", "targetHandle": "latent"},
     {"id": "q21c5", "source": "lora_q21c", "sourceHandle": "lora", "target": "dit_q21c", "targetHandle": "lora"},
     {"id": "q21c6", "source": "dit_q21c", "sourceHandle": "prediction", "target": "loss_q21c", "targetHandle": "prediction"},
-    {"id": "q21c7", "source": "vae_q21c", "sourceHandle": "latent", "target": "loss_q21c", "targetHandle": "target_latent"},
+    {"id": "q21c7", "source": "latent_cache", "sourceHandle": "latent", "target": "loss_q21c", "targetHandle": "target_latent"},
     {"id": "q21c8", "source": "dit_q21c", "sourceHandle": "model", "target": "opt_q21c", "targetHandle": "model"},
     {"id": "q21c9", "source": "loss_q21c", "sourceHandle": "loss", "target": "tr_q21c", "targetHandle": "loss"},
     {"id": "q21c10", "source": "opt_q21c", "sourceHandle": "optimizer", "target": "tr_q21c", "targetHandle": "optimizer"},
     {"id": "q21c11", "source": "noise_q21c", "sourceHandle": "schedule", "target": "tr_q21c", "targetHandle": "noise_schedule"},
     {"id": "q21c12", "source": "kern_q21c", "sourceHandle": "device", "target": "tr_q21c", "targetHandle": "device"},
     {"id": "q21c13", "source": "dit_q21c", "sourceHandle": "model", "target": "sampler_q21c", "targetHandle": "model"},
-    {"id": "q21c14", "source": "tr_q21c", "sourceHandle": "metrics", "target": "met_q21c", "targetHandle": "metrics"}
+    {"id": "q21c14", "source": "tr_q21c", "sourceHandle": "metrics", "target": "met_q21c", "targetHandle": "metrics"},
+    {"id": "cache_in_latent", "source": "vae_q21c", "sourceHandle": "latent", "target": "latent_cache", "targetHandle": "latent"},
+    {"id": "cache_in_cond", "source": "te_q21c", "sourceHandle": "conditioning", "target": "latent_cache", "targetHandle": "conditioning"}
   ]
 }

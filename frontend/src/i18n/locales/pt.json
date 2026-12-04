@@ -1,4 +1,13 @@
 {
+  "topbar.more": "Mais ações",
+  "topbar.canvas": "Canvas",
+  "topbar.saved_workflows": "Workflows salvos",
+  "topbar.new_canvas": "Novo canvas",
+  "topbar.import_json": "Importar JSON",
+  "topbar.export_json": "Exportar JSON",
+  "topbar.expand_all": "Expandir todos os nós",
+  "topbar.collapse_all": "Minimizar todos os nós",
+  "topbar.settings": "Configurações",
   "samples.ignored_modal_help": "Confira os alvos e as referências registradas. Restaure um alvo para incluí-lo novamente no treino.",
   "samples.ignored_refs_unavailable": "As referências não estão disponíveis no histórico salvo.",
   "samples.open_target": "Abrir alvo e referências",

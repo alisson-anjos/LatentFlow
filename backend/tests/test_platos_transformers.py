@@ -24,3 +24,28 @@ def test_transformers_extracts_real_hidden_states_with_offsets(tmp_path):
     torch.testing.assert_close(states[0][0], expected)
     with pytest.raises(RuntimeError, match="outside"):
         features.batch_states([ids], [99])
+
+
+def test_tokenizer_falls_back_to_the_compat_folder(tmp_path):
+    transformers = pytest.importorskip("transformers")
+    from tokenizers import Tokenizer, models, pre_tokenizers
+    from latentflow.vlm.features import _fast_tokenizer
+
+    tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0, "hello": 1}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    # the root has no tokenizer files: only the standard one in tokenizer-compat/ can be loaded
+    transformers.PreTrainedTokenizerFast(tokenizer_object=tokenizer, unk_token="[UNK]").save_pretrained(tmp_path / "tokenizer-compat")
+    assert _fast_tokenizer(str(tmp_path))("hello", return_offsets_mapping=True)["offset_mapping"] == [(0, 5)]
+    with pytest.raises(RuntimeError, match="fast tokenizer"):
+        _fast_tokenizer(str(tmp_path / "missing"))
+
+
+def test_auto_backend_is_native_only_for_native_encoders(tmp_path):
+    import json
+    from latentflow.engine.platos_key_engine import resolve_feature_backend
+
+    for kind, expected in (("qwen3", "native"), ("qwen3_vl", "native"), ("qwen4_moe", "transformers"), ("gemma3", "transformers")):
+        folder = tmp_path / kind
+        folder.mkdir()
+        (folder / "config.json").write_text(json.dumps({"model_type": kind}))
+        assert resolve_feature_backend(str(folder)) == expected

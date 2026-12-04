@@ -1,4 +1,13 @@
 {
+  "topbar.more": "More actions",
+  "topbar.canvas": "Canvas",
+  "topbar.saved_workflows": "Saved workflows",
+  "topbar.new_canvas": "New canvas",
+  "topbar.import_json": "Import JSON",
+  "topbar.export_json": "Export JSON",
+  "topbar.expand_all": "Expand all nodes",
+  "topbar.collapse_all": "Minimize all nodes",
+  "topbar.settings": "Settings",
   "samples.ignored_modal_help": "Review the targets and references recorded when each sample was excluded. Restore a target to make it eligible for training again.",
   "samples.ignored_refs_unavailable": "References are unavailable in the recorded history.",
   "samples.open_target": "Open target and references",

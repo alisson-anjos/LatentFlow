@@ -7,6 +7,7 @@ import {
   FoldVertical,
   FolderOpen,
   LayoutGrid,
+  MoreHorizontal,
   Loader2,
   Play,
   Plug,
@@ -17,8 +18,9 @@ import {
   UnfoldVertical,
   Upload,
   XCircle,
+  type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import type { LiveSystemStats } from '../types/graph';
 import {
@@ -34,6 +36,8 @@ export type ValidateButtonState = {
   status: 'idle' | 'validating' | 'valid' | 'warn' | 'error';
   count?: number;
 };
+
+type MenuItem = { icon: LucideIcon; label: string; run: () => void; off?: boolean };
 
 interface TopBarProps {
   activeWorkflowName: string;
@@ -68,6 +72,8 @@ interface TopBarProps {
   onStart: () => void;
   onStop: () => void;
   onSaveCheckpoint?: () => void;
+  /** Phone layout: the assistant button sits in the bar instead of floating over the content. */
+  assistantSlot?: ReactNode;
 }
 
 export function TopBar({
@@ -103,10 +109,12 @@ export function TopBar({
   onStart,
   onStop,
   onSaveCheckpoint,
+  assistantSlot,
 }: TopBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { t } = useI18n();
   const [version, setVersion] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => {
     const request = new AbortController();
     fetch('/api/health', { signal: request.signal })
@@ -119,14 +127,14 @@ export function TopBar({
   }, []);
 
   return (
-    <header className="relative min-h-14 shrink-0 px-2.5 py-1.5 sm:px-4 bg-[#0d111a]/95 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 z-40 min-w-0">
+    <header className="relative min-h-14 shrink-0 px-2.5 py-1.5 sm:px-4 bg-[#0d111a]/95 border-b border-slate-800/80 flex flex-nowrap md:flex-wrap items-center justify-between gap-x-2 gap-y-1 z-40 min-w-0">
       {/* Brand + Studio File Menu */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
+      <div className="hidden md:flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
         <img
           src="/favicon.svg"
           alt="LatentFlow"
           draggable={false}
-          className="w-8 h-8 rounded-xl shadow-lg shadow-indigo-500/25 shrink-0 select-none"
+          className="hidden sm:block w-8 h-8 rounded-xl shadow-lg shadow-indigo-500/25 shrink-0 select-none"
         />
         <div className="hidden xl:block">
           <div className="flex items-center gap-2">
@@ -195,7 +203,7 @@ export function TopBar({
       </div>
 
       {/* Center: Templates Hub, Workflow Recipe & Integrations */}
-      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+      <div className="hidden md:flex items-center gap-1.5 sm:gap-2 min-w-0">
         <button
           onClick={onOpenTemplates}
           disabled={isRunning}
@@ -238,7 +246,7 @@ export function TopBar({
       </div>
 
       {/* Right: Queue + Live GPU/RAM Monitor + Settings + Validate + Train */}
-      <div className="flex max-w-full flex-wrap items-center gap-1.5 sm:gap-2">
+      <div className="flex min-w-0 max-w-full flex-nowrap md:flex-wrap items-center gap-1.5 sm:gap-2 max-md:w-full max-md:justify-between max-md:gap-1">
         <QueuePopover
           jobs={queueJobs}
           pendingQueue={pendingQueue}
@@ -259,7 +267,7 @@ export function TopBar({
 
         <button
           onClick={onOpenSettings}
-          className="flex items-center gap-1 p-1.5 sm:px-2 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
+          className="hidden md:flex items-center gap-1 p-1.5 sm:px-2 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
           title="Studio Settings (Themes, Defaults, Animations & Storage)"
           aria-label="Open Settings"
         >
@@ -269,7 +277,7 @@ export function TopBar({
         <button
           onClick={onValidate}
           disabled={validateState.status === 'validating'}
-          className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-all cursor-pointer active:scale-95 disabled:opacity-70 ${
+          className={`hidden md:flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-all cursor-pointer active:scale-95 disabled:opacity-70 ${
             validateState.status === 'validating'
               ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
               : validateState.status === 'valid'
@@ -323,7 +331,7 @@ export function TopBar({
         {!isRunning ? (
           <button
             onClick={onStart}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition-all cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>{t('topbar.train')}</span>
@@ -333,7 +341,7 @@ export function TopBar({
             {onSaveCheckpoint && (
               <button
                 onClick={onSaveCheckpoint}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/45 border border-emerald-500/45 text-xs font-semibold text-emerald-200 transition-all cursor-pointer"
+                className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/45 border border-emerald-500/45 text-xs font-semibold text-emerald-200 transition-all cursor-pointer"
                 title="Save a manual checkpoint (+ optimizer state) right after the current step without stopping training"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -342,13 +350,57 @@ export function TopBar({
             )}
             <button
               onClick={onStop}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition-all cursor-pointer"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               <span>{t('topbar.stop')}</span>
             </button>
           </div>
         )}
+        {assistantSlot}
+        <div className="relative md:hidden">
+          <button
+            type="button"
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-label={t('topbar.more')}
+            aria-expanded={moreOpen}
+            className="flex items-center p-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-300"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+          {moreOpen && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
+              <div role="menu" className="fixed right-2 top-12 z-50 w-56 max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-xl border border-slate-700 bg-[#0e131f] p-1.5 text-xs shadow-2xl">
+                {([
+                  { icon: CheckCircle2, label: t('topbar.validate'), run: onValidate },
+                  { icon: LayoutGrid, label: t('topbar.templates'), run: onOpenTemplates, off: isRunning },
+                  { icon: ClipboardList, label: t('topbar.recipe'), run: onOpenSummary },
+                  { icon: FolderOpen, label: t('topbar.files'), run: onOpenFileManager },
+                  { icon: Save, label: t('topbar.saved_workflows'), run: onOpenSavedWorkflows },
+                  { icon: FilePlus2, label: t('topbar.new_canvas'), run: onNewCanvas, off: isRunning },
+                  { icon: Upload, label: t('topbar.import_json'), run: () => fileInputRef.current?.click(), off: isRunning },
+                  { icon: Download, label: t('topbar.export_json'), run: onExportJson },
+                  { icon: allCollapsed ? UnfoldVertical : FoldVertical, label: t(allCollapsed ? 'topbar.expand_all' : 'topbar.collapse_all'), run: onToggleCollapseAll },
+                  { icon: Plug, label: t('topbar.integrations'), run: onOpenIntegrations },
+                  { icon: Settings, label: t('topbar.settings'), run: onOpenSettings },
+                ] as MenuItem[]).map(({ icon: Icon, label, run, off }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="menuitem"
+                    disabled={off}
+                    onClick={() => { setMoreOpen(false); run(); }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-slate-200 hover:bg-slate-800 disabled:opacity-40"
+                  >
+                    <Icon className="w-4 h-4 shrink-0 text-slate-400" />
+                    <span className="truncate">{label}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </header>
   );

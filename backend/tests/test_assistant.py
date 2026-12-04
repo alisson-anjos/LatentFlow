@@ -15,6 +15,7 @@ from latentflow.assistant.providers.anthropic import to_wire as claude_wire
 from latentflow.assistant.providers.base import Provider
 from latentflow.assistant.providers.local import parse
 from latentflow.assistant.providers.openai_compatible import to_wire as openai_wire
+from latentflow.assistant.providers.openai_responses import from_wire as responses_reply, to_wire as responses_wire
 from latentflow.assistant.tools import available_tools, run_tool
 from latentflow.assistant.tools.external import config_file, external_tools
 from latentflow.assistant.tools.files import search
@@ -104,6 +105,13 @@ def test_providers_translate_the_same_history() -> None:
     assert [m["role"] for m in claude] == ["user", "assistant", "user"] and len(claude[2]["content"]) == 2
     openai = openai_wire("sys", messages)
     assert [m["role"] for m in openai] == ["system", "user", "assistant", "tool", "tool"]
+    responses = responses_wire(messages)
+    assert [m.get("type", m.get("role")) for m in responses] == ["user", "function_call", "function_call", "function_call_output", "function_call_output"]
+    assert responses[1] == {"type": "function_call", "call_id": "1", "name": "a", "arguments": '{"x": 1}'}
+    answer = responses_reply({"output": [{"type": "reasoning", "summary": []},
+                                         {"type": "message", "content": [{"type": "output_text", "text": "ok"}]},
+                                         {"type": "function_call", "call_id": "c", "name": "a", "arguments": '{"x": 2}'}]})
+    assert answer.text == "ok" and answer.calls[0].name == "a" and answer.calls[0].args == {"x": 2}
     reply = parse('Let me look.\n```tool\n{"name": "list_tabs", "arguments": {}}\n```')
     assert reply.text == "Let me look." and reply.calls[0].name == "list_tabs"
     long = [{"role": "user", "content": "q"}] + [{"role": "tool", "call_id": str(i), "name": "a", "content": ""} for i in range(80)]

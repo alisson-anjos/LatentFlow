@@ -260,6 +260,23 @@ def _parse_layers(layer_spec: str) -> List[int]:
     return out or [-1]
 
 
+def resolve_feature_backend(source: str) -> str:
+    """``native`` for the text encoders implemented here (Qwen3, Qwen3-VL), ``transformers`` for any other model."""
+    from latentflow.models.qwen_text.encoder import SUPPORTED
+
+    folder = Path(source).expanduser()
+    try:
+        if folder.is_dir():
+            config = json.loads((folder / "config.json").read_text())
+        else:
+            from huggingface_hub import hf_hub_download
+
+            config = json.loads(Path(hf_hub_download(source, "config.json")).read_text())
+    except Exception:  # noqa: BLE001 - unreadable config: the native loader reports the real problem
+        return "native"
+    return "native" if config.get("model_type") in SUPPORTED else "transformers"
+
+
 def _extract_hidden_states(
     repo_or_path: str,
     prompts: Sequence[str],
@@ -273,9 +290,11 @@ def _extract_hidden_states(
     feature_backend: str = "native",
 ) -> Tuple[List[torch.Tensor], int]:
     """Per prompt pooled, per token or per word hidden states of a Qwen text encoder (native PyTorch)."""
+    if feature_backend == "auto":
+        feature_backend = resolve_feature_backend(repo_or_path)
     if feature_backend == "transformers":
         from latentflow.vlm.features import TransformersFeatures
-        encoder = TransformersFeatures(repo_or_path, precision, torch.device(device))
+        encoder = TransformersFeatures(repo_or_path, precision, torch.device(device), layer_indices)
     elif feature_backend == "native":
         encoder = load_text_features(repo_or_path, precision, torch.device(device), progress.loading if progress else None)
     else:
@@ -328,7 +347,7 @@ async def run_platos_key_calibration(
     variant = str(pk_params.get("export_variant", "linear"))
     if variant not in ("linear", "pk_lora", "pk_lora_vision"):
         raise RuntimeError(f"Unsupported Plato's Key variant: {variant}")
-    if variant != "linear" and (pk_params.get("feature_backend", "native") != "native"
+    if variant != "linear" and (pk_params.get("feature_backend", "auto") not in ("native", "auto")
                                   or pk_params.get("alignment_mode", "auto") != "sentence"):
         raise RuntimeError("PK-LoRA training currently requires native encoders and sentence alignment.")
     solver = str(pk_params.get("solver", "ridge_norm"))
@@ -412,16 +431,22 @@ async def run_platos_key_calibration(
             "For a dry run on random data, enable 'Synthetic Dry-Run' on the Plato's Key node."
         )
 
+    backend_choice = str(pk_params.get("feature_backend", "auto"))
+    donor_backend = await asyncio.to_thread(resolve_feature_backend, donor_repo) if backend_choice == "auto" and donor_repo else backend_choice
+    target_backend = await asyncio.to_thread(resolve_feature_backend, target_repo) if backend_choice == "auto" and target_repo else backend_choice
+    if variant != "linear" and "transformers" in (donor_backend, target_backend):
+        raise RuntimeError("PK-LoRA training needs native encoders (Qwen3 / Qwen3-VL); use the Linear key variant for other models.")
     if donor_repo and target_repo:
+        await emit_log(session, "info", f"[Plato's Key] Encoder backends: donor={donor_backend}, target={target_backend}")
         try:
             eff_align = "sentence" if align_mode == "auto" else align_mode
             phase_rep.report("downloading", f"Loading / extracting Donor: {donor_repo}", 25.0, f"layers={donor_layers}", force=True, log_line=True)
             d_feats, d_dim = await asyncio.to_thread(
-                _extract_hidden_states, donor_repo, prompts, donor_layers, eff_align, device, max_tokens(donor_node), precision(donor_node), EncoderProgress(asyncio.get_running_loop(), session, broadcast, phase_rep, donor_node.id if donor_node else None, "Donor", 12.0, 45.0, ds_node.id if ds_node else None, prompts), feature_backend=str(pk_params.get("feature_backend", "native"))
+                _extract_hidden_states, donor_repo, prompts, donor_layers, eff_align, device, max_tokens(donor_node), precision(donor_node), EncoderProgress(asyncio.get_running_loop(), session, broadcast, phase_rep, donor_node.id if donor_node else None, "Donor", 12.0, 45.0, ds_node.id if ds_node else None, prompts), feature_backend=donor_backend
             )
             phase_rep.report("downloading", f"Loading / extracting Target: {target_repo}", 60.0, f"layers={target_layers}", force=True, log_line=True)
             t_feats, t_dim = await asyncio.to_thread(
-                _extract_hidden_states, target_repo, prompts, target_layers, eff_align, device, max_tokens(target_node), precision(target_node), EncoderProgress(asyncio.get_running_loop(), session, broadcast, phase_rep, target_node.id if target_node else None, "Target", 48.0, 84.0, ds_node.id if ds_node else None, prompts), feature_backend=str(pk_params.get("feature_backend", "native"))
+                _extract_hidden_states, target_repo, prompts, target_layers, eff_align, device, max_tokens(target_node), precision(target_node), EncoderProgress(asyncio.get_running_loop(), session, broadcast, phase_rep, target_node.id if target_node else None, "Target", 48.0, 84.0, ds_node.id if ds_node else None, prompts), feature_backend=target_backend
             )
             # Align per-prompt sequence lengths cleanly
             x_d_list, x_t_list = [], []
@@ -464,7 +489,7 @@ async def run_platos_key_calibration(
         "donor_layers": json.dumps(donor_layers),
         "target_layers": json.dumps(target_layers),
         "real_hf_extraction": str(used_real_hf).lower(),
-        "feature_backend": str(pk_params.get("feature_backend", "native")),
+        "feature_backend": f"{donor_backend}->{target_backend}",
         "feature_modality": "text",
     }
 

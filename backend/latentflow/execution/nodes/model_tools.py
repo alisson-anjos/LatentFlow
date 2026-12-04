@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from latentflow.core.types import GraphNode
-from latentflow.engine.model_tools import ExtractSettings, convert_file, extract_lora, merge_lora, resize_lora
+from latentflow.engine.model_tools import ExtractSettings, ModelSource, convert_model, extract_lora, merge_lora, model_source, resize_lora
+from latentflow.engine.model_tools.hf_compressed import TARGETS, scheme_for
 from latentflow.execution.core import ExecutionContext, NodeResult, executor, in_thread
 
 
@@ -20,9 +21,20 @@ def _existing(ctx: ExecutionContext, raw: str, who: str) -> Path:
 
 @executor("model_file")
 async def model_file(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
-    path = _existing(ctx, str(node.params.get("path", "")), "Model File")
-    size = f"{path.stat().st_size / 1024**3:.2f} GB"
-    return NodeResult(values={"file": path}, label=path.name, value=size, details={"path": str(path)})
+    # a lone file stays a path (every model tool takes it); a folder or a repository becomes a sharded source
+    source = await in_thread(model_source, str(node.params.get("path", "")), ctx.resolve_path)
+    size = f"{source.size / 1024**3:.2f} GB"
+    if not source.sharded:
+        path = source.shards[0]
+        return NodeResult(values={"file": path}, label=path.name, value=size, details={"path": str(path)})
+    return NodeResult(values={"file": source}, label=source.label, value=f"{size} · {len(source.shards)} shards",
+                      details={"path": str(source.folder), "shards": len(source.shards)})
+
+
+def _single(value: Any, who: str) -> Any:
+    if isinstance(value, ModelSource):
+        raise RuntimeError(f"{who}: this tool takes one .safetensors file; sharded models can be converted only.")
+    return value
 
 
 @executor("model_quantize")
@@ -31,7 +43,9 @@ async def model_quantize(node: GraphNode, inputs: dict[str, Any], ctx: Execution
     if not source:
         raise RuntimeError("Quantize / Convert Model: connect a Model File.")
     plan = {"kind": "convert", "source": source, "node": node.id, "format": str(node.params.get("format")),
-            "skip": str(node.params.get("skip_layers", ""))}
+            "skip": str(node.params.get("skip_layers", "")), "target": str(node.params.get("target") or TARGETS[0])}
+    if plan["target"] != TARGETS[0]:
+        scheme_for(plan["format"])  # refuse a format the target has no layout for before anything runs
     return NodeResult(values={"result": plan}, label="Convert", value=plan["format"], details={"kind": "config"})
 
 
@@ -40,6 +54,7 @@ async def lora_extract(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCo
     base, tuned = inputs.get("base"), inputs.get("tuned")
     if not base or not tuned:
         raise RuntimeError("Extract LoRA: connect the base model and the tuned model.")
+    base, tuned = _single(base, "Extract LoRA"), _single(tuned, "Extract LoRA")
     settings = ExtractSettings(str(node.params.get("method", "fixed rank")), int(node.params.get("rank", 32)),
                                float(node.params.get("threshold", 0.9)), float(node.params.get("minimum_change", 1e-4)))
     plan = {"kind": "extract", "base": base, "tuned": tuned, "node": node.id, "settings": settings}
@@ -51,6 +66,7 @@ async def lora_merge(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCont
     base, lora = inputs.get("base"), inputs.get("lora")
     if not base or not lora:
         raise RuntimeError("Merge LoRA: connect the base model and the LoRA.")
+    base, lora = _single(base, "Merge LoRA"), _single(lora, "Merge LoRA")
     plan = {"kind": "merge", "base": base, "lora": lora, "node": node.id, "strength": float(node.params.get("strength", 1.0))}
     return NodeResult(values={"result": plan}, label="Merge", value=f"strength {plan['strength']:g}", details={"kind": "config"})
 
@@ -72,12 +88,15 @@ async def model_save(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCont
     if not isinstance(plan, dict):
         raise RuntimeError("Save Model: connect a Quantize / Convert, Extract LoRA, Merge LoRA or Resize LoRA node.")
     raw = str(node.params.get("output_path", "")).strip()
-    if not raw.endswith(".safetensors"):
+    sharded = plan["kind"] == "convert" and isinstance(plan["source"], ModelSource) and plan["source"].sharded
+    if sharded and raw.endswith(".safetensors"):
+        raw = raw.removesuffix(".safetensors")  # a sharded model is written as a folder of shards
+    if not raw or (not sharded and not raw.endswith(".safetensors")):
         raise RuntimeError("Save Model: the output file must end in .safetensors.")
     target = Path(raw).expanduser()
     if not target.is_absolute():
         target = ctx.workspace.parent / target
-    if target.exists() and not node.params.get("overwrite"):
+    if target.exists() and (not target.is_dir() or any(target.iterdir())) and not node.params.get("overwrite"):
         raise RuntimeError(f"Save Model: {target.name} already exists; change the name or allow overwriting.")
     loop = asyncio.get_running_loop()
 
@@ -86,7 +105,9 @@ async def model_save(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCont
             asyncio.run_coroutine_threadsafe(ctx.progress(plan["node"], done, total), loop)
 
     if plan["kind"] == "convert":
-        result = await in_thread(convert_file, plan["source"], target, plan["format"], plan["skip"], None, progress)
+        source = plan["source"] if isinstance(plan["source"], ModelSource) else ModelSource((plan["source"],), None, plan["source"].name)
+        result = await in_thread(convert_model, source, target, plan["format"], plan["skip"], None, progress,
+                                 plan.get("target", TARGETS[0]))
         summary = (f"{result.converted} converted, {result.kept} kept | {result.bytes_before / 1024**3:.2f} -> "
                    f"{result.bytes_after / 1024**3:.2f} GB | mean weight error {result.mean_error:.2%}")
     elif plan["kind"] == "merge":

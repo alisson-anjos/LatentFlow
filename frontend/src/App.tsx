@@ -36,6 +36,7 @@ import { TabBar } from './components/TabBar';
 import { TelemetryDock } from './components/TelemetryDock';
 import { TemplateGallery } from './components/TemplateGallery';
 import { Assistant } from './components/assistant/Assistant';
+import { PHONE_QUERY, useMediaQuery } from './lib/useMediaQuery';
 import { issueText } from './lib/issueText';
 import { TopBar, type ValidateButtonState } from './components/TopBar';
 import { WorkflowSummaryFlyout } from './components/WorkflowSummaryFlyout';
@@ -297,6 +298,15 @@ function StudioCanvas() {
   const [validationIssues, setValidationIssues] = useState<ValidationIssue[]>([]);
   const [validateState, setValidateState] = useState<ValidateButtonState>({ status: 'idle' });
   const [dockOpen, setDockOpen] = useState(true);
+  const isPhone = useMediaQuery(PHONE_QUERY);
+  // Phones show the canvas or the full telemetry; the canvas keeps the telemetry summary below it.
+  const [phoneView, setPhoneView] = useState<'canvas' | 'telemetry'>('canvas');
+  useEffect(() => {
+    // A canvas that was hidden has no size; fit the nodes once it is shown again on a phone.
+    if (!isPhone || phoneView !== 'canvas') return;
+    const frame = requestAnimationFrame(() => void fitView({ padding: 0.12, duration: 200 }));
+    return () => cancelAnimationFrame(frame);
+  }, [isPhone, phoneView, fitView]);
   const [banner, setBanner] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   const graphEditSig = useMemo(
@@ -2475,6 +2485,8 @@ function StudioCanvas() {
       || (activeTabId.startsWith('history_') ? activeTabId.slice('history_'.length) : null));
 
   const activeTabModality = tabs.find((x) => x.id === activeTabId)?.modality || 'image';
+  const phoneTelemetry = isPhone && phoneView === 'telemetry';
+  const assistantTabName = tabs.find((tab) => tab.id === activeTabId)?.name ?? activeTabId;
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#090b10] text-slate-100 overflow-hidden">
@@ -2524,6 +2536,7 @@ function StudioCanvas() {
         onStart={() => handleStart()}
         onStop={handleStop}
         onSaveCheckpoint={handleSaveCheckpointNow}
+        assistantSlot={isPhone ? <Assistant docked tabId={activeTabId} tabName={assistantTabName} /> : undefined}
       />
 
       <TabBar
@@ -2576,7 +2589,20 @@ function StudioCanvas() {
         </div>
       )}
 
-      <div className="flex-1 flex min-h-0 relative">
+      {isPhone && (
+        <div role="tablist" aria-label={t('telemetry.title')} className="flex shrink-0 gap-1 border-b border-slate-800/80 bg-[#0a0d14] p-1">
+          {(['canvas', 'telemetry'] as const).map((view) => (
+            <button key={view} type="button" role="tab" aria-selected={phoneTelemetry === (view === 'telemetry')}
+              onClick={() => setPhoneView(view)}
+              className={`flex-1 rounded-lg py-1.5 text-xs font-semibold ${phoneTelemetry === (view === 'telemetry')
+                ? 'bg-indigo-600/25 text-indigo-100 border border-indigo-400/50' : 'text-slate-400 border border-transparent'}`}>
+              {view === 'telemetry' ? t('telemetry.title') : t('topbar.canvas')}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className={`flex-1 min-h-0 relative ${phoneTelemetry ? 'hidden' : 'flex'}`}>
         <NodePalette
           specs={specs}
           open={settings.showPalette}
@@ -2851,7 +2877,7 @@ function StudioCanvas() {
               />
             )}
             <Controls />
-            {showMiniMap && (
+            {showMiniMap && !isPhone && (
               <MiniMap
                 pannable
                 zoomable
@@ -2868,14 +2894,14 @@ function StudioCanvas() {
           <button
             type="button"
             onClick={() => setShowMiniMap((v) => !v)}
-            className="absolute bottom-3 right-3 z-20 px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-[10px] font-mono text-slate-300 backdrop-blur-md shadow-lg cursor-pointer transition-colors"
+            className="max-md:hidden absolute bottom-3 right-3 z-20 px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-[10px] font-mono text-slate-300 backdrop-blur-md shadow-lg cursor-pointer transition-colors"
             title={showMiniMap ? t('canvas.hide_map') : t('canvas.show_map')}
           >
             {showMiniMap ? t('canvas.hide_map') : t('canvas.show_map')}
           </button>
 
           {/* Subtle Port Legend */}
-          <div className="absolute bottom-3 left-14 z-20 px-2.5 py-1 rounded-lg bg-slate-900/85 border border-slate-800/90 text-[10px] text-slate-400 backdrop-blur-md flex items-center gap-3 pointer-events-none">
+          <div className="max-md:hidden absolute bottom-3 left-14 z-20 px-2.5 py-1 rounded-lg bg-slate-900/85 border border-slate-800/90 text-[10px] text-slate-400 backdrop-blur-md flex items-center gap-3 pointer-events-none">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-[2px] bg-indigo-400 rotate-45 inline-block" />
               <span>{t('canvas.required')}</span>
@@ -2943,9 +2969,11 @@ function StudioCanvas() {
       </div>
 
       <TelemetryDock
+        fill={phoneTelemetry}
+        stacked={isPhone}
         isAlignmentWorkflow={nodes.some((node) => (node.data as FlowNodeData).spec?.type === 'platos_key')}
-        open={dockOpen}
-        onToggle={() => setDockOpen((v) => !v)}
+        open={isPhone ? phoneTelemetry : dockOpen}
+        onToggle={() => (isPhone ? setPhoneView('telemetry') : setDockOpen((v) => !v))}
         isRunning={isRunning}
         backendEngine={backendEngine}
         activeRunId={activeRunId}
@@ -3004,7 +3032,7 @@ function StudioCanvas() {
         onClose={() => setIntegrationsOpen(false)}
       />
 
-      <Assistant tabId={activeTabId} tabName={tabs.find((tab) => tab.id === activeTabId)?.name ?? activeTabId} />
+      {!isPhone && <Assistant tabId={activeTabId} tabName={assistantTabName} />}
 
       <SettingsModal
         open={settingsOpen}

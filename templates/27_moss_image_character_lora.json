@@ -196,20 +196,26 @@
         "track_psnr": true,
         "track_grad_norm": true
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {"x": 550, "y": 660},
+      "params": {"cache_dir": "./workspace/cache/moss_image_character_lora", "storage_dtype": "bf16", "reuse_existing": true}
     }
   ],
   "edges": [
     {"id": "mc1", "source": "ds_mc", "sourceHandle": "text", "target": "te_mc", "targetHandle": "text"},
     {"id": "mc2", "source": "ds_mc", "sourceHandle": "media", "target": "vae_mc", "targetHandle": "media"},
-    {"id": "mc3", "source": "te_mc", "sourceHandle": "conditioning", "target": "dit_mc", "targetHandle": "conditioning"},
-    {"id": "mc4", "source": "vae_mc", "sourceHandle": "latent", "target": "dit_mc", "targetHandle": "latent"},
+    {"id": "mc3", "source": "latent_cache", "sourceHandle": "conditioning", "target": "dit_mc", "targetHandle": "conditioning"},
+    {"id": "mc4", "source": "latent_cache", "sourceHandle": "latent", "target": "dit_mc", "targetHandle": "latent"},
     {"id": "mc5", "source": "lora_mc", "sourceHandle": "lora", "target": "dit_mc", "targetHandle": "lora"},
     {"id": "mc6", "source": "dit_mc", "sourceHandle": "prediction", "target": "loss_fm_mc", "targetHandle": "prediction"},
-    {"id": "mc7", "source": "vae_mc", "sourceHandle": "latent", "target": "loss_fm_mc", "targetHandle": "target_latent"},
+    {"id": "mc7", "source": "latent_cache", "sourceHandle": "latent", "target": "loss_fm_mc", "targetHandle": "target_latent"},
     {"id": "mc8", "source": "dit_mc", "sourceHandle": "prediction", "target": "loss_face_mc", "targetHandle": "prediction"},
-    {"id": "mc9", "source": "vae_mc", "sourceHandle": "latent", "target": "loss_face_mc", "targetHandle": "target_latent"},
+    {"id": "mc9", "source": "latent_cache", "sourceHandle": "latent", "target": "loss_face_mc", "targetHandle": "target_latent"},
     {"id": "mc10", "source": "dit_mc", "sourceHandle": "prediction", "target": "loss_dino_mc", "targetHandle": "prediction"},
-    {"id": "mc11", "source": "vae_mc", "sourceHandle": "latent", "target": "loss_dino_mc", "targetHandle": "target_latent"},
+    {"id": "mc11", "source": "latent_cache", "sourceHandle": "latent", "target": "loss_dino_mc", "targetHandle": "target_latent"},
     {"id": "mc12", "source": "loss_fm_mc", "sourceHandle": "loss", "target": "mixer_mc", "targetHandle": "loss_1"},
     {"id": "mc13", "source": "loss_face_mc", "sourceHandle": "loss", "target": "mixer_mc", "targetHandle": "loss_2"},
     {"id": "mc14", "source": "loss_dino_mc", "sourceHandle": "loss", "target": "mixer_mc", "targetHandle": "loss_3"},
@@ -219,6 +225,8 @@
     {"id": "mc18", "source": "noise_mc", "sourceHandle": "schedule", "target": "tr_mc", "targetHandle": "noise_schedule"},
     {"id": "mc19", "source": "kern_mc", "sourceHandle": "device", "target": "tr_mc", "targetHandle": "device"},
     {"id": "mc20", "source": "dit_mc", "sourceHandle": "model", "target": "sampler_mc", "targetHandle": "model"},
-    {"id": "mc21", "source": "tr_mc", "sourceHandle": "metrics", "target": "met_mc", "targetHandle": "metrics"}
+    {"id": "mc21", "source": "tr_mc", "sourceHandle": "metrics", "target": "met_mc", "targetHandle": "metrics"},
+    {"id": "cache_in_latent", "source": "vae_mc", "sourceHandle": "latent", "target": "latent_cache", "targetHandle": "latent"},
+    {"id": "cache_in_cond", "source": "te_mc", "sourceHandle": "conditioning", "target": "latent_cache", "targetHandle": "conditioning"}
   ]
 }

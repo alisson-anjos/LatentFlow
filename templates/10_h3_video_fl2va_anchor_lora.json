@@ -129,6 +129,19 @@
         "precision": "bf16",
         "output_dir": "./workspace/runs/h3_video_fl2va"
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {
+        "x": 550,
+        "y": 826
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/h3_video_fl2va_anchor_lora",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
     }
   ],
   "edges": [
@@ -162,14 +175,14 @@
     },
     {
       "id": "e4",
-      "source": "te_fl2va",
+      "source": "latent_cache",
       "sourceHandle": "conditioning",
       "target": "dit_fl2va",
       "targetHandle": "conditioning"
     },
     {
       "id": "e5",
-      "source": "vae_fl2va",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "dit_fl2va",
       "targetHandle": "latent"
@@ -190,7 +203,7 @@
     },
     {
       "id": "e7",
-      "source": "vae_fl2va",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "loss_fl2va",
       "targetHandle": "target_latent"
@@ -215,6 +228,20 @@
       "sourceHandle": "optimizer",
       "target": "tr_fl2va",
       "targetHandle": "optimizer"
+    },
+    {
+      "id": "cache_in_latent",
+      "source": "vae_fl2va",
+      "sourceHandle": "latent",
+      "target": "latent_cache",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "cache_in_cond",
+      "source": "te_fl2va",
+      "sourceHandle": "conditioning",
+      "target": "latent_cache",
+      "targetHandle": "conditioning"
     }
   ],
   "badge": "FL2VA · Video",

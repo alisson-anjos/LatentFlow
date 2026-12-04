@@ -18,15 +18,16 @@ export function SystemMonitorBar({ stats }: SystemMonitorBarProps) {
     <div className="relative">
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-slate-700/70 text-[10.5px] font-mono whitespace-nowrap transition-colors cursor-pointer"
+        className="flex items-center gap-2 px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-slate-700/70 text-[10.5px] font-mono whitespace-nowrap transition-colors cursor-pointer"
         title={t('sys.tooltip')}
       >
         {gpu ? (
           <span className="flex items-center gap-1.5 text-emerald-300">
-            <Cpu className="w-3.5 h-3.5 shrink-0" />
+            <Cpu className="max-[379px]:hidden w-3.5 h-3.5 shrink-0" />
             <span>
-              GPU {gpu.util_pct.toFixed(0)}% · {(gpu.vram_used_mb / 1024).toFixed(1)}/
-              {(gpu.vram_total_mb / 1024).toFixed(0)}GB
+              GPU {gpu.util_pct.toFixed(0)}%
+              <span className="max-sm:hidden"> · {(gpu.vram_used_mb / 1024).toFixed(1)}/
+              {(gpu.vram_total_mb / 1024).toFixed(0)}GB</span>
             </span>
           </span>
         ) : (
@@ -54,7 +55,7 @@ export function SystemMonitorBar({ stats }: SystemMonitorBarProps) {
       </button>
 
       {expanded && stats && (
-        <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-[#0e131f]/98 border border-slate-700/80 shadow-2xl p-4 space-y-3 z-50 backdrop-blur-md">
+        <div className="absolute right-0 mt-2 w-80 max-md:fixed max-md:inset-x-2 max-md:top-12 max-md:w-auto max-md:max-h-[calc(100dvh-4rem)] max-md:overflow-y-auto rounded-2xl bg-[#0e131f]/98 border border-slate-700/80 shadow-2xl p-4 space-y-3 z-50 backdrop-blur-md">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-white">{t('sys.title')}</span>
             <span className="text-[10px] text-emerald-400 flex items-center gap-1">

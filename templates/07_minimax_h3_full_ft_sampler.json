@@ -186,6 +186,19 @@
         "track_psnr": true,
         "track_grad_norm": true
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {
+        "x": 520,
+        "y": 986
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/minimax_h3_full_ft_sampler",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
     }
   ],
   "edges": [
@@ -205,14 +218,14 @@
     },
     {
       "id": "hf3",
-      "source": "te_h3ft",
+      "source": "latent_cache",
       "sourceHandle": "conditioning",
       "target": "dit_h3ft",
       "targetHandle": "conditioning"
     },
     {
       "id": "hf4",
-      "source": "vae_h3ft",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "dit_h3ft",
       "targetHandle": "latent"
@@ -247,7 +260,7 @@
     },
     {
       "id": "hf9",
-      "source": "vae_h3ft",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "loss_h3ft",
       "targetHandle": "target_latent"
@@ -279,6 +292,20 @@
       "sourceHandle": "metrics",
       "target": "met_h3ft",
       "targetHandle": "metrics"
+    },
+    {
+      "id": "cache_in_latent",
+      "source": "vae_h3ft",
+      "sourceHandle": "latent",
+      "target": "latent_cache",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "cache_in_cond",
+      "source": "te_h3ft",
+      "sourceHandle": "conditioning",
+      "target": "latent_cache",
+      "targetHandle": "conditioning"
     }
   ]
 }

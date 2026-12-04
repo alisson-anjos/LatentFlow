@@ -432,5 +432,7 @@
   "Whole Picture Probability": "Вероятность всего кадра",
   "Feather Edge (px)": "Растушёвка края (px)",
   "Invert Mask": "Инвертировать маску",
-  "Normalize by Mask Area": "Нормировать по площади маски"
+  "Normalize by Mask Area": "Нормировать по площади маски",
+  "Model Path, Folder or HF Repo": "Путь, папка или репозиторий HF модели",
+  "Target": "Назначение"
 }

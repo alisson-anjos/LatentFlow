@@ -7,6 +7,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.21] - 2026-12-04
+
+- Every training template now includes **Latent & Embed Cache** with **Reuse Disk Cache** enabled and its own cache folder, so later runs reuse the encoded latents and prompts instead of encoding the dataset again.
+
+- Phones get a monitoring layout: a single-row top bar with an overflow menu and the assistant button, a Canvas/Telemetry switch, the canvas fitted to the screen with step, time per step, ETA and loss below it, and a full-screen chart in Telemetry.
+- Tab strips no longer show a scrollbar; the global scrollbar style moved into the base layer so utilities override it.
+- **Quantize / Convert Model** converts any model: one `.safetensors` file, a folder of shards or a Hugging Face repository id (weights, configuration and tokenizer are downloaded, never repository code). Shards are converted one at a time into a folder with a new index and the configuration files beside it. Stacked mixture-of-experts weights are quantized in the layout ComfyUI's `MoEExperts` loads, and a new **nvfp4 (ComfyUI)** format stores 4 bit weights with fp8 block scales. A new **Target** setting also writes the **Hugging Face (compressed-tensors)** layout that `transformers` and vLLM load (int8, fp8 or nvfp4 linear layers, with the scheme recorded in `config.json`). Single-file conversions, the existing formats and the default target are unchanged.
+- Plato's Key picks each encoder's backend automatically: native for Qwen3 / Qwen3-VL, `transformers` for any other model. The `transformers` path loads only the blocks up to the deepest requested layer, keeps blocks that do not fit on the GPU on the CPU (plain PyTorch, no `accelerate`), and falls back to a repository's standard `tokenizer-compat` tokenizer when the main one needs remote code.
+- The assistant talks to OpenAI through the Responses API, so reasoning models can call tools (they answered HTTP 400 on chat completions). Ollama, LM Studio and other compatible servers keep the chat API.
+- `AGENTS.md`: every change must analyse its impact on the modules that share the code and keep existing workflows, files and results working.
+
 ## [1.0.20] - 2026-12-04
 
 - Telemetry opens the target and all recorded references in one preview with media players, an interactive loss history, and skip or restore controls.

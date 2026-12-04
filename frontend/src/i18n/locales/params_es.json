@@ -432,5 +432,7 @@
   "Whole Picture Probability": "Probabilidad de Imagen Completa",
   "Feather Edge (px)": "Suavizar Borde (px)",
   "Invert Mask": "Invertir Máscara",
-  "Normalize by Mask Area": "Normalizar por Área de Máscara"
+  "Normalize by Mask Area": "Normalizar por Área de Máscara",
+  "Model Path, Folder or HF Repo": "Ruta, Carpeta o Repo HF del Modelo",
+  "Target": "Destino"
 }

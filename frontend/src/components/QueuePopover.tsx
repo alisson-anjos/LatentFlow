@@ -161,7 +161,7 @@ export function QueuePopover({
             return next;
           });
         }}
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-all cursor-pointer ${
+        className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-all cursor-pointer ${
           totalActive > 0
             ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
             : 'bg-slate-900 hover:bg-slate-800 border-slate-700/80 text-slate-300'

@@ -1,24 +1,144 @@
-"""Optional frozen text feature extraction for Plato's Key calibration."""
+"""Optional frozen text feature extraction for Plato's Key calibration.
+
+Runs any model ``transformers`` can load, for encoders that have no native PyTorch port. Placement is
+plain PyTorch: no accelerate, no device maps. Blocks past the deepest requested layer are dropped, and
+blocks that do not fit on the GPU stay on the CPU and run there.
+"""
 
 from __future__ import annotations
 
 import torch
 
+#: some repositories ship a tokenizer that needs remote code, plus a standard one in this folder
+COMPAT_TOKENIZER_FOLDERS = ("tokenizer-compat",)
+CPU = torch.device("cpu")
+
+
+def _fast_tokenizer(source: str):
+    """A fast tokenizer with character offsets, never running code from the repository."""
+    from transformers import AutoTokenizer
+
+    tried: list[str] = []
+    for subfolder in ("", *COMPAT_TOKENIZER_FOLDERS):
+        try:
+            tokenizer = AutoTokenizer.from_pretrained(source, subfolder=subfolder, trust_remote_code=False, use_fast=True)
+        except Exception as exc:  # noqa: BLE001 - a missing folder or a remote-code tokenizer: try the next one
+            tried.append(f"{subfolder or 'root'}: {type(exc).__name__}")
+            continue
+        if not tokenizer.is_fast:
+            tried.append(f"{subfolder or 'root'}: not a fast tokenizer")
+        elif not tokenizer("a calibration probe")["input_ids"]:
+            # a folder without tokenizer files can still yield an empty tokenizer: never calibrate on no tokens
+            tried.append(f"{subfolder or 'root'}: produces no tokens")
+        else:
+            return tokenizer
+    raise RuntimeError(f"Plato's Key requires a fast tokenizer with character offsets ({'; '.join(tried)}).")
+
+
+def _decoder_layers(model) -> tuple[torch.nn.Module, str] | None:
+    """The module holding the transformer blocks and the attribute name of their list (None if not found)."""
+    decoder = model.get_decoder() if hasattr(model, "get_decoder") else model
+    if isinstance(getattr(decoder, "layers", None), torch.nn.ModuleList):
+        return decoder, "layers"
+    return None
+
+
+def keep_layers(model, layer_indices) -> int:
+    """Drop the blocks after the deepest requested layer: they are never needed for the features.
+
+    ``hidden_states[k]`` is the output of block ``k - 1`` and the last entry is taken after the final norm,
+    so one block more than the deepest index is kept and every requested entry keeps its full-model value.
+    Returns the number of blocks kept, or 0 when the model has no recognisable block list (nothing is dropped).
+    """
+    found = _decoder_layers(model)
+    if found is None:
+        return 0
+    decoder, name = found
+    blocks = getattr(decoder, name)
+    if not layer_indices or min(layer_indices) < 0:
+        return len(blocks)  # negative indices count from the end: every block is needed
+    keep = max(layer_indices) + 1
+    if keep >= len(blocks):
+        return len(blocks)
+    setattr(decoder, name, torch.nn.ModuleList(list(blocks)[:keep]))
+    config = getattr(decoder, "config", None)
+    if config is not None:
+        config.num_hidden_layers = keep
+        if isinstance(getattr(config, "layer_types", None), list):
+            config.layer_types = config.layer_types[:keep]
+    return keep
+
+
+def _move(value, device: torch.device):
+    if isinstance(value, torch.Tensor):
+        return value.to(device)
+    if isinstance(value, (tuple, list)):
+        return type(value)(_move(item, device) for item in value)
+    if isinstance(value, dict):
+        return {key: _move(item, device) for key, item in value.items()}
+    return value
+
+
+def _nbytes(module: torch.nn.Module) -> int:
+    return sum(p.numel() * p.element_size() for p in module.parameters())
+
+
+def place(model, device: torch.device, budget: int) -> int:
+    """Move ``model`` to ``device`` within ``budget`` bytes; blocks past it stay on the CPU and run there.
+
+    Hooks carry the activations into each CPU block and its output back to ``device``. Returns the number of
+    blocks left on the CPU. A model without a recognisable block list moves to ``device`` whole.
+    """
+    found = _decoder_layers(model)
+    if found is None:
+        model.to(device)
+        return 0
+    decoder, name = found
+    blocks = list(getattr(decoder, name))
+    in_blocks = {id(p) for block in blocks for p in block.parameters()}
+    budget -= sum(p.numel() * p.element_size() for p in model.parameters() if id(p) not in in_blocks)
+    inner = {id(m) for block in blocks for m in block.modules()}
+    for module in model.modules():  # everything outside the blocks goes to the GPU now; blocks follow below
+        if id(module) in inner:
+            continue
+        for key, param in module.named_parameters(recurse=False):
+            param.data = param.data.to(device)
+        for key, buffer in module.named_buffers(recurse=False):
+            if buffer is not None:
+                module._buffers[key] = buffer.to(device)
+    on_cpu = 0
+    for block in blocks:
+        size = _nbytes(block)
+        if on_cpu == 0 and size <= budget:
+            block.to(device)
+            budget -= size
+            continue
+        on_cpu += 1
+        block.register_forward_pre_hook(lambda _m, args, kwargs: (_move(args, CPU), _move(kwargs, CPU)), with_kwargs=True)
+        block.register_forward_hook(lambda _m, _args, output: _move(output, device))
+    return on_cpu
+
 
 class TransformersFeatures:
-    def __init__(self, source: str, precision: str, device: torch.device) -> None:
-        from transformers import AutoConfig, AutoModel, AutoModelForImageTextToText, AutoTokenizer
+    def __init__(self, source: str, precision: str, device: torch.device, layer_indices=None) -> None:
+        from transformers import AutoConfig, AutoModel, AutoModelForImageTextToText
 
         if precision not in ("bf16", "fp16", "fp32", "none", ""):
             raise RuntimeError("Transformers calibration supports bf16, fp16 or fp32; select native for native int8.")
         self.device = device
         config = AutoConfig.from_pretrained(source, trust_remote_code=False)
         factory = AutoModelForImageTextToText if getattr(config, "vision_config", None) is not None else AutoModel
-        self.tokenizer = AutoTokenizer.from_pretrained(source, trust_remote_code=False, use_fast=True)
-        if not self.tokenizer.is_fast:
-            raise RuntimeError("Plato's Key requires a fast tokenizer with character offsets.")
+        self.tokenizer = _fast_tokenizer(source)
         dtype = {"bf16": torch.bfloat16, "fp16": torch.float16}.get(precision, torch.float32) if device.type == "cuda" else torch.float32
-        self.model = factory.from_pretrained(source, trust_remote_code=False, dtype=dtype).to(device).eval().requires_grad_(False)
+        model = factory.from_pretrained(source, trust_remote_code=False, dtype=dtype)  # loads into CPU RAM
+        keep_layers(model, list(layer_indices or []))
+        self.cpu_blocks = 0
+        if device.type == "cuda":
+            free, _ = torch.cuda.mem_get_info(device)
+            self.cpu_blocks = place(model, device, int(free) - (4 << 30))  # leave room for activations
+        else:
+            model = model.to(device)
+        self.model = model.eval().requires_grad_(False)
 
     def tokenize(self, text: str, max_length: int):
         encoded = self.tokenizer(text, truncation=True, max_length=max_length, return_offsets_mapping=True)

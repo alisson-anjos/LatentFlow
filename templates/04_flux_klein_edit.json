@@ -148,6 +148,19 @@
         "track_grad_norm": true,
         "log_backend": "local_ui"
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {
+        "x": 530,
+        "y": 946
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/flux_klein_edit",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
     }
   ],
   "edges": [
@@ -174,14 +187,14 @@
     },
     {
       "id": "f4",
-      "source": "te_fk",
+      "source": "latent_cache",
       "sourceHandle": "conditioning",
       "target": "dit_fk",
       "targetHandle": "conditioning"
     },
     {
       "id": "f5",
-      "source": "vae_fk",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "dit_fk",
       "targetHandle": "latent"
@@ -202,7 +215,7 @@
     },
     {
       "id": "f8",
-      "source": "vae_fk",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "loss_fk",
       "targetHandle": "target_latent"
@@ -234,6 +247,20 @@
       "sourceHandle": "metrics",
       "target": "met_fk",
       "targetHandle": "metrics"
+    },
+    {
+      "id": "cache_in_latent",
+      "source": "vae_fk",
+      "sourceHandle": "latent",
+      "target": "latent_cache",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "cache_in_cond",
+      "source": "te_fk",
+      "sourceHandle": "conditioning",
+      "target": "latent_cache",
+      "targetHandle": "conditioning"
     }
   ]
 }

@@ -137,6 +137,19 @@
         "sample_every": 15,
         "output_dir": "./workspace/runs/h3_video_ref2va"
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {
+        "x": 550,
+        "y": 666
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/h3_video_ref2va_guide_lora",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
     }
   ],
   "edges": [
@@ -163,14 +176,14 @@
     },
     {
       "id": "e4",
-      "source": "te_h3v",
+      "source": "latent_cache",
       "sourceHandle": "conditioning",
       "target": "dit_h3v",
       "targetHandle": "conditioning"
     },
     {
       "id": "e5",
-      "source": "vae_h3v",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "dit_h3v",
       "targetHandle": "latent"
@@ -191,7 +204,7 @@
     },
     {
       "id": "e8",
-      "source": "vae_h3v",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "loss_h3v",
       "targetHandle": "target_latent"
@@ -216,6 +229,20 @@
       "sourceHandle": "optimizer",
       "target": "tr_h3v",
       "targetHandle": "optimizer"
+    },
+    {
+      "id": "cache_in_latent",
+      "source": "vae_h3v",
+      "sourceHandle": "latent",
+      "target": "latent_cache",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "cache_in_cond",
+      "source": "te_h3v",
+      "sourceHandle": "conditioning",
+      "target": "latent_cache",
+      "targetHandle": "conditioning"
     }
   ],
   "badge": "Ref2VA · Multi-Ref",

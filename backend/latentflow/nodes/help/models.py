@@ -107,7 +107,8 @@ HELP = {
     },
     "platos_key": {
         "options": {
-            "feature_backend": {"native": "LatentFlow's own PyTorch Qwen3 / Qwen3-VL encoders.",
+            "feature_backend": {"auto": "Native for Qwen3 / Qwen3-VL, Transformers for any other model, chosen per encoder.",
+                                "native": "LatentFlow's own PyTorch Qwen3 / Qwen3-VL encoders.",
                                 "transformers": "Any model transformers can run (optional dependency, inference only)."},
             "export_variant": {
                 "linear": "A single linear map (ridge or Procrustes): no training, tiny file.",
@@ -162,17 +163,29 @@ HELP = {
     "lora_resize": {"params": {"rank": "Fixed rank, or the largest allowed for the automatic methods."},
                     "options": {"method": _RANKS}},
     "lora_merge": {"params": {"strength": "Multiplier of the LoRA when written into the model (1: as trained)."}},
-    "model_file": {"params": {"path": "Select a .safetensors file with the folder icon, or enter its server path. ComfyUI files are supported."}},
+    "model_file": {"params": {"path": "A .safetensors file (pick it with the folder icon), a folder holding a sharded model "
+                                       "(model-00001-of-0000N.safetensors with its index), or a Hugging Face repository id such as "
+                                       "Qwen/Qwen4-35B-A3B, downloaded to the Hugging Face cache. ComfyUI files are supported."}},
     "model_quantize": {
-        "options": {"format": {
+        "options": {"target": {
+            "ComfyUI / LatentFlow": "ComfyUI's quantized layout (comfy_quant markers), also read by LatentFlow's native models. "
+                                    "Mixture-of-experts banks load in ComfyUI's MoEExperts.",
+            "Hugging Face (compressed-tensors)": "The compressed-tensors layout loaded by transformers (with the "
+                                                 "compressed-tensors package) and vLLM: needs a model folder or repository "
+                                                 "with config.json, quantizes linear layers only (int8, fp8 or nvfp4; no "
+                                                 "ConvRot) and records the scheme in config.json.",
+        }, "format": {
             "int8 ConvRot (ComfyUI)": "int8 with a rotation that spreads outliers: about half the size, very close to bf16.",
             "int8 (ComfyUI)": "Plain per-channel int8.",
+            "nvfp4 (ComfyUI)": "4 bit floats in blocks of 16 with fp8 block scales and one tensor scale: about a quarter of "
+                               "bf16, less exact than int8. Fast on Blackwell GPUs in ComfyUI; LatentFlow expands it on any GPU.",
             "fp8 e4m3": "8 bit float.",
             "bf16": "16 bit brain float.",
             "fp16": "16 bit half precision.",
         }},
     },
-    "model_save": {"params": {"output_path": "Where the converted file is written.",
+    "model_save": {"params": {"output_path": "Where the converted file is written. A sharded model is written to a folder "
+                                             "of this name (a .safetensors ending is dropped), with its index and configuration.",
                               "overwrite": "Replace a file of the same name."}},
 }
 

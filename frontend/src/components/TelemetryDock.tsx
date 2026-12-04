@@ -28,6 +28,10 @@ import type { LogEntry, NodeMetricSnapshot, SamplePreview, StepMetric, StepSampl
 
 interface TelemetryDockProps {
   open: boolean;
+  /** Phone layout: the dock takes the whole screen below the top bar and cannot collapse. */
+  fill?: boolean;
+  /** Phone layout: the summary strip shows step, ETA and loss on their own row above the actions. */
+  stacked?: boolean;
   onToggle: () => void;
   isRunning: boolean;
   backendEngine: string;
@@ -696,7 +700,9 @@ function BlockActivityHeatmap({
 }
 
 export function TelemetryDock({
-  open,
+  open: openProp,
+  fill = false,
+  stacked = false,
   onToggle,
   isRunning,
   backendEngine,
@@ -712,6 +718,7 @@ export function TelemetryDock({
   nodeLabels = {},
 }: TelemetryDockProps) {
   const { t } = useI18n();
+  const open = openProp || fill;
   const [outputView, setOutputView] = useState<'samples' | 'selected' | 'all_nodes'>('samples');
   const selectedSnap = selectedNodeId ? perNodeMetrics[selectedNodeId] : undefined;
   const nodeOutputEntries = useMemo(() => Object.entries(perNodeMetrics), [perNodeMetrics]);
@@ -1148,7 +1155,7 @@ export function TelemetryDock({
   const renderControls = (compact: boolean) => (
     <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
       {/* Metric Selector Pills */}
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
+      <div className="flex min-w-0 max-md:w-full flex-wrap max-md:flex-nowrap max-md:overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-1">
         {availableSeries.map((k) => {
           const m = METRIC_META[k];
           const active = series === k;
@@ -1264,14 +1271,14 @@ export function TelemetryDock({
 
   return (
     <>
-      <div className="shrink-0 bg-[#0d111a]/95 border-t border-slate-800/80 backdrop-blur-md">
+      <div className={`${fill ? 'flex-1 min-h-0 flex flex-col' : 'shrink-0'} bg-[#0d111a]/95 border-t border-slate-800/80 backdrop-blur-md`}>
         {/* Summary Strip */}
         <div
-          onClick={onToggle}
-          className="h-10 px-3 sm:px-4 flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-900/60 transition-colors min-w-0"
+          onClick={fill ? undefined : onToggle}
+          className={`${stacked ? 'flex-wrap py-1.5 gap-y-1.5' : 'h-10'} ${fill ? '' : 'cursor-pointer hover:bg-slate-900/60'} px-3 sm:px-4 flex items-center justify-between gap-2 transition-colors min-w-0`}
         >
-          <div className="flex items-center gap-3 text-xs min-w-0 overflow-hidden">
-            <div className="flex items-center gap-2 font-semibold text-slate-200 whitespace-nowrap shrink-0">
+          <div className={`flex items-center gap-3 text-xs min-w-0 overflow-hidden ${stacked ? 'w-full' : ''}`}>
+            <div className={`${stacked && (latest || phaseProgress) ? 'hidden' : 'flex'} items-center gap-2 font-semibold text-slate-200 whitespace-nowrap shrink-0`}>
               <Activity className={`w-3.5 h-3.5 ${isRunning ? 'text-emerald-400 animate-pulse' : 'text-slate-500'}`} />
               <span>{t('telemetry.title')}</span>
             </div>
@@ -1288,7 +1295,7 @@ export function TelemetryDock({
                 )}
               </div>
             ) : latest ? (
-              <div className="flex items-center gap-3 font-mono text-[11px] text-slate-300 whitespace-nowrap overflow-hidden">
+              <div className={`flex items-center gap-3 font-mono text-[11px] text-slate-300 whitespace-nowrap overflow-hidden ${stacked ? 'flex-wrap gap-y-1' : ''}`}>
                 <span>
                   Step <strong className="text-white">{latest.step}/{latest.max_steps}</strong> ({progress}%)
                 </span>
@@ -1332,7 +1339,7 @@ export function TelemetryDock({
             )}
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 relative shrink-0">
+          <div className={`flex items-center gap-2 sm:gap-3 relative ${stacked ? 'w-full min-w-0' : 'shrink-0'}`}>
             {activeRunId && (
               <div className="relative">
                 <button type="button" title={t('samples.ignored_list')} aria-label={t('samples.ignored_list')}
@@ -1417,21 +1424,21 @@ export function TelemetryDock({
             </button>
 
             {phaseProgress ? (
-              <div className="w-36 h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div className={`${stacked ? 'flex-1 min-w-8' : 'w-36'} h-2 rounded-full bg-slate-800 overflow-hidden`}>
                 <div
                   className="h-full bg-gradient-to-r from-sky-500 via-cyan-400 to-indigo-400 transition-all duration-300"
                   style={{ width: `${Math.max(4, Math.min(100, phaseProgress.percent))}%` }}
                 />
               </div>
             ) : latest && (
-              <div className="w-28 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div className={`${stacked ? 'flex-1 min-w-8' : 'w-28'} h-1.5 rounded-full bg-slate-800 overflow-hidden`}>
                 <div
                   className="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-200"
                   style={{ width: `${progress}%` }}
                 />
               </div>
             )}
-            {open ? (
+            {fill ? null : open ? (
               <ChevronDown className="w-4 h-4 text-slate-400" />
             ) : (
               <ChevronUp className="w-4 h-4 text-slate-400" />
@@ -1441,8 +1448,8 @@ export function TelemetryDock({
 
         {/* Expanded Live Panel: Tabbed on <lg screens, 3-Column on >=lg */}
         {open && (
-          <div className="border-t border-slate-800/60 flex flex-col">
-            <div className="flex lg:hidden flex-wrap items-center gap-1 px-3 pt-2">
+          <div className={`border-t border-slate-800/60 flex flex-col ${fill ? 'flex-1 min-h-0' : ''}`}>
+            <div className="flex lg:hidden flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden items-center gap-1 px-3 pt-2">
               {(
                 [
                   { id: 'charts', label: t('telemetry.charts') },
@@ -1465,7 +1472,7 @@ export function TelemetryDock({
               ))}
             </div>
 
-          <div className="h-[280px] sm:h-56 px-3 sm:px-4 pb-3 pt-1.5 grid grid-cols-1 lg:grid-cols-12 gap-3">
+          <div className={`${fill ? 'flex-1 min-h-0 grid-rows-[minmax(0,1fr)]' : 'h-[280px] sm:h-56'} px-3 sm:px-4 pb-3 pt-1.5 grid grid-cols-1 lg:grid-cols-12 gap-3`}>
             {/* TensorBoard-style Interactive Telemetry Chart */}
             <div className={`${mobileDockTab === 'charts' ? 'flex' : 'hidden'} lg:flex lg:col-span-5 flex-col min-h-0`}>
               {renderControls(true)}

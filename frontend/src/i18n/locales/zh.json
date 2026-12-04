@@ -1,4 +1,13 @@
 {
+  "topbar.more": "更多操作",
+  "topbar.canvas": "画布",
+  "topbar.saved_workflows": "已保存的工作流",
+  "topbar.new_canvas": "新建画布",
+  "topbar.import_json": "导入 JSON",
+  "topbar.export_json": "导出 JSON",
+  "topbar.expand_all": "展开所有节点",
+  "topbar.collapse_all": "最小化所有节点",
+  "topbar.settings": "设置",
   "samples.ignored_modal_help": "查看已记录的目标及参考。恢复目标后，即可重新纳入训练。",
   "samples.ignored_refs_unavailable": "保存的历史中没有可用参考。",
   "samples.open_target": "打开目标和参考",

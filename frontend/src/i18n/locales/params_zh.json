@@ -432,5 +432,7 @@
   "Whole Picture Probability": "整图训练概率",
   "Feather Edge (px)": "边缘羽化 (px)",
   "Invert Mask": "反转遮罩",
-  "Normalize by Mask Area": "按遮罩面积归一化"
+  "Normalize by Mask Area": "按遮罩面积归一化",
+  "Model Path, Folder or HF Repo": "模型路径、文件夹或 HF 仓库",
+  "Target": "目标"
 }

@@ -147,6 +147,19 @@
         "negative_prompt": "",
         "sample_every_n_steps": 100
       }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {
+        "x": 580,
+        "y": 666
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/flux2_klein_4b_real_lora",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
     }
   ],
   "edges": [
@@ -166,14 +179,14 @@
     },
     {
       "id": "m3",
-      "source": "te_min",
+      "source": "latent_cache",
       "sourceHandle": "conditioning",
       "target": "dit_min",
       "targetHandle": "conditioning"
     },
     {
       "id": "m4",
-      "source": "vae_min",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "dit_min",
       "targetHandle": "latent"
@@ -194,7 +207,7 @@
     },
     {
       "id": "m7",
-      "source": "vae_min",
+      "source": "latent_cache",
       "sourceHandle": "latent",
       "target": "loss_min",
       "targetHandle": "target_latent"
@@ -226,6 +239,20 @@
       "sourceHandle": "model",
       "target": "sampler",
       "targetHandle": "model"
+    },
+    {
+      "id": "cache_in_latent",
+      "source": "vae_min",
+      "sourceHandle": "latent",
+      "target": "latent_cache",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "cache_in_cond",
+      "source": "te_min",
+      "sourceHandle": "conditioning",
+      "target": "latent_cache",
+      "targetHandle": "conditioning"
     }
   ]
 }
