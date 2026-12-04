@@ -190,16 +190,6 @@ async def dit_model(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionConte
     return NodeResult(values=values, label="Backbone", value=summary, details={"kind": "tensor", "shape": summary})
 
 
-def _sampling_requests(params: dict[str, Any]) -> list[tuple[str, list[str]]]:
-    samples = params.get("validation_samples")
-    if isinstance(samples, list) and samples:
-        return [(str(sample["prompt"]).strip(), sample.get("refs") or []) for sample in samples
-                if isinstance(sample, dict) and str(sample.get("prompt") or "").strip()]
-    rows = str(params.get("control_input_paths", "")).splitlines()
-    return [(prompt.strip(), [path.strip() for path in rows[index].split("|") if path.strip()] if index < len(rows) else [])
-            for index, prompt in enumerate(str(params.get("test_prompts", "")).splitlines()) if prompt.strip()]
-
-
 @executor("sample_generator")
 async def sample_generator(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
     """Generate with the connected backbone, optionally using an exported LoRA."""
@@ -211,7 +201,9 @@ async def sample_generator(node: GraphNode, inputs: dict[str, Any], ctx: Executi
     if dit is None or dit.type != "dit_model":
         raise RuntimeError("Validation Sampler: connect Model from a Generative Backbone.")
     params = node.params
-    requests = _sampling_requests(params)
+    from latentflow.core.sampling import sampling_requests
+
+    requests = sampling_requests(params)
     if not requests:
         raise RuntimeError("Validation Sampler: add a sample prompt.")
     size = str(params.get("sample_resolution", "1024x1024"))

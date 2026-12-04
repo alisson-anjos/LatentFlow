@@ -1,4 +1,5 @@
 {
+  "issue.sampler_reference_missing": "Validation Sampler: reference {path} was not found. Select the file again in Validation Samples.",
   "sampler.inference_vae_required": "Connect a Model File with a compatible VAE to VAE Weights before sampling with a local Backbone checkpoint.",
   "issue.inference_vae_required": "Connect a Model File with a compatible VAE to VAE Weights before sampling with a local Backbone checkpoint.",
   "issue.inference_vae_file_type": "Select a VAE .safetensors file in the Model File connected to VAE Weights.",

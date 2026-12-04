@@ -665,6 +665,8 @@ class TrainingManager:
                 await self._finish_stopped(session)
                 return
             session.status = "error"
+            session.logs.append({"type": "log", "tab_id": session.tab_id, "run_id": session.run_id,
+                                 "level": "error", "message": str(exc)})
             traceback.clear_frames(exc.__traceback__)  # the failed frames still hold the models
             last_per_node = session.metrics[-1].get("per_node") if session.metrics else None
             db_finish_run(

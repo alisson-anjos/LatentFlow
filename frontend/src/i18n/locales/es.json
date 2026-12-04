@@ -1,4 +1,5 @@
 {
+  "issue.sampler_reference_missing": "Muestreador de validación: no se encontró la referencia {path}. Vuelve a seleccionar el archivo en Muestras de validación.",
   "sampler.inference_vae_required": "Conecta un Model File con un VAE compatible a Pesos del VAE antes de generar con un checkpoint local.",
   "issue.inference_vae_required": "Conecta un Model File con un VAE compatible a Pesos del VAE antes de generar con un checkpoint local.",
   "issue.inference_vae_file_type": "Selecciona un archivo .safetensors de VAE en el Model File conectado a Pesos del VAE.",

@@ -1,4 +1,5 @@
 {
+  "issue.sampler_reference_missing": "Сэмплер валидации: файл референса {path} не найден. Выберите его заново в образцах валидации.",
   "sampler.inference_vae_required": "Для локального checkpoint подключите Model File с совместимым VAE ко входу веса VAE.",
   "issue.inference_vae_required": "Для локального checkpoint подключите Model File с совместимым VAE ко входу веса VAE.",
   "issue.inference_vae_file_type": "Выберите файл VAE .safetensors в узле Model File, подключённом ко входу веса VAE.",

@@ -2146,7 +2146,16 @@ function StudioCanvas() {
       appendLog('info', `Enqueued "${payload.name}" into chained execution queue.`);
     } else {
       const err = await res.json();
-      setBanner({ kind: 'error', text: err.detail?.message || String(err.detail || 'Queue failed') });
+      const detail = err.detail;
+      const issues: ValidationIssue[] = Array.isArray(detail?.issues) ? detail.issues : [];
+      const errors = issues.filter((issue) => issue.level === 'error');
+      if (issues.length) applyValidationIssues(issues);
+      const message = errors.length ? issueText(errors[0], t) : detail?.message || String(detail || 'Queue failed');
+      setBanner({ kind: 'error', text: message });
+      for (const error of errors) appendLog('error', issueText(error, t), payload.tab_id);
+      if (!errors.length) appendLog('error', message, payload.tab_id);
+      const nodeId = errors.find((issue) => issue.node_id)?.node_id;
+      if (nodeId) focusNode(nodeId);
     }
   };
 

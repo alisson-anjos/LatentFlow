@@ -1,4 +1,5 @@
 {
+  "issue.sampler_reference_missing": "验证采样器：找不到参考文件 {path}。请在验证样本中重新选择该文件。",
   "sampler.inference_vae_required": "使用本地 Backbone 检查点生成前，请将含有兼容 VAE 的 Model File 连接到 VAE 权重。",
   "issue.inference_vae_required": "使用本地 Backbone 检查点生成前，请将含有兼容 VAE 的 Model File 连接到 VAE 权重。",
   "issue.inference_vae_file_type": "请在连接到 VAE 权重的 Model File 中选择 VAE .safetensors 文件。",

@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from latentflow.core.node_validator import IMAGE_EXTS, VIDEO_EXTS, _resolve_local_path
+from latentflow.core.sampling import sampling_requests
 from latentflow.core.types import GraphNode, ValidationIssue
 from latentflow.engine.calibration_prompts import has_local_prompt_source
 
@@ -23,6 +24,7 @@ MESSAGES = {
                    "or switch the source back to the automatic download.",
     "model_missing": "{node}: the model file {path} does not exist. Correct the path (the File Manager shows your files) "
                      "or switch the source back to the automatic download.",
+    "sampler_reference_missing": "Validation Sampler: reference {path} was not found. Select the file again in Validation Samples.",
     "media_unset": "{node}: choose or upload a file in this node.",
     "media_missing": "{node}: the file {path} does not exist. Upload it again or correct the path.",
 }
@@ -77,6 +79,10 @@ def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
             found.append(_file(node, "local_model_path", "Generative Backbone", "model_unset", "model_missing", folders_allowed=True))
         elif node.type == "model_file":
             found.append(_file(node, "path", "Model File", "model_unset", "model_missing"))
+        elif node.type == "sample_generator":
+            for path in dict.fromkeys(path for _, refs in sampling_requests(node.params) for path in refs):
+                if not _resolve_local_path(path).is_file():
+                    found.append(_issue(node, "sampler_reference_missing", path=path))
         elif node.type == "load_image":
             found.append(_file(node, "image_path", "Load Image", "media_unset", "media_missing"))
         elif node.type == "load_video":

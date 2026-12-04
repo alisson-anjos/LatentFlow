@@ -101,8 +101,9 @@ class TrainingRun:
 
     # --- preparation -----------------------------------------------------------------
     def _prompts(self) -> list[str]:
-        raw = str(self.config.sampler.get("test_prompts", "") or "")
-        return [p.strip() for p in raw.splitlines() if p.strip()][:4]
+        from latentflow.core.sampling import sampling_requests
+
+        return [prompt for prompt, _ in sampling_requests(self.config.sampler)[:4]]
 
     def _caption(self, item: Item) -> str:
         trigger, caption = self.config.trigger_word, item.caption
@@ -195,15 +196,23 @@ class TrainingRun:
                                   for i, (path, g) in enumerate(zip(item.guides, guides), 1)),
                 reference_shapes=tuple(str(list(r.shape)) for r in references)))
             report.report("caching", "Encoding latents and captions", 100.0 * index / len(items), f"{index}/{len(items)}")
-        # validation edits: the node's control images, otherwise the guides of the first training pair
-        pictures = first_guides
-        paths = [p.strip() for p in str(self.config.sampler.get("control_input_paths", "") or "").splitlines() if p.strip()]
-        if first_guides and paths:
-            resolve = self._context(self.plan).resolve_path
-            pictures = [Image.open(resolve(p)).convert("RGB").resize(items[0].bucket) for p in paths]
-        self.sample_references = [self._picture(g) for g in pictures]
-        conditioning = [self._prompt(p, pictures) for p in prompts]
-        negative = self._prompt(str(self.config.sampler.get("negative_prompt", "") or ""), pictures) if prompts else None
+        from latentflow.core.sampling import sampling_requests
+
+        self.sample_references = []
+        conditioning, negative = [], []
+        for prompt, paths in sampling_requests(self.config.sampler)[:len(prompts)]:
+            pictures = first_guides
+            if paths and self.backend.supports_references and not self.backend.owns_samples:
+                pictures = []
+                for path in paths:
+                    try:
+                        with Image.open(self._file(path)) as reference:
+                            pictures.append(reference.convert("RGB").resize(items[0].bucket))
+                    except OSError as exc:
+                        raise RuntimeError(f"Validation Sampler: cannot open reference '{path}': {exc}") from exc
+            self.sample_references.append([self._picture(picture) for picture in pictures])
+            conditioning.append(self._prompt(prompt, pictures))
+            negative.append(self._prompt(str(self.config.sampler.get("negative_prompt") or ""), pictures))
         if decodes:  # samples, previews and image space losses read the autoencoder during training
             self.encoders.vae()
         self.backend.release_text_encoder()
@@ -246,9 +255,9 @@ class TrainingRun:
         for number, (prompt, cond) in enumerate(zip(prompts, conditioning)):
             seed = int(cfg.get("seed", 42)) + (0 if cfg.get("fixed_seed", True) else step)
             image = await in_thread(
-                generate_sample, cond, negative, width, height,
+                generate_sample, cond, negative[number], width, height,
                 int(cfg.get("inference_steps", 28)), float(cfg.get("cfg_scale", 4.0)), seed,
-                *([self.sample_references] if self.sample_references else []))
+                *([self.sample_references[number]] if self.sample_references[number] else []))
             folder = self.config.output_dir / "samples"
             folder.mkdir(parents=True, exist_ok=True)
             image.save(folder / f"step{step:06d}_{number}.png")
