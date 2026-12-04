@@ -24,6 +24,12 @@
 
 ---
 
+## Showcase
+
+[![LatentFlow workflow showcase](docs_site/showcase/poster.jpg)](https://alisson-anjos.github.io/LatentFlow/showcase/)
+
+[▶ Watch the LatentFlow showcase](https://alisson-anjos.github.io/LatentFlow/showcase/) · 1:34
+
 ## Multi-GPU Training (Native Pure PyTorch)
 
 LatentFlow provides **two native, single-process PyTorch multi-GPU modes** configurable directly on the **Trainer Engine** node (`Multi-GPU Strategy` + `GPU Count`) — supporting **all 6 native diffusion model families**:
