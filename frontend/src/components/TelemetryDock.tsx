@@ -1,6 +1,9 @@
+import { IgnoredTargetsModal } from './IgnoredTargetsModal';
+import { SampleLossChart, type SampleLossPoint } from './SampleLossChart';
 import { trainingNotice } from '../lib/trainingNotice';
 import {
   Activity,
+  ListFilter,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -21,7 +24,7 @@ import { ArtifactMedia } from './ArtifactMedia';
 import { StepSamples } from './StepSamples';
 import { ErrorFix } from './ErrorFix';
 import PreviewGallery, { type GalleryEntry } from './PreviewGallery';
-import type { LogEntry, NodeMetricSnapshot, SamplePreview, StepMetric } from '../types/graph';
+import type { LogEntry, NodeMetricSnapshot, SamplePreview, StepMetric, StepSampleRef } from '../types/graph';
 
 interface TelemetryDockProps {
   open: boolean;
@@ -87,11 +90,9 @@ function getMetricValue(m: StepMetric, key: MetricSeriesKey): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
-interface StepArtifact {
-  name: string;
-  path: string;
+interface StepArtifact extends StepSampleRef {
   step: number;
-  caption?: string;
+  batch: StepSampleRef[];
 }
 
 const LEGACY_X0_LABEL = 'predicted x0 of the last training sample';
@@ -109,8 +110,6 @@ interface InteractiveChartProps {
   zoomRange: [number, number] | null;
   onZoomChange: (range: [number, number] | null) => void;
   onOpenSample: (sample: StepArtifact) => void;
-  excludedTargets?: Record<string, number>;
-  onToggleExclusion?: (sample: Pick<StepArtifact, "path" | "step">) => void;
   height?: number;
 }
 
@@ -125,8 +124,6 @@ function InteractiveMetricChart({
   zoomRange,
   onZoomChange,
   onOpenSample,
-  excludedTargets,
-  onToggleExclusion,
   height = 96,
 }: InteractiveChartProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -280,8 +277,9 @@ function InteractiveMetricChart({
           ref={svgRef}
           viewBox={`0 0 ${w} ${h}`}
           preserveAspectRatio="none"
-          className="w-full flex-1 min-h-0 cursor-crosshair"
+          className="w-full flex-1 min-h-12 cursor-crosshair"
           onMouseDown={(e) => {
+            if (e.button !== 0) return;
             const f = getFrac(e.clientX);
             setDragStartFrac(f);
             setDragCurrFrac(f);
@@ -427,8 +425,8 @@ function InteractiveMetricChart({
 
       {/* Interactive Inspector Bar (Hover or Pinned Step Details + Sample Link) */}
       {shownPt && (
-        <div className="lf-step-bar mt-1 h-11 shrink-0 px-2 rounded-lg bg-slate-900/95 border border-slate-700/80 flex items-center justify-between gap-x-3 overflow-x-auto overflow-y-hidden text-[10px] font-mono">
-          <div className="flex items-center gap-x-2.5 whitespace-nowrap shrink-0 text-slate-300">
+        <div className="lf-step-bar mt-1 min-h-9 shrink-0 px-2 py-1 rounded-lg bg-slate-900/95 border border-slate-700/80 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-mono">
+          <div className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 text-slate-300">
             <span className="text-white font-semibold">
               #{shownPt.m.step} {pinnedIdx !== null ? '📌' : ''}
             </span>
@@ -463,9 +461,7 @@ function InteractiveMetricChart({
             )}
           </div>
 
-          <StepSamples metric={shownPt.m} onOpen={(sample, step) => onOpenSample({ ...sample, step })}
-            isExcluded={(path) => path in (excludedTargets || {})}
-            onExclusionChange={onToggleExclusion ? (sample, step) => onToggleExclusion({ path: sample.path, step }) : undefined} />
+          <StepSamples metric={shownPt.m} onOpen={(sample, step, batch) => onOpenSample({ ...sample, step, batch })} />
         </div>
       )}
     </div>
@@ -765,8 +761,6 @@ export function TelemetryDock({
     kind?: string;
     image_url: string | null;
     media_url?: string | null;
-    source_url: string | null;
-    source_name: string | null;
   } | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedDiag, setCopiedDiag] = useState<'none' | 'logs' | 'report'>('none');
@@ -825,6 +819,43 @@ export function TelemetryDock({
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
+
+  const [ignoredOpen, setIgnoredOpen] = useState(false);
+  const [sampleHistory, setSampleHistory] = useState<{ runId: string; path: string; points: SampleLossPoint[]; runLoss: { step: number; loss: number }[] } | null>(null);
+  const samplePath = sampleLightbox?.path;
+  const pointsForSample = (rows: Pick<StepMetric, 'step' | 'loss' | 'sample_path' | 'step_samples'>[], path: string) =>
+    rows.flatMap((row) => {
+      if (!Number.isFinite(row.loss)) return [];
+      const targets = row.step_samples?.length ? row.step_samples.map((item) => item.path) : [row.sample_path];
+      return targets.includes(path) ? [{ step: row.step, loss: row.loss, shared: targets.length > 1 }] : [];
+    });
+
+  useEffect(() => {
+    if (!activeRunId || !samplePath) return;
+    const controller = new AbortController();
+    fetch(`/api/runs/${encodeURIComponent(activeRunId)}`, { signal: controller.signal })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((run) => {
+        if (controller.signal.aborted) return;
+        const rows: StepMetric[] = run?.metrics || [];
+        setSampleHistory({ runId: activeRunId, path: samplePath, points: pointsForSample(rows, samplePath),
+          runLoss: rows.map(({ step, loss }) => ({ step, loss })) });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSampleHistory({ runId: activeRunId, path: samplePath, points: [], runLoss: [] });
+      });
+    return () => controller.abort();
+  }, [activeRunId, samplePath]);
+
+  const historical = sampleHistory?.runId === activeRunId && sampleHistory?.path === samplePath ? sampleHistory : null;
+  const samplePoints = samplePath ? Array.from(new Map([
+    ...(historical?.points || []), ...pointsForSample(metrics, samplePath),
+  ].map((point) => [point.step, point])).values()).sort((a, b) => a.step - b.step) : [];
+
+  const runLoss = samplePath ? [...new Map([...(historical?.runLoss || []), ...metrics]
+    .filter((point) => Number.isFinite(point.loss)).map((point) => [point.step, point.loss])).values()] : [];
+  const runMean = runLoss.length ? runLoss.reduce((total, loss) => total + loss, 0) / runLoss.length : null;
+  const highLoss = runLoss.length >= 10 ? runLoss.sort((a, b) => a - b)[Math.ceil(runLoss.length * 0.9) - 1] : null;
 
   const [sampleAction, setSampleAction] = useState('');
   const [excludedTargets, setExcludedTargets] = useState<Record<string, number>>({});
@@ -1117,7 +1148,7 @@ export function TelemetryDock({
   const renderControls = (compact: boolean) => (
     <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
       {/* Metric Selector Pills */}
-      <div className="flex items-center gap-1 overflow-x-auto">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
         {availableSeries.map((k) => {
           const m = METRIC_META[k];
           const active = series === k;
@@ -1140,7 +1171,7 @@ export function TelemetryDock({
       </div>
 
       {/* TensorBoard Controls: Smoothing, X-Axis, Log, Raw, Outliers, Reset Zoom, Expand */}
-      <div className="flex items-center gap-1.5 text-[9.5px] font-mono text-slate-400">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[9.5px] font-mono text-slate-400">
         {series !== 'blocks' && series !== 'align' && (
           <>
             <label className="flex items-center gap-1" title="EMA Smoothing (TensorBoard style)">
@@ -1302,6 +1333,20 @@ export function TelemetryDock({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 relative shrink-0">
+            {activeRunId && (
+              <div className="relative">
+                <button type="button" title={t('samples.ignored_list')} aria-label={t('samples.ignored_list')}
+                  aria-haspopup="dialog" aria-expanded={ignoredOpen} onClick={(event) => {
+                    event.stopPropagation();
+                    setIgnoredOpen((open) => !open);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[10.5px] text-slate-200 hover:bg-slate-800">
+                  <ListFilter className="h-3 w-3 text-amber-300" />
+                  <span className="hidden xl:inline">{t('samples.ignored_list')}</span>
+                  <span>{Object.keys(excludedTargets).length}</span>
+                </button>
+              </div>
+            )}
             <div className="relative">
               <button
                 type="button"
@@ -1320,13 +1365,6 @@ export function TelemetryDock({
                   onClick={(e) => e.stopPropagation()}
                   className="absolute right-0 bottom-8 w-44 rounded-xl bg-[#0e131f]/98 border border-slate-700/80 shadow-2xl p-1.5 z-50 space-y-0.5 text-[11px]"
                 >
-                  {Object.entries(excludedTargets).map(([path, step]) => (
-                    <button key={path} type="button" title={path}
-                      className="block w-full truncate px-2.5 py-1.5 text-left text-amber-300 hover:bg-slate-800"
-                      onClick={() => void changeExclusion({ path, step }, false)}>
-                      {t('telemetry.restore_target')} · {path.split(/[\\/]/).pop()}
-                    </button>
-                  ))}
                   <button type="button" onClick={() => void exportRun('html')}
                     className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 cursor-pointer">
                     {t('telemetry.export_report')}
@@ -1404,7 +1442,7 @@ export function TelemetryDock({
         {/* Expanded Live Panel: Tabbed on <lg screens, 3-Column on >=lg */}
         {open && (
           <div className="border-t border-slate-800/60 flex flex-col">
-            <div className="flex lg:hidden items-center gap-1 px-3 pt-2">
+            <div className="flex lg:hidden flex-wrap items-center gap-1 px-3 pt-2">
               {(
                 [
                   { id: 'charts', label: t('telemetry.charts') },
@@ -1427,7 +1465,7 @@ export function TelemetryDock({
               ))}
             </div>
 
-          <div className="h-56 px-3 sm:px-4 pb-3 pt-1.5 grid grid-cols-1 lg:grid-cols-12 gap-3">
+          <div className="h-[280px] sm:h-56 px-3 sm:px-4 pb-3 pt-1.5 grid grid-cols-1 lg:grid-cols-12 gap-3">
             {/* TensorBoard-style Interactive Telemetry Chart */}
             <div className={`${mobileDockTab === 'charts' ? 'flex' : 'hidden'} lg:flex lg:col-span-5 flex-col min-h-0`}>
               {renderControls(true)}
@@ -1448,8 +1486,6 @@ export function TelemetryDock({
                     zoomRange={zoomRange}
                     onZoomChange={setZoomRange}
                     onOpenSample={setSampleLightbox}
-                    excludedTargets={excludedTargets}
-                    onToggleExclusion={activeRunId ? (sample) => void changeExclusion(sample, !(sample.path in excludedTargets)) : undefined}
                   />
                 )}
               </div>
@@ -1880,17 +1916,17 @@ export function TelemetryDock({
       {expandedModal && (
         <div
           onClick={() => setExpandedModal(false)}
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-6"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-5xl h-[74vh] rounded-3xl bg-[#0b0f1a]/98 border border-slate-700/70 shadow-2xl flex flex-col overflow-hidden p-5"
+            className="w-full max-w-5xl h-[90dvh] sm:h-[74vh] rounded-2xl bg-[#0b0f1a]/98 border border-slate-700/70 shadow-2xl flex flex-col overflow-y-auto p-2 sm:p-5"
           >
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h3 className="text-sm font-bold text-white">Telemetry &amp; Loss Curve Explorer</h3>
                 <p className="text-xs text-slate-400">
-                  Drag to zoom · Scroll to zoom in/out · Click any step to pin &amp; inspect dataset sample
+                  {t('samples.chart_actions_hint')}
                 </p>
               </div>
               <button
@@ -1921,8 +1957,6 @@ export function TelemetryDock({
                   zoomRange={zoomRange}
                   onZoomChange={setZoomRange}
                   onOpenSample={setSampleLightbox}
-                    excludedTargets={excludedTargets}
-                    onToggleExclusion={activeRunId ? (sample) => void changeExclusion(sample, !(sample.path in excludedTargets)) : undefined}
                   height={260}
                 />
               )}
@@ -2097,35 +2131,34 @@ export function TelemetryDock({
         );
       })()}
 
+      {ignoredOpen && activeRunId && (
+        <IgnoredTargetsModal key={activeRunId} runId={activeRunId} exclusions={excludedTargets} metrics={metrics}
+          onRestore={(path, step) => changeExclusion({ path, step }, false)} onClose={() => setIgnoredOpen(false)} />
+      )}
+
       {/* Dataset Artifact Preview Lightbox (Lightweight <=768px WebP + Source/Target + Prompt) */}
       {sampleAction && <div role="alert" className="fixed bottom-4 right-4 z-[90] rounded bg-rose-950 p-3 text-rose-100">{sampleAction}<button className="ml-3" onClick={() => setSampleAction('')}>×</button></div>}
       {sampleLightbox && (
         <div
           onClick={() => setSampleLightbox(null)}
-          className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-md flex items-center justify-center p-6"
+          className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-w-4xl w-full h-[80vh] max-h-[780px] flex flex-col rounded-2xl bg-[#0e131f] border border-slate-700 shadow-2xl overflow-hidden"
+            role="dialog" aria-modal="true" aria-label={sampleLightbox.name}
+            className="max-w-4xl w-full h-[92dvh] sm:h-[86dvh] max-h-[840px] flex flex-col rounded-2xl bg-[#0e131f] border border-slate-700 shadow-2xl overflow-hidden"
           >
             <div className="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
-              <div className="text-xs font-mono text-slate-200 truncate flex items-center gap-2">
-                <span>Step #{sampleLightbox.step}</span>
+              <div className="min-w-0 text-xs font-mono text-slate-200 flex items-center gap-2">
+                <span className="shrink-0">#{sampleLightbox.step}</span>
                 <span>·</span>
-                <strong className="text-indigo-300">{sampleLightbox.name}</strong>
+                <strong className="truncate text-indigo-300">{sampleLightbox.name}</strong>
                 {artifactInfo && artifactInfo.width > 0 && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                  <span className="hidden md:inline shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
                     {artifactInfo.width}×{artifactInfo.height} · {artifactInfo.size_kb} KB (preview ≤768px WebP)
                   </span>
                 )}
               </div>
-              {activeRunId && (
-                <button type="button"
-                  className="text-xs text-amber-300 hover:text-amber-100"
-                  onClick={() => void changeExclusion(sampleLightbox, !(sampleLightbox.path in excludedTargets))}>
-                  {t(sampleLightbox.path in excludedTargets ? 'telemetry.restore_target' : 'telemetry.skip_target')}
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => setSampleLightbox(null)}
@@ -2134,31 +2167,45 @@ export function TelemetryDock({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="flex-1 min-h-0 p-4 flex flex-col gap-3 bg-slate-950 overflow-hidden">
-              <div className={`flex-1 min-h-0 grid gap-3 ${artifactInfo?.source_url ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
-                {artifactInfo?.source_url && (
-                  <div className="h-full min-h-0 flex flex-col items-center gap-1.5 bg-slate-900/70 p-2 rounded-xl border border-slate-800 overflow-hidden">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-sky-300 shrink-0">
-                      Source / Guide ({artifactInfo.source_name})
-                    </span>
-                    <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
-                      <img
-                        src={artifactInfo.source_url}
-                        alt={artifactInfo.source_name || 'source'}
-                        className="max-h-full max-w-full object-contain rounded-lg"
-                      />
-                    </div>
-                  </div>
-                )}
-                <div className="h-full min-h-0 flex flex-col items-center gap-1.5 bg-slate-900/70 p-2 rounded-xl border border-slate-800 overflow-hidden">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-300 shrink-0">
-                    Target ({sampleLightbox.name})
-                  </span>
-                  <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
-                    <ArtifactMedia info={artifactInfo} path={sampleLightbox.path} name={sampleLightbox.name} />
-                  </div>
-                </div>
+            <div className="flex-1 min-h-0 p-2 sm:p-4 flex flex-col gap-3 bg-slate-950 overflow-y-auto">
+              {sampleLightbox.batch.length > 1 && (
+                <label className="flex shrink-0 items-center gap-2 text-xs text-slate-300">
+                  {t('layout.target')}
+                  <select value={sampleLightbox.path} className="min-w-0 flex-1 truncate rounded border border-slate-700 bg-slate-900 p-1.5"
+                    onChange={(event) => {
+                      const next = sampleLightbox.batch.find((sample) => sample.path === event.target.value);
+                      if (next) setSampleLightbox({ ...next, step: sampleLightbox.step, batch: sampleLightbox.batch });
+                    }}>
+                    {sampleLightbox.batch.map((sample) => <option key={sample.path} value={sample.path}>{sample.name}</option>)}
+                  </select>
+                </label>
+              )}
+              <div className="grid flex-1 grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
+                {[sampleLightbox, ...(sampleLightbox.references || [])].map((item, index) => {
+                  const label = index ? t('node.preview_input', { number: index }) : t('layout.target');
+                  const path = encodeURIComponent(item.path);
+                  const info = index === 0 && artifactInfo?.filename === item.name ? artifactInfo : {
+                    kind: item.kind,
+                    media_url: `/api/dataset/media?path=${path}`,
+                    image_url: item.kind === 'video' ? `/api/dataset/image?path=${path}&max_size=768` : null,
+                    caption: item.kind === 'text' && index === 0 ? sampleLightbox.caption : undefined,
+                  };
+                  return (
+                    <figure key={`${index}:${item.path}`} className="flex min-w-0 flex-col gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-2">
+                      <figcaption className="truncate text-center text-xs text-slate-300" title={item.path}>
+                        <span className={index ? 'text-sky-300' : 'text-emerald-300'}>{label}</span>
+                        {' · '}{[item.folder, item.name].filter(Boolean).join('/')}
+                      </figcaption>
+                      <div className="flex min-h-10 flex-1 items-center justify-center overflow-hidden [&&_img]:max-h-[36vh] [&&_video]:max-h-[36vh]">
+                        <ArtifactMedia info={info} path={item.path} name={item.name} />
+                      </div>
+                    </figure>
+                  );
+                })}
               </div>
+
+              <SampleLossChart key={sampleLightbox.path} points={samplePoints} selectedStep={sampleLightbox.step}
+                loading={Boolean(activeRunId && !historical)} runMean={runMean} highLoss={highLoss} />
 
               {/* Prompt / Caption Box */}
               <div className="shrink-0 rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-1.5">
@@ -2193,6 +2240,14 @@ export function TelemetryDock({
               </div>
               <div className="text-[10px] font-mono text-slate-500 break-all">{sampleLightbox.path}</div>
             </div>
+            {activeRunId && (
+              <div className="flex shrink-0 justify-end border-t border-slate-800 px-3 py-2">
+                <button type="button" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200 hover:bg-amber-500/20"
+                  onClick={() => void changeExclusion(sampleLightbox, !(sampleLightbox.path in excludedTargets))}>
+                  {t(sampleLightbox.path in excludedTargets ? 'telemetry.restore_target' : 'telemetry.skip_target')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

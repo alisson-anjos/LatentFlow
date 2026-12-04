@@ -203,7 +203,20 @@ Change **Rank** in the LoRA node before resuming to resize a LoRA, DoRA, LoHa, L
 
 Open **Telemetry → Checkpoints** to download or delete individual files. Deletion requires confirmation and an idle engine with no queued runs. Deleting the latest weights means automatic resume can use an older remaining checkpoint. Deleting only the optimizer state leaves the weights available and causes the optimizer to start fresh.
 
-In the Telemetry chart, pin a step and use the target’s skip or restore button in the step toolbar or target preview. Exclusions are stored for the workflow tab and take effect before the next step is assembled. They do not delete the dataset files. Use **Export** for an HTML report, CSV or JSON. The assistant can review targets that appear during loss spikes, which are measured for the whole step and do not prove which target caused them.
+In the Telemetry chart, select a step and click its sample thumbnail to open the target and all
+references recorded for that step. Images are shown together, and video and audio have their own
+players. If a batch recorded multiple targets, switch between them in the same modal. The modal
+shows the target's loss on every recorded appearance, its minimum and maximum, and a dashed line
+for the run mean. Hover to inspect, click to pin, or use the arrow buttons to move between
+appearances. Values above the run's 90th percentile are marked when at least ten steps have been
+recorded. A high loss is a signal to review the step. Targets in the same step share its batch loss.
+
+Use **Skip target in training** in the sample modal. **Ignored targets** in the telemetry toolbar
+opens a searchable gallery. Each card shows the target and the references from the recorded
+step when they are available. Restore targets individually from this dialog. Exclusions are stored for the
+workflow tab and take effect before the next step is assembled. They do not delete the dataset
+files. Use **Export** for an HTML report, CSV or JSON. The assistant can also review targets that
+appear during loss spikes.
 
 Use **Latent & Embed Cache** with **Reuse Disk Cache** enabled to reuse encodings across runs. The console reports cache hits and misses after preparation.
 

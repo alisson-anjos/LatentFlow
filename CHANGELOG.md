@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Telemetry opens the target and all recorded references in one preview with media players, an interactive loss history, and skip or restore controls.
+- Ignored targets open in a searchable gallery with their recorded references and per-target restore controls.
+- Training notices appear in a compact status row with details preserved in the console.
+- MCP tools can list, skip, and restore training targets.
+
 ## [1.0.19] - 2026-12-04
 
 - Trainer Engine automatically selects the latest checkpoint in the same workflow tab for the same base model source and output name. An explicit path overrides this, and automatic resume can be disabled.

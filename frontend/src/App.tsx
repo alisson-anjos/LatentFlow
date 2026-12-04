@@ -359,8 +359,16 @@ function StudioCanvas() {
   const trainingNotices = logs.filter((entry) => entry.level === 'error'
     || /^\[(Resume|Cache|Checkpoint|Telemetry)\]/.test(entry.message)
     || /^\[Dataset\] (Ignoring|Restoring) target/.test(entry.message));
-  const dismissedIndex = trainingNotices.findIndex((entry) => entry.id === dismissedNotice[activeTabId]);
-  const topNotices = trainingNotices.slice(dismissedIndex + 1).slice(-4);
+  const lastNotice = trainingNotices[trainingNotices.length - 1];
+  const visibleNotice = lastNotice && lastNotice.id !== dismissedNotice[activeTabId] ? lastNotice : undefined;
+  const noticeId = visibleNotice?.id;
+  useEffect(() => {
+    if (!noticeId || visibleNotice?.level === 'error') return;
+    const timeout = window.setTimeout(() => {
+      setDismissedNotice((previous) => ({ ...previous, [activeTabId]: noticeId }));
+    }, 6500);
+    return () => window.clearTimeout(timeout);
+  }, [activeTabId, noticeId, visibleNotice?.level]);
 
   const specsByType = useMemo(() => {
     const map: Record<string, NodeSpec> = {};
@@ -2552,6 +2560,22 @@ function StudioCanvas() {
         onRenameTab={handleRenameTab}
       />
 
+      {visibleNotice && validationIssues.length === 0 && (
+        <div role={visibleNotice.level === 'error' ? 'alert' : 'status'}
+          className="flex min-w-0 shrink-0 items-center gap-2 border-b border-slate-800 bg-[#0d111a] px-3 py-1 text-[11px]">
+          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${visibleNotice.level === 'error'
+            ? 'bg-rose-400' : visibleNotice.level === 'warn' ? 'bg-amber-400' : 'bg-sky-400'}`} />
+          <span className="min-w-0 flex-1 truncate text-slate-300" title={trainingNotice(visibleNotice.message, t)}>
+            {trainingNotice(visibleNotice.message.split('/').length > 3
+              ? visibleNotice.message.replace(/(?:\/[^\s]+)+\/([^/\s]+)$/, '$1') : visibleNotice.message, t)}
+          </span>
+          {visibleNotice.level === 'error' && <ErrorFix message={visibleNotice.message} />}
+          <button type="button" className="shrink-0 rounded px-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            aria-label={t('diagnostics.dismiss')}
+            onClick={() => setDismissedNotice((previous) => ({ ...previous, [activeTabId]: visibleNotice.id }))}>×</button>
+        </div>
+      )}
+
       <div className="flex-1 flex min-h-0 relative">
         <NodePalette
           specs={specs}
@@ -2669,24 +2693,6 @@ function StudioCanvas() {
                 >
                   <span>{banner.text}<ErrorFix message={banner.text} /></span>
                   <span className="text-[11px] opacity-60 hover:opacity-100 pl-1">×</span>
-                </div>
-              )}
-              {topNotices.length > 0 && validationIssues.length === 0 && (
-                <div className="max-h-40 overflow-auto rounded-xl border border-slate-700 bg-slate-950/95 p-2 text-xs shadow-xl">
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1 space-y-1" role="log" aria-live="polite">
-                      {topNotices.map((entry) => (
-                        <p key={entry.id} className={entry.level === 'error' ? 'text-rose-300' : entry.level === 'warn' ? 'text-amber-300' : 'text-sky-200'}>
-                          {trainingNotice(entry.message, t)}{entry.level === 'error' && <ErrorFix message={entry.message} />}
-                        </p>
-                      ))}
-                    </div>
-                    <button type="button" className="px-1 text-slate-300 hover:text-white"
-                      aria-label={t('diagnostics.dismiss')}
-                      onClick={() => setDismissedNotice((previous) => ({
-                        ...previous, [activeTabId]: topNotices[topNotices.length - 1].id,
-                      }))}>×</button>
-                  </div>
                 </div>
               )}
             </div>

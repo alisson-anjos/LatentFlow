@@ -119,7 +119,7 @@ export function TopBar({
   }, []);
 
   return (
-    <header className="relative h-14 shrink-0 px-2.5 sm:px-4 bg-[#0d111a]/95 border-b border-slate-800/80 flex items-center justify-between gap-2 z-40 min-w-0">
+    <header className="relative min-h-14 shrink-0 px-2.5 py-1.5 sm:px-4 bg-[#0d111a]/95 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 z-40 min-w-0">
       {/* Brand + Studio File Menu */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
         <img
@@ -238,7 +238,7 @@ export function TopBar({
       </div>
 
       {/* Right: Queue + Live GPU/RAM Monitor + Settings + Validate + Train */}
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div className="flex max-w-full flex-wrap items-center gap-1.5 sm:gap-2">
         <QueuePopover
           jobs={queueJobs}
           pendingQueue={pendingQueue}
@@ -253,7 +253,7 @@ export function TopBar({
           onDeleteHistoryRun={onDeleteHistoryRun}
           onRestoreHistoryRun={onRestoreHistoryRun}
         />
-        <div className="block shrink-0">
+        <div className="max-w-full shrink-0">
           <SystemMonitorBar stats={systemStats} />
         </div>
 

@@ -223,6 +223,19 @@ MCP_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "latentflow_list_sample_exclusions",
+        "description": "List excluded training targets in the workflow tab associated with a run.",
+        "inputSchema": {"type": "object", "required": ["run_id"], "additionalProperties": False,
+                        "properties": {"run_id": {"type": "string"}}},
+    },
+    {
+        "name": "latentflow_set_sample_exclusion",
+        "description": "Exclude or restore one target for the workflow tab associated with a run. Excluding requires the recorded target path and step. Files are never deleted.",
+        "inputSchema": {"type": "object", "required": ["run_id", "step", "path", "exclude"], "additionalProperties": False,
+                        "properties": {"run_id": {"type": "string"}, "step": {"type": "integer"},
+                                       "path": {"type": "string"}, "exclude": {"type": "boolean"}}},
+    },
+    {
         "name": "latentflow_get_run_detail",
         "description": "Fetch full details of a run from SQLite: loss/grad/LR/PSNR metrics, optional block_grads heatmap, per_node metrics, logs, and samples.",
         "inputSchema": {
@@ -368,6 +381,14 @@ def dispatch_tool(client: LatentFlowClient, name: str, args: dict[str, Any]) -> 
     if name == "latentflow_list_runs":
         lim = int(args.get("limit", 20))
         return client.request_json("GET", f"/api/runs?limit={lim}")
+    if name in ("latentflow_list_sample_exclusions", "latentflow_set_sample_exclusion"):
+        rid = urllib.parse.quote(str(args["run_id"]), safe="")
+        endpoint = f"/api/runs/{rid}/sample-exclusions"
+        if name == "latentflow_list_sample_exclusions":
+            return client.request_json("GET", endpoint)
+        query = urllib.parse.urlencode({"step": int(args["step"]), "path": args["path"],
+                                       "exclude": "true" if args["exclude"] else "false"})
+        return client.request_json("PUT", f"{endpoint}?{query}")
     if name == "latentflow_get_run_detail":
         rid = urllib.parse.quote(str(args["run_id"]))
         return client.request_json("GET", f"/api/runs/{rid}")

@@ -45,7 +45,7 @@ Just point `LATENTFLOW_URL` to your pod proxy URL and set `LATENTFLOW_PASSWORD`:
 
 ---
 
-## Available MCP Tools (21)
+## Available MCP Tools
 
 | Tool | Purpose |
 | :--- | :--- |
@@ -61,6 +61,8 @@ Just point `LATENTFLOW_URL` to your pod proxy URL and set `LATENTFLOW_PASSWORD`:
 | `latentflow_enqueue_training` | Enqueue a workflow onto the FIFO queue |
 | `latentflow_stop_training` | Stop an active run (by `tab_id` or all) |
 | `latentflow_list_runs` | List recent runs from SQLite history |
+| `latentflow_list_sample_exclusions` | List targets excluded in the workflow tab for a run |
+| `latentflow_set_sample_exclusion` | Skip or restore a target using `run_id`, recorded `step`, exact target `path`, and `exclude` |
 | `latentflow_get_run_detail` | Inspect full metrics (`loss`, `grad_norm`, `lr`, `psnr`, `block_grads`), `per_node`, samples, and logs |
 | `latentflow_list_checkpoints` | List saved `.safetensors` LoRAs, Plato's Keys & latest rolling optimizer state (scoped to `run_id` when supplied, or to an exact `output_dir` otherwise) |
 | `latentflow_get_storage` | Inspect disk space, downloaded models grouped by family, and shared TE/VAE dependency warnings |

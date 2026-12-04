@@ -8580,7 +8580,7 @@
               "GLoRA"
             ]
           },
-          "description": "On resume, changing rank resizes the factors and resets the optimizer. Keep the same adapter type."
+          "description": "Low-rank dimension. In LoKr it only acts when smaller than half the large factor; otherwise that factor is kept full."
         },
         {
           "name": "alpha",
@@ -11456,7 +11456,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "Use the latest saved checkpoint from the same workflow tab, model source and output name. Disable it for a fresh run."
+          "description": "Reuse the latest checkpoint for this tab, model source and output name. Turn off to start fresh."
         },
         {
           "name": "resume_from_checkpoint",
@@ -11468,7 +11468,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "Optional checkpoint file or run folder that overrides automatic selection. Changing rank resizes the saved factors and resets the optimizer. Changing adapter type is rejected."
+          "description": "Optional checkpoint file or run folder. Overrides automatic checkpoint selection."
         },
         {
           "name": "precision",
@@ -12777,6 +12777,14 @@
     {
       "name": "latentflow_list_runs",
       "description": "List recent training & calibration runs from LatentFlow's SQLite history."
+    },
+    {
+      "name": "latentflow_list_sample_exclusions",
+      "description": "List excluded training targets in the workflow tab associated with a run."
+    },
+    {
+      "name": "latentflow_set_sample_exclusion",
+      "description": "Exclude or restore one target for the workflow tab associated with a run. Excluding requires the recorded target path and step. Files are never deleted."
     },
     {
       "name": "latentflow_get_run_detail",
