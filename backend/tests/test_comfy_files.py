@@ -103,3 +103,18 @@ def test_awq_input_scales_are_part_of_the_expanded_weight(tmp_path: Path) -> Non
     file = ComfyFile(tmp_path / "m.safetensors")
     assert file.names() == ["a.weight"]
     torch.testing.assert_close(file.tensor("a.weight")[3], pre)
+
+
+def test_checkpoint_keys_prefers_file_order():
+    from latentflow.models.common.comfy_files import checkpoint_keys
+
+    class LegacyReader:
+        def keys(self):
+            return ["a", "z"]
+
+    class Reader(LegacyReader):
+        def offset_keys(self):
+            return ["z", "a"]
+
+    assert checkpoint_keys(Reader()) == ["z", "a"]
+    assert checkpoint_keys(LegacyReader()) == ["a", "z"]

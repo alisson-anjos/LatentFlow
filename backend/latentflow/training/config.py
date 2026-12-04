@@ -119,6 +119,7 @@ class TrainConfig:
     grad_checkpoint_mode: str = "full"
     vram_limit_gb: float = 0.0
     resume_from: str = ""
+    resume_latest: bool = True
     snr_gamma: float = 0.0
     stop_mode: str = "steps"
     epochs: int = 0
@@ -190,6 +191,7 @@ def read_config(plan: CompiledPlan, steps: int, learning_rate: float, loss_formu
         grad_checkpoint_mode=str(dit.get("grad_checkpoint_mode", "full") or "full"),
         vram_limit_gb=max(0.0, float(trainer.get("vram_limit_gb", 0) or 0)),
         resume_from=str(trainer.get("resume_from_checkpoint", "") or "").strip(),
+        resume_latest=bool(trainer.get("resume_latest", True)),
         snr_gamma=max(0.0, float(_wired_params(plan, "custom_loss").get("snr_gamma", 0) or 0)),
         stop_mode=str(trainer.get("stop_mode", "steps") or "steps"),
         epochs=max(1, int(trainer.get("max_epochs", 10) or 10)),

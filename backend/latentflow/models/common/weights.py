@@ -9,7 +9,7 @@ import torch
 from torch import nn
 
 from latentflow.core.cancel import check
-from latentflow.models.common.comfy_files import ComfyFile
+from latentflow.models.common.comfy_files import ComfyFile, checkpoint_keys
 
 
 def vae_weight_files(source: str, default: Callable[[], list[Path]]) -> list[Path]:
@@ -54,7 +54,7 @@ def build_and_load(
             keys, read = source.names(), source.tensor
         else:
             handle = safe_open(str(file), framework="pt", device=str(device))
-            keys, read = list(handle.keys()), handle.get_tensor
+            keys, read = checkpoint_keys(handle), handle.get_tensor
         for key in keys:
             check()  # large checkpoints take minutes to read
             name = key

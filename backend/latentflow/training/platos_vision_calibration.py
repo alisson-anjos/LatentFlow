@@ -10,18 +10,24 @@ from latentflow.models.qwen3_vl.weights import load_vision_tower
 from latentflow.training.platos_vision_adapter import train_vision_adapter, visual_features
 
 
-def calibrate_vision(donor, target, folder, device, *, steps, rank, alpha, learning_rate,
-                     should_stop=lambda: False, on_step=lambda step, loss: None):
-    from latentflow.engine.platos_key_engine import fit_ridge_key
-
+def vision_images(folder):
     root = Path(folder).expanduser()
     if not root.is_absolute():
         root = Path(__file__).resolve().parents[3] / root
     if not folder or not root.is_dir():
-        raise RuntimeError("PK-LoRA Vision requires an existing Vision Calibration Folder.")
-    files = sorted(file for file in root.rglob("*") if file.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"))
+        raise RuntimeError("PK-LoRA Vision: the calibration image folder does not exist.")
+    files = sorted(file for file in root.rglob("*")
+                   if file.is_file() and file.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"))
     if len(files) < 4:
-        raise RuntimeError("Vision calibration requires at least four paired images.")
+        raise RuntimeError("PK-LoRA Vision needs at least four images. Use an image dataset or choose a separate vision folder.")
+    return files
+
+
+def calibrate_vision(donor, target, folder, device, *, steps, rank, alpha, learning_rate,
+                     should_stop=lambda: False, on_step=lambda step, loss: None):
+    from latentflow.engine.platos_key_engine import fit_ridge_key
+
+    files = vision_images(folder)
     images = []
     for file in files:
         with Image.open(file) as image:

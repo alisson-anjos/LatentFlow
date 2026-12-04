@@ -348,7 +348,20 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
           {calibration.vision && (
             <div className="space-y-1.5 pt-1.5">
               {step(3, t('layout.calibration_vision'))}
-              {folderButton(calibration.vision.folder, calibration.vision.onChange)}
+              {calibration.vision.folder ? (
+                <div className="flex items-center gap-2">
+                  {folderButton(calibration.vision.folder, calibration.vision.onChange)}
+                  <button type="button" className="text-[10px] text-violet-200 underline"
+                    onClick={() => calibration.vision?.onChange('')}>
+                    {t('layout.calibration_use_dataset')}
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="rounded border border-slate-700 px-2 py-1 text-[10px] text-violet-200"
+                  onClick={() => pickFolder('./workspace/datasets', calibration.vision!.onChange)}>
+                  {t('layout.calibration_override_folder')}
+                </button>
+              )}
               <p className="text-[10.5px] text-slate-400">{t('layout.calibration_vision_help')}</p>
             </div>
           )}

@@ -607,6 +607,22 @@ def download_checkpoint(path: str) -> FileResponse:
     return FileResponse(path=str(target), filename=target.name, media_type="application/octet-stream")
 
 
+@app.delete("/api/checkpoints/file")
+async def delete_checkpoint(path: str) -> dict[str, str]:
+    if trainer.status != "idle" or trainer.list_queue():
+        raise HTTPException(status_code=409, detail="Stop training and clear queued runs before deleting checkpoints.")
+    target = (WORKSPACE_DIR.resolve() / path).resolve()
+    if not any(target.is_relative_to(root.resolve()) for root in _allowed_checkpoint_roots()):
+        raise HTTPException(status_code=403, detail="Access outside checkpoint directories is forbidden.")
+    if target.suffix.lower() != ".safetensors" and not target.name.endswith("_state.pt"):
+        raise HTTPException(status_code=400, detail="Choose a checkpoint or optimizer state file.")
+    try:
+        target.unlink()
+    except (FileNotFoundError, IsADirectoryError):
+        raise HTTPException(status_code=404, detail="Checkpoint file not found.")
+    return {"status": "deleted"}
+
+
 def _infer_shared_dependencies(rel_path: str, filename: str, owner_group: str) -> list[str]:
     """Detect if a text encoder, VAE, or auxiliary weight is shared across multiple model families."""
     text = f"{rel_path}/{filename}".replace("\\", "/").lower()

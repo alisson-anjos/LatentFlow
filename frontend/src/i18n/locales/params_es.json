@@ -1,4 +1,5 @@
 {
+  "Resume Latest Checkpoint": "Reanudar desde el último checkpoint",
   "Inference LoRA (.safetensors)": "LoRA de inferencia (.safetensors)",
   "Inference LoRA Strength": "Intensidad de la LoRA de inferencia",
   "API / Local Endpoint URL": "URL de API / Endpoint Local",

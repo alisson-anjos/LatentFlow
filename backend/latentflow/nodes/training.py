@@ -378,12 +378,19 @@ class TrainerEngineNode(BaseNode):
                 help="Saves a single rolling latest_optimizer_state.pt per run (overwritten on each checkpoint to save disk space).",
             ),
             ParamSpec(
+                name="resume_latest",
+                label="Resume Latest Checkpoint",
+                kind="boolean",
+                default=True,
+                description="Reuse the latest checkpoint for this tab, model source and output name. Turn off to start fresh.",
+            ),
+            ParamSpec(
                 name="resume_from_checkpoint",
                 label="Resume From Checkpoint",
                 kind="string",
                 default="",
                 placeholder="./workspace/runs/.../my_lora_step0500.safetensors",
-                help="Path to a saved checkpoint .safetensors (automatically loads matching *_state.pt optimizer state and resumes at step+1).",
+                description="Optional checkpoint file or run folder. Overrides automatic checkpoint selection.",
             ),
             ParamSpec(
                 name="precision",

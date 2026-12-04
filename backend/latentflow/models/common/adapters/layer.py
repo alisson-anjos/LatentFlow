@@ -83,4 +83,7 @@ class AdapterLinear(nn.Module):
             stored = state.get(f"{key}.{suffix}")
             if stored is None:
                 raise RuntimeError(f"no '{suffix}' weights for layer '{key}' (another adapter type or rank?)")
-            getattr(self, name).copy_(stored.float())
+            parameter = getattr(self, name)
+            if stored.shape != parameter.shape:
+                raise RuntimeError(f"'{key}.{suffix}' has shape {list(stored.shape)}; expected {list(parameter.shape)}")
+            parameter.copy_(stored)

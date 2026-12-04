@@ -11,6 +11,9 @@ _PRESETS = ("The preset tells the node which network and file layout to load. A 
 
 HELP = {
     "lora_adapter": {
+        "params": {"rank": "When resuming, a different rank resizes the saved factors and resets the optimizer. "
+                           "Keep the same adapter type. OFT and Full (diff) do not use rank."},
+
         "options": {
             "adapter_type": {
                 "LoRA": "Two thin matrices (rank r) whose product is the weight change. Small files, the most "

@@ -13,8 +13,13 @@ to fit in memory at once.
 
 When the Dataset Loader feeds Plato's Key, the panel shows calibration inputs. **Text only** uses
 prompts from Hugging Face, a local prompt file, or a folder of `.txt` files. **Text + images**
-appears for the PK-LoRA Vision variant and adds a local image folder. The same images are sent
-to both vision encoders. The image picker writes the calibrator's **Vision Calibration Folder** setting.
+appears for PK-LoRA Vision. Both vision encoders use the same images from the configured dataset
+by default. A local **Vision Calibration Folder** is an optional override. At least four supported
+images are required for the vision variant. Hugging Face images can be loose files, embedded in
+Parquet, or stored in a single ZIP chosen by the split or uniquely identified in the repository.
+An index with file names alone does not contain images.
+To preview prompts, connect **Prompt / Text** to **Data Preview**. A Hugging Face loader in **Text**
+mode reads prompts without downloading or decoding images.
 
 The Dataset Loader card shows the current target and matching Inputs as live thumbnails in folder
 order. Use its preview controls to show both, only the target, only the inputs, or neither. Video
@@ -189,3 +194,17 @@ The sampler generates its initial noise. **Noisy Latent** on the Backbone is for
 compatible reference stream to the sampler's guide input. Per-sample references take precedence.
 The standalone path supports standard LoRA and image references on backends with image-reference
 sampling. Other adapter formats and video reference packing use separate implementations.
+
+## Resume training and review samples
+
+In **Trainer Engine**, **Resume Latest Checkpoint** is enabled by default. It looks for saved weights from prior runs in the same tab with the same base model source and output name. Specify a file or run folder in **Resume From Checkpoint** to override it. To start fresh, disable automatic resume and clear the explicit path. The next step is based on the saved checkpoint, which may be earlier than the last step recorded in Telemetry. **Max Steps** is the total, including previous steps.
+
+Change **Rank** in the LoRA node before resuming to resize a LoRA, DoRA, LoHa, LoKr or GLoRA adapter. Increasing rank preserves the starting weight change, and decreasing it approximates the old factors with SVD. Resizing starts a new optimizer and reports a warning in the log. When the factors are compatible, the optimizer state is restored if its saved step matches. You must keep the adapter type, including its weight decomposition setting. For example, resuming a LoRA checkpoint with LoKr selected stops before caching. OFT and Full (diff) have no adjustable rank.
+
+Open **Telemetry → Checkpoints** to download or delete individual files. Deletion requires confirmation and an idle engine with no queued runs. Deleting the latest weights means automatic resume can use an older remaining checkpoint. Deleting only the optimizer state leaves the weights available and causes the optimizer to start fresh.
+
+In the Telemetry chart, pin a step and use the target’s skip or restore button in the step toolbar or target preview. Exclusions are stored for the workflow tab and take effect before the next step is assembled. They do not delete the dataset files. Use **Export** for an HTML report, CSV or JSON. The assistant can review targets that appear during loss spikes, which are measured for the whole step and do not prove which target caused them.
+
+Use **Latent & Embed Cache** with **Reuse Disk Cache** enabled to reuse encodings across runs. The console reports cache hits and misses after preparation.
+
+The top of the workflow shows recent notices for checkpoint selection, rank changes, optimizer restoration, cache reuse, and run failures. Checkpoint and sample actions are also reported there. The engine console keeps the messages after the notices are dismissed.

@@ -94,6 +94,18 @@ def fetch_hf_dataset(uri: str, params: dict[str, Any], root: Path, log: Log) -> 
     shards = sorted(n for n in sizes if n.endswith(".parquet"))
     target.mkdir(parents=True, exist_ok=True)
 
+    def image_archive() -> Path | None:
+        archives = [name for name in sizes if name.lower().endswith(".zip")]
+        matching = [name for name in archives if name in in_split]
+        choices = matching or archives
+        if len(choices) != 1:
+            return None
+        name = choices[0]
+        _require_space(target, sizes[name] * 2)
+        log(f"Downloading image archive {name} from {repo}")
+        archive = run_interruptible(lambda: hf_hub_download(repo, name, repo_type="dataset", token=hf_token()))
+        return extract_zip(Path(archive), root / "archives")
+
     if media:
         if any(n in in_split for n in media):
             media = [n for n in media if n in in_split]
@@ -119,9 +131,16 @@ def fetch_hf_dataset(uri: str, params: dict[str, Any], root: Path, log: Log) -> 
             if limit and written >= limit:
                 break
         if not written:
-            raise RuntimeError(f"Dataset Loader: {repo} has no image or video column in split '{split}'.")
+            archive = image_archive()
+            if archive is not None:
+                return archive
+            raise RuntimeError(f"Dataset Loader: {repo} has no embedded media or uniquely selectable ZIP in split '{split}'. "
+                               "For a prompt dataset, select Text and connect Prompt / Text.")
     else:
-        raise RuntimeError(f"Dataset Loader: {repo} contains no images, videos or parquet files.")
+        archive = image_archive()
+        if archive is not None:
+            return archive
+        raise RuntimeError(f"Dataset Loader: {repo} contains no images, videos, parquet files or uniquely selectable ZIP.")
     (target / ".complete").touch()
     return target
 

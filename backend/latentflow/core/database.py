@@ -350,6 +350,16 @@ def db_list_runs(limit: int = 50) -> list[dict[str, Any]]:
         return out
 
 
+def db_previous_training_graphs(tab_id: str) -> list[tuple[str, dict[str, Any]]]:
+    with _DB_LOCK, _connect() as conn:
+        rows = conn.execute(
+            """SELECT run_id, graph_json FROM runs WHERE tab_id = ? AND target_node_id IS NULL
+               AND status IN ('completed', 'stopped', 'error') ORDER BY created_at DESC""",
+            (tab_id,),
+        ).fetchall()
+    return [(row["run_id"], json.loads(row["graph_json"] or "{}")) for row in rows]
+
+
 def db_get_run_artifact_scope(run_id: str) -> dict[str, Any] | None:
     with _DB_LOCK, _connect() as conn:
         row = conn.execute(

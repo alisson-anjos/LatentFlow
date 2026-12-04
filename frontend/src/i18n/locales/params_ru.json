@@ -1,4 +1,5 @@
 {
+  "Resume Latest Checkpoint": "Продолжить с последнего чекпоинта",
   "Inference LoRA (.safetensors)": "LoRA для инференса (.safetensors)",
   "Inference LoRA Strength": "Сила LoRA для инференса",
   "API / Local Endpoint URL": "URL API / Локальный Endpoint",

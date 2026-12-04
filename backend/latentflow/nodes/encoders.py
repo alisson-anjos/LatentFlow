@@ -263,7 +263,7 @@ class PlatosKeyNode(BaseNode):
                 label="Vision Calibration Folder",
                 kind="string",
                 default="",
-                description="Folder of paired calibration images shown to both native Qwen3-VL vision towers.",
+                description="Optional folder override. Leave blank to use images from the calibration dataset. Both vision towers see the same images.",
             ),
             ParamSpec(
                 name="allow_synthetic_calibration",

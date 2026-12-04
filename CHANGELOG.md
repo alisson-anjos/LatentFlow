@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.19] - 2026-12-04
+
+- Trainer Engine automatically selects the latest checkpoint in the same workflow tab for the same base model source and output name. An explicit path overrides this, and automatic resume can be disabled.
+- Resume can resize LoRA, DoRA, LoHa, LoKr and GLoRA factors while keeping the checkpoint step. Resizing resets the optimizer. Changing adapter types is rejected before caching.
+- The Checkpoints panel can delete individual weights or optimizer states after confirmation, while the engine and queue are idle.
+- Telemetry exports full run metrics and supports skipping or restoring training targets from the step toolbar or target preview. The assistant can surface targets that occur repeatedly in high-loss steps.
+- Plato's Key vision calibration can use images from the dataset, with an optional local folder override. Prompt previews can read text without decoding images.
+
+- Training notices appear in the workflow and engine console, including localized notices for resume, rank and cache.
+- Alt-drag now moves the duplicate and keeps the original node in place.
+- The checkpoint loader reads tensors in file order where supported and parses quantization descriptors on CPU.
+
 ## [1.0.18] - 2026-12-04
 
 ### Fixed

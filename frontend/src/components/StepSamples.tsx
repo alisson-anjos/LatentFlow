@@ -18,7 +18,12 @@ function samplesOf(metric: StepMetric): StepSampleRef[] {
 }
 
 /** Thumbnails (image, video frame), players (audio) or text chips for everything a training step consumed. */
-export function StepSamples({ metric, onOpen }: { metric: StepMetric; onOpen: (sample: StepSampleRef, step: number) => void }) {
+export function StepSamples({ metric, onOpen, isExcluded, onExclusionChange }: {
+  metric: StepMetric;
+  onOpen: (sample: StepSampleRef, step: number) => void;
+  isExcluded?: (path: string) => boolean;
+  onExclusionChange?: (sample: StepSampleRef, step: number) => void;
+}) {
   const { t } = useI18n();
   // a snapshot: the bar keeps following the newest step while the modal stays on the one that was opened
   const [opened, setOpened] = useState<{ step: number; samples: StepSampleRef[] } | null>(null);
@@ -48,6 +53,12 @@ export function StepSamples({ metric, onOpen }: { metric: StepMetric; onOpen: (s
             <button type="button" className="shrink-0 px-1 text-[10px] text-sky-300 underline underline-offset-2"
               title={sample.name} onClick={() => setReferences({ step: metric.step, sample })}>
               {t('samples.view_references')}
+            </button>
+          )}
+          {onExclusionChange && (
+            <button type="button" className="shrink-0 rounded border border-amber-500/40 px-1.5 py-1 text-[10px] text-amber-200 hover:bg-amber-500/20"
+              onClick={() => onExclusionChange(sample, metric.step)}>
+              {t(isExcluded?.(sample.path) ? 'telemetry.restore_target' : 'telemetry.skip_target')}
             </button>
           )}
           {sample.kind === 'audio' && <audio controls preload="none" src={mediaUrl(sample.path)} className="h-7 w-40" />}

@@ -61,6 +61,56 @@ def find_resume_point(path: Path) -> ResumePoint:
     return ResumePoint(path, step, state if _state_step(state) == step else None)
 
 
+def find_latest_tab_checkpoint(tab_id: str, output_root: Path, output_name: str,
+                               backbone: dict) -> ResumePoint | None:
+    from latentflow.core.database import db_previous_training_graphs
+
+    identity = ("architecture", "model_source", "local_model_path")
+    numbered = re.compile(re.escape(output_name) + r"_step\d+\.safetensors$")
+    for run_id, graph in db_previous_training_graphs(tab_id):
+        nodes = graph.get("nodes", [])
+        if not any(node.get("type") == "trainer_engine" for node in nodes):
+            continue
+        model = next((node.get("params", {}) for node in nodes if node.get("type") == "dit_model"), {})
+        if any(model.get(key) != backbone.get(key) for key in identity):
+            continue
+        folder = output_root / run_id
+        candidates = [
+            (step, file) for file in folder.glob("*.safetensors")
+            if (file.name == f"{output_name}.safetensors" or numbered.fullmatch(file.name))
+            and (step := _step_of(file)) is not None
+        ]
+        if candidates:
+            return find_resume_point(max(candidates)[1])
+    return None
+
+
+def validate_resume_adapter(weights: Path, spec) -> None:
+    """Reject adapter conversions before caching or loading the base model."""
+    from safetensors import safe_open
+
+    with safe_open(str(weights), framework="pt", device="cpu") as handle:
+        keys = handle.keys()
+        metadata = handle.metadata() or {}
+    settings = json.loads(metadata.get("latentflow_training_config", "{}"))
+    original = settings.get("lora", {}).get("adapter_type")
+    markers = {
+        "LoRA": (".lora_down.weight",),
+        "DoRA": (".lora_down.weight",),
+        "LoHa": (".hada_w1_a",),
+        "LoKr": (".lokr_w1", ".lokr_w1_a"),
+        "GLoRA": (".a1.weight",),
+        "OFT": (".oft_blocks",),
+        "Full (diff)": (".diff",),
+    }
+    marker = markers.get(spec.kind, ())
+    decomposed = any(key.endswith(".dora_scale") for key in keys)
+    if ((original and original != spec.kind) or not any(key.endswith(marker) for key in keys)
+            or decomposed != spec.decomposed):
+        raise RuntimeError(f"Resume: '{weights.name}' does not match the selected {spec.kind} adapter type "
+                           "or weight decomposition setting. Restore the original adapter type or start fresh.")
+
+
 def load_optimizer(optimizer: torch.optim.Optimizer, file: Path) -> None:
     saved = torch.load(file, map_location="cpu", weights_only=True)["optimizer_state_dict"]
     optimizer.load_state_dict(saved)

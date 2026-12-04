@@ -19,6 +19,12 @@ _E2M1 = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -
 _BLOCK = 16
 
 
+def checkpoint_keys(handle) -> list[str]:
+    """Visit tensors in file order when the installed reader exposes their offsets."""
+    offset_keys = getattr(handle, "offset_keys", None)
+    return list(offset_keys() if offset_keys is not None else handle.keys())
+
+
 def from_tiled(scales: Tensor, rows: int, columns: int) -> Tensor:
     """Block scales stored in the cuBLAS tiled order (tiles of 128 rows by 4 columns) -> (rows, columns)."""
     tall, wide = -(-rows // 128), -(-columns // 4)
@@ -44,7 +50,8 @@ class ComfyFile:
 
         self.path = Path(path)
         self.handle = safe_open(str(path), framework="pt", device=str(device))
-        self.keys = set(self.handle.keys())
+        self.ordered_keys = checkpoint_keys(self.handle)
+        self.keys = set(self.ordered_keys)
         self.metadata = self.handle.metadata() or {}
         self.formats = self._formats()
         self.kept = {layer for layer, d in self.formats.items() if d.get("format") in keep}
@@ -55,9 +62,14 @@ class ComfyFile:
         listed = self.metadata.get("_quantization_metadata")
         if listed:
             found.update(json.loads(listed).get("layers", {}))
-        for key in self.keys:
-            if key.endswith(".comfy_quant"):
-                found[key.removesuffix(".comfy_quant")] = json.loads(bytes(self.handle.get_tensor(key).tolist()).decode())
+        descriptors = [key for key in self.ordered_keys if key.endswith(".comfy_quant")]
+        if descriptors:
+            from safetensors import safe_open
+
+            # These tiny CPU descriptors drive Python logic. Avoid a GPU transfer and sync for each one.
+            with safe_open(str(self.path), framework="pt", device="cpu") as header:
+                for key in descriptors:
+                    found[key.removesuffix(".comfy_quant")] = json.loads(bytes(header.get_tensor(key).tolist()).decode())
         for key in self.keys:  # older scaled fp8 files carry a scale but no description
             if key.endswith(".weight_scale"):
                 layer = key.removesuffix(".weight_scale")
@@ -72,7 +84,7 @@ class ComfyFile:
     def names(self) -> list[str]:
         side = {f"{layer}.{leaf}" for layer in self.formats for leaf in _SIDE
                 if layer not in self.kept or leaf == "comfy_quant"}
-        return [k for k in self.keys if k not in side and not k.endswith("scaled_fp8")]
+        return [k for k in self.ordered_keys if k not in side and not k.endswith("scaled_fp8")]
 
     def quantized(self, key: str) -> bool:
         return key.endswith(".weight") and key.removesuffix(".weight") in self.formats

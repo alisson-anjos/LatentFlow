@@ -14,8 +14,9 @@ HELP = {
             "save_every_epochs": "With Duration Mode epochs: a checkpoint every N epochs (0: only at the end).",
             "save_optimizer_state": "Also stores the optimiser state, so Resume continues exactly instead of restarting "
                                     "the optimiser. Costs disk space about twice the adapter size or more.",
-            "resume_from_checkpoint": "A checkpoint written by an earlier run (or its run folder: the newest checkpoint is "
-                                      "taken). The step count continues from it; Max Steps is the total.",
+            "resume_latest": "On by default. Use the latest saved checkpoint from the same tab, base model source and output name. Disable it for a fresh run.",
+            "resume_from_checkpoint": "Optional file or run folder that overrides automatic selection. Max Steps includes previous steps. "
+                                      "A rank change resizes the weights and starts a fresh optimizer. Switching adapter types is rejected.",
             "precision": "Number format of the forward and backward pass. bf16 is right for every supported model.",
             "distributed_strategy": "How several GPUs share one training.",
             "num_gpus": "GPUs used by the multi GPU strategies (at least 2 for them).",

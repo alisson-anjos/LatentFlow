@@ -1,5 +1,5 @@
 {
-  "version": "1.0.18",
+  "version": "1.0.19",
   "node_count": 94,
   "template_count": 32,
   "nodes": [
@@ -3817,7 +3817,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "Folder of paired calibration images shown to both native Qwen3-VL vision towers."
+          "description": "Optional folder override. Leave blank to use images from the calibration dataset. Both vision towers see the same images."
         },
         {
           "name": "allow_synthetic_calibration",
@@ -8580,7 +8580,7 @@
               "GLoRA"
             ]
           },
-          "description": "Low-rank dimension. In LoKr it only acts when smaller than half the large factor; otherwise that factor is kept full."
+          "description": "On resume, changing rank resizes the factors and resets the optimizer. Keep the same adapter type."
         },
         {
           "name": "alpha",
@@ -11447,6 +11447,18 @@
           "description": "Also stores the optimiser state, so Resume continues exactly instead of restarting the optimiser. Costs disk space about twice the adapter size or more."
         },
         {
+          "name": "resume_latest",
+          "label": "Resume Latest Checkpoint",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Use the latest saved checkpoint from the same workflow tab, model source and output name. Disable it for a fresh run."
+        },
+        {
           "name": "resume_from_checkpoint",
           "label": "Resume From Checkpoint",
           "kind": "string",
@@ -11456,7 +11468,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "A checkpoint written by an earlier run (or its run folder: the newest checkpoint is taken). The step count continues from it; Max Steps is the total."
+          "description": "Optional checkpoint file or run folder that overrides automatic selection. Changing rank resizes the saved factors and resets the optimizer. Changing adapter type is rejected."
         },
         {
           "name": "precision",
@@ -12348,7 +12360,7 @@
         "LoRA"
       ],
       "vram": "Depends on encoder sizes, precision and calibration batch size; encoders are loaded sequentially.",
-      "description": "Train a native Qwen3-VL text-encoder LoRA and a vision-tower LoRA with separate calibrated text and vision projections. Requires calibration text, both Qwen3-VL checkpoints, and at least four images in Vision Calibration Folder; both vision towers see the same images. Exports te_lora.*, vis_lora.*, vision_R and vision centering vectors with the text key for ComfyUI-H3-Text-Encoders. Uses sentence-mean text alignment and paired visual token grids; incompatible vision grids are rejected. Select the same donor checkpoint and layers in ComfyUI. Experimental: generation quality and reference-image behavior require validation on your data.",
+      "description": "Train a native Qwen3-VL text-encoder LoRA and a vision-tower LoRA with separate calibrated text and vision projections. Requires calibration text, both Qwen3-VL checkpoints, and at least four images from the dataset or an optional Vision Calibration Folder override; both vision towers see the same images. Exports te_lora.*, vis_lora.*, vision_R and vision centering vectors with the text key for ComfyUI-H3-Text-Encoders. Uses sentence-mean text alignment and paired visual token grids; incompatible vision grids are rejected. Select the same donor checkpoint and layers in ComfyUI. Experimental: generation quality and reference-image behavior require validation on your data.",
       "node_count": 6,
       "node_types": [
         "dataset_loader",

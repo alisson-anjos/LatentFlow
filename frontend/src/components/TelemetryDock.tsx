@@ -1,3 +1,4 @@
+import { trainingNotice } from '../lib/trainingNotice';
 import {
   Activity,
   ChevronDown,
@@ -9,6 +10,7 @@ import {
   Maximize2,
   RotateCcw,
   Terminal,
+  Trash2,
   X,
   Zap,
 } from 'lucide-react';
@@ -32,6 +34,7 @@ interface TelemetryDockProps {
   metrics: StepMetric[];
   samples: SamplePreview[];
   logs: LogEntry[];
+  onNotice: (level: LogEntry["level"], message: string) => void;
   perNodeMetrics?: Record<string, NodeMetricSnapshot>;
   selectedNodeId?: string | null;
   nodeLabels?: Record<string, string>;
@@ -106,6 +109,8 @@ interface InteractiveChartProps {
   zoomRange: [number, number] | null;
   onZoomChange: (range: [number, number] | null) => void;
   onOpenSample: (sample: StepArtifact) => void;
+  excludedTargets?: Record<string, number>;
+  onToggleExclusion?: (sample: Pick<StepArtifact, "path" | "step">) => void;
   height?: number;
 }
 
@@ -120,6 +125,8 @@ function InteractiveMetricChart({
   zoomRange,
   onZoomChange,
   onOpenSample,
+  excludedTargets,
+  onToggleExclusion,
   height = 96,
 }: InteractiveChartProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -456,7 +463,9 @@ function InteractiveMetricChart({
             )}
           </div>
 
-          <StepSamples metric={shownPt.m} onOpen={(sample, step) => onOpenSample({ ...sample, step })} />
+          <StepSamples metric={shownPt.m} onOpen={(sample, step) => onOpenSample({ ...sample, step })}
+            isExcluded={(path) => path in (excludedTargets || {})}
+            onExclusionChange={onToggleExclusion ? (sample, step) => onToggleExclusion({ path: sample.path, step }) : undefined} />
         </div>
       )}
     </div>
@@ -701,6 +710,7 @@ export function TelemetryDock({
   metrics,
   samples,
   logs,
+  onNotice,
   perNodeMetrics = {},
   selectedNodeId = null,
   nodeLabels = {},
@@ -835,6 +845,25 @@ export function TelemetryDock({
     return () => controller.abort();
   }, [activeRunId]);
 
+  const deleteCheckpoint = async (checkpoint: Checkpoint) => {
+    if (!window.confirm(t('ckpt.delete_confirm').replace('{file}', checkpoint.filename))) return;
+    try {
+      const result = await fetch(`/api/checkpoints/file?path=${encodeURIComponent(checkpoint.rel_path)}`, { method: 'DELETE' });
+      if (!result.ok) {
+        const message = t(result.status === 409 ? 'ckpt.delete_busy' : 'ckpt.delete_failed');
+        setSampleAction(message);
+        onNotice('error', `[Checkpoint] ${message}`);
+        return;
+      }
+      setSampleAction('');
+      onNotice('info', `[Checkpoint] ${t('ckpt.deleted').replace('{file}', checkpoint.filename)}`);
+      setCkptRefresh((value) => value + 1);
+    } catch {
+      setSampleAction(t('ckpt.delete_failed'));
+      onNotice('error', `[Checkpoint] ${t('ckpt.delete_failed')}`);
+    }
+  };
+
   const changeExclusion = async (sample: Pick<StepArtifact, "path" | "step">, exclude: boolean) => {
     if (!activeRunId) return;
     setSampleAction('');
@@ -844,8 +873,10 @@ export function TelemetryDock({
       if (!response.ok) throw new Error();
       const data = await response.json();
       setExcludedTargets(data.sample_exclusions);
+      onNotice('info', `[Telemetry] ${t(exclude ? 'telemetry.target_skipped' : 'telemetry.target_restored').replace('{file}', sample.path)}`);
     } catch {
       setSampleAction(t('telemetry.sample_action_error'));
+      onNotice('error', `[Telemetry] ${t('telemetry.sample_action_error')}`);
     }
   };
 
@@ -894,8 +925,10 @@ export function TelemetryDock({
           </tbody></table>`;
         triggerDownloadText(`${name}.html`, html, 'text/html;charset=utf-8');
       }
+      onNotice('info', `[Telemetry] ${t('telemetry.report_exported').replace('{file}', `${name}.${format}`)}`);
     } catch {
       setSampleAction(t('telemetry.report_error'));
+      onNotice('error', `[Telemetry] ${t('telemetry.report_error')}`);
     }
   };
 
@@ -1415,6 +1448,8 @@ export function TelemetryDock({
                     zoomRange={zoomRange}
                     onZoomChange={setZoomRange}
                     onOpenSample={setSampleLightbox}
+                    excludedTargets={excludedTargets}
+                    onToggleExclusion={activeRunId ? (sample) => void changeExclusion(sample, !(sample.path in excludedTargets)) : undefined}
                   />
                 )}
               </div>
@@ -1683,7 +1718,7 @@ export function TelemetryDock({
                       }`}
                     >
                       <span className="text-slate-600 mr-1.5">[{entry.ts}]</span>
-                      <span>{entry.message}{entry.level === 'error' && <ErrorFix message={entry.message} />}</span>
+                      <span>{trainingNotice(entry.message, t)}{entry.level === 'error' && <ErrorFix message={entry.message} />}</span>
                     </div>
                   ))
                 )}
@@ -1826,6 +1861,12 @@ export function TelemetryDock({
                       <Download className="w-3 h-3" />
                       <span>{t('ckpt.download')}</span>
                     </a>
+                    <button type="button" disabled={isRunning}
+                      title={t('ckpt.delete')} aria-label={t('ckpt.delete')}
+                      onClick={() => void deleteCheckpoint(ck)}
+                      className="shrink-0 rounded-lg p-2 text-rose-300 hover:bg-rose-500/20 disabled:opacity-40">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                   );
                 })
@@ -1880,6 +1921,8 @@ export function TelemetryDock({
                   zoomRange={zoomRange}
                   onZoomChange={setZoomRange}
                   onOpenSample={setSampleLightbox}
+                    excludedTargets={excludedTargets}
+                    onToggleExclusion={activeRunId ? (sample) => void changeExclusion(sample, !(sample.path in excludedTargets)) : undefined}
                   height={260}
                 />
               )}

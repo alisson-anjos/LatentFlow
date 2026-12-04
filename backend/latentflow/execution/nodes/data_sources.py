@@ -11,7 +11,7 @@ from PIL import Image
 
 from latentflow.core.types import GraphNode
 from latentflow.engine.data_pipeline import Item, items_from_files
-from latentflow.engine.dataset_sources import prepare_dataset_params, read_captions
+from latentflow.engine.dataset_sources import parse_repo_id, prepare_dataset_params, read_captions, wanted_count
 from latentflow.engine.guides import find_guides, guide_folders
 from latentflow.engine.masks import find_mask, mask_folder, non_target_folders
 from latentflow.engine.dataset_stream import IMAGE_EXTS, VIDEO_EXTS, resolve_dataset_selection
@@ -52,6 +52,24 @@ def _captioned(items: list[Item], params: dict[str, Any], folder: Path) -> list[
 
 @executor("dataset_loader")
 async def dataset_loader(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    outputs = {edge.source_handle for edge in ctx.plan.edges if edge.source == node.id}
+    text_only = node.params.get("modality") == "text" or (outputs == {"text"} and node.params.get("modality") == "mixed")
+    if node.params.get("source_type") == "huggingface" and text_only:
+        from latentflow.engine.calibration_prompts import from_hub
+
+        repo = parse_repo_id(str(node.params.get("source_uri") or ""))
+        split = str(node.params.get("hf_split") or "train")
+        prompts = await in_thread(from_hub, repo, split)
+        if not prompts:
+            raise RuntimeError(f"Dataset Loader: no recognized prompt column in {repo} (split '{split}').")
+        stop = wanted_count(node.params)
+        start = int(node.params.get("start_index", 0) or 0) if stop is not None and node.params.get("iteration_mode") != "first_n" else 0
+        items = [Item(path=Path(f"prompt-{index + 1}.txt"), caption=text)
+                 for index, text in enumerate(prompts[start:stop], start)]
+        await ctx.log("info", f"[Dataset] {len(items)} prompts from {repo} ({split})")
+        return NodeResult(values={"text": items, "media": [], "guide": []}, label="Prompts",
+                          value=f"{len(items)}/{len(prompts)}")
+
     messages: list[str] = []
     params = await in_thread(prepare_dataset_params, node.params, ctx.workspace / "datasets", ctx.resolve_path, messages.append)
     for message in messages:

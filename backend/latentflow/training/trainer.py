@@ -42,13 +42,13 @@ from latentflow.training.diagnostics import BlockGradients
 from latentflow.training.stages import StageReporter
 from latentflow.models.common.download_watch import listen
 from latentflow.models.common.adapters import AdapterSpec
-from latentflow.models.common.lora import load_lora
+from latentflow.models.common.lora import load_lora, resume_lora
 from latentflow.training.encode_cache import item_identity
 from latentflow.training.encoding import Encoders, build_cache
 from latentflow.training.node_history import NodeHistory
 from latentflow.training.loss_weighting import clip_gradients, min_snr_weight, steps_for_epochs
 from latentflow.training.masked_loss import MaskedLoss
-from latentflow.training.resume import find_resume_point, load_optimizer
+from latentflow.training.resume import find_latest_tab_checkpoint, find_resume_point, load_optimizer, validate_resume_adapter
 from latentflow.training.rl import build_rl_stage
 from latentflow.training.step_samples import step_samples
 from latentflow.training.telemetry import SampleInfo, gpu_state, node_cards
@@ -333,12 +333,22 @@ class TrainingRun:
                            "settings have no effect", "warn")
         for kind in unwired_nodes(self.plan):
             await self.log(f"[Graph] '{kind}' is not connected to anything, so it is ignored.", "warn")
+        warm = str(config.lora.get("init_from_lora_path", "") or "").strip()
         resume = find_resume_point(self._file(config.resume_from)) if config.resume_from else None
+        if resume is None and config.resume_latest and not warm:
+            backbone = next((node.params for node in self.plan.nodes_by_id.values() if node.type == "dit_model"), {})
+            resume = await in_thread(find_latest_tab_checkpoint, self.session.tab_id, config.output_dir.parent,
+                                     config.output_name, backbone)
+        if resume:
+            await self.log(f"[Resume] selected {resume.weights.name} (step {resume.step})")
+            await in_thread(validate_resume_adapter, resume.weights, spec)
+        elif not warm:
+            await self.log("[Resume] Starting fresh. No checkpoint selected." if config.resume_latest
+                           else "[Resume] Automatic checkpoint selection is disabled. Starting fresh.")
         if resume and resume.step >= config.steps:
             raise RuntimeError(f"Resume: {resume.weights.name} is already at step {resume.step}; set Max Steps above it "
                                "(it counts the total, including the steps already done).")
-        warm = str(config.lora.get("init_from_lora_path", "") or "").strip()
-        if warm and not self._file(warm).is_file():
+        if not resume and warm and not self._file(warm).is_file():
             raise RuntimeError(f"Warm start: LoRA not found: {warm}")
         items = await collect_items(self.plan, self._context, config.resolution, self.backend.size_multiple,
                                     config.video_frames if self.backend.supports_video else 0, self.backend.fit_frames, self.live)
@@ -370,6 +380,8 @@ class TrainingRun:
         prompts = self._prompts() if config.sampler else []
         self.cache, cache_only = build_cache(self.plan, self.backend, self._file)
         decodes = bool(prompts) or config.preview_x0 or build_aux_stack(self.plan) is not None or build_rl_stage(self.plan) is not None
+        if self.cache is None:
+            await self.log("[Cache] Disk cache is off. Add Latent & Embed Cache to reuse encodings across runs.")
         samples, conditioning, negative = await in_thread(self._encode, items, prompts, report, decodes and not cache_only)
         if self.cache is not None:
             await self.log(f"[Cache] {self.cache.hits} reused from disk, {self.cache.misses} encoded -> {self.cache.folder}")
@@ -448,14 +460,21 @@ class TrainingRun:
             raise RuntimeError("Native data parallel currently requires supervised training without auxiliary losses, "
                                "Masked Loss or RL, and an optimizer without fused backward updates (for example AdamW).")
         source = resume.weights if resume else (self._file(warm) if warm else None)
+        resized_layers = 0
         if source:
             try:
-                layers = await in_thread(load_lora, self.backend.transformer, source)
+                if resume:
+                    layers, resized_layers = await in_thread(resume_lora, self.backend.transformer, source)
+                else:
+                    layers = await in_thread(load_lora, self.backend.transformer, source)
             except RuntimeError as exc:
-                raise RuntimeError(f"{source.name} does not fit this LoRA setup (rank, target modules and model must match): {exc}") from exc
+                raise RuntimeError(f"{source.name} does not fit this LoRA setup (check adapter type, target modules and base model): {exc}") from exc
             await self.log(f"[{'Resume' if resume else 'Warm start'}] {layers} LoRA layers loaded from {source}")
         if resume:
-            if resume.optimizer_state:
+            if resized_layers:
+                await self.log(f"[Resume] adapted {resized_layers} layers to rank {rank} and the configured scale; "
+                               f"optimizer starts fresh at step {resume.step + 1}", "warn")
+            elif resume.optimizer_state:
                 load_optimizer(optimizer, resume.optimizer_state)
                 await self.log(f"[Resume] optimizer state restored; continuing at step {resume.step + 1}")
             else:

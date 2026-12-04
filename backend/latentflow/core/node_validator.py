@@ -158,7 +158,7 @@ async def validate_node_config(node_type: str, params: dict[str, Any]) -> dict[s
                 async with httpx.AsyncClient(timeout=4.0) as client:
                     r = await client.get(f"https://huggingface.co/api/datasets/{repo}")
                     if r.status_code == 200:
-                        return {"valid": True, "status": "valid", "message": f"Hugging Face dataset '{repo}' verified!"}
+                        return {"valid": True, "status": "valid", "message": f"Hugging Face repository '{repo}' is accessible. Split contents and modality are checked when the data is loaded."}
                     if r.status_code in (401, 403):
                         return {"valid": True, "status": "warning", "message": f"Dataset '{repo}' is private/gated (HF token required)."}
                     return {"valid": False, "status": "error", "message": f"Hugging Face dataset '{repo}' not found (HTTP {r.status_code})."}

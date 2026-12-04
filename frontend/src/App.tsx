@@ -1,3 +1,4 @@
+import { trainingNotice } from './lib/trainingNotice';
 import {
   Background,
   BackgroundVariant,
@@ -13,6 +14,7 @@ import {
   type Connection,
   type Edge,
   type Node,
+  type NodeChange,
   type OnConnectStartParams,
 } from '@xyflow/react';
 import { errorMessage, SESSION_EXPIRED } from './lib/http';
@@ -22,7 +24,7 @@ import { AnimatedEdge } from './components/AnimatedEdge';
 import { CustomNode } from './components/CustomNode';
 import { IntegrationsModal } from './components/IntegrationsModal';
 import { ErrorFix } from './components/ErrorFix';
-import { OPEN_INTEGRATIONS, tokenProblem } from './lib/errorActions';
+import { OPEN_INTEGRATIONS } from './lib/errorActions';
 import { NodeArtwork } from './components/NodeArtwork';
 import { NodeInspector } from './components/NodeInspector';
 import { NodePalette } from './components/NodePalette';
@@ -211,6 +213,19 @@ function StudioCanvas() {
   const [authError, setAuthError] = useState('');
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
+  const altDrag = useRef<{ sourceId: string; cloneId: string; stationary: Set<string> } | null>(null);
+  const handleNodeChanges = useCallback((changes: NodeChange<Node>[]) => {
+    const drag = altDrag.current;
+    if (!drag) {
+      onNodesChange(changes);
+      return;
+    }
+    onNodesChange(changes.flatMap<NodeChange<Node>>((change) => {
+      if (change.type !== 'position') return [change];
+      if (change.id === drag.sourceId) return [{ ...change, id: drag.cloneId }];
+      return drag.stationary.has(change.id) ? [] : [change];
+    }));
+  }, [onNodesChange]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const applyCanvasHistoryRef = useRef<(direction: 'undo' | 'redo') => boolean>(() => false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -339,6 +354,13 @@ function StudioCanvas() {
     targetImage,
     logs,
   } = activeRun;
+
+  const [dismissedNotice, setDismissedNotice] = useState<Record<string, string>>({});
+  const trainingNotices = logs.filter((entry) => entry.level === 'error'
+    || /^\[(Resume|Cache|Checkpoint|Telemetry)\]/.test(entry.message)
+    || /^\[Dataset\] (Ignoring|Restoring) target/.test(entry.message));
+  const dismissedIndex = trainingNotices.findIndex((entry) => entry.id === dismissedNotice[activeTabId]);
+  const topNotices = trainingNotices.slice(dismissedIndex + 1).slice(-4);
 
   const specsByType = useMemo(() => {
     const map: Record<string, NodeSpec> = {};
@@ -1533,7 +1555,6 @@ function StudioCanvas() {
               [tid]: { ...(prev[tid] || EMPTY_RUN), isRunning: false, pulsingNodeId: null, phaseProgress: null },
             }));
             appendLog('error', `Execution error: ${msg.message}`, tid);
-            if (tokenProblem(String(msg.message))) setBanner({ kind: 'error', text: String(msg.message) });
             refreshRunHistory();
           }
         } catch {
@@ -2206,10 +2227,10 @@ function StudioCanvas() {
         setBanner({ kind: 'ok', text: 'Manual checkpoint save queued — will write right after the current step!' });
         appendLog('info', '[Checkpoint] Manual save requested — saving after current step...', activeTabId);
       } else {
-        setBanner({ kind: 'error', text: 'No active training run on this tab to save.' });
+        appendLog('error', '[Checkpoint] No active training run on this tab to save.');
       }
     } catch {
-      setBanner({ kind: 'error', text: 'Network error while requesting checkpoint save.' });
+      appendLog('error', '[Checkpoint] Network error while requesting checkpoint save.');
     }
   };
 
@@ -2636,21 +2657,38 @@ function StudioCanvas() {
                 />
               )}
               <TransferProgress />
-            </div>
-          )}
-
-          {banner && !draggingPort && !phaseProgress && validationIssues.length === 0 && (
-            <div
-              onClick={() => setBanner(null)}
-              title="Click to dismiss"
-              className={`absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-2 rounded-xl text-xs font-medium border backdrop-blur-md shadow-xl flex items-center gap-2 cursor-pointer ${
-                banner.kind === 'ok'
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-                  : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
-              }`}
-            >
-              <span>{banner.text}<ErrorFix message={banner.text} /></span>
-              <span className="text-[11px] opacity-60 hover:opacity-100 pl-1">×</span>
+              {banner && validationIssues.length === 0 && (
+                <div
+                  onClick={() => setBanner(null)}
+                  title="Click to dismiss"
+                  className={`px-3.5 py-2 rounded-xl text-xs font-medium border backdrop-blur-md shadow-xl flex items-center gap-2 cursor-pointer ${
+                    banner.kind === 'ok'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                      : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                  }`}
+                >
+                  <span>{banner.text}<ErrorFix message={banner.text} /></span>
+                  <span className="text-[11px] opacity-60 hover:opacity-100 pl-1">×</span>
+                </div>
+              )}
+              {topNotices.length > 0 && validationIssues.length === 0 && (
+                <div className="max-h-40 overflow-auto rounded-xl border border-slate-700 bg-slate-950/95 p-2 text-xs shadow-xl">
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1 space-y-1" role="log" aria-live="polite">
+                      {topNotices.map((entry) => (
+                        <p key={entry.id} className={entry.level === 'error' ? 'text-rose-300' : entry.level === 'warn' ? 'text-amber-300' : 'text-sky-200'}>
+                          {trainingNotice(entry.message, t)}{entry.level === 'error' && <ErrorFix message={entry.message} />}
+                        </p>
+                      ))}
+                    </div>
+                    <button type="button" className="px-1 text-slate-300 hover:text-white"
+                      aria-label={t('diagnostics.dismiss')}
+                      onClick={() => setDismissedNotice((previous) => ({
+                        ...previous, [activeTabId]: topNotices[topNotices.length - 1].id,
+                      }))}>×</button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -2697,7 +2735,7 @@ function StudioCanvas() {
             edges={edges}
             minZoom={0.08}
             maxZoom={2.5}
-            onNodesChange={onNodesChange}
+            onNodesChange={handleNodeChanges}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             onConnectStart={onConnectStart}
@@ -2713,7 +2751,8 @@ function StudioCanvas() {
               setContextMenu(null);
               setSelectedNodeId(node.id);
             }}
-            onNodeDragStart={(event, node) => {
+            onNodeDragStart={(event, node, draggedNodes) => {
+              altDrag.current = null;
               if (!event.altKey) return;
               const prefix =
                 node.type === 'noteNode'
@@ -2733,10 +2772,20 @@ function StudioCanvas() {
                 type: node.type,
                 position: { x: node.position.x, y: node.position.y },
                 data: clonedData,
-                selected: false,
+                style: node.style,
+                width: node.width,
+                height: node.height,
               };
-              setNodes((prev) => [...prev, cloneNode]);
+              altDrag.current = {
+                sourceId: node.id,
+                cloneId,
+                stationary: new Set(draggedNodes.map((dragged) => dragged.id)),
+              };
+              setNodes((prev) => [...prev.map((current) => current.selected ? { ...current, selected: false } : current),
+                { ...cloneNode, selected: true }]);
+              setSelectedNodeId(cloneId);
             }}
+            onNodeDragStop={() => { altDrag.current = null; }}
             onPaneClick={() => {
               setQuickMenu(null);
               setContextMenu(null);
@@ -2898,6 +2947,7 @@ function StudioCanvas() {
         metrics={metrics}
         samples={samples}
         logs={logs}
+        onNotice={appendLog}
         perNodeMetrics={perNodeMetrics}
         selectedNodeId={selectedNodeId}
         nodeLabels={Object.fromEntries(

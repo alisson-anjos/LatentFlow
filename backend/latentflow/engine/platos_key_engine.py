@@ -361,6 +361,28 @@ async def run_platos_key_calibration(
     donor_layers = _parse_layers(str((donor_node.params if donor_node else {}).get("layer_indices", "-1")))
     target_layers = _parse_layers(str((target_node.params if target_node else {}).get("layer_indices", "-1")))
 
+    vision_folder = str(pk_params.get("vision_dataset_path") or "").strip()
+    if variant == "pk_lora_vision":
+        from latentflow.training.platos_vision_calibration import vision_images
+
+        if not vision_folder:
+            ds_params = ds_node.params if ds_node else {}
+            source = str(ds_params.get("source_uri") or "").strip()
+            if ds_params.get("source_type") == "huggingface" and source:
+                from latentflow.engine.dataset_sources import fetch_hf_dataset
+
+                root = Path(__file__).resolve().parents[3] / "workspace" / "datasets" / "hf"
+                try:
+                    folder = await asyncio.to_thread(fetch_hf_dataset, source, ds_params, root, lambda _: None)
+                except RuntimeError as exc:
+                    raise RuntimeError(f"PK-LoRA Vision could not read images from the calibration dataset. "
+                                       f"Use a split with images or choose a vision folder. {exc}") from exc
+                vision_folder = str(folder)
+            else:
+                vision_folder = source
+        images = await asyncio.to_thread(vision_images, vision_folder)
+        await emit_log(session, "info", f"[PK-LoRA Vision] Using {len(images)} images from {vision_folder}")
+
     prompts, prompt_src = await asyncio.to_thread(
         load_calibration_prompts, ds_node.params if ds_node else {}, max_prompts
     )
@@ -645,7 +667,7 @@ async def run_platos_key_calibration(
                 from latentflow.training.platos_vision_calibration import calibrate_vision
 
                 vision_key, vision_pairs = await asyncio.to_thread(
-                    calibrate_vision, donor_repo, target_repo, pk_params.get("vision_dataset_path", ""),
+                    calibrate_vision, donor_repo, target_repo, vision_folder,
                     torch.device(device), steps=pk_steps, rank=rank, alpha=alpha, learning_rate=pk_lr,
                     should_stop=session.stop_event.is_set,
                     on_step=lambda step, loss: asyncio.run_coroutine_threadsafe(

@@ -134,15 +134,38 @@ def save_lora(model: nn.Module, path: Path, metadata: dict[str, str] | None = No
 
 def load_lora(model: nn.Module, path: Path) -> int:
     """Load saved weights into a model that already has matching LoRA layers (resume / warm start)."""
+    return _load_lora(model, path, resize=False)[0]
+
+
+def resume_lora(model: nn.Module, path: Path) -> tuple[int, int]:
+    """Load a checkpoint, resizing rank-bearing layers, and report how many were changed."""
+    return _load_lora(model, path, resize=True)
+
+
+def _load_lora(model: nn.Module, path: Path, *, resize: bool) -> tuple[int, int]:
     from safetensors.torch import load_file
+    from latentflow.models.common.adapters.resize import resize_adapter
 
     state = load_file(str(path))
-    loaded = 0
+    loaded = changed = 0
+    remaining = set(state) if resize else set()
     for name, module in model.named_modules():
         if isinstance(module, AdapterLinear):
             try:
-                module.load(PREFIX + name, state)
-            except RuntimeError as exc:
+                stem = PREFIX + name
+                fitted = None
+                if resize:
+                    saved = {key[len(stem) + 1:]: value for key, value in state.items() if key.startswith(stem + ".")}
+                    remaining.difference_update(f"{stem}.{key}" for key in saved)
+                    fitted = resize_adapter(module, saved)
+                if fitted is None:
+                    module.load(stem, state)
+                else:
+                    module.load(stem, {f"{stem}.{key}": value for key, value in fitted.items()})
+                    changed += 1
+            except (RuntimeError, KeyError) as exc:
                 raise RuntimeError(f"{path.name}: {exc}") from exc
             loaded += 1
-    return loaded
+    if remaining or (resize and not loaded):
+        raise RuntimeError(f"Checkpoint target modules differ from the current workflow: {sorted(remaining)[:4]}")
+    return loaded, changed

@@ -1,7 +1,7 @@
 {
   "id": "platos_key_text_vision_lora",
   "name": "Plato's Key — Text + Vision Tower LoRA",
-  "description": "Train a native Qwen3-VL text-encoder LoRA and a vision-tower LoRA with separate calibrated text and vision projections. Requires calibration text, both Qwen3-VL checkpoints, and at least four images in Vision Calibration Folder; both vision towers see the same images. Exports te_lora.*, vis_lora.*, vision_R and vision centering vectors with the text key for ComfyUI-H3-Text-Encoders. Uses sentence-mean text alignment and paired visual token grids; incompatible vision grids are rejected. Select the same donor checkpoint and layers in ComfyUI. Experimental: generation quality and reference-image behavior require validation on your data.",
+  "description": "Train a native Qwen3-VL text-encoder LoRA and a vision-tower LoRA with separate calibrated text and vision projections. Requires calibration text, both Qwen3-VL checkpoints, and at least four images from the dataset or an optional Vision Calibration Folder override; both vision towers see the same images. Exports te_lora.*, vis_lora.*, vision_R and vision centering vectors with the text key for ComfyUI-H3-Text-Encoders. Uses sentence-mean text alignment and paired visual token grids; incompatible vision grids are rejected. Select the same donor checkpoint and layers in ComfyUI. Experimental: generation quality and reference-image behavior require validation on your data.",
   "model_family": "Plato's Key",
   "modality": "text",
   "badge": "PK-LoRA Vision",
@@ -94,7 +94,7 @@
         "export_variant": "pk_lora_vision",
         "feature_backend": "native",
         "pk_lora_steps": 50,
-        "vision_dataset_path": "./workspace/datasets/my_character"
+        "vision_dataset_path": ""
       }
     },
     {
