@@ -2679,7 +2679,9 @@ function StudioCanvas() {
             isValidConnection={isValidConnection}
             connectionRadius={34}
             deleteKeyCode={['Delete', 'Backspace']}
-            multiSelectionKeyCode="Shift"
+            // as in ComfyUI: Ctrl (Cmd on a Mac) + click adds to the selection, Ctrl + drag draws a selection box; Shift still works
+            multiSelectionKeyCode={['Control', 'Meta', 'Shift']}
+            selectionKeyCode={['Control', 'Meta', 'Shift']}
             onNodeClick={(_e, node) => {
               setQuickMenu(null);
               setContextMenu(null);

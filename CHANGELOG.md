@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.16] - 2026-12-04
+
+### Changed
+- Canvas selection works as in ComfyUI: Ctrl+click (Cmd on a Mac) adds or removes a node, and Ctrl+drag on the empty canvas draws a selection box. Shift still works.
+
 ## [1.0.15] - 2026-12-04
 
 ### Added

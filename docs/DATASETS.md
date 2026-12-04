@@ -39,6 +39,8 @@ outputs can still fan out to multiple nodes.
 Click a wire and use its **×** button to disconnect just that wire.
 Use **Ctrl+Z** (or **Cmd+Z**) to undo canvas edits in the current workflow tab.
 Use **Ctrl+Shift+Z**, **Cmd+Shift+Z**, or **Ctrl+Y** to redo. Text fields keep their own undo.
+Select several nodes as in ComfyUI: **Ctrl+click** (Cmd on a Mac) adds or removes a node, **Ctrl+drag** on the
+empty canvas draws a selection box. Shift works the same way.
 The arrow controls page through each item, from decoded images and playable media to text, tensor
 shapes, and structured values. A latent thumbnail is a view of one spatial plane of the tensor.
 Connect a VAE Decoder for the RGB reconstruction of each latent. Connect **Guide / Edit Ref**
