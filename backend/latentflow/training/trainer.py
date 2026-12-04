@@ -21,7 +21,7 @@ from latentflow.core.loss_parser import compile_loss_expression
 from latentflow.core.types import CompiledPlan
 from latentflow.engine.alerts import AlertEngine
 from latentflow.engine.checkpoint_sync import CheckpointSyncEngine
-from latentflow.engine.data_pipeline import Item
+from latentflow.engine.data_pipeline import Item, fit_short_edge
 from latentflow.engine.download_progress import LivePhaseReporter
 from latentflow.engine.lr_schedule import compute_scheduled_lr
 from latentflow.engine.trackers import ExperimentTracker
@@ -168,7 +168,8 @@ class TrainingRun:
             else:
                 clip = load_clip(item.path, item.bucket, item.frames or 1, item.fps, item.start, item.operated)
                 image = clip[len(clip) // 2]
-            guides = item.render_guides()
+            guides = item.render_guides(getattr(self.backend, "reference_short_edges", None),
+                                        getattr(self.backend, "size_multiple", 1))
             if guides and not self.backend.supports_references:
                 raise RuntimeError(f"{self.backend.name} cannot train with guide / reference images.")
             first_guides = first_guides or guides
@@ -208,7 +209,10 @@ class TrainingRun:
                 for path in paths:
                     try:
                         with Image.open(self._file(path)) as reference:
-                            pictures.append(reference.convert("RGB").resize(items[0].bucket))
+                            picture = reference.convert("RGB")
+                        edges = getattr(self.backend, "reference_short_edges", None)
+                        pictures.append(fit_short_edge(picture, *edges, self.backend.size_multiple) if edges
+                                        else picture.resize(items[0].bucket))
                     except OSError as exc:
                         raise RuntimeError(f"Validation Sampler: cannot open reference '{path}': {exc}") from exc
             self.sample_references.append([self._picture(picture) for picture in pictures])

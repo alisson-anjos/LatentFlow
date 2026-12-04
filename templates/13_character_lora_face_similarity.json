@@ -95,7 +95,7 @@
       },
       "params": {
         "objective": "flow_matching",
-        "formula": "0.85 * mse(pred, target) + 0.15 * charbonnier(pred, target)"
+        "formula": "mse(pred, target)"
       }
     },
     {
@@ -159,7 +159,8 @@
       "params": {
         "optimizer_type": "AdamW8bit",
         "learning_rate": 0.0001,
-        "weight_decay": 0.01
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
       }
     },
     {
@@ -172,8 +173,8 @@
       "params": {
         "sample_every_n_steps": 250,
         "test_prompts": "close-up studio portrait of the character, natural soft lighting, crisp facial details, neutral background\nmedium shot of the character outdoors at golden hour, candid expression, shallow depth of field\nfull body shot of the character standing in a modern city street, cinematic photography",
-        "inference_steps": 6,
-        "cfg_scale": 3.5,
+        "inference_steps": 25,
+        "cfg_scale": 4.0,
         "seed": 42,
         "fixed_seed": true,
         "sample_resolution": "1024x1024",
@@ -221,6 +222,22 @@
         "cache_dir": "./workspace/cache/character_lora_face_similarity",
         "storage_dtype": "bf16",
         "reuse_existing": true
+      }
+    },
+    {
+      "id": "noise_tr_char",
+      "type": "noise_scheduler",
+      "position": {
+        "x": 1520,
+        "y": 500
+      },
+      "params": {
+        "distribution": "logit_normal",
+        "logit_mean": 0.0,
+        "logit_std": 1.0,
+        "flow_shift": 3.15,
+        "min_t": 0.0,
+        "max_t": 1.0
       }
     }
   ],
@@ -371,6 +388,13 @@
       "sourceHandle": "conditioning",
       "target": "latent_cache",
       "targetHandle": "conditioning"
+    },
+    {
+      "id": "noise_tr_char_edge",
+      "source": "noise_tr_char",
+      "sourceHandle": "schedule",
+      "target": "tr_char",
+      "targetHandle": "noise_schedule"
     }
   ]
 }

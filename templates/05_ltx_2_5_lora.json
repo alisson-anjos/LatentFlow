@@ -97,7 +97,7 @@
       },
       "params": {
         "objective": "flow_matching",
-        "formula": "0.7 * mse(pred, target) + 0.3 * charbonnier(pred, target)",
+        "formula": "mse(pred, target)",
         "snr_gamma": 0.0
       }
     },
@@ -123,12 +123,13 @@
         "y": 210
       },
       "params": {
-        "max_steps": 100,
+        "max_steps": 3000,
         "precision": "bf16",
         "distributed_strategy": "single_gpu",
         "num_gpus": 1,
         "grad_accum": 1,
-        "sample_every": 10
+        "sample_every": 250,
+        "save_every_steps": 250
       }
     },
     {
@@ -142,6 +143,21 @@
         "track_psnr": true,
         "track_grad_norm": true,
         "log_backend": "local_ui"
+      }
+    },
+    {
+      "id": "lora_ltx",
+      "type": "lora_adapter",
+      "position": {
+        "x": 700,
+        "y": 400
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "",
+        "export_format": "comfyui"
       }
     }
   ],
@@ -229,6 +245,13 @@
       "sourceHandle": "metrics",
       "target": "met_ltx",
       "targetHandle": "metrics"
+    },
+    {
+      "id": "lora_ltx_edge",
+      "source": "lora_ltx",
+      "sourceHandle": "lora",
+      "target": "dit_ltx",
+      "targetHandle": "lora"
     }
   ]
 }

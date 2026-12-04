@@ -51,8 +51,8 @@
       "position": {"x": 720, "y": 40},
       "params": {
         "adapter_type": "LoRA",
-        "rank": 32,
-        "alpha": 32,
+        "rank": 16,
+        "alpha": 16,
         "target_modules": "attn.qkv_proj,attn.out_proj,mlp.fc1,mlp.fc2",
         "target_blocks": "",
         "distillation_adapter_path": "ostris/minimax_h3_training_adapter/minimax_h3_image_training_adapter_v1.safetensors",

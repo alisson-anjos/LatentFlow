@@ -93,6 +93,10 @@ Choose **Fill from a folder** and pick `HeadSwap`: `target` (or the first subfol
 others become references in name order; reorder or remove them with the arrows and ×. A reference folder can also
 hold one subfolder per reference (`refs/ref_1`, `refs/ref_2`): it then counts as several references.
 
+References normally get the target's bucket and the same augmentation draw, so a flip or crop stays aligned with
+the target. MiniMax-H3-Image is the exception, as the model was trained: each reference keeps its own aspect ratio,
+its short edge is scaled into 1024–2048, and it is not augmented.
+
 ## Loss masks
 
 A mask tells the training which part of each picture to learn: white is trained, black is ignored, grey is in

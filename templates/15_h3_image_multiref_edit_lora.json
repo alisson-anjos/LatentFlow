@@ -71,8 +71,8 @@
       },
       "params": {
         "adapter_type": "LoRA",
-        "rank": 32,
-        "alpha": 32,
+        "rank": 16,
+        "alpha": 16,
         "target_modules": "attn.qkv_proj,attn.out_proj,mlp.fc1,mlp.fc2",
         "export_format": "comfyui",
         "distillation_adapter_path": "ostris/minimax_h3_training_adapter/minimax_h3_image_training_adapter_v1.safetensors",
@@ -108,7 +108,7 @@
       },
       "params": {
         "objective": "flow_matching",
-        "formula": "0.85 * mse(pred, target) + 0.15 * huber(pred, target)",
+        "formula": "mse(pred, target)",
         "snr_gamma": 0.0
       }
     },
@@ -120,9 +120,10 @@
         "y": 493
       },
       "params": {
-        "optimizer_type": "Automagic",
+        "optimizer_type": "AdamW8bit",
         "learning_rate": 0.0001,
-        "weight_decay": 0.01
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
       }
     },
     {
@@ -133,9 +134,9 @@
         "y": 230
       },
       "params": {
-        "max_steps": 1000,
+        "max_steps": 3000,
         "precision": "bf16",
-        "sample_every": 100,
+        "sample_every": 250,
         "save_every_steps": 250,
         "output_dir": "./workspace/runs/h3_image_multiref",
         "output_name": "h3_multiref_lora"

@@ -41,6 +41,9 @@ class TrainingBackend(ABC):
         return None
     #: noise levels a distilled model must be trained on; empty: the Noise & Timestep Sampler decides
     sigma_grid: tuple[float, ...] = ()
+    #: (lowest, highest) short edge for models that take references at their own shape; None: references follow
+    #: the target's bucket and augmentation
+    reference_short_edges: tuple[int, int] | None = None
     #: training adapter used when the graph names none; empty: the model needs none
     default_assistant: str = ""
     supports_assistant: bool = True
@@ -89,7 +92,13 @@ class TrainingBackend(ABC):
         for path in paths:
             try:
                 with Image.open(path) as source:
-                    picture = ImageOps.contain(ImageOps.exif_transpose(source).convert("RGB"), size)
+                    picture = ImageOps.exif_transpose(source).convert("RGB")
+                if getattr(self, "reference_short_edges", None):
+                    from latentflow.engine.data_pipeline import fit_short_edge
+
+                    picture = fit_short_edge(picture, *self.reference_short_edges, self.size_multiple)
+                else:
+                    picture = ImageOps.contain(picture, size)
             except OSError as exc:
                 raise RuntimeError(f"Validation Sampler: cannot open reference image '{path}'.") from exc
             multiple = self.size_multiple

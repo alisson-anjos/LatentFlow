@@ -522,7 +522,7 @@ class NoiseSchedulerNode(BaseNode):
                 kind="number",
                 default=1.0,
                 min=0.25,
-                max=8.0,
+                max=16.0,
                 step=0.25,
                 description="SD3 / FLUX / H3 flow-matching timestep shift (use 2.0–3.5 for high-res 2048x1360 to spend more capacity on structure).",
             ),

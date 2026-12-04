@@ -65,8 +65,8 @@
       },
       "params": {
         "adapter_type": "LoRA",
-        "rank": 32,
-        "alpha": 32,
+        "rank": 16,
+        "alpha": 16,
         "target_modules": "attn.qkv_proj,attn.out_proj,mlp.fc1,mlp.fc2",
         "export_format": "comfyui",
         "distillation_adapter_path": "ostris/minimax_h3_training_adapter/minimax_h3_training_adapter_v3.safetensors",
@@ -113,8 +113,10 @@
         "y": 503
       },
       "params": {
-        "optimizer_type": "Automagic",
-        "learning_rate": 0.0001
+        "optimizer_type": "AdamW8bit",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
       }
     },
     {
@@ -125,9 +127,10 @@
         "y": 230
       },
       "params": {
-        "max_steps": 50,
+        "max_steps": 3000,
         "precision": "bf16",
-        "output_dir": "./workspace/runs/h3_video_fl2va"
+        "output_dir": "./workspace/runs/h3_video_fl2va",
+        "save_every_steps": 250
       }
     },
     {
@@ -141,6 +144,20 @@
         "cache_dir": "./workspace/cache/h3_video_fl2va_anchor_lora",
         "storage_dtype": "bf16",
         "reuse_existing": true
+      }
+    },
+    {
+      "id": "noise_tr_fl2va",
+      "type": "noise_scheduler",
+      "position": {
+        "x": 1080,
+        "y": 490
+      },
+      "params": {
+        "distribution": "uniform",
+        "flow_shift": 12.0,
+        "min_t": 0.0,
+        "max_t": 1.0
       }
     }
   ],
@@ -242,6 +259,13 @@
       "sourceHandle": "conditioning",
       "target": "latent_cache",
       "targetHandle": "conditioning"
+    },
+    {
+      "id": "noise_tr_fl2va_edge",
+      "source": "noise_tr_fl2va",
+      "sourceHandle": "schedule",
+      "target": "tr_fl2va",
+      "targetHandle": "noise_schedule"
     }
   ],
   "badge": "FL2VA · Video",

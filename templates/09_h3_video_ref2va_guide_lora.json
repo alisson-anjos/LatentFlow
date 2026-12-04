@@ -69,8 +69,8 @@
       },
       "params": {
         "adapter_type": "LoRA",
-        "rank": 32,
-        "alpha": 32,
+        "rank": 16,
+        "alpha": 16,
         "target_modules": "attn.qkv_proj,attn.out_proj,mlp.fc1,mlp.fc2",
         "export_format": "comfyui",
         "distillation_adapter_path": "ostris/minimax_h3_training_adapter/minimax_h3_ref2va_training_adapter_v3.safetensors",
@@ -108,7 +108,7 @@
       },
       "params": {
         "objective": "flow_matching",
-        "formula": "0.85 * mse(pred, target) + 0.15 * huber(pred, target)"
+        "formula": "mse(pred, target)"
       }
     },
     {
@@ -119,9 +119,10 @@
         "y": 503
       },
       "params": {
-        "optimizer_type": "Automagic",
+        "optimizer_type": "AdamW8bit",
         "learning_rate": 0.0001,
-        "weight_decay": 0.01
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
       }
     },
     {
@@ -132,10 +133,11 @@
         "y": 230
       },
       "params": {
-        "max_steps": 60,
+        "max_steps": 3000,
         "precision": "bf16",
-        "sample_every": 15,
-        "output_dir": "./workspace/runs/h3_video_ref2va"
+        "sample_every": 250,
+        "output_dir": "./workspace/runs/h3_video_ref2va",
+        "save_every_steps": 250
       }
     },
     {
@@ -149,6 +151,20 @@
         "cache_dir": "./workspace/cache/h3_video_ref2va_guide_lora",
         "storage_dtype": "bf16",
         "reuse_existing": true
+      }
+    },
+    {
+      "id": "noise_tr_h3v",
+      "type": "noise_scheduler",
+      "position": {
+        "x": 1080,
+        "y": 490
+      },
+      "params": {
+        "distribution": "uniform",
+        "flow_shift": 12.0,
+        "min_t": 0.0,
+        "max_t": 1.0
       }
     }
   ],
@@ -243,6 +259,13 @@
       "sourceHandle": "conditioning",
       "target": "latent_cache",
       "targetHandle": "conditioning"
+    },
+    {
+      "id": "noise_tr_h3v_edge",
+      "source": "noise_tr_h3v",
+      "sourceHandle": "schedule",
+      "target": "tr_h3v",
+      "targetHandle": "noise_schedule"
     }
   ],
   "badge": "Ref2VA · Multi-Ref",

@@ -7,10 +7,10 @@
   "tags": [
     "FLUX.2 Klein",
     "Edit Training",
-    "Prodigy",
+    "AdamW8bit",
     "BF16"
   ],
-  "description": "Clean FLUX.2 Klein 4B/9B multi-reference & image-edit LoRA workflow with Qwen3 Text Encoder, FLUX.2 32ch VAE, Guide/Control references, and Prodigy optimizer.",
+  "description": "Clean FLUX.2 Klein 4B/9B multi-reference & image-edit LoRA workflow with Qwen3 Text Encoder, FLUX.2 32ch VAE, Guide/Control references, and the AdamW8bit recipe.",
   "nodes": [
     {
       "id": "ds_fk",
@@ -70,8 +70,8 @@
       },
       "params": {
         "adapter_type": "LoRA",
-        "rank": 64,
-        "alpha": 64,
+        "rank": 32,
+        "alpha": 32,
         "target_modules": "to_q,to_k,to_v,to_out.0,proj_mlp",
         "export_format": "comfyui"
       }
@@ -102,7 +102,7 @@
       },
       "params": {
         "objective": "flow_matching",
-        "formula": "0.9 * mse(pred, target) + 0.1 * cosine(pred, target)",
+        "formula": "mse(pred, target)",
         "snr_gamma": 0.0
       }
     },
@@ -114,8 +114,8 @@
         "y": 463
       },
       "params": {
-        "optimizer_type": "Prodigy",
-        "learning_rate": 1.0,
+        "optimizer_type": "AdamW8bit",
+        "learning_rate": 0.0001,
         "weight_decay": 0.01,
         "grad_clip": 1.0
       }
@@ -128,12 +128,13 @@
         "y": 210
       },
       "params": {
-        "max_steps": 80,
+        "max_steps": 3000,
         "precision": "bf16",
         "distributed_strategy": "single_gpu",
         "num_gpus": 1,
         "grad_accum": 1,
-        "sample_every": 8
+        "sample_every": 250,
+        "save_every_steps": 250
       }
     },
     {
@@ -160,6 +161,22 @@
         "cache_dir": "./workspace/cache/flux_klein_edit",
         "storage_dtype": "bf16",
         "reuse_existing": true
+      }
+    },
+    {
+      "id": "noise_tr_fk",
+      "type": "noise_scheduler",
+      "position": {
+        "x": 1040,
+        "y": 470
+      },
+      "params": {
+        "distribution": "logit_normal",
+        "logit_mean": 0.0,
+        "logit_std": 1.0,
+        "flow_shift": 3.15,
+        "min_t": 0.0,
+        "max_t": 1.0
       }
     }
   ],
@@ -261,6 +278,13 @@
       "sourceHandle": "conditioning",
       "target": "latent_cache",
       "targetHandle": "conditioning"
+    },
+    {
+      "id": "noise_tr_fk_edge",
+      "source": "noise_tr_fk",
+      "sourceHandle": "schedule",
+      "target": "tr_fk",
+      "targetHandle": "noise_schedule"
     }
   ]
 }

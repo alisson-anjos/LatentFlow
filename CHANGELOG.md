@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.22] - 2026-12-04
+
+- Training templates follow the recipe most trainers agree on (ai-toolkit, musubi-tuner, its AkaneTendo25 fork, diffusion-pipe, OneTrainer): AdamW8bit at 1e-4 with weight decay 0.01 and gradient clipping 1.0, plain MSE, no flips, colour jitter or caption dropout, 3000 steps saved every 250, LoRA rank 16 for MiniMax-H3 and 32 for the other models. Templates named after a technique (Muon, CAME, Clean-End Likeness, face losses) keep it.
+- Timestep sampling per model: logit-normal with the resolution shift for FLUX.2 Klein (1.9 at 512, 2.3 at 768, 3.15 at 1024) and Qwen-Image 2.1 (2.0 at 1024), uniform with the model's own shift of 12 for MiniMax-H3 Video; H3 Image keeps its six distilled noise levels. Resolution Flow Shift now goes up to 16.
+- MiniMax-H3 Video training pairs the sound noise level with the video level the way the sampler does (one base time, shift 12 for video and 3 for sound) instead of using the video level for both.
+- MiniMax-H3-Image references keep their own shape with the short edge in 1024–2048, as the model was trained, instead of being cropped to the target's bucket; they are not augmented. Other models keep references on the target's bucket and augmentation.
+- Validation samples use each model's usual settings (FLUX.2 Klein 25 steps at guidance 4, Qwen-Image 2.1 25 at 3, MOSS-Image 30 at 3, H3 Image 6 at 1). The H3 Image template now has a Text Encoder node feeding the cache, and the LTX-2.5 template a LoRA node.
+
 ## [1.0.21] - 2026-12-04
 
 - Every training template now includes **Latent & Embed Cache** with **Reuse Disk Cache** enabled and its own cache folder, so later runs reuse the encoded latents and prompts instead of encoding the dataset again.

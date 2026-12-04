@@ -17,7 +17,7 @@
   "flux-klein-edit": {
     "name": "FLUX.2 Klein — LoRA для редактирования и референсов",
     "badge": "Мульти-Реф · Правка",
-    "desc": "Чистый пайплайн обучения LoRA для редактирования и нескольких референсов на FLUX.2 Klein 4B/9B с текстовым энкодером Qwen3, 32ch FLUX.2 VAE, референсами Guide/Control и оптимизатором Prodigy."
+    "desc": "Чистый пайплайн обучения LoRA для редактирования и нескольких референсов на FLUX.2 Klein 4B/9B с текстовым энкодером Qwen3, 32ch FLUX.2 VAE, референсами Guide/Control и оптимизатором AdamW8bit."
   },
   "ltx-2-5-lora": {
     "name": "LTX-2.5 LoRA (Аудио-Видео 22B)",
@@ -132,7 +132,7 @@
   "moss_image_character_lora": {
     "name": "MOSS-Image LoRA Персонажа (Идентичность лица + Clean-End)",
     "badge": "Персонаж · Face Sim",
-    "desc": "Рецепт LoRA персонажа для MOSS-Image: Flow Matching + FaceMesh + перцептивная потеря DINOv3, расписание Clean-End Likeness, Automagic, Flash SDPA и автоматический Grad Checkpointing."
+    "desc": "Рецепт LoRA персонажа для MOSS-Image: Flow Matching + FaceMesh + перцептивная потеря DINOv3, расписание Clean-End Likeness, AdamW8bit, Flash SDPA и автоматический Grad Checkpointing."
   },
   "moss_image_style_came_lora": {
     "name": "MOSS-Image LoRA Стиля (CAME 5e-5 Быстрый)",
@@ -142,7 +142,7 @@
   "flux2_klein_9b_character_blocks": {
     "name": "FLUX.2 Klein 9B LoRA Персонажа (Блоки идентичности 1-16)",
     "badge": "9B · Блоки идентичности",
-    "desc": "Точечный рецепт идентичности для FLUX.2 Klein 9B на single_blocks:1-16 с расписанием Clean-End Likeness, Automagic, FP8 и автоматическим Grad Checkpointing."
+    "desc": "Точечный рецепт идентичности для FLUX.2 Klein 9B на single_blocks:1-16 с расписанием Clean-End Likeness, AdamW8bit, FP8 и автоматическим Grad Checkpointing."
   },
   "flux2_klein_9b_style_blocks": {
     "name": "FLUX.2 Klein 9B LoRA Стиля (Double 0-7 + Single 0-1 + CAME)",

@@ -40,6 +40,8 @@ class MiniMaxH3ImageBackend(TrainingBackend):
     prompt_sees_references = True
     supports_block_parallel = True
     sigma_grid = sampling.SIGMAS
+    #: references keep their own shape with the short edge in 1024..2048, as the model was trained (ai-toolkit)
+    reference_short_edges = (1024, 2048)
     supports_assistant = True
     #: the released checkpoint is step and guidance distilled; plain flow training on it breaks pictures
     default_assistant = "ostris/minimax_h3_training_adapter/minimax_h3_image_training_adapter_v1.safetensors"

@@ -98,7 +98,9 @@
       },
       "params": {
         "optimizer_type": "AdamW8bit",
-        "learning_rate": 0.0001
+        "learning_rate": 0.0001,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
       }
     },
     {
@@ -109,9 +111,10 @@
         "y": 230
       },
       "params": {
-        "max_steps": 50,
+        "max_steps": 3000,
         "precision": "bf16",
-        "output_dir": "./workspace/runs/moss_image"
+        "output_dir": "./workspace/runs/moss_image",
+        "save_every_steps": 250
       }
     },
     {

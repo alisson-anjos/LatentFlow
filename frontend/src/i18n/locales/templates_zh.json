@@ -17,7 +17,7 @@
   "flux-klein-edit": {
     "name": "FLUX.2 Klein — 多参考图与图像编辑 LoRA",
     "badge": "多参考 · 编辑",
-    "desc": "简洁的 FLUX.2 Klein 4B/9B 多参考与图像编辑 LoRA 工作流，配备 Qwen3 文本编码器、FLUX.2 32 通道 VAE、Guide/Control 参考及 Prodigy 优化器。"
+    "desc": "简洁的 FLUX.2 Klein 4B/9B 多参考与图像编辑 LoRA 工作流，配备 Qwen3 文本编码器、FLUX.2 32 通道 VAE、Guide/Control 参考及 AdamW8bit 优化器。"
   },
   "ltx-2-5-lora": {
     "name": "LTX-2.5 LoRA（22B 音视频）",
@@ -132,7 +132,7 @@
   "moss_image_character_lora": {
     "name": "MOSS-Image 角色 LoRA（面部一致性 + Clean-End）",
     "badge": "角色 · 面部相似度",
-    "desc": "MOSS-Image 角色/主体 LoRA 配方：结合 Flow Matching + FaceMesh + DINOv3 感知损失、Clean-End 还原度采样、Automagic、Flash SDPA 与自动梯度检查点。"
+    "desc": "MOSS-Image 角色/主体 LoRA 配方：结合 Flow Matching + FaceMesh + DINOv3 感知损失、Clean-End 还原度采样、AdamW8bit、Flash SDPA 与自动梯度检查点。"
   },
   "moss_image_style_came_lora": {
     "name": "MOSS-Image 风格 LoRA（CAME 5e-5 快速配方）",
@@ -142,7 +142,7 @@
   "flux2_klein_9b_character_blocks": {
     "name": "FLUX.2 Klein 9B 角色 LoRA（身份块 1-16）",
     "badge": "9B · 身份块",
-    "desc": "FLUX.2 Klein 9B 精准身份配方，仅训练 single_blocks:1-16，搭配 Clean-End 还原度采样、Automagic、FP8 权重与自动梯度检查点。"
+    "desc": "FLUX.2 Klein 9B 精准身份配方，仅训练 single_blocks:1-16，搭配 Clean-End 还原度采样、AdamW8bit、FP8 权重与自动梯度检查点。"
   },
   "flux2_klein_9b_style_blocks": {
     "name": "FLUX.2 Klein 9B 风格 LoRA（Double 0-7 + Single 0-1 + CAME）",

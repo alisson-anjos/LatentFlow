@@ -6,7 +6,7 @@
   "badge": "9B · Multi-Loss",
   "tags": [
     "Local .safetensors",
-    "Automagic",
+    "AdamW8bit",
     "DINOv3",
     "FaceMesh",
     "Data Probe"
@@ -122,7 +122,7 @@
       },
       "params": {
         "objective": "flow_matching",
-        "formula": "0.85 * mse(pred, target) + 0.15 * l1(pred, target)",
+        "formula": "mse(pred, target)",
         "snr_gamma": 0.0
       }
     },
@@ -198,12 +198,10 @@
         "y": 544
       },
       "params": {
-        "optimizer_type": "Automagic",
-        "min_lr": 1e-06,
-        "max_lr": 0.01,
-        "lr_bump": 3e-06,
+        "optimizer_type": "AdamW8bit",
         "weight_decay": 0.01,
-        "grad_clip": 1.0
+        "grad_clip": 1.0,
+        "learning_rate": 0.0001
       }
     },
     {
@@ -214,12 +212,13 @@
         "y": 140
       },
       "params": {
-        "max_steps": 40,
+        "max_steps": 3000,
         "precision": "bf16",
         "distributed_strategy": "single_gpu",
         "num_gpus": 1,
         "grad_accum": 1,
-        "sample_every": 4
+        "sample_every": 250,
+        "save_every_steps": 250
       }
     },
     {
@@ -246,6 +245,22 @@
         "cache_dir": "./workspace/cache/local_flux_klein_9b_multiloss",
         "storage_dtype": "bf16",
         "reuse_existing": true
+      }
+    },
+    {
+      "id": "noise_tr_lk",
+      "type": "noise_scheduler",
+      "position": {
+        "x": 1690,
+        "y": 400
+      },
+      "params": {
+        "distribution": "logit_normal",
+        "logit_mean": 0.0,
+        "logit_std": 1.0,
+        "flow_shift": 3.15,
+        "min_t": 0.0,
+        "max_t": 1.0
       }
     }
   ],
@@ -389,6 +404,13 @@
       "sourceHandle": "latent",
       "target": "latent_cache",
       "targetHandle": "latent"
+    },
+    {
+      "id": "noise_tr_lk_edge",
+      "source": "noise_tr_lk",
+      "sourceHandle": "schedule",
+      "target": "tr_lk",
+      "targetHandle": "noise_schedule"
     }
   ]
 }

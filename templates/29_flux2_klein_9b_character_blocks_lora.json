@@ -4,9 +4,9 @@
   "model_family": "FLUX.2 Klein",
   "modality": "image",
   "badge": "9B · Identity Blocks",
-  "tags": ["FLUX.2 Klein 9B", "Block Map", "Identity", "Character LoRA", "FP8", "Automagic"],
+  "tags": ["FLUX.2 Klein 9B", "Block Map", "Identity", "Character LoRA", "FP8", "AdamW8bit"],
   "vram": "16-24 GB (FP8 / Auto Ckpt)",
-  "description": "Surgical character identity recipe for FLUX.2 Klein 9B targeting single_blocks:1-16 with Clean-End Likeness curriculum, Automagic, FP8 weights, and Auto Gradient Checkpointing.",
+  "description": "Surgical character identity recipe for FLUX.2 Klein 9B targeting single_blocks:1-16 with Clean-End Likeness curriculum, AdamW8bit, FP8 weights, and Auto Gradient Checkpointing.",
   "nodes": [
     {
       "id": "ds_fk9c",
@@ -85,12 +85,10 @@
       "type": "optimizer",
       "position": {"x": 1080, "y": 430},
       "params": {
-        "optimizer_type": "Automagic",
+        "optimizer_type": "AdamW8bit",
         "learning_rate": 0.0001,
-        "min_lr": 0.000001,
-        "max_lr": 0.005,
-        "lr_bump": 0.000003,
-        "weight_decay": 0.01
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
       }
     },
     {
@@ -123,8 +121,8 @@
         "sample_attention_backend": "sdpa_flash",
         "sample_every_n_steps": 200,
         "test_prompts": "editorial close-up portrait of the character, crisp eyes and skin texture, soft daylight\nfull body street photography shot of the character, natural pose",
-        "inference_steps": 8,
-        "cfg_scale": 3.5,
+        "inference_steps": 25,
+        "cfg_scale": 4.0,
         "seed": 42,
         "fixed_seed": true,
         "sample_resolution": "1024x1024",

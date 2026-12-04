@@ -4,9 +4,9 @@
   "model_family": "MOSS-Image",
   "modality": "image",
   "badge": "Character · Face Sim",
-  "tags": ["MOSS-Image", "Character LoRA", "FaceMesh", "DINOv3", "Automagic", "Auto Grad Ckpt"],
+  "tags": ["MOSS-Image", "Character LoRA", "FaceMesh", "DINOv3", "AdamW8bit", "Auto Grad Ckpt"],
   "vram": "16-24 GB (BF16 / Auto Ckpt)",
-  "description": "Character / Subject LoRA recipe for MOSS-Image combining Flow Matching + FaceMesh + DINOv3 perceptual loss, Clean-End Likeness curriculum, Automagic, Flash SDPA, and Auto Gradient Checkpointing.",
+  "description": "Character / Subject LoRA recipe for MOSS-Image combining Flow Matching + FaceMesh + DINOv3 perceptual loss, Clean-End Likeness curriculum, AdamW8bit, Flash SDPA, and Auto Gradient Checkpointing.",
   "nodes": [
     {
       "id": "ds_mc",
@@ -77,7 +77,7 @@
       "position": {"x": 1080, "y": 20},
       "params": {
         "objective": "flow_matching",
-        "formula": "0.85 * mse(pred, target) + 0.15 * charbonnier(pred, target)"
+        "formula": "mse(pred, target)"
       }
     },
     {
@@ -127,12 +127,10 @@
       "type": "optimizer",
       "position": {"x": 1440, "y": 460},
       "params": {
-        "optimizer_type": "Automagic",
+        "optimizer_type": "AdamW8bit",
         "learning_rate": 0.0001,
-        "min_lr": 0.000001,
-        "max_lr": 0.005,
-        "lr_bump": 0.000003,
-        "weight_decay": 0.01
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
       }
     },
     {
@@ -165,8 +163,8 @@
         "sample_attention_backend": "sdpa_flash",
         "sample_every_n_steps": 200,
         "test_prompts": "close-up studio portrait of the character, soft rim lighting, natural skin texture, 85mm\ncandid medium shot of the character outdoors at golden hour, cinematic lighting",
-        "inference_steps": 20,
-        "cfg_scale": 4.0,
+        "inference_steps": 30,
+        "cfg_scale": 3.0,
         "seed": 42,
         "fixed_seed": true,
         "sample_resolution": "1024x1024",

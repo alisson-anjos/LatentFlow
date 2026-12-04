@@ -25,6 +25,14 @@ from latentflow.transforms.base import AppliedOp, apply_ops, output_size
 DATA_STREAM_NODES = ("video_frame_extractor", "dataset_filter", "bucket_planner")
 
 
+def fit_short_edge(image: Image.Image, lowest: int, highest: int, multiple: int = 1) -> Image.Image:
+    """``image`` at its own aspect ratio with the short edge clamped to [lowest, highest], sides on ``multiple``."""
+    short = min(image.size)
+    scale = lowest / short if short < lowest else highest / short if short > highest else 1.0
+    size = tuple(max(multiple, int(round(side * scale / multiple)) * multiple) for side in image.size)
+    return image if size == image.size else image.resize(size, Image.Resampling.LANCZOS)
+
+
 @dataclass(frozen=True)
 class Item:
     path: Path
@@ -49,10 +57,17 @@ class Item:
     def operated(self, image: Image.Image) -> Image.Image:
         return apply_ops(image, self.ops, self.draw_seed)
 
-    def render_guides(self) -> list[Image.Image]:
-        """Reference images treated exactly like the target (same augmentation draw and bucket)."""
+    def render_guides(self, short_edges: tuple[int, int] | None = None, multiple: int = 1) -> list[Image.Image]:
+        """Reference images treated exactly like the target (same augmentation draw and bucket).
+
+        ``short_edges`` (lowest, highest): for models that take references at their own shape instead, each keeps
+        its aspect ratio and is scaled so its short edge falls in that range; the augmentation is not applied."""
         shared = tuple(op for op in self.ops if op.guides)
-        return [replace(self, path=path, guides=(), ops=shared, seed=self.draw_seed).render()[0] for path in self.guides]
+        if short_edges is None:
+            return [replace(self, path=path, guides=(), ops=shared, seed=self.draw_seed).render()[0] for path in self.guides]
+        own = [replace(self, path=path, guides=(), ops=shared, seed=self.draw_seed, augment=None, size=None, bucket=None)
+               for path in self.guides]
+        return [fit_short_edge(item.render()[0], *short_edges, multiple) for item in own]
 
     def augmented(self, params: dict[str, Any], size: tuple[int, int] | None,
                   rng: random.Random | None = None) -> "Item":

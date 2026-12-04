@@ -55,6 +55,13 @@ def _fitted(width: int, height: int, short_edge: int) -> tuple[int, int]:
     return tuple(max(32, int(round(side * scale / 32)) * 32) for side in (width, height))
 
 
+def sound_level_for(level: float) -> float:
+    """The sound noise level the model pairs with a video noise level: both come from one base time, shifted by
+    12 for video and 3 for sound (the sampler's two schedules), so training uses the same pairing."""
+    base = level / (VIDEO_SHIFT - (VIDEO_SHIFT - 1.0) * level) if level < 1.0 else 1.0
+    return AUDIO_SHIFT * base / (1.0 + (AUDIO_SHIFT - 1.0) * base)
+
+
 def _schedule(steps: int, shift: float) -> list[float]:
     base = torch.linspace(1.0, 0.0, steps + 1)
     return (shift * base / (1 + (shift - 1) * base)).tolist()
@@ -286,8 +293,9 @@ class MiniMaxH3VideoBackend(TrainingBackend):
             clean = torch.zeros(sequence.STEREO, CHANNELS, round(((noisy.shape[2] - 2) // 5 * 17 + 5) / FPS * STEPS_PER_SECOND))
         clean = clean.to(self.device).float()
         noise = torch.randn_like(clean)
-        velocity, sound_velocity = self._forward(noisy.to(self.device), (1.0 - level) * clean + level * noise, level, level,
-                                                 conditioning, references or [])
+        sound_level = sound_level_for(level)
+        velocity, sound_velocity = self._forward(noisy.to(self.device), (1.0 - sound_level) * clean + sound_level * noise,
+                                                 level, sound_level, conditioning, references or [])
         self._extra = F.mse_loss(sound_velocity.float(), noise - clean) if conditioning.get("audio_supervised") else None
         return velocity
 

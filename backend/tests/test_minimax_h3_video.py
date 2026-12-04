@@ -61,3 +61,13 @@ def test_clips_are_written_and_silence_is_reported(tmp_path: Path) -> None:
     write_video(path, [Image.new("RGB", (64, 64), (i * 20, 0, 0)) for i in range(6)], 24)
     assert len(load_clip(path, (64, 64), 5, 24)) == 5
     assert load_audio(path, 32000) is None
+
+
+def test_training_pairs_sound_and_video_noise_like_the_sampler() -> None:
+    import torch
+
+    from latentflow.training.backends.minimax_h3_video import AUDIO_SHIFT, VIDEO_SHIFT, _schedule, sound_level_for
+
+    video, sound = _schedule(12, VIDEO_SHIFT), _schedule(12, AUDIO_SHIFT)
+    assert all(abs(sound_level_for(v) - s) < 1e-5 for v, s in zip(video, sound))
+    assert sound_level_for(1.0) == 1.0 and sound_level_for(0.0) == 0.0 and isinstance(torch.tensor(1.0), torch.Tensor)

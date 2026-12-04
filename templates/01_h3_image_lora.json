@@ -40,9 +40,9 @@
       "params": {
         "aspect_bucketing": true,
         "crop_mode": "smart_center_crop",
-        "hflip_prob": 0.5,
-        "color_jitter": 0.05,
-        "caption_dropout": 0.1
+        "hflip_prob": 0.0,
+        "color_jitter": 0.0,
+        "caption_dropout": 0.0
       }
     },
     {
@@ -80,8 +80,8 @@
       },
       "params": {
         "adapter_type": "LoRA",
-        "rank": 32,
-        "alpha": 32,
+        "rank": 16,
+        "alpha": 16,
         "target_modules": "attn.qkv_proj,attn.out_proj,mlp.fc1,mlp.fc2",
         "export_format": "comfyui",
         "distillation_adapter_path": "ostris/minimax_h3_training_adapter/minimax_h3_image_training_adapter_v1.safetensors",
@@ -114,7 +114,7 @@
       },
       "params": {
         "objective": "flow_matching",
-        "formula": "0.85 * mse(pred, target) + 0.15 * charbonnier(pred, target)",
+        "formula": "mse(pred, target)",
         "snr_gamma": 0.0
       }
     },
@@ -140,12 +140,13 @@
         "y": 210
       },
       "params": {
-        "max_steps": 80,
+        "max_steps": 3000,
         "precision": "bf16",
         "distributed_strategy": "single_gpu",
         "num_gpus": 1,
         "grad_accum": 1,
-        "sample_every": 8
+        "sample_every": 250,
+        "save_every_steps": 250
       }
     },
     {
@@ -159,6 +160,20 @@
         "track_psnr": true,
         "track_grad_norm": true,
         "log_backend": "local_ui"
+      }
+    },
+    {
+      "id": "te_h3",
+      "type": "text_encoder",
+      "position": {
+        "x": 700,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
+        "quantization": "bf16",
+        "cache_embeddings": true,
+        "max_tokens": 512
       }
     }
   ],
@@ -197,13 +212,6 @@
       "sourceHandle": "latent",
       "target": "dit_h3",
       "targetHandle": "latent"
-    },
-    {
-      "id": "e6",
-      "source": "aug_h3",
-      "sourceHandle": "text",
-      "target": "dit_h3",
-      "targetHandle": "text"
     },
     {
       "id": "e7",
@@ -253,6 +261,27 @@
       "sourceHandle": "metrics",
       "target": "met_h3",
       "targetHandle": "metrics"
+    },
+    {
+      "id": "te_in",
+      "source": "aug_h3",
+      "sourceHandle": "text",
+      "target": "te_h3",
+      "targetHandle": "text"
+    },
+    {
+      "id": "cache_in_cond",
+      "source": "te_h3",
+      "sourceHandle": "conditioning",
+      "target": "cache_h3",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "cache_out_cond",
+      "source": "cache_h3",
+      "sourceHandle": "conditioning",
+      "target": "dit_h3",
+      "targetHandle": "conditioning"
     }
   ]
 }
