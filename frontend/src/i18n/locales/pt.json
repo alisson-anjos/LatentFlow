@@ -1,4 +1,9 @@
 {
+  "telemetry.export_report": "Exportar relatório HTML",
+  "telemetry.skip_target": "Ignorar alvo no treino",
+  "telemetry.restore_target": "Restaurar alvo",
+  "telemetry.sample_action_error": "Não foi possível atualizar a exclusão do alvo.",
+  "telemetry.report_error": "Não foi possível exportar o relatório.",
   "issue.sampler_reference_missing": "Amostrador de validação: a referência {path} não foi encontrada. Selecione o arquivo novamente em Amostras de validação.",
   "sampler.inference_vae_required": "Conecte um Model File com um VAE compatível à entrada Pesos do VAE antes de gerar com um checkpoint local no Backbone.",
   "issue.inference_vae_required": "Conecte um Model File com um VAE compatível à entrada Pesos do VAE antes de gerar com um checkpoint local no Backbone.",

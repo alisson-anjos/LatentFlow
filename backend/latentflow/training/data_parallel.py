@@ -119,13 +119,13 @@ class NativeDataParallel:
                             destination.grad.add_(gradient)
         return sum(outcome[0] for outcome in outcomes), outcomes[0][1]
 
-    def selections(self, samples, config, order):
+    def selections(self, eligible, config, order):
         groups = []
         for backend in self.backends:
             chosen = []
             for _ in range(config.grad_accum * config.batch_size):
                 if not order:
-                    order.extend(random.sample(range(len(samples)), len(samples)))
+                    order.extend(random.sample(eligible, len(eligible)))
                 level = random.choice(backend.sigma_grid) if backend.sigma_grid else 1 - float(sample_timesteps(config.noise, 1)[0])
                 chosen.append((order.pop(), level))
             groups.append(chosen)

@@ -35,6 +35,41 @@ async def run_detail(run_id: str) -> Any:
     return summarise(await call("GET", f"/api/runs/{run_id}"))
 
 
+async def review_training_samples(run_id: str) -> Any:
+    run = await call("GET", f"/api/runs/{run_id}")
+    targets: dict[str, dict[str, Any]] = {}
+    ema = None
+    for metric in run.get("metrics") or []:
+        loss = metric.get("loss")
+        if not isinstance(loss, (float, int)):
+            continue
+        baseline = ema
+        ema = loss if ema is None else 0.85 * ema + 0.15 * loss
+        samples = metric.get("step_samples") or [{"path": metric.get("sample_path")}]
+        seen = set()
+        for sample in samples:
+            path = sample.get("path")
+            if not path or path in seen:
+                continue
+            seen.add(path)
+            target = targets.setdefault(path, {"path": path, "appearances": 0, "spike_count": 0, "spike_steps": []})
+            target["appearances"] += 1
+            if baseline is not None and baseline > 0 and loss >= 2 * baseline:
+                target["spike_count"] += 1
+                if len(target["spike_steps"]) < 8:
+                    target["spike_steps"].append(metric["step"])
+                    target["references"] = [ref.get("path") for ref in sample.get("references") or []]
+    candidates = sorted(targets.values(), key=lambda target: target["spike_count"], reverse=True)
+    return {
+        "run_id": run_id,
+        "method": "A spike is at least twice the preceding loss EMA (0.85). Loss is for the whole step; "
+                  "batch members share that signal. Review the target and references before attributing a cause. "
+                  "Use view_data to inspect those files when vision access is enabled.",
+        "candidates": [target for target in candidates[:20] if target["spike_count"]],
+        "excluded_targets": run.get("sample_exclusions", {}),
+    }
+
+
 async def start(tab_id: str) -> Any:
     graph = await read_tab(tab_id)
     return await call("POST", "/api/train/start", {**graph, "tab_id": tab_id})
@@ -48,6 +83,8 @@ RUN_TOOLS = [
     Tool("studio_status", "GPU, memory, disk space, downloaded models and whether something is running.", {}, status),
     Tool("list_runs", "Recent runs with their state and last loss.", {"limit": {"type": "integer"}}, history),
     Tool("get_run", "One run: error, loss curve (sampled) and the end of its log.", {"run_id": text("Run id")}, run_detail, ("run_id",)),
+    Tool("review_training_samples", "Find targets repeatedly present during loss spikes and their reference paths for visual review.",
+         {"run_id": text("Run id")}, review_training_samples, ("run_id",)),
     Tool("start_run", "Run the workflow of a tab (training uses the GPU, may download models and takes time).",
          {"tab_id": text("Tab id")}, start, ("tab_id",), action=True),
     Tool("stop_run", "Stop the run of a tab.", {"tab_id": text("Tab id")}, stop, ("tab_id",), action=True),

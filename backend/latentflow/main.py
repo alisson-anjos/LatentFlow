@@ -28,6 +28,8 @@ from latentflow.core.database import (
     db_delete_run,
     db_get_info,
     db_get_run_detail,
+    db_change_sample_exclusion,
+    db_sample_exclusions,
     db_get_run_artifact_scope,
     db_list_runs,
     db_list_workspaces,
@@ -382,6 +384,22 @@ def get_run_detail(run_id: str) -> dict:
     if not detail:
         raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found.")
     return detail
+
+
+@app.get("/api/runs/{run_id}/sample-exclusions")
+def get_sample_exclusions(run_id: str) -> dict:
+    scope = db_get_run_artifact_scope(run_id)
+    if scope is None:
+        raise HTTPException(status_code=404, detail="Run not found.")
+    return {"sample_exclusions": db_sample_exclusions(scope["tab_id"])}
+
+
+@app.put("/api/runs/{run_id}/sample-exclusions")
+def change_sample_exclusion(run_id: str, step: int, path: str, exclude: bool) -> dict:
+    exclusions = db_change_sample_exclusion(run_id, step, path, exclude)
+    if exclusions is None:
+        raise HTTPException(status_code=404, detail="This target was not recorded at that step.")
+    return {"sample_exclusions": exclusions}
 
 
 @app.delete("/api/runs/{run_id}")

@@ -816,39 +816,87 @@ export function TelemetryDock({
     URL.revokeObjectURL(url);
   };
 
-  const handleExportCsv = () => {
-    const cols = ['step', 'max_steps', 'elapsed_s', 'loss', 'grad_norm', 'lr', 'psnr', 'step_ms', 'vram_mb', 'gpu_temp', 'gpu_power'];
-    const rows = [
-      cols.join(','),
-      ...metrics.map((m) =>
-        cols
-          .map((c) => {
-            const v = (m as unknown as Record<string, unknown>)[c];
-            return v === undefined || v === null ? '' : String(v);
-          })
-          .join(','),
-      ),
-    ];
-    triggerDownloadText(`latentflow_telemetry_${Date.now()}.csv`, rows.join('\n'), 'text/csv;charset=utf-8');
-    setExportMenuOpen(false);
+  const [sampleAction, setSampleAction] = useState('');
+  const [excludedTargets, setExcludedTargets] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setExcludedTargets({});
+    setSampleAction('');
+    if (activeRunId) {
+      void fetch(`/api/runs/${encodeURIComponent(activeRunId)}/sample-exclusions`, { signal: controller.signal })
+        .then(async (response) => {
+          if (response.ok && !controller.signal.aborted) {
+            const data = await response.json();
+            if (!controller.signal.aborted) setExcludedTargets(data.sample_exclusions);
+          }
+        }).catch(() => undefined);
+    }
+    return () => controller.abort();
+  }, [activeRunId]);
+
+  const changeExclusion = async (sample: Pick<StepArtifact, "path" | "step">, exclude: boolean) => {
+    if (!activeRunId) return;
+    setSampleAction('');
+    try {
+      const query = new URLSearchParams({ step: String(sample.step), path: sample.path, exclude: String(exclude) });
+      const response = await fetch(`/api/runs/${encodeURIComponent(activeRunId)}/sample-exclusions?${query}`, { method: 'PUT' });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setExcludedTargets(data.sample_exclusions);
+    } catch {
+      setSampleAction(t('telemetry.sample_action_error'));
+    }
   };
 
-  const handleExportJson = () => {
-    const payload = {
-      exported_at: new Date().toISOString(),
-      backend_engine: backendEngine,
-      active_run_id: activeRunId || null,
-      metrics_count: metrics.length,
-      metrics,
-      logs,
-      samples: samples.map((s) => ({ step: s.step, loss: s.loss, prompt: s.prompt })),
-    };
-    triggerDownloadText(
-      `latentflow_telemetry_${Date.now()}.json`,
-      JSON.stringify(payload, null, 2),
-      'application/json;charset=utf-8',
-    );
+  const exportRun = async (format: 'csv' | 'json' | 'html') => {
     setExportMenuOpen(false);
+    setSampleAction('');
+    try {
+      const response = activeRunId ? await fetch(`/api/runs/${encodeURIComponent(activeRunId)}`) : null;
+      if (response && !response.ok) throw new Error();
+      const run = response ? await response.json() : {};
+      const raw: Record<string, unknown>[] = run.metrics?.length ? run.metrics : metrics.map((metric) => ({ ...metric }));
+      const emaFactor = Math.min(0.99, smoothing);
+      let previous: number | undefined;
+      const rows = raw.map((row): Record<string, unknown> => {
+        if (typeof row.loss === 'number') previous = previous === undefined ? row.loss : previous * emaFactor + row.loss * (1 - emaFactor);
+        return { ...row, loss_ema: previous };
+      });
+      const report = { ...run, metrics: rows, logs: isRunning ? logs : run.logs ?? logs,
+        checkpoints: runCkpts, loss_ema_factor: emaFactor, exported_at: new Date().toISOString() };
+      const name = `latentflow_${activeRunId || Date.now()}`;
+      if (format === 'json') {
+        triggerDownloadText(`${name}.json`, JSON.stringify(report, null, 2), 'application/json;charset=utf-8');
+      } else if (format === 'csv') {
+        const keys = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+        const cell = (value: unknown) => {
+          const rawText = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+          const safeText = typeof value === 'string' && /^[=+@\-\t\r]/.test(rawText) ? "'" + rawText : rawText;
+          return '"' + safeText.replaceAll('"', '""') + '"';
+        };
+        triggerDownloadText(`${name}.csv`, [keys.map(cell).join(','), ...rows.map((row) => keys.map((key) => cell(row[key])).join(','))].join('\r\n'), 'text/csv;charset=utf-8');
+      } else {
+        const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const loss = rows.map((row) => Number(row.loss_ema));
+        const values = loss.filter(Number.isFinite);
+        const max = values.reduce((peak, value) => Math.max(peak, value), 1e-12);
+        const points = loss.flatMap((value, index) => Number.isFinite(value)
+          ? [`${index * 900 / Math.max(1, loss.length - 1)},${190 - 180 * value / max}`] : []).join(' ');
+        const { metrics: _metrics, samples: _samples, target_image: _target, ...summary } = report;
+        const html = `<!doctype html><meta charset="utf-8"><title>LatentFlow telemetry</title>
+          <style>body{font:15px system-ui;margin:2rem;color:#172033}svg,pre{background:#eef2f8;border-radius:8px;max-width:100%}pre{padding:1rem;white-space:pre-wrap;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{padding:.35rem;text-align:left;border-bottom:1px solid #ccd}</style>
+          <h1>${escape(String(run.workflow_name || 'LatentFlow telemetry'))}</h1>
+          <h2>Loss EMA</h2><svg width="900" viewBox="0 0 900 200"><polyline fill="none" stroke="#078763" stroke-width="2" points="${points}"/></svg>
+          <h2>Run details</h2><pre>${escape(JSON.stringify(summary, null, 2))}</pre>
+          <h2>Steps</h2><table><thead><tr><th>Step</th><th>Loss</th><th>EMA</th><th>Target</th></tr></thead><tbody>
+          ${rows.map((row) => '<tr>' + [row.step, row.loss, row.loss_ema, row.sample_name].map((value) => '<td>' + escape(String(value ?? '')) + '</td>').join('') + '</tr>').join('')}
+          </tbody></table>`;
+        triggerDownloadText(`${name}.html`, html, 'text/html;charset=utf-8');
+      }
+    } catch {
+      setSampleAction(t('telemetry.report_error'));
+    }
   };
 
   const handleExportChartSvg = () => {
@@ -1239,17 +1287,28 @@ export function TelemetryDock({
                   onClick={(e) => e.stopPropagation()}
                   className="absolute right-0 bottom-8 w-44 rounded-xl bg-[#0e131f]/98 border border-slate-700/80 shadow-2xl p-1.5 z-50 space-y-0.5 text-[11px]"
                 >
+                  {Object.entries(excludedTargets).map(([path, step]) => (
+                    <button key={path} type="button" title={path}
+                      className="block w-full truncate px-2.5 py-1.5 text-left text-amber-300 hover:bg-slate-800"
+                      onClick={() => void changeExclusion({ path, step }, false)}>
+                      {t('telemetry.restore_target')} · {path.split(/[\\/]/).pop()}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => void exportRun('html')}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 cursor-pointer">
+                    {t('telemetry.export_report')}
+                  </button>
                   <button
                     type="button"
                     disabled={metrics.length === 0}
-                    onClick={handleExportCsv}
+                    onClick={() => void exportRun("csv")}
                     className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 disabled:opacity-40 cursor-pointer"
                   >
                     {t('telemetry.export_csv')}
                   </button>
                   <button
                     type="button"
-                    onClick={handleExportJson}
+                    onClick={() => void exportRun("json")}
                     className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-200 cursor-pointer"
                   >
                     {t('telemetry.export_json')}
@@ -1996,6 +2055,7 @@ export function TelemetryDock({
       })()}
 
       {/* Dataset Artifact Preview Lightbox (Lightweight <=768px WebP + Source/Target + Prompt) */}
+      {sampleAction && <div role="alert" className="fixed bottom-4 right-4 z-[90] rounded bg-rose-950 p-3 text-rose-100">{sampleAction}<button className="ml-3" onClick={() => setSampleAction('')}>×</button></div>}
       {sampleLightbox && (
         <div
           onClick={() => setSampleLightbox(null)}
@@ -2016,6 +2076,13 @@ export function TelemetryDock({
                   </span>
                 )}
               </div>
+              {activeRunId && (
+                <button type="button"
+                  className="text-xs text-amber-300 hover:text-amber-100"
+                  onClick={() => void changeExclusion(sampleLightbox, !(sampleLightbox.path in excludedTargets))}>
+                  {t(sampleLightbox.path in excludedTargets ? 'telemetry.restore_target' : 'telemetry.skip_target')}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setSampleLightbox(null)}

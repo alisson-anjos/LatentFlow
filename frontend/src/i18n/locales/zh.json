@@ -1,4 +1,9 @@
 {
+  "telemetry.export_report": "导出 HTML 报告",
+  "telemetry.skip_target": "在训练中跳过目标",
+  "telemetry.restore_target": "恢复目标",
+  "telemetry.sample_action_error": "无法更新目标排除设置。",
+  "telemetry.report_error": "无法导出训练报告。",
   "issue.sampler_reference_missing": "验证采样器：找不到参考文件 {path}。请在验证样本中重新选择该文件。",
   "sampler.inference_vae_required": "使用本地 Backbone 检查点生成前，请将含有兼容 VAE 的 Model File 连接到 VAE 权重。",
   "issue.inference_vae_required": "使用本地 Backbone 检查点生成前，请将含有兼容 VAE 的 Model File 连接到 VAE 权重。",

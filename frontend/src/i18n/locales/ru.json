@@ -1,4 +1,9 @@
 {
+  "telemetry.export_report": "Экспорт отчёта HTML",
+  "telemetry.skip_target": "Исключить цель из обучения",
+  "telemetry.restore_target": "Вернуть цель",
+  "telemetry.sample_action_error": "Не удалось изменить исключение цели.",
+  "telemetry.report_error": "Не удалось экспортировать отчёт.",
   "issue.sampler_reference_missing": "Сэмплер валидации: файл референса {path} не найден. Выберите его заново в образцах валидации.",
   "sampler.inference_vae_required": "Для локального checkpoint подключите Model File с совместимым VAE ко входу веса VAE.",
   "issue.inference_vae_required": "Для локального checkpoint подключите Model File с совместимым VAE ко входу веса VAE.",

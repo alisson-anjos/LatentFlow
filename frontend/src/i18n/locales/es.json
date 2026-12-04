@@ -1,4 +1,9 @@
 {
+  "telemetry.export_report": "Exportar informe HTML",
+  "telemetry.skip_target": "Omitir objetivo en el entrenamiento",
+  "telemetry.restore_target": "Restaurar objetivo",
+  "telemetry.sample_action_error": "No se pudo actualizar la exclusión.",
+  "telemetry.report_error": "No se pudo exportar el informe.",
   "issue.sampler_reference_missing": "Muestreador de validación: no se encontró la referencia {path}. Vuelve a seleccionar el archivo en Muestras de validación.",
   "sampler.inference_vae_required": "Conecta un Model File con un VAE compatible a Pesos del VAE antes de generar con un checkpoint local.",
   "issue.inference_vae_required": "Conecta un Model File con un VAE compatible a Pesos del VAE antes de generar con un checkpoint local.",

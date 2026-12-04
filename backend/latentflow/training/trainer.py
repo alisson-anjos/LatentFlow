@@ -15,6 +15,7 @@ import numpy as np
 import torch
 from PIL import Image
 
+from latentflow.core.database import db_sample_exclusions
 from latentflow.core.database import db_insert_metric, db_update_run_progress
 from latentflow.core.loss_parser import compile_loss_expression
 from latentflow.core.types import CompiledPlan
@@ -492,6 +493,8 @@ class TrainingRun:
         latest: dict[str, Any] = {}
         base_lrs = [group["lr"] for group in optimizer.param_groups]
         order: list[int] = []
+        eligible = list(range(len(samples)))
+        applied_exclusions: set[str] = set()
 
         train_attention = str(config.kernel.get("attention_backend", "auto") or "auto")
         train_fallback = bool(config.kernel.get("fallback_to_sdpa", True))
@@ -505,7 +508,7 @@ class TrainingRun:
         def _run_train_step(step: int) -> tuple[float, float]:
             if self.parallel is not None:
                 optimizer.zero_grad(set_to_none=True)
-                selections = self.parallel.selections(samples, config, order)
+                selections = self.parallel.selections(eligible, config, order)
                 latest["sample"] = selections[0][-1][0]
                 latest["used"] = [index for group in selections for index, _ in group]
                 self.stages.enter("forward", step)
@@ -526,7 +529,7 @@ class TrainingRun:
             if rl and rl.due(step):
                 if fused:  # these gradients join the update made by the last backward of the step
                     optimizer.accumulating = True
-                chosen = random.randrange(len(samples))
+                chosen = random.choice(eligible)
                 latent, cond, references = samples[chosen]
                 self.stages.enter("sample", step)
                 outcome = rl.run(step, self.backend, latent.shape, cond, references, self.infos[chosen].caption,
@@ -537,7 +540,7 @@ class TrainingRun:
                 batch = []
                 for _ in range(config.batch_size):
                     if not order:
-                        order.extend(random.sample(range(len(samples)), len(samples)))
+                        order.extend(random.sample(eligible, len(eligible)))
                     batch.append(order.pop())
                 latest["sample"] = batch[-1]
                 latest.setdefault("used", []).extend(batch)
@@ -601,6 +604,17 @@ class TrainingRun:
         for step in range((resume.step if resume else 0) + 1, config.steps + 1):
             if self.session.stop_event.is_set():
                 break
+            exclusions = set(db_sample_exclusions(self.session.tab_id))
+            if exclusions != applied_exclusions:
+                eligible = [index for index, info in enumerate(self.infos) if info.path not in exclusions]
+                if not eligible:
+                    raise RuntimeError("All training targets are excluded. Restore at least one target before resuming.")
+                order.clear()
+                for path in sorted(exclusions - applied_exclusions):
+                    await self.log(f"[Dataset] Ignoring target from step {step}: {path}", "warn")
+                for path in sorted(applied_exclusions - exclusions):
+                    await self.log(f"[Dataset] Restoring target from step {step}: {path}")
+                applied_exclusions = exclusions
             started = time.perf_counter()
             current = compute_scheduled_lr(config.learning_rate, step, config.steps, config.lr_schedule or {"schedule_type": "constant"})
             self.stages.enter("schedule", step)

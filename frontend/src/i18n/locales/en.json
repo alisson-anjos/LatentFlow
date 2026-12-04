@@ -1,4 +1,9 @@
 {
+  "telemetry.export_report": "Export HTML report",
+  "telemetry.skip_target": "Skip target in training",
+  "telemetry.restore_target": "Restore target",
+  "telemetry.sample_action_error": "Could not update the target exclusion.",
+  "telemetry.report_error": "Could not export the run report.",
   "issue.sampler_reference_missing": "Validation Sampler: reference {path} was not found. Select the file again in Validation Samples.",
   "sampler.inference_vae_required": "Connect a Model File with a compatible VAE to VAE Weights before sampling with a local Backbone checkpoint.",
   "issue.inference_vae_required": "Connect a Model File with a compatible VAE to VAE Weights before sampling with a local Backbone checkpoint.",

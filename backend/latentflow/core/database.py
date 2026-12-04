@@ -97,6 +97,13 @@ def init_db() -> Path:
                 updated_at REAL NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS sample_exclusions (
+                tab_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                step INTEGER NOT NULL,
+                PRIMARY KEY (tab_id, path)
+            );
+
             CREATE TABLE IF NOT EXISTS app_config (
                 key TEXT PRIMARY KEY,
                 value_json TEXT NOT NULL,
@@ -346,11 +353,11 @@ def db_list_runs(limit: int = 50) -> list[dict[str, Any]]:
 def db_get_run_artifact_scope(run_id: str) -> dict[str, Any] | None:
     with _DB_LOCK, _connect() as conn:
         row = conn.execute(
-            "SELECT graph_json, started_at, finished_at FROM runs WHERE run_id = ?", (run_id,)
+            "SELECT tab_id, graph_json, started_at, finished_at FROM runs WHERE run_id = ?", (run_id,)
         ).fetchone()
     if not row:
         return None
-    return {"graph": json.loads(row["graph_json"] or "{}"), "started_at": row["started_at"],
+    return {"tab_id": row["tab_id"], "graph": json.loads(row["graph_json"] or "{}"), "started_at": row["started_at"],
             "finished_at": row["finished_at"]}
 
 
@@ -389,6 +396,8 @@ def db_get_run_detail(run_id: str) -> dict[str, Any] | None:
             if used_raw:
                 md["step_samples"] = json.loads(used_raw)
             metrics.append(md)
+        item["sample_exclusions"] = dict(conn.execute(
+            "SELECT path, step FROM sample_exclusions WHERE tab_id = ?", (item["tab_id"],)))
         item["metrics"] = metrics
         return item
 
@@ -499,3 +508,28 @@ def db_get_info() -> dict[str, Any]:
         "size_kb": round(size_bytes / 1024.0, 1),
         "counts": counts,
     }
+
+def db_sample_exclusions(tab_id: str) -> dict[str, int]:
+    with _DB_LOCK, _connect() as conn:
+        return dict(conn.execute("SELECT path, step FROM sample_exclusions WHERE tab_id = ?", (tab_id,)))
+
+
+def db_change_sample_exclusion(run_id: str, step: int, path: str, exclude: bool) -> dict[str, int] | None:
+    with _DB_LOCK, _connect() as conn:
+        if not exclude:
+            run = conn.execute("SELECT tab_id FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+            if not run:
+                return None
+            tab_id = run["tab_id"]
+            conn.execute("DELETE FROM sample_exclusions WHERE tab_id = ? AND path = ?", (tab_id, path))
+            return dict(conn.execute("SELECT path, step FROM sample_exclusions WHERE tab_id = ?", (tab_id,)))
+        row = conn.execute(
+            """SELECT runs.tab_id, run_metrics.sample_path, run_metrics.step_samples_json
+               FROM runs JOIN run_metrics USING (run_id) WHERE run_id = ? AND step = ?""",
+            (run_id, step),
+        ).fetchone()
+        if not row or path not in {row["sample_path"], *(sample.get("path") for sample in json.loads(row["step_samples_json"] or "[]"))}:
+            return None
+        tab_id = row["tab_id"]
+        conn.execute("INSERT OR IGNORE INTO sample_exclusions VALUES (?, ?, ?)", (tab_id, path, step))
+        return dict(conn.execute("SELECT path, step FROM sample_exclusions WHERE tab_id = ?", (tab_id,)))
