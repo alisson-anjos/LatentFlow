@@ -1,3 +1,3 @@
 """LatentFlow - Modular Node-Based Training Studio for Generative AI."""
 
-__version__ = "1.0.19"
+__version__ = "1.0.20"
