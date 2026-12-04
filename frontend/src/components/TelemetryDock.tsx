@@ -873,7 +873,7 @@ export function TelemetryDock({
         const cell = (value: unknown) => {
           const rawText = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
           const safeText = typeof value === 'string' && /^[=+@\-\t\r]/.test(rawText) ? "'" + rawText : rawText;
-          return '"' + safeText.replaceAll('"', '""') + '"';
+          return '"' + safeText.replace(/"/g, '""') + '"';
         };
         triggerDownloadText(`${name}.csv`, [keys.map(cell).join(','), ...rows.map((row) => keys.map((key) => cell(row[key])).join(','))].join('\r\n'), 'text/csv;charset=utf-8');
       } else {
