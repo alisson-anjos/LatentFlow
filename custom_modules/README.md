@@ -42,6 +42,21 @@ custom_modules/my_module/
     └── pt.json            # {"nodes": {...}, "ports": {...}, "params": {...}}
 ```
 
+### HTTP Routes (optional)
+A module can add FastAPI routes by calling `register_module_router(router)` from its `__init__.py` (see [`_example_module/`](./_example_module/__init__.py)):
+
+```python
+from fastapi import APIRouter
+from latentflow.core.custom_modules import register_module_router
+
+router = APIRouter(prefix="/api/custom-modules/my-module")  # folder my_module: "_" and "-" are interchangeable
+register_module_router(router)
+```
+
+- Routes must live under `/api/custom-modules/<folder>/`; they require the same authentication as every other `/api/*` route.
+- Core routes always win. A router that leaves its namespace, shadows a core route or overlaps a route of a module loaded earlier is refused as a whole: the module keeps its nodes and other features, and the reason appears in `route_errors` at `GET /api/custom-modules`.
+- An operator can let trusted modules declare routes anywhere under `/api/`, including ones that replace a core route, by listing their folders in `LATENTFLOW_MODULE_CORE_ROUTE_OVERRIDES` (comma-separated). Auth-exempt paths (`/api/health`, `/api/auth/*`), paths outside `/api/` and websocket routes are refused even then.
+
 ### Custom Node Animations & Artwork
 - By default, every custom node automatically gets a **looping 3D procedural wireframe diamond** tinted with your node's `accent` color (0 setup required).
 - If you want a custom visual or looping animation for your node, drop `<node_type>.svg` (animated SVG), `<node_type>.webp`, `<node_type>.gif`, or `<node_type>.png` inside `custom_modules/my_module/assets/` — LatentFlow serves it automatically at `/api/custom-modules/asset/<node_type>`!
