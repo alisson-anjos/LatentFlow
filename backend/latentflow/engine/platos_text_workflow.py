@@ -60,8 +60,13 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
     steps = max(1, int(params.get("text_adapter_steps", 600)))
     lr = float(params.get("text_adapter_lr", 0.00003))
     contrastive_weight = float(params.get("text_contrastive_weight", 18.0))
-    if not contrastive_weight > 0.0:
-        raise ValueError("Token reference alignment requires a positive contrastive weight.")
+    adapter_blocks = max(1, int(params.get("text_adapter_blocks", 1)))
+    speech_weight = float(params.get("text_speech_weight", 1.0))
+    cosine_weight = float(params.get("text_cosine_weight", 0.0))
+    rl_alignment = bool(params.get("text_rl_alignment", False))
+    rl_temperature = float(params.get("text_rl_temperature", 1.0))
+    if not contrastive_weight >= 0.0:
+        raise ValueError("Contrastive weight must be nonnegative.")
     rank = int(adapter_node.params.get("rank", 32)) if adapter_node else 32
     loop = asyncio.get_running_loop()
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
@@ -88,12 +93,18 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
             await emit_log(session, "info", f"[PK-LoRA Text] Step {step}/{steps} | MSE={loss:.5f}")
 
     async def validation_log(step, mse, references):
-        score = references["contrastive"]
-        await emit_log(session, "info", f"[PK-LoRA Text] Validation step {step}/{steps} | "
-                       f"MSE={mse:.5f} | reference accuracy={score['accuracy']:.2%} "
-                       f"({score['pairs']} comparisons) | margin={score['mean_margin']:.5f}")
+        parts = [f"MSE={mse:.5f}"]
+        if "cosine" in references:
+            parts.append(f"cos={references['cosine']['mean']:.4f}")
+        if "speech" in references:
+            sp = references["speech"]
+            parts.append(f"speech_MSE={sp['mse']:.5f} (cos={sp['cosine']:.4f}, {sp['tokens']} toks)")
+        if "contrastive" in references:
+            score = references["contrastive"]
+            parts.append(f"ref_acc={score['accuracy']:.2%} ({score['pairs']} pairs, margin={score['mean_margin']:.5f})")
+        await emit_log(session, "info", f"[PK-LoRA Text] Validation step {step}/{steps} | " + " | ".join(parts))
         for label, item in references.items():
-            if "mse" in item:
+            if label != "speech" and "mse" in item:
                 await emit_log(session, "info", f"[PK-LoRA Text] {label}: MSE={item['mse']:.5f}, tokens={item['tokens']}")
 
     await asyncio.to_thread(
@@ -101,6 +112,11 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
         device=device, steps=steps, rank=rank, lr=lr, validation_count=validation,
         reference_weight=float(params.get("text_reference_weight", 3.0)),
         contrastive_weight=contrastive_weight,
+        adapter_blocks=adapter_blocks,
+        speech_weight=speech_weight,
+        cosine_weight=cosine_weight,
+        rl_alignment=rl_alignment,
+        rl_temperature=rl_temperature,
         max_tokens=int(params.get("text_max_tokens", 512)), warm_start=warm,
         validate_every=min(steps, max(1, int(params.get("text_validate_every", 150)))),
         should_stop=session.stop_event.is_set,
