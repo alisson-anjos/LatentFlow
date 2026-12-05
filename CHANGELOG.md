@@ -16,6 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Save Model: Single File joins a sharded model into one `.safetensors` (the form ComfyUI loads) without loading its tensors.
 - A folder LatentFlow quantized loads back into transformers (GPTQ calibration, Plato's Key): its packed matrices are expanded into the model, expert banks included.
 - New optional extra `inference-dev`: transformers from source at a tested commit (plus flash-linear-attention) for models newer than its last release, such as Qwen4.
+- The folder buttons of a path field open where the path points: its folder, the folder of a file, the nearest existing folder of a path not written yet, or an absolute path inside the workspace.
 - **Fix:** the pre-flight check refused a Model File given as a folder of shards or a Hugging Face repository id, so sharded models could not be converted from the Studio; it now accepts them as the node does.
 
 ## [1.0.23] - 2026-12-04

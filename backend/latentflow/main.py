@@ -844,6 +844,26 @@ class MkdirRequest(BaseModel):
     folder_name: str
 
 
+def _browse_start(path: str, ws_root: Path) -> Path:
+    """The folder to show for a path typed in a field: the folder itself, the folder of a file, or the nearest folder
+    that exists above a path not written yet (an output file). An absolute path inside the workspace is used as is;
+    one outside it, which cannot be browsed, opens the workspace root."""
+    raw = (path or "").strip().replace("\\", "/")
+    candidate = Path(raw).expanduser() if raw else None
+    if candidate is not None and candidate.is_absolute():
+        resolved = candidate.resolve()
+        if not (resolved == ws_root or resolved.is_relative_to(ws_root)):
+            return ws_root
+        target = resolved
+    else:  # a relative path climbing out of the workspace is refused (403)
+        target = _resolve_workspace_subpath(path)
+    while target != ws_root and not target.is_dir():
+        target = target.parent
+        if not (target == ws_root or target.is_relative_to(ws_root)):
+            return ws_root
+    return target
+
+
 @app.get("/api/fs/browse")
 def browse_workspace_fs(path: str = "") -> dict[str, Any]:
     """Browse directories and files inside WORKSPACE_DIR for cloud-friendly path picking."""
@@ -852,11 +872,7 @@ def browse_workspace_fs(path: str = "") -> dict[str, Any]:
     for std in ("models", "datasets", "runs", "platos_keys", "cache"):
         (ws_root / std).mkdir(parents=True, exist_ok=True)
 
-    target = _resolve_workspace_subpath(path)
-    if target.is_file():
-        target = target.parent
-    if not target.exists():
-        target = ws_root
+    target = _browse_start(path, ws_root)
 
     rel_curr = "" if target == ws_root else str(target.relative_to(ws_root)).replace("\\", "/")
     parent_rel = None if target == ws_root else (

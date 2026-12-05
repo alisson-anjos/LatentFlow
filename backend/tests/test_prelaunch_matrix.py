@@ -219,3 +219,27 @@ def test_platos_key_checkpoint_belongs_to_the_run_that_wrote_it(tmp_path, monkey
     target.touch()
     result = client.get("/api/checkpoints", params={"run_id": "key-run"}).json()
     assert [item["filename"] for item in result] == ["shared.safetensors"]
+
+
+def test_browse_opens_the_folder_a_field_points_at(tmp_path, monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from latentflow import main
+
+    workspace = tmp_path / "workspace"
+    (workspace / "models" / "converted").mkdir(parents=True)
+    (workspace / "models" / "a.safetensors").write_bytes(b"x")
+    monkeypatch.setattr(main, "WORKSPACE_DIR", workspace)
+    client = TestClient(main.app)
+
+    def shown(path: str) -> str:
+        response = client.get("/api/fs/browse", params={"path": path})
+        assert response.status_code == 200, path
+        return response.json()["current_rel"]
+
+    assert shown("./workspace/models/converted") == "models/converted"  # a folder
+    assert shown("./workspace/models/a.safetensors") == "models"  # the folder of a file
+    assert shown("./workspace/models/converted/new/model.safetensors") == "models/converted"  # not written yet
+    assert shown(str(workspace / "models" / "a.safetensors")) == "models"  # absolute, inside the workspace
+    assert shown(str(tmp_path / "elsewhere" / "x.safetensors")) == ""  # absolute, outside: the workspace root
+    assert client.get("/api/fs/browse", params={"path": "../../etc"}).status_code == 403
