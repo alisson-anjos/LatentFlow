@@ -236,6 +236,12 @@ def train_quantized_text_adapter(
             stats = references["contrastive"]
             speech_mse = references["speech"]["mse"] if "speech" in references else 0.0
             return -stats["accuracy"], -stats["mean_margin"], speech_mse
+        if "speech" in references and speech_weight > 1.0:
+            return (
+                references["speech"]["mse"],
+                -references["speech"]["cosine"],
+                -references.get("cosine", {}).get("mean", 0.0),
+            )
         if "speech" in references:
             return (references["speech"]["mse"], sum(r["mse"] for k, r in references.items() if k != "speech" and "mse" in r))
         return (sum(r["mse"] for r in references.values() if "mse" in r),)
@@ -311,13 +317,20 @@ def train_quantized_text_adapter(
                 on_alignment(step, mse, points)
             score = reference_score(references)
             has_ref_keys = any(k not in ("speech", "cosine") for k in references_before)
-            if has_ref_keys:
+            if contrastive_weight > 0.0 and has_ref_keys:
                 improved = (
                     references.keys() == references_before.keys()
                     and mse <= before * 1.01 and score < best_reference_score
                     and all(references[k]["mse"] <= baseline["mse"] * 1.05
                             for k, baseline in references_before.items() if "mse" in baseline)
                 )
+            elif "speech" in references and speech_weight > 1.0:
+                sp_mse = references["speech"]["mse"]
+                sp_cos = references["speech"]["cosine"]
+                all_cos = references.get("cosine", {}).get("mean", 0.0)
+                speech_score = (sp_mse, -sp_cos, -all_cos)
+                improved = speech_score < best_reference_score
+                score = speech_score
             else:
                 improved = mse < best_mse
             if improved:
