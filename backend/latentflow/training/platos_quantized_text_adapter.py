@@ -58,6 +58,7 @@ def train_quantized_text_adapter(
     max_tokens=512, on_step=lambda step, loss: None, validation_count=None, reference_weight=1.0,
     validate_every=0, on_validation=lambda step, mse, refs: None, warm_start=None,
     contrastive_weight=0.0, contrastive_margin=0.08,
+    should_stop=lambda: False, on_alignment=None,
 ):
     """Train the deepest usable attention block, keeping the key and donor weights frozen."""
     if steps < 1 or rank < 1 or lr <= 0:
@@ -135,19 +136,27 @@ def train_quantized_text_adapter(
             _, numbers = reference_token_masks(prompts[i], offsets[i][removed:], spans,
                                                device=device, numbers_only=True)
             margins = reference_margins(prediction, expected, numbers)
-        return token_error, covered, markers, margins
+        return token_error, covered, markers, margins, prediction, expected, xs[0]
 
     def measure():
         errors, reference_totals, counts = [], {}, {}
         margin_values = []
+        scatter_raw, scatter_projected, scatter_target, scatter_labels = [], [], [], []
         with torch.no_grad():
             for i in range(fit_count, len(prompts)):
-                token_error, covered, markers, margins = errors_at(i)
+                if should_stop():
+                    raise RuntimeError("Text adapter stopped by the user.")
+                token_error, covered, markers, margins, projected, expected, raw = errors_at(i)
                 errors.append(float(token_error[covered].mean()))
                 margin_values.extend(margins.tolist())
                 for label, mask in markers.items():
                     reference_totals[label] = reference_totals.get(label, 0.) + float(token_error[mask].sum())
                     counts[label] = counts.get(label, 0) + int(mask.sum())
+                    if on_alignment and mask.any() and len(scatter_labels) < 160:
+                        scatter_raw.append(raw[mask].mean(dim=0).float().cpu())
+                        scatter_projected.append(projected[mask].mean(dim=0).float().cpu())
+                        scatter_target.append(expected[mask].mean(dim=0).float().cpu())
+                        scatter_labels.append(label)
         references = {label: {"mse": reference_totals[label] / n, "tokens": n}
                       for label, n in counts.items() if n}
         if contrastive_weight:
@@ -156,10 +165,18 @@ def train_quantized_text_adapter(
             references["contrastive"] = {"pairs": len(margin_values),
                                           "accuracy": sum(m > 0 for m in margin_values) / len(margin_values),
                                           "mean_margin": sum(margin_values) / len(margin_values)}
-        return sum(errors) / len(errors), references
+        points = []
+        if len(scatter_labels) >= 2:
+            from latentflow.engine.platos_key_engine import _compute_2d_alignment_scatter
 
-    before, references_before = measure()
+            points = _compute_2d_alignment_scatter(torch.stack(scatter_raw), torch.stack(scatter_projected),
+                                                   torch.stack(scatter_target), scatter_labels)
+        return sum(errors) / len(errors), references, points
+
+    before, references_before, points = measure()
     on_validation(0, before, references_before)
+    if on_alignment:
+        on_alignment(0, before, points)
 
     def reference_score(references):
         if contrastive_weight:
@@ -171,10 +188,12 @@ def train_quantized_text_adapter(
     best_reference_score = reference_score(references_before)
     completed = 0
     for step in range(1, steps + 1):
+        if should_stop():
+            raise RuntimeError("Text adapter stopped by the user.")
         optimizer.zero_grad(set_to_none=True)
         # Keep the expanded tensors that backward needs even after the packing hooks clear live parameters.
         with torch.autograd.graph.saved_tensors_hooks(lambda tensor: tensor.detach(), lambda tensor: tensor):
-            token_error, covered, markers, margins = errors_at(rng.randrange(fit_count))
+            token_error, covered, markers, margins, *_ = errors_at(rng.randrange(fit_count))
             weights = covered.float()
             if markers and reference_weight > 1.0:
                 weights = weights + torch.stack(list(markers.values())).any(dim=0).float() * (reference_weight - 1.0)
@@ -191,8 +210,10 @@ def train_quantized_text_adapter(
         completed = step
         on_step(step, float(loss.detach()))
         if validate_every and (step % validate_every == 0 or step == steps):
-            mse, references = measure()
+            mse, references, points = measure()
             on_validation(step, mse, references)
+            if on_alignment:
+                on_alignment(step, mse, points)
             score = reference_score(references)
             if (references and references.keys() == references_before.keys()
                     and mse <= before * 1.01 and score < best_reference_score
@@ -209,8 +230,10 @@ def train_quantized_text_adapter(
                 parameter.copy_(saved)
     else:
         selected_step = completed
-        after, references_after = measure()
+        after, references_after, points = measure()
         on_validation(completed, after, references_after)
+        if on_alignment:
+            on_alignment(completed, after, points)
     key.metadata.update(variant="pk_lora_token", text_adapter_steps=str(selected_step),
                         text_validation_baseline="warm_start" if warm_start else "linear",
                         text_adapter_steps_run=str(completed), text_adapter_block=str(block_index),

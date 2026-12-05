@@ -190,6 +190,32 @@ class TransformersFeatures:
                 dest.append(merge_streams(states[index], states[-1].shape[-1])[0])
         return kept
 
+    @torch.inference_mode()
+    def prefill_states(self, batch, indices, *, batch_prompts=False):
+        """Experimental hidden-state extraction that avoids the vocabulary logits head."""
+        core = getattr(self.model, "model", None)
+        if not isinstance(getattr(core, "language_model", None), torch.nn.Module):
+            raise RuntimeError("The donor does not expose a multimodal backbone without the logits head.")
+        if not batch:
+            return [[] for _ in indices]
+        kept = [[] for _ in indices]
+        groups = [batch] if batch_prompts else [[ids] for ids in batch]
+        pad = self.tokenizer.pad_token_id
+        if pad is None:
+            pad = self.tokenizer.eos_token_id or 0
+        for group in groups:
+            width = max(map(len, group))
+            lengths = torch.tensor([len(ids) for ids in group], device=self.device)
+            tokens = torch.tensor([list(ids) + [pad] * (width - len(ids)) for ids in group], device=self.device)
+            mask = (torch.arange(width, device=self.device)[None, :] < lengths[:, None]).long()
+            result = core(input_ids=tokens, attention_mask=mask, output_hidden_states=True,
+                          return_dict=True, use_cache=False)
+            states = result.hidden_states
+            for dest, index in zip(kept, indices):
+                merged = merge_streams(states[index], states[-1].shape[-1])
+                dest.extend(merged[row, :len(ids)].cpu() for row, ids in enumerate(group))
+        return kept
+
 
 def load_spatial_vision_features(source: str, device: torch.device, dtype: torch.dtype):
     """Load a Transformers vision tower that emits a rectangular grid of merged image tokens."""

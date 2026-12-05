@@ -1,4 +1,10 @@
 {
+  "Linear Text Key": "Линейный текстовый ключ",
+  "Text Adapter Warm Start": "Начальный текстовый адаптер",
+  "Token Alignment Targets": "Целевые состояния токенов",
+  "Text Adapter Steps": "Шаги текстового адаптера",
+  "Text Adapter Learning Rate": "Скорость обучения текстового адаптера",
+  "Validate Every (Steps)": "Интервал проверки (шагов)",
   "Existing Linear Key": "Существующий линейный ключ",
   "Reuse an existing linear Plato's Key and train only the vision adapter. Export to a separate file.": "Используйте существующий линейный Plato’s Key и обучите только визуальный адаптер. Экспортируйте в отдельный файл.",
   "Linear projection, native text LoRA, or a bundle with a visual projection and vision tower LoRA.": "Линейная проекция, нативная текстовая LoRA или пакет с проекцией и LoRA визуального энкодера.",

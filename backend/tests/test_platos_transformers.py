@@ -49,3 +49,27 @@ def test_auto_backend_is_native_only_for_native_encoders(tmp_path):
         folder.mkdir()
         (folder / "config.json").write_text(json.dumps({"model_type": kind}))
         assert resolve_feature_backend(str(folder)) == expected
+
+
+def test_prefill_slices_padding_and_matches_serial_rows():
+    from types import SimpleNamespace
+    from latentflow.vlm.features import TransformersFeatures
+
+    class Backbone(torch.nn.Module):
+        language_model = torch.nn.Identity()
+
+        def forward(self, input_ids, attention_mask, **kwargs):
+            embeddings = torch.stack([input_ids, attention_mask], dim=-1).float()
+            return SimpleNamespace(hidden_states=(embeddings, embeddings + 1))
+
+    encoder = TransformersFeatures.__new__(TransformersFeatures)
+    encoder.model = SimpleNamespace(model=Backbone())
+    encoder.tokenizer = SimpleNamespace(pad_token_id=0, eos_token_id=1)
+    encoder.device = torch.device("cpu")
+    prompts = [[3, 5, 6], [8]]
+    serial = encoder.prefill_states(prompts, [0, 1])
+    batched = encoder.prefill_states(prompts, [0, 1], batch_prompts=True)
+    for expected_layer, actual_layer in zip(serial, batched, strict=True):
+        for expected, actual in zip(expected_layer, actual_layer, strict=True):
+            torch.testing.assert_close(actual, expected)
+    assert batched[0][1].shape == (1, 2)

@@ -3798,18 +3798,116 @@
             "linear",
             "pk_lora",
             "pk_lora_vision",
-            "vision_adapter"
+            "vision_adapter",
+            "pk_lora_token"
           ],
           "option_help": {
             "linear": "A single linear map (ridge or Procrustes): no training, tiny file.",
             "pk_lora": "Linear map plus a trained LoRA on the donor's text layers. Experimental: check the held-out error in the log, it must be lower than the linear key's.",
             "pk_lora_vision": "pk_lora plus a vision projection and a LoRA on the vision tower, for reference pictures.",
-            "vision_adapter": "A linear text key plus a vision projection and vision tower LoRA. Connect both vision encoders, even when text states are pre-computed."
+            "vision_adapter": "A linear text key plus a vision projection and vision tower LoRA. Connect both vision encoders, even when text states are pre-computed.",
+            "pk_lora_token": "Token reference alignment with a frozen linear text key and a trained text LoRA. Requires paired target states and a Transformers donor."
           },
           "min": null,
           "max": null,
           "visible_when": null,
           "description": "Linear projection, native text LoRA, or a bundle with a visual projection and vision tower LoRA."
+        },
+        {
+          "name": "text_base_key_path",
+          "label": "Linear Text Key",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": "Existing token-aligned linear Plato's Key. The text projection stays frozen."
+        },
+        {
+          "name": "text_warm_start_key",
+          "label": "Text Adapter Warm Start",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": "Optional existing text adapter with the same rank and donor layers."
+        },
+        {
+          "name": "text_targets_folder",
+          "label": "Token Alignment Targets",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": "Folder with prompts.json and targets.safetensors, with explicit fit and validation splits."
+        },
+        {
+          "name": "text_adapter_steps",
+          "label": "Text Adapter Steps",
+          "kind": "integer",
+          "default": 600,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 50000.0,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": null
+        },
+        {
+          "name": "text_adapter_lr",
+          "label": "Text Adapter Learning Rate",
+          "kind": "number",
+          "default": 3e-05,
+          "options": null,
+          "option_help": null,
+          "min": 1e-06,
+          "max": 0.1,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": null
+        },
+        {
+          "name": "text_validate_every",
+          "label": "Validate Every (Steps)",
+          "kind": "integer",
+          "default": 150,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 50000.0,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": null
         },
         {
           "name": "vision_base_key_path",

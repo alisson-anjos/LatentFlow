@@ -1,4 +1,10 @@
 {
+  "Linear Text Key": "Clave lineal de texto",
+  "Text Adapter Warm Start": "Adaptador de texto inicial",
+  "Token Alignment Targets": "Estados objetivo para alinear tokens",
+  "Text Adapter Steps": "Pasos del adaptador de texto",
+  "Text Adapter Learning Rate": "Tasa de aprendizaje del adaptador de texto",
+  "Validate Every (Steps)": "Validar cada (pasos)",
   "Existing Linear Key": "Clave lineal existente",
   "Reuse an existing linear Plato's Key and train only the vision adapter. Export to a separate file.": "Reutiliza una clave lineal de Plato’s Key y entrena solo el adaptador visual. Exporta a otro archivo.",
   "Linear projection, native text LoRA, or a bundle with a visual projection and vision tower LoRA.": "Proyección lineal, LoRA de texto nativa o paquete con proyección y LoRA de la torre visual.",

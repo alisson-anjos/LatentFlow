@@ -1,0 +1,113 @@
+"""Run token-level text adapter training through the Studio's normal calibration runner."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+import torch
+
+from latentflow.core.database import db_insert_metric, db_update_run_progress
+from latentflow.engine.checkpoint_sync import CheckpointSyncEngine
+
+
+def load_token_targets(folder: Path):
+    """Load paired prompts, offsets and tensors with an explicit train/validation split."""
+    from safetensors.torch import load_file
+
+    rows = json.loads((folder / "prompts.json").read_text(encoding="utf-8"))
+    tensors = load_file(str(folder / "targets.safetensors"))
+    groups = {"fit": [], "validation": []}
+    seen = set()
+    for row in rows:
+        prompt, key, offsets = row["prompt"], row["tensor"], row["offsets"]
+        if not prompt.strip() or prompt in seen:
+            raise ValueError("Text adapter target prompts must be nonempty and unique across splits.")
+        seen.add(prompt)
+        states = tensors[key]
+        if states.ndim != 2 or states.shape[0] != len(offsets):
+            raise ValueError(f"{key} does not match its target tokenizer offsets.")
+        groups[row["split"]].append((prompt, states, offsets))
+    if not groups["fit"] or not groups["validation"]:
+        raise ValueError("Text adapter target states require fit and validation rows.")
+    prompts, states, offsets = map(list, zip(*(groups["fit"] + groups["validation"])))
+    return prompts, states, offsets, len(groups["validation"])
+
+
+async def run_token_text_workflow(session, plan, node, source, adapter_node, broadcast, emit_log, reporter):
+    from latentflow.training.platos_quantized_text_adapter import train_quantized_text_adapter
+
+    root = Path(__file__).resolve().parents[3]
+    params = node.params
+
+    def path(name, required=True):
+        raw = str(params.get(name) or "").strip()
+        if not raw:
+            if required:
+                raise RuntimeError(f"Configure {name} on the Plato's Key Calibrator.")
+            return None
+        value = Path(raw).expanduser()
+        return value if value.is_absolute() else root / value
+
+    if not source:
+        raise RuntimeError("Connect a Donor Text Encoder for token alignment.")
+    base, folder = path("text_base_key_path"), path("text_targets_folder")
+    out = path("output_path").with_suffix(".safetensors")
+    warm = path("text_warm_start_key", required=False)
+    if warm and warm.resolve() == out.resolve():
+        raise RuntimeError("Choose a separate output file from the warm-start adapter.")
+    steps = max(1, int(params.get("text_adapter_steps", 600)))
+    lr = float(params.get("text_adapter_lr", 0.00003))
+    contrastive_weight = float(params.get("text_contrastive_weight", 18.0))
+    if not contrastive_weight > 0.0:
+        raise ValueError("Token reference alignment requires a positive contrastive weight.")
+    rank = int(adapter_node.params.get("rank", 32)) if adapter_node else 32
+    loop = asyncio.get_running_loop()
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    reporter.report("loading", "Loading token alignment targets", 5, folder.name, force=True, log_line=True)
+    prompts, states, offsets, validation = await asyncio.to_thread(load_token_targets, folder)
+    await emit_log(session, "info", f"[PK-LoRA Text] {len(prompts)-validation} fit and {validation} held-out prompts | rank {rank}")
+    reporter.report("loading", "Loading donor and validating baseline", 10, str(device), force=True, log_line=True)
+
+    def send(coro):
+        asyncio.run_coroutine_threadsafe(coro, loop).result()
+
+    async def metric(step, loss, alignment_points=None):
+        stage = "Training" if alignment_points is None else "Validation"
+        event = {"type": "step_metrics", "tab_id": session.tab_id, "run_id": session.run_id,
+                 "step": step, "max_steps": steps, "loss": loss, "lr": lr, "grad_norm": 0.0, "step_ms": 0.0,
+                 "alignment_points": alignment_points or [],
+                 "per_node": {node.id: {"primary_label": stage, "primary_value": f"{loss:.5f}",
+                                       "chart_key": "loss", "chart_value": loss, "details": {}}}}
+        session.metrics.append(event)
+        db_insert_metric(session.run_id, step=step, loss=loss, lr=lr, alignment_points=alignment_points)
+        db_update_run_progress(session.run_id, current_step=step, max_steps=steps, loss=loss)
+        await broadcast(event)
+        if alignment_points is None and (step == 1 or step % 10 == 0):
+            await emit_log(session, "info", f"[PK-LoRA Text] Step {step}/{steps} | MSE={loss:.5f}")
+
+    async def validation_log(step, mse, references):
+        score = references["contrastive"]
+        await emit_log(session, "info", f"[PK-LoRA Text] Validation step {step}/{steps} | "
+                       f"MSE={mse:.5f} | reference accuracy={score['accuracy']:.2%} "
+                       f"({score['pairs']} comparisons) | margin={score['mean_margin']:.5f}")
+        for label, item in references.items():
+            if "mse" in item:
+                await emit_log(session, "info", f"[PK-LoRA Text] {label}: MSE={item['mse']:.5f}, tokens={item['tokens']}")
+
+    await asyncio.to_thread(
+        train_quantized_text_adapter, source, base, out, prompts, states, offsets,
+        device=device, steps=steps, rank=rank, lr=lr, validation_count=validation,
+        reference_weight=float(params.get("text_reference_weight", 3.0)),
+        contrastive_weight=contrastive_weight,
+        max_tokens=int(params.get("text_max_tokens", 512)), warm_start=warm,
+        validate_every=min(steps, max(1, int(params.get("text_validate_every", 150)))),
+        should_stop=session.stop_event.is_set,
+        on_step=lambda step, loss: (reporter.clear() if step == 1 else None, send(metric(step, loss))),
+        on_validation=lambda step, mse, refs: send(validation_log(step, mse, refs)),
+        on_alignment=lambda step, mse, points: send(metric(step, mse, points)),
+    )
+    await emit_log(session, "info", f"[PK-LoRA Text] Saved best validated adapter → {out}")
+    await CheckpointSyncEngine(plan, session, emit_log).sync_checkpoint(out, is_final=True)
+    return True

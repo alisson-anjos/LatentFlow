@@ -69,7 +69,7 @@ function getPathFieldConfig(
   if (n === 'image_path') {
     return { mode: 'file', initialDir: 'datasets', acceptExts: IMAGE_PICK_EXTS };
   }
-  if (n === 'vision_base_key_path') {
+  if (['vision_base_key_path', 'text_base_key_path', 'text_warm_start_key'].includes(n)) {
     return { mode: 'file', initialDir: 'platos_keys', acceptExts: ['.safetensors'] };
   }
   if (n === 'video_path') {

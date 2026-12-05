@@ -1,4 +1,10 @@
 {
+  "Linear Text Key": "线性文本密钥",
+  "Text Adapter Warm Start": "文本适配器热启动",
+  "Token Alignment Targets": "令牌对齐目标",
+  "Text Adapter Steps": "文本适配器步数",
+  "Text Adapter Learning Rate": "文本适配器学习率",
+  "Validate Every (Steps)": "验证间隔（步）",
   "Existing Linear Key": "现有线性密钥",
   "Reuse an existing linear Plato's Key and train only the vision adapter. Export to a separate file.": "重复使用现有的线性 Plato’s Key，仅训练视觉适配器。请导出到另一个文件。",
   "Linear projection, native text LoRA, or a bundle with a visual projection and vision tower LoRA.": "线性投影、原生文本 LoRA，或包含视觉投影和视觉塔 LoRA 的包。",
