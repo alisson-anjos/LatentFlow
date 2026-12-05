@@ -22,7 +22,7 @@ Open **Studio Settings → Assistant**, or open the orb and use its settings but
 | Research tools | Papers, models, code and web pages. Queries leave your machine |
 | **Hugging Face MCP** | Enabled by default (`https://huggingface.co/mcp`): lets the assistant list/inspect your public or private Hugging Face datasets and models using the `HF_TOKEN` from **Integrations** |
 
-For Transformers inference, install `pip install -e '.[inference]'` from `backend/`. This option loads lazily and keeps
+For Transformers inference, install `pip install -e '.[inference]'` from `backend/`. Models newer than the last transformers release (Qwen4) need `pip install -e '.[inference-dev]'`, which installs transformers from source at a tested commit. This option loads lazily and keeps
 `trust_remote_code=False`. The native provider remains available; training never uses this optional backend.
 
 ## What it can do

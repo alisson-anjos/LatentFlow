@@ -11,6 +11,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A new **Rounding** setting adds **GPTQ (calibrated)**: the model runs block by block on sample text (WikiText-2 by default, or your own `.txt` / `.jsonl` / `.parquet` files or a Hugging Face dataset) and every layer, expert banks included with one Hessian per expert, is rounded so its outputs change least. Calibrated banks are split back into per-expert tensors when the checkpoint stores them that way. Needs a model folder or repository that `transformers` can load.
 - LatentFlow reads the new ComfyUI formats back, so quantized files can be converted again or used as a base for LoRA extraction (grouped formats need `comfy-kitchen`).
 - Existing formats write the same bytes as before, and rounding to nearest stays the default.
+- GPTQ calibration loads a repository's standard `tokenizer-compat` tokenizer when the main one needs remote code (Qwen4).
+- GPTQ fits large models on one GPU: expert banks are solved in passes sized to the free memory (each with its own Hessians, all sharing the bank's scales and codebook), grouped grids are fitted and packed in row chunks with one codebook per tensor as comfy-kitchen does, and embedding tables over 1 GB (Qwen4's n-gram table) stay on the CPU while their block runs.
+- Save Model: Single File joins a sharded model into one `.safetensors` (the form ComfyUI loads) without loading its tensors.
+- A folder LatentFlow quantized loads back into transformers (GPTQ calibration, Plato's Key): its packed matrices are expanded into the model, expert banks included.
+- New optional extra `inference-dev`: transformers from source at a tested commit (plus flash-linear-attention) for models newer than its last release, such as Qwen4.
+- **Fix:** the pre-flight check refused a Model File given as a folder of shards or a Hugging Face repository id, so sharded models could not be converted from the Studio; it now accepts them as the node does.
 
 ## [1.0.23] - 2026-12-04
 

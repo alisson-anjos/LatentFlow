@@ -11,6 +11,7 @@ from latentflow.core.node_validator import IMAGE_EXTS, VIDEO_EXTS, _resolve_loca
 from latentflow.core.sampling import sampling_requests
 from latentflow.core.types import GraphNode, ValidationIssue
 from latentflow.engine.calibration_prompts import has_local_prompt_source
+from latentflow.engine.model_tools.sources import _REPO_ID
 
 MESSAGES = {
     "dataset_unset": "Dataset Loader: no data source yet. Open the node and set 'Dataset Path' to a folder with your images or videos.",
@@ -59,13 +60,16 @@ def _dataset(node: GraphNode, calibration: bool = False) -> ValidationIssue | No
     return None
 
 
-def _file(node: GraphNode, key: str, label: str, unset: str, missing: str, folders_allowed: bool = False) -> ValidationIssue | None:
+def _file(node: GraphNode, key: str, label: str, unset: str, missing: str, folders_allowed: bool = False,
+          repos_allowed: bool = False) -> ValidationIssue | None:
     raw = str(node.params.get(key, "")).strip()
     if not raw:
         return _issue(node, unset, node=label)
     path = _resolve_local_path(raw)
     if path.is_file() or (folders_allowed and path.is_dir()):
         return None
+    if repos_allowed and not path.exists() and _REPO_ID.match(raw):
+        return None  # a Hugging Face repository id, downloaded when the node runs
     return _issue(node, missing, node=label, path=raw)
 
 
@@ -78,7 +82,9 @@ def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
         elif node.type == "dit_model" and node.params.get("model_source") == "local_safetensors_or_folder":
             found.append(_file(node, "local_model_path", "Generative Backbone", "model_unset", "model_missing", folders_allowed=True))
         elif node.type == "model_file":
-            found.append(_file(node, "path", "Model File", "model_unset", "model_missing"))
+            # a .safetensors file, a folder of shards or a Hugging Face repository id
+            found.append(_file(node, "path", "Model File", "model_unset", "model_missing", folders_allowed=True,
+                               repos_allowed=True))
         elif node.type == "sample_generator":
             for path in dict.fromkeys(path for _, refs in sampling_requests(node.params) for path in refs):
                 if not _resolve_local_path(path).is_file():

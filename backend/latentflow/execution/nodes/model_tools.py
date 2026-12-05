@@ -11,6 +11,7 @@ from latentflow.engine.model_tools import ExtractSettings, ModelSource, convert_
 from latentflow.engine.model_tools.calibration import DEFAULT_DATA, CalibrationSettings
 from latentflow.engine.model_tools.hf_compressed import TARGETS, scheme_for
 from latentflow.engine.model_tools.quantize import ROUNDINGS
+from latentflow.engine.model_tools.single_file import join_folder
 from latentflow.execution.core import ExecutionContext, NodeResult, executor, in_thread
 
 
@@ -103,13 +104,22 @@ async def model_save(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCont
         raise RuntimeError("Save Model: connect a Quantize / Convert, Extract LoRA, Merge LoRA or Resize LoRA node.")
     raw = str(node.params.get("output_path", "")).strip()
     sharded = plan["kind"] == "convert" and isinstance(plan["source"], ModelSource) and plan["source"].sharded
-    if sharded and raw.endswith(".safetensors"):
+    single = sharded and bool(node.params.get("single_file"))
+    if single:
+        if not raw.endswith(".safetensors"):
+            raw += ".safetensors"
+    elif sharded and raw.endswith(".safetensors"):
         raw = raw.removesuffix(".safetensors")  # a sharded model is written as a folder of shards
     if not raw or (not sharded and not raw.endswith(".safetensors")):
         raise RuntimeError("Save Model: the output file must end in .safetensors.")
     target = Path(raw).expanduser()
     if not target.is_absolute():
         target = ctx.workspace.parent / target
+    final = target
+    if single:  # converted shard by shard into a folder beside the file, then joined into it
+        target = target.with_name(target.name.removesuffix(".safetensors") + ".parts")
+        if final.exists() and not node.params.get("overwrite"):
+            raise RuntimeError(f"Save Model: {final.name} already exists; change the name or allow overwriting.")
     if target.exists() and (not target.is_dir() or any(target.iterdir())) and not node.params.get("overwrite"):
         raise RuntimeError(f"Save Model: {target.name} already exists; change the name or allow overwriting.")
     loop = asyncio.get_running_loop()
@@ -131,6 +141,11 @@ async def model_save(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCont
                    f"{result.bytes_after / 1024**3:.2f} GB | mean weight error {result.mean_error:.2%}")
         if plan.get("rounding", ROUNDINGS[0]) != ROUNDINGS[0]:
             summary = summary.replace("mean weight error", "mean error (layer outputs for calibrated layers)")
+        if single:
+            await ctx.log("info", f"[Model Tools] Joining the shards into {final.name}")
+            size = await in_thread(join_folder, target, final)
+            summary += f" | one file, {size / 1024**3:.2f} GB"
+            target = final
     elif plan["kind"] == "merge":
         result = await in_thread(merge_lora, plan["base"], plan["lora"], target, plan["strength"], None, progress)
         summary = f"{result.layers} layers merged at strength {plan['strength']:g}, {result.copied} tensors copied"

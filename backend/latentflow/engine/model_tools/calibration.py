@@ -166,10 +166,23 @@ def _blocks(model) -> tuple[nn.Module, str, list[nn.Module]]:
     return owner, name, list(getattr(owner, name))
 
 
+def from_pretrained(factory, source, dtype: torch.dtype):
+    """``factory.from_pretrained`` that also reads a folder LatentFlow quantized: its float tensors load as usual,
+    the packed matrices are skipped by the loader and written expanded by :func:`quantized_weights.fill`."""
+    from latentflow.engine.model_tools import quantized_weights
+
+    folder = Path(source)
+    if not (folder.is_dir() and quantized_weights.is_quantized(folder)):
+        return factory.from_pretrained(source, trust_remote_code=False, dtype=dtype)
+    model = factory.from_pretrained(source, trust_remote_code=False, dtype=dtype, ignore_mismatched_sizes=True)
+    quantized_weights.fill(model, folder)
+    return model
+
+
 def load_model(source: Path):
     """The model and its tokenizer, on the CPU in bfloat16, without running code from the repository."""
     try:
-        from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, AutoModelForImageTextToText, AutoTokenizer
+        from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, AutoModelForImageTextToText
     except ImportError as exc:  # pragma: no cover - optional dependency
         raise RuntimeError("Calibration runs the model with the optional package transformers "
                            "(pip install transformers).") from exc
@@ -183,14 +196,19 @@ def load_model(source: Path):
         + [AutoModelForCausalLM, AutoModel]
     for factory in factories:
         try:
-            model = factory.from_pretrained(source, trust_remote_code=False, dtype=torch.bfloat16)
+            model = from_pretrained(factory, source, torch.bfloat16)
             break
         except ValueError:  # this class does not take the configuration: try the next one
             continue
     else:
         raise RuntimeError(f"Calibration: transformers has no model class for {source}.")
     model = model.eval().requires_grad_(False)
-    tokenizer = AutoTokenizer.from_pretrained(source, trust_remote_code=False)
+    from latentflow.vlm.features import _fast_tokenizer
+
+    try:  # the repository's tokenizer, or its standard tokenizer-compat one when the main one needs remote code
+        tokenizer = _fast_tokenizer(str(source))
+    except RuntimeError as exc:
+        raise RuntimeError(f"Calibration: no usable tokenizer in {source} ({exc}).") from exc
     return model, tokenizer
 
 
@@ -242,12 +260,56 @@ def _record_experts(module: nn.Module, gate_up_target: _Target | None, down_targ
     return hook
 
 
-def output_error(weight: Tensor, quantized: Tensor, hessian: Tensor) -> float:
-    """How much a layer's outputs move on the calibration inputs, relative to their size: √(tr ΔHΔᵀ / tr WHWᵀ)."""
+def _output_change(weight: Tensor, quantized: Tensor, hessian: Tensor) -> tuple[float, float]:
+    """``tr ΔHΔᵀ`` and ``tr WHWᵀ``: how much a layer's outputs move on the calibration inputs, and their size."""
     weight, delta = weight.float(), quantized.float() - weight.float()
     change = torch.einsum("...nk,...kl,...nl->", delta, hessian, delta)
     size = torch.einsum("...nk,...kl,...nl->", weight, hessian, weight)
-    return float((change / size.clamp(min=1e-30)).clamp(min=0).sqrt())
+    return float(change), float(size)
+
+
+def output_error(weight: Tensor, quantized: Tensor, hessian: Tensor) -> float:
+    """How much a layer's outputs move on the calibration inputs, relative to their size: √(tr ΔHΔᵀ / tr WHWᵀ)."""
+    change, size = _output_change(weight, quantized, hessian)
+    return max(change, 0.0) ** 0.5 / max(size, 1e-30) ** 0.5
+
+
+def _experts_per_pass(features: int, rows: int, device: torch.device) -> int:
+    """How many experts of a bank GPTQ solves together: their Hessians and the solver's copies of them must fit in
+    about half of the free memory (a bank of 256 experts with 2048 inputs needs over 30 GB in one pass)."""
+    if device.type != "cuda":
+        return 64
+    free, _total = torch.cuda.mem_get_info(device)
+    per_expert = 6 * features * features * 4 + 5 * rows * features * 4  # Hessian copies + weight, work, result
+    return max(1, int(0.5 * free // per_expert))
+
+
+#: embedding tables larger than this stay on the CPU while their block runs (Qwen4's n-gram table is about 40 GB)
+_LARGE_TABLE = 1 << 30
+
+
+def _place(block: nn.Module, device: torch.device) -> list:
+    """Move ``block`` to ``device`` except its large embedding tables, which are only looked up: they stay on the
+    CPU, their indices go there and the rows they return come back. Returns the hooks to remove afterwards."""
+    tables = [m for m in block.modules() if isinstance(m, nn.Embedding)
+              and m.weight.numel() * m.weight.element_size() > _LARGE_TABLE]
+    if not tables or device.type == "cpu":
+        block.to(device)
+        return []
+    kept = {id(m) for m in tables}
+    for module in block.modules():
+        if id(module) in kept:
+            continue
+        for parameter in module.parameters(recurse=False):
+            parameter.data = parameter.data.to(device)
+        for name, buffer in list(module.named_buffers(recurse=False)):
+            module._buffers[name] = buffer.to(device)
+    hooks = []
+    for table in tables:
+        hooks.append(table.register_forward_pre_hook(
+            lambda _m, args: tuple(a.cpu() if torch.is_tensor(a) else a for a in args)))
+        hooks.append(table.register_forward_hook(lambda _m, _args, out, target=device: out.to(target)))
+    return hooks
 
 
 def _quantize_target(target: _Target, settings: CalibrationSettings) -> Calibrated:
@@ -255,11 +317,23 @@ def _quantize_target(target: _Target, settings: CalibrationSettings) -> Calibrat
     stacked = weight.dim() == 3
     rotation = target.grid.rotation
     basis = rotate_groups(weight, rotation) if rotation else weight
-    hessian = torch.stack([h.matrix for h in target.hessians]) if stacked else target.hessians[0].matrix
-    if rotation:
-        hessian = rotate_hessian(hessian, rotation)
-    target.grid.fit(basis.reshape(-1, basis.shape[-1]))
-    chosen = gptq(basis, hessian, target.grid, damping=settings.damping)
+    target.grid.fit(basis.reshape(-1, basis.shape[-1]))  # scales and codebook from the whole bank
+    if not stacked:
+        hessian = target.hessians[0].matrix
+        chosen = gptq(basis, rotate_hessian(hessian, rotation) if rotation else hessian, target.grid,
+                      damping=settings.damping)
+    else:  # experts in passes that fit in memory; each pass rounds with its own rows of the grid
+        experts, rows, features = weight.shape
+        chosen = torch.empty_like(basis)
+        step = _experts_per_pass(features, rows, weight.device)
+        for first in range(0, experts, step):
+            last = min(experts, first + step)
+            hessian = torch.stack([h.matrix for h in target.hessians[first:last]])
+            if rotation:
+                hessian = rotate_hessian(hessian, rotation)
+            chosen[first:last] = gptq(basis[first:last], hessian, target.grid, damping=settings.damping,
+                                      rows=slice(first * rows, last * rows))
+            del hessian
     stored = target.grid.store(chosen.reshape(-1, chosen.shape[-1]))
     if stacked:
         experts = weight.shape[0]
@@ -268,9 +342,14 @@ def _quantize_target(target: _Target, settings: CalibrationSettings) -> Calibrat
                           for key, value in stored.tensors.items()}
         stored.description = {**stored.description, "num_experts": experts}
     back = rotate_groups(chosen, rotation) if rotation else chosen
-    raw = torch.stack([h.matrix for h in target.hessians]) if stacked else target.hessians[0].matrix
+    del basis, chosen
+    change = size = 0.0
+    for index, hessian in enumerate(target.hessians):  # one expert (or the one matrix) at a time
+        moved, total = _output_change(weight[index] if stacked else weight, back[index] if stacked else back,
+                                      hessian.matrix)
+        change, size = change + moved, size + total
     target.parameter.data.copy_(back.to(target.parameter.dtype))
-    return Calibrated(stored, output_error(weight, back, raw), tuple(weight.shape))
+    return Calibrated(stored, max(change, 0.0) ** 0.5 / max(size, 1e-30) ** 0.5, tuple(weight.shape))
 
 
 def calibrate(source: Path, grid_for: Callable[[str, Tensor], Grid | None], settings: CalibrationSettings,
@@ -306,7 +385,7 @@ def calibrate(source: Path, grid_for: Callable[[str, Tensor], Grid | None], sett
     done, total, started = 0, 0, time.monotonic()
     for number, block in enumerate(blocks):
         check()
-        block.to(device)
+        placed = _place(block, device)
         targets: list[_Target] = []
         hooks = []
         for module in block.modules():
@@ -343,6 +422,8 @@ def calibrate(source: Path, grid_for: Callable[[str, Tensor], Grid | None], sett
             for index, call in enumerate(calls[number]):  # the next block sees the quantized block's outputs
                 args, kwargs = _with_hidden(*_move(call, device), hidden[index])
                 hidden[index] = _output_hidden(block(*args, **kwargs))
+        for hook in placed:
+            hook.remove()
         block.to("cpu")
         torch.cuda.empty_cache() if device.type == "cuda" else None
         elapsed = time.monotonic() - started

@@ -1405,4 +1405,5 @@ Runs the connected conversion, extraction, merge or resize and writes the file.
 | :--- | :--- | :--- |
 | Output File `output_path` | `./workspace/models/converted/model.safet` | Where the converted file is written. A sharded model is written to a folder of this name (a .safetensors ending is dropped), with its index and configuration. |
 | Overwrite an Existing File `overwrite` | `False` | Replace a file of the same name. |
+| Single File `single_file` | `False` | A sharded model is written as one .safetensors file (the form ComfyUI loads) instead of a folder of shards with its configuration. |
 

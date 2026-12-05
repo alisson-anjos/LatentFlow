@@ -8183,6 +8183,18 @@
           "max": null,
           "visible_when": null,
           "description": "Replace a file of the same name."
+        },
+        {
+          "name": "single_file",
+          "label": "Single File",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "A sharded model is written as one .safetensors file (the form ComfyUI loads) instead of a folder of shards with its configuration."
         }
       ]
     },

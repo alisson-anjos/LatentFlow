@@ -130,7 +130,9 @@ class TransformersFeatures:
         factory = AutoModelForImageTextToText if getattr(config, "vision_config", None) is not None else AutoModel
         self.tokenizer = _fast_tokenizer(source)
         dtype = {"bf16": torch.bfloat16, "fp16": torch.float16}.get(precision, torch.float32) if device.type == "cuda" else torch.float32
-        model = factory.from_pretrained(source, trust_remote_code=False, dtype=dtype)  # loads into CPU RAM
+        from latentflow.engine.model_tools.calibration import from_pretrained
+
+        model = from_pretrained(factory, source, dtype)  # loads into CPU RAM; a LatentFlow-quantized folder works too
         keep_layers(model, list(layer_indices or []))
         self.cpu_blocks = 0
         if device.type == "cuda":

@@ -438,5 +438,6 @@
   "Rounding": "Округление",
   "Calibration Text": "Текст для калибровки",
   "Calibration Samples": "Образцы для калибровки",
-  "Tokens per Sample": "Токенов на образец"
+  "Tokens per Sample": "Токенов на образец",
+  "Single File": "Один файл"
 }

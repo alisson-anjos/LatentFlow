@@ -51,13 +51,14 @@ def _inverse_factor(h: Tensor, damping: float) -> Tensor | None:
 
 
 def gptq(weight: Tensor, hessian: Tensor, grid: Grid, block: int = 128, damping: float = 0.01,
-         act_order: bool = True) -> Tensor:
+         act_order: bool = True, rows: slice = slice(None)) -> Tensor:
     """``weight`` [N, K] or a stack [E, N, K] in the grid's basis, ``hessian`` [K, K] or [E, K, K] -> the chosen
-    representable values, same shape. The grid was fitted on ``weight`` (a stack as one [E·N, K] matrix)."""
+    representable values, same shape. The grid was fitted on ``weight`` (a stack as one [E·N, K] matrix), or on a
+    larger stack of which ``weight`` holds the grid's ``rows``."""
     stacked = weight.dim() == 3
     work = (weight if stacked else weight.unsqueeze(0)).float().clone()
     h = (hessian if stacked else hessian.unsqueeze(0)).float().clone()
-    experts, rows, columns = work.shape
+    experts, outputs, columns = work.shape
     diagonal = torch.diagonal(h, dim1=-2, dim2=-1)
     dead = diagonal == 0  # features that never fired: their weights are rounded on their own
     diagonal[dead] = 1.0
@@ -67,17 +68,17 @@ def gptq(weight: Tensor, hessian: Tensor, grid: Grid, block: int = 128, damping:
     inverse = _inverse_factor(h, damping)
     if inverse is None:  # not positive definite even after damping: plain rounding
         flat = weight.float().reshape(-1, columns)
-        return grid.round(flat, torch.arange(columns, device=weight.device)).reshape(weight.shape)
+        return grid.round(flat, torch.arange(columns, device=weight.device), rows).reshape(weight.shape)
     result = torch.zeros_like(work)
     for start in range(0, columns, block):
         end = min(start + block, columns)
         chunk = work[:, :, start:end].clone()
         errors = torch.zeros_like(chunk)
         local = inverse[:, start:end, start:end]
-        rounder = grid.rounder(order[start:end])  # scales looked up once for the block
+        rounder = grid.rounder(order[start:end], rows)  # scales looked up once for the block
         for i in range(end - start):
             column = chunk[:, :, i]  # [E, N]
-            rounded = rounder(i, column.reshape(-1)).reshape(experts, rows)
+            rounded = rounder(i, column.reshape(-1)).reshape(experts, outputs)
             result[:, :, start + i] = rounded
             error = (column - rounded) / local[:, i, i].unsqueeze(1)
             chunk[:, :, i:] -= error.unsqueeze(2) * local[:, i, i:].unsqueeze(1)

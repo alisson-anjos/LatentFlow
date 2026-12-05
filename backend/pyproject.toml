@@ -25,6 +25,12 @@ dependencies = [
 
 [project.optional-dependencies]
 inference = ["transformers>=5.2,<6"]
+# transformers from source, for models newer than its last release (Qwen4: GPTQ calibration and Plato's Key);
+# pinned to the tested commit. flash-linear-attention runs their linear attention fast on CUDA.
+inference-dev = [
+    "transformers @ git+https://github.com/huggingface/transformers.git@08641c5b43aff7e606734299c606e3a62171bc5f",
+    "flash-linear-attention>=0.6.1",
+]
 # grouped W·A8 ComfyUI formats (W6A8 to W3A8); GPTQ calibration also needs the inference extra
 quantization = ["comfy-kitchen>=0.2.42", "pyarrow"]
 gpu = [
@@ -35,6 +41,9 @@ dev = [
     "pytest>=8.3.0",
     "httpx>=0.27.0",
 ]
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.version]
 path = "latentflow/__init__.py"

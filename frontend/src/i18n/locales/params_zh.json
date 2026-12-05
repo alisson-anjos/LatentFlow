@@ -438,5 +438,6 @@
   "Rounding": "取整方式",
   "Calibration Text": "校准文本",
   "Calibration Samples": "校准样本数",
-  "Tokens per Sample": "每个样本的 Token 数"
+  "Tokens per Sample": "每个样本的 Token 数",
+  "Single File": "单个文件"
 }

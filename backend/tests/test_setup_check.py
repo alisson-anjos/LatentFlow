@@ -42,3 +42,10 @@ def test_every_message_is_translated_in_every_language() -> None:
         for code, english in MESSAGES.items():
             text = table[f"issue.{code}"]
             assert {p for p in ("{path}", "{node}") if p in english} == {p for p in ("{path}", "{node}") if p in text}, (name, code)
+
+
+def test_model_file_accepts_a_file_a_folder_of_shards_or_a_repository_id(tmp_path: Path) -> None:
+    (tmp_path / "model-00001-of-00002.safetensors").write_bytes(b"x")
+    for path in (str(tmp_path / "model-00001-of-00002.safetensors"), str(tmp_path), "Qwen/Qwen4-35B-A3B"):
+        assert not setup_issues([_node("model_file", path=path)]), path
+    assert setup_issues([_node("model_file", path=str(tmp_path / "missing" / "model.safetensors"))])[0].code == "model_missing"

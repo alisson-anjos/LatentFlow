@@ -40,6 +40,10 @@ def _nearest(values: Tensor, table: Tensor) -> Tensor:
     return torch.where((values - pick(high)).abs() < (values - pick(low)).abs(), high, low)
 
 
+#: elements handled at once when fitting or packing large weights (comfy_kitchen chunks the same way)
+_ROW_BUDGET = 1 << 22
+
+
 @dataclass
 class Stored:
     tensors: dict[str, Tensor]  # suffix after the layer name -> tensor
@@ -162,8 +166,23 @@ class ComfyGroupedA8(Grid):
 
     def fit(self, weight: Tensor) -> None:
         eager = _kitchen()
-        _, s_rel, s_channel, _, codebook = eager._quantize_rotated_w4a8_int8_weight(weight.float(), group_size=self.group,
-                                                                                 bits=self.bits)
+        rows, columns = weight.shape
+        block = max(1, _ROW_BUDGET // max(columns, 1))
+        if rows <= block:
+            _, s_rel, s_channel, _, codebook = eager._quantize_rotated_w4a8_int8_weight(
+                weight.float(), group_size=self.group, bits=self.bits)
+        else:  # large tensors (expert banks) in row chunks sharing one codebook, as comfy_kitchen chunks them
+            override = None
+            if self.bits not in eager._UNIFORM_LEVELS:
+                override = eager._decide_codebook(weight, lambda w, _size: w, self.group, ROTATION,
+                                                  eager._CODEBOOK_LEVELS[self.bits])
+            parts = [eager._quantize_rotated_w4a8_int8_weight(weight[start:start + block].float(), group_size=self.group,
+                                                              bits=self.bits, codebook_override=override)
+                     for start in range(0, rows, block)]
+            s_rel = torch.cat([part[1] for part in parts])
+            s_channel = torch.cat([part[2] for part in parts])
+            codebook = parts[0][4]
+            del parts
         self.uniform = self.bits in eager._UNIFORM_LEVELS
         if self.uniform:
             top = eager._UNIFORM_LEVELS[self.bits]
@@ -191,11 +210,15 @@ class ComfyGroupedA8(Grid):
         from comfy_kitchen.tensor.w4a8_packed import _pack_codes
 
         rows, columns = weight.shape
-        table = self.table.repeat_interleave(self.group, dim=1)  # [rows, columns, levels]
-        codes = _nearest(weight, table).to(torch.int32)
-        if self.uniform:
-            codes += 1  # level index 0..2L is stored as code 1..2L+1
-        tensors = {"weight": _pack_codes(codes, self.bits), "weight_s_rel": self.s_rel.contiguous(),
+        block = max(1, _ROW_BUDGET // max(columns * self.table.shape[-1], 1))
+        packed = []
+        for start in range(0, rows, block):  # the expanded table is [rows, columns, levels]: a few rows at a time
+            table = self.table[start:start + block].repeat_interleave(self.group, dim=1)
+            codes = _nearest(weight[start:start + block], table).to(torch.int32)
+            if self.uniform:
+                codes += 1  # level index 0..2L is stored as code 1..2L+1
+            packed.append(_pack_codes(codes, self.bits))
+        tensors = {"weight": torch.cat(packed), "weight_s_rel": self.s_rel.contiguous(),
                    "weight_s_channel": self.s_channel.contiguous()}
         if self.codebook is not None:
             tensors["weight_codebook"] = self.codebook.float().contiguous()

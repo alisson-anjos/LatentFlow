@@ -99,6 +99,26 @@ def test_a_stack_of_experts_is_solved_with_one_hessian_each() -> None:
     alone.fit(bank.reshape(-1, 128))
     one = gptq(bank[2], hessians[2], _Rows(alone, slice(128, 192)), act_order=False)
     assert torch.allclose(chosen[2], one, atol=1e-6)
+    part = gptq(bank[1:3], torch.stack(hessians[1:3]), grid, act_order=False, rows=slice(64, 192))
+    assert torch.allclose(part, chosen[1:3], atol=1e-6)  # a pass over some experts rounds with their own rows
+
+
+def test_a_bank_solved_in_passes_matches_one_pass(monkeypatch) -> None:
+    from latentflow.engine.model_tools import calibration
+
+    torch.manual_seed(4)
+    bank = torch.nn.Parameter(torch.randn(4, 64, 256) * 0.02)
+    results = []
+    for step in (4, 1):
+        monkeypatch.setattr(calibration, "_experts_per_pass", lambda *_: step)
+        target = calibration._Target("experts.gate_up_proj", torch.nn.Parameter(bank.detach().clone()),
+                                     grids.ComfyInt8(False), torch.device("cpu"))
+        for expert, h in enumerate(target.hessians):
+            h.add(torch.randn(256, 256) * (expert + 1))
+        results.append(calibration._quantize_target(target, calibration.CalibrationSettings()))
+    whole, passes = results
+    assert whole.stored.tensors["weight"].shape == passes.stored.tensors["weight"].shape == (4, 64, 256)
+    assert abs(whole.error - passes.error) < 0.2 * whole.error  # same rounding up to each pass's own act order
 
 
 class _Rows(grids.Grid):
@@ -200,3 +220,101 @@ def test_gptq_calibrates_linear_layers_and_experts_of_a_language_model(tmp_path:
     with DenseModel(next((tmp_path / "out").glob("*.safetensors"))) as model:
         names = model.names()
         assert all(n in names for n in out if n.endswith("q_proj.weight"))
+
+
+@pytest.mark.parametrize("bits", [3, 4, 6])
+def test_large_weights_are_fitted_and_packed_in_chunks_like_comfy_kitchen(monkeypatch, bits: int) -> None:
+    _kitchen()
+    from comfy_kitchen.backends.eager import w4a8_int8 as eager
+
+    weight = rotate_groups(_weight(192, 512, seed=bits), 256)
+    monkeypatch.setattr(grids, "_ROW_BUDGET", 64 * 512)  # 64 rows per chunk
+    monkeypatch.setattr(eager, "_QUANT_ROW_ELEM_BUDGET", 64 * 512)
+    grid = grids.ComfyGroupedA8(bits)
+    grid.fit(weight)
+    stored = grid.store(grid.round(weight, torch.arange(512)))
+    packed, s_rel, s_channel, _, codebook = eager._quantize_w4a8_chunked(
+        weight, lambda w, _size: w, 16, 256, True, torch.float8_e4m3fn, True, bits=bits)
+    assert torch.equal(stored.tensors["weight_s_rel"].view(torch.uint8), s_rel.view(torch.uint8))
+    assert torch.allclose(stored.tensors["weight_s_channel"], s_channel.float())
+    assert (codebook is None) == ("weight_codebook" not in stored.tensors)
+    # equal codes where the level is unambiguous; where two codes decode alike either is right, so compare values
+    from comfy_kitchen.backends.eager.w4a8_int8 import dequantize_w4a8_int8_weight
+
+    t = stored.tensors
+    ours = dequantize_w4a8_int8_weight(t["weight"], t["weight_s_rel"], t["weight_s_channel"], t.get("weight_codebook"),
+                                       None, 16, 256, torch.float32)
+    theirs = dequantize_w4a8_int8_weight(packed, s_rel, s_channel.float(), codebook, None, 16, 256, torch.float32)
+    assert torch.allclose(ours, theirs, atol=1e-7)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+def test_large_embedding_tables_stay_on_the_cpu_while_their_block_runs(monkeypatch) -> None:
+    from latentflow.engine.model_tools import calibration
+
+    class Block(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.table, self.proj = torch.nn.Embedding(1000, 64), torch.nn.Linear(64, 64)
+
+        def forward(self, ids):
+            return self.proj(self.table(ids))
+
+    monkeypatch.setattr(calibration, "_LARGE_TABLE", 1000)
+    block, ids = Block(), torch.randint(0, 1000, (2, 8))
+    expected = block(ids)
+    hooks = calibration._place(block, torch.device("cuda"))
+    assert block.table.weight.device.type == "cpu" and block.proj.weight.device.type == "cuda"
+    assert torch.allclose(block(ids.cuda()).cpu(), expected, atol=1e-5)
+    for hook in hooks:
+        hook.remove()
+
+
+def test_shards_join_into_one_file_without_loading_them(tmp_path: Path) -> None:
+    from latentflow.engine.model_tools.single_file import join_folder
+
+    folder = tmp_path / "parts"
+    folder.mkdir()
+    first = {"a.weight": torch.randn(3, 5), "b.weight": torch.arange(7, dtype=torch.int8)}
+    second = {"c.weight": torch.randn(2, 2).to(torch.bfloat16), "d.comfy_quant": torch.tensor([1, 2, 3], dtype=torch.uint8)}
+    save_file(first, str(folder / "model-00001-of-00002.safetensors"), metadata={"format": "pt"})
+    save_file(second, str(folder / "model-00002-of-00002.safetensors"))
+    size = join_folder(folder, tmp_path / "model.safetensors")
+    joined = load_file(str(tmp_path / "model.safetensors"))
+    assert not folder.exists() and size == (tmp_path / "model.safetensors").stat().st_size
+    assert joined.keys() == first.keys() | second.keys()
+    for name, value in {**first, **second}.items():
+        assert torch.equal(joined[name], value), name
+
+
+def test_a_bank_written_for_comfyui_fills_the_transformers_parameter() -> None:
+    from latentflow.engine.model_tools.quantized_weights import _write
+
+    bank = torch.nn.Parameter(torch.zeros(2, 4, 3))
+    value = torch.randn(2, 4, 3)
+    params = {"m.experts.gate_up_proj": bank, "m.experts.down_proj": torch.nn.Parameter(torch.zeros(2, 3, 2))}
+    assert _write(params, "m.experts.gate_up_proj.weight", lambda: value) and torch.equal(bank.data, value)
+    up = torch.randn(2, 3)
+    assert _write(params, "m.experts.1.up_proj.weight", lambda: up) and torch.equal(bank.data[1, 2:], up)
+    assert not _write(params, "m.other.weight", lambda: value)
+
+
+def test_a_quantized_folder_loads_back_into_transformers(tmp_path: Path) -> None:
+    from latentflow.engine.model_tools.calibration import load_model
+
+    folder = tmp_path / "tiny"
+    _tiny_moe(folder)
+    out = tmp_path / "out"
+    convert_model(model_source(str(folder), Path), out, "W8A8 int", "norm, embed, lm_head, mlp.gate.", torch.device("cpu"))
+    model, tokenizer = load_model(out)
+    params = dict(model.named_parameters())
+    expected = {}
+    for shard in out.glob("*.safetensors"):
+        with DenseModel(shard) as source:
+            expected.update({k: source.tensor(k, torch.device("cpu")) for k in source.names() if source.file.quantized(k)})
+    assert expected and tokenizer("abc")["input_ids"]
+    q = next(k for k in expected if k.endswith("self_attn.q_proj.weight"))
+    assert torch.allclose(params[q].float(), expected[q].to(torch.bfloat16).float())
+    up = expected["model.layers.0.mlp.experts.1.up_proj.weight"].to(torch.bfloat16).float()
+    bank = params["model.layers.0.mlp.experts.gate_up_proj"]
+    assert torch.allclose(bank[1, bank.shape[1] // 2:].float(), up)  # per-expert matrices go into the fused bank

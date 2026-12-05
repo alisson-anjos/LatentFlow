@@ -121,7 +121,8 @@ def convert_model(client, args: dict[str, Any]) -> Any:
         {"id": "model", "type": "model_file", "position": {"x": 0, "y": 0}, "params": {"path": args["source"]}},
         {"id": "quantize", "type": "model_quantize", "position": {"x": 360, "y": 0}, "params": quantize},
         {"id": "save", "type": "model_save", "position": {"x": 760, "y": 0},
-         "params": {"output_path": args["output_path"], "overwrite": bool(args.get("overwrite", False))}},
+         "params": {"output_path": args["output_path"], "overwrite": bool(args.get("overwrite", False)),
+                    "single_file": bool(args.get("single_file", False))}},
     ]
     edges = [
         {"id": "e1", "source": "model", "source_handle": "file", "target": "quantize", "target_handle": "file"},
@@ -156,6 +157,8 @@ _CONVERT_SCHEMA = {
             "calibration_tokens": {"type": "integer", "default": 512},
             "output_path": {"type": "string", "description": "Output file; a sharded model becomes a folder of this name."},
             "overwrite": {"type": "boolean", "default": False},
+            "single_file": {"type": "boolean", "default": False,
+                            "description": "Write a sharded model as one .safetensors file (as ComfyUI loads it)."},
             "name": {"type": "string", "description": "Tab name."},
             "tab_id": _S,
             "show": {"type": "boolean", "default": True, "description": "Switch the browser to the new tab."},

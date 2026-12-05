@@ -109,5 +109,8 @@ class ModelSaveNode(BaseNode):
         params=[
             ParamSpec(name="output_path", label="Output File", kind="string", default="./workspace/models/converted/model.safetensors"),
             ParamSpec(name="overwrite", label="Overwrite an Existing File", kind="boolean", default=False),
+            ParamSpec(name="single_file", label="Single File", kind="boolean", default=False,
+                      description="A sharded model is written as one .safetensors file (the form ComfyUI loads) "
+                                  "instead of a folder of shards with its configuration."),
         ],
     )
