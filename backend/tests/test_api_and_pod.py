@@ -165,3 +165,18 @@ def test_chained_queue_enqueue_and_cancel():
 
     executed = asyncio.run(_run())
     assert executed == ["Stage 1: Dataset Forge", "Stage 2: H3 Training"]
+
+
+def test_template_gallery_survives_one_broken_template(monkeypatch) -> None:
+    """A template that cannot be annotated is skipped; the rest of the gallery is still served."""
+    import latentflow.main as main_mod
+
+    good = {"id": "good_template", "nodes": []}
+    broken = {"id": "broken_template", "nodes": [{"params": {}}]}  # node without id/type
+    monkeypatch.setattr(main_mod, "get_custom_module_templates", lambda: [broken, good])
+
+    response = TestClient(app).get("/api/templates")
+    assert response.status_code == 200
+    ids = [item.get("id") for item in response.json()]
+    assert "good_template" in ids
+    assert "broken_template" not in ids
