@@ -40,8 +40,10 @@ def _fast_tokenizer(source: str):
 def _decoder_layers(model) -> tuple[torch.nn.Module, str] | None:
     """The module holding the transformer blocks and the attribute name of their list (None if not found)."""
     decoder = model.get_decoder() if hasattr(model, "get_decoder") else model
-    if isinstance(getattr(decoder, "layers", None), torch.nn.ModuleList):
-        return decoder, "layers"
+    backbone = getattr(model, "model", model)
+    for candidate in (decoder, getattr(backbone, "language_model", None), backbone):
+        if isinstance(getattr(candidate, "layers", None), torch.nn.ModuleList):
+            return candidate, "layers"
     return None
 
 
@@ -170,6 +172,9 @@ class TransformersFeatures:
 
     @torch.inference_mode()
     def batch_states(self, batch, indices):
+        return [[row.cpu() for row in layer] for layer in self.batch_states_grad(batch, indices)]
+
+    def batch_states_grad(self, batch, indices):
         # Separate forwards avoid relying on a model's padding convention, mask shape or pad token.
         kept = [[] for _ in indices]
         for ids in batch:
@@ -182,7 +187,7 @@ class TransformersFeatures:
             for dest, index in zip(kept, indices):
                 if not -len(states) <= index < len(states):
                     raise RuntimeError(f"Layer {index} is outside this model's {len(states)} hidden states.")
-                dest.append(merge_streams(states[index], states[-1].shape[-1])[0].detach().cpu())
+                dest.append(merge_streams(states[index], states[-1].shape[-1])[0])
         return kept
 
 

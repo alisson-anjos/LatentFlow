@@ -137,7 +137,7 @@ def pair_rows(donor_states: Sequence[torch.Tensor], donor_offsets: Sequence[Sequ
         target = target.float()
         states = states.float()
         if t_offsets is not None and len(t_offsets) == target.shape[0] and len(d_offsets) == states.shape[0]:
-            x = overlap_matrix(t_offsets, d_offsets) @ states
+            x = overlap_matrix(t_offsets, d_offsets).to(states.device) @ states
         else:  # token counts that do not match their offsets: stretch the donor sequence
             x = torch.nn.functional.interpolate(states.T.unsqueeze(0), size=target.shape[0], mode="linear",
                                                 align_corners=False).squeeze(0).T

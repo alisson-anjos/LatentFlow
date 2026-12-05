@@ -22,6 +22,18 @@ def test_pair_rows_resamples_donor_and_drops_the_sink() -> None:
     assert torch.allclose(xs[0][0], 0.5 * donor[0] + 0.5 * donor[1])
 
 
+def test_reference_masks_exclude_truncated_markers_and_keep_covered_tokens() -> None:
+    from latentflow.training.platos_quantized_text_adapter import reference_token_masks
+
+    prompt = "<Picture 1> <Subject 2>."
+    target_offsets = [(0, 8), (8, 11), (12, 20), (20, 23), (23, 24)]
+    donor_offsets = [(0, 3), (3, 10), (10, 11), (12, 18)]
+    covered, masks = reference_token_masks(prompt, target_offsets, donor_offsets, device="cpu")
+    assert covered.tolist() == [True, True, False, False, False]
+    assert set(masks) == {"picture_1"}
+    assert masks["picture_1"].tolist() == [True, True, False, False, False]
+
+
 def test_platos_key_node_offers_precomputed_targets() -> None:
     from latentflow.nodes.encoders import PlatosKeyNode
 
