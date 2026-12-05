@@ -434,5 +434,9 @@
   "Invert Mask": "Invertir Máscara",
   "Normalize by Mask Area": "Normalizar por Área de Máscara",
   "Model Path, Folder or HF Repo": "Ruta, Carpeta o Repo HF del Modelo",
-  "Target": "Destino"
+  "Target": "Destino",
+  "Rounding": "Redondeo",
+  "Calibration Text": "Texto de Calibración",
+  "Calibration Samples": "Muestras de Calibración",
+  "Tokens per Sample": "Tokens por Muestra"
 }

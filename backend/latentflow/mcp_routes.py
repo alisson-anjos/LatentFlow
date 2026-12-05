@@ -1,0 +1,184 @@
+"""MCP tools that map one-to-one onto Studio REST routes, declared as data.
+
+Each :class:`RouteTool` names the route and which arguments go in the path, the query string or the JSON body, so
+adding a tool for a new endpoint is one entry here. ``mcp_server`` lists and dispatches them next to its own tools.
+Tools that compose several calls (such as :func:`convert_model`) are plain functions registered in ``COMPOSED``."""
+
+from __future__ import annotations
+
+import urllib.parse
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+
+@dataclass(frozen=True)
+class RouteTool:
+    name: str
+    description: str
+    method: str
+    path: str  # may hold {placeholders} filled from the arguments of the same name
+    properties: dict[str, Any] = field(default_factory=dict)
+    required: tuple[str, ...] = ()
+    query: tuple[str, ...] = ()  # arguments sent in the query string
+    body: tuple[str, ...] = ()  # arguments sent in the JSON body
+
+    def schema(self) -> dict[str, Any]:
+        return {"name": self.name, "description": self.description,
+                "inputSchema": {"type": "object", "properties": self.properties, "required": list(self.required)}}
+
+    def call(self, client, args: dict[str, Any]) -> Any:
+        path = self.path.format(**{k: urllib.parse.quote(str(v), safe="") for k, v in args.items()})
+        query = {k: _plain(args[k]) for k in self.query if args.get(k) is not None}
+        if query:
+            path += "?" + urllib.parse.urlencode(query)
+        payload = {k: args[k] for k in self.body if k in args} if self.body else None
+        return client.request_json(self.method, path, payload)
+
+
+def _plain(value: Any) -> Any:
+    return ("true" if value else "false") if isinstance(value, bool) else value
+
+
+_S = {"type": "string"}
+_PATH = {"type": "string", "description": "Path relative to the workspace (for example models/my_model)."}
+
+ROUTE_TOOLS: tuple[RouteTool, ...] = (
+    # ------------------------------------------------------------------ machine and queue
+    RouteTool("latentflow_get_hardware", "GPUs, CUDA, driver, CPU and RAM detected on the Studio machine.", "GET", "/api/hardware"),
+    RouteTool("latentflow_get_system_live", "Live GPU/VRAM/CPU/RAM/disk telemetry (what the Studio's status bar shows).",
+              "GET", "/api/system/live"),
+    RouteTool("latentflow_list_queue", "List the jobs waiting in the FIFO execution queue.", "GET", "/api/queue"),
+    RouteTool("latentflow_cancel_queued", "Remove a waiting job from the queue (a running job is stopped with "
+              "latentflow_stop_training instead).", "DELETE", "/api/queue/{job_id}", {"job_id": _S}, ("job_id",)),
+    RouteTool("latentflow_list_run_history", "Finished and running runs recorded in SQLite, newest first.", "GET",
+              "/api/runs/history", {"limit": {"type": "integer", "default": 50}}, query=("limit",)),
+    # ------------------------------------------------------------------ workflows
+    RouteTool("latentflow_list_workspace_tabs", "The workflow tabs open in the Studio, with their full graphs.", "GET",
+              "/api/workspaces"),
+    RouteTool("latentflow_list_saved_workflows", "Workflows the person saved by name (workspace/workflows), with graphs.",
+              "GET", "/api/workflows/saved"),
+    RouteTool("latentflow_save_workflow", "Save a workflow by name into workspace/workflows so it appears in the "
+              "Studio's saved list.", "POST", "/api/workflows/saved",
+              {"name": _S, "description": _S, "modality": {"type": "string", "default": "image"},
+               "nodes": {"type": "array", "items": {"type": "object"}}, "edges": {"type": "array", "items": {"type": "object"}}},
+              ("name", "nodes", "edges"), body=("name", "description", "modality", "nodes", "edges")),
+    RouteTool("latentflow_validate_node", "Check one node's settings (paths, ranges, choices) without a whole graph.",
+              "POST", "/api/node/validate", {"node_type": _S, "params": {"type": "object"}}, ("node_type", "params"),
+              body=("node_type", "params")),
+    RouteTool("latentflow_get_node_history", "Per-run summary of one node of a tab across its runs (loss, step time...).",
+              "GET", "/api/node-history", {"tab_id": _S, "node_id": _S}, ("tab_id", "node_id"), query=("tab_id", "node_id")),
+    # ------------------------------------------------------------------ datasets
+    RouteTool("latentflow_get_dataset_cursor", "Where a Dataset Loader node is in its dataset (resumable order).", "GET",
+              "/api/dataset/cursor/{node_id}", {"node_id": _S}, ("node_id",)),
+    RouteTool("latentflow_reset_dataset_cursor", "Start a Dataset Loader node from the beginning of its dataset again.",
+              "POST", "/api/dataset/reset-cursor/{node_id}", {"node_id": _S}, ("node_id",)),
+    RouteTool("latentflow_get_dataset_artifact", "Read a dataset artifact (a JSON or text file a data node wrote).", "GET",
+              "/api/dataset/artifact", {"path": _PATH}, ("path",), query=("path",)),
+    # ------------------------------------------------------------------ model files
+    RouteTool("latentflow_inspect_model_file", "Tensors, shapes, dtypes, quantization formats and metadata of a model "
+              "file in the workspace (.safetensors, .gguf...).", "GET", "/api/model-files/inspect", {"path": _PATH},
+              ("path",), query=("path",)),
+    RouteTool("latentflow_list_model_cache", "Hugging Face repositories in the download cache, with their sizes.", "GET",
+              "/api/model-files/cache"),
+    RouteTool("latentflow_list_cached_weights", "Weight files in the Hugging Face cache that Model File can point at.",
+              "GET", "/api/model-files/cached-weights"),
+    # ------------------------------------------------------------------ workspace files
+    RouteTool("latentflow_download_to_workspace", "Download an http(s) file or a Hugging Face repository (hf:user/name) "
+              "into a workspace folder in the background; follow it with latentflow_list_downloads.", "POST",
+              "/api/fs/download-url", {"url": _S, "target_dir": {"type": "string", "default": "datasets"},
+                                       "extract": {"type": "boolean", "default": True}},
+              ("url",), body=("url", "target_dir", "extract")),
+    RouteTool("latentflow_list_downloads", "Downloads started in this Studio session and their progress.", "GET",
+              "/api/fs/downloads"),
+    RouteTool("latentflow_make_folder", "Create a folder inside the workspace.", "POST", "/api/fs/mkdir",
+              {"parent_path": _PATH, "folder_name": _S}, ("folder_name",), body=("parent_path", "folder_name")),
+    RouteTool("latentflow_move_files", "Move files or folders to another workspace folder.", "POST", "/api/fs/move",
+              {"sources": {"type": "array", "items": _S}, "dest_dir": _PATH}, ("sources", "dest_dir"),
+              body=("sources", "dest_dir")),
+    RouteTool("latentflow_copy_files", "Copy files or folders to another workspace folder.", "POST", "/api/fs/copy",
+              {"sources": {"type": "array", "items": _S}, "dest_dir": _PATH}, ("sources", "dest_dir"),
+              body=("sources", "dest_dir")),
+    RouteTool("latentflow_rename_file", "Rename a file or folder inside the workspace.", "POST", "/api/fs/rename",
+              {"path": _PATH, "new_name": _S}, ("path", "new_name"), body=("path", "new_name")),
+    RouteTool("latentflow_extract_zip", "Extract a .zip inside the workspace next to it.", "POST", "/api/fs/extract",
+              {"path": _PATH, "remove_archive": {"type": "boolean", "default": False}}, ("path",),
+              body=("path", "remove_archive")),
+)
+
+
+# ---------------------------------------------------------------------------------------------- composed tools
+
+
+def convert_model(client, args: dict[str, Any]) -> Any:
+    """Model File -> Quantize / Convert Model -> Save Model in its own tab, started at once."""
+    quantize = {"format": args["format"], "target": args.get("target", "ComfyUI / LatentFlow"),
+                "rounding": args.get("rounding", "Round to nearest")}
+    for key in ("skip_layers", "calibration_data", "calibration_samples", "calibration_tokens"):
+        if args.get(key) is not None:
+            quantize[key] = args[key]
+    nodes = [
+        {"id": "model", "type": "model_file", "position": {"x": 0, "y": 0}, "params": {"path": args["source"]}},
+        {"id": "quantize", "type": "model_quantize", "position": {"x": 360, "y": 0}, "params": quantize},
+        {"id": "save", "type": "model_save", "position": {"x": 760, "y": 0},
+         "params": {"output_path": args["output_path"], "overwrite": bool(args.get("overwrite", False))}},
+    ]
+    edges = [
+        {"id": "e1", "source": "model", "source_handle": "file", "target": "quantize", "target_handle": "file"},
+        {"id": "e2", "source": "quantize", "source_handle": "result", "target": "save", "target_handle": "model"},
+    ]
+    payload = {"name": args.get("name") or f"Convert to {args['format']}", "tab_id": args.get("tab_id") or
+               f"mcp_convert_{uuid.uuid4().hex[:6]}", "modality": "image", "nodes": nodes, "edges": edges,
+               "allow_synthetic_demo": False}
+    client.request_json("POST", "/api/workspaces/push", {**payload, "activate": bool(args.get("show", True))})
+    started = client.request_json("POST", "/api/train/start", {**payload, "target_node_id": "save"})
+    return {"tab_id": payload["tab_id"], "started": started,
+            "next": "Follow it with latentflow_list_runs / latentflow_get_run_detail; Save Model's log has the summary."}
+
+
+_CONVERT_SCHEMA = {
+    "name": "latentflow_convert_model",
+    "description": "Quantize or convert a model in one call: builds Model File -> Quantize / Convert Model -> Save Model "
+                   "in a new tab and runs it. Formats: W8A8/W6A8/W5A8/W4A8/W3A8 int, W4A4 int ConvRot, W4A16 int "
+                   "(Hugging Face only), int8 ConvRot (ComfyUI), int8 (ComfyUI), nvfp4 (ComfyUI), fp8 e4m3, bf16, fp16. "
+                   "Rounding 'GPTQ (calibrated)' runs the model on sample text (needs a folder or repository).",
+    "inputSchema": {
+        "type": "object", "required": ["source", "format", "output_path"],
+        "properties": {
+            "source": {"type": "string", "description": "A .safetensors file, a model folder or a Hugging Face repo id."},
+            "format": _S,
+            "target": {"type": "string", "enum": ["ComfyUI / LatentFlow", "Hugging Face (compressed-tensors)"],
+                       "default": "ComfyUI / LatentFlow"},
+            "rounding": {"type": "string", "enum": ["Round to nearest", "GPTQ (calibrated)"], "default": "Round to nearest"},
+            "skip_layers": {"type": "string", "description": "Comma separated name parts kept in float (default list if omitted)."},
+            "calibration_data": {"type": "string", "description": "GPTQ: .txt/.jsonl/.parquet, a folder or a HF dataset id."},
+            "calibration_samples": {"type": "integer", "default": 128},
+            "calibration_tokens": {"type": "integer", "default": 512},
+            "output_path": {"type": "string", "description": "Output file; a sharded model becomes a folder of this name."},
+            "overwrite": {"type": "boolean", "default": False},
+            "name": {"type": "string", "description": "Tab name."},
+            "tab_id": _S,
+            "show": {"type": "boolean", "default": True, "description": "Switch the browser to the new tab."},
+        },
+    },
+}
+
+COMPOSED: dict[str, tuple[dict[str, Any], Callable[[Any, dict[str, Any]], Any]]] = {
+    "latentflow_convert_model": (_CONVERT_SCHEMA, convert_model),
+}
+
+
+def schemas() -> list[dict[str, Any]]:
+    return [tool.schema() for tool in ROUTE_TOOLS] + [schema for schema, _ in COMPOSED.values()]
+
+
+_BY_NAME = {tool.name: tool for tool in ROUTE_TOOLS}
+
+
+def dispatch(client, name: str, args: dict[str, Any]) -> tuple[bool, Any]:
+    """(handled, result)."""
+    if name in _BY_NAME:
+        return True, _BY_NAME[name].call(client, args)
+    if name in COMPOSED:
+        return True, COMPOSED[name][1](client, args)
+    return False, None

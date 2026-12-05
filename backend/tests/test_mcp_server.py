@@ -104,3 +104,48 @@ def test_mcp_start_training_forwards_target_node() -> None:
     assert response is not None and not response["result"]["isError"]
     payload = json.loads(response["result"]["content"][0]["text"])
     assert payload["target_node_id"] == "probe" and payload["tab_id"] == "mcp_preview"
+
+
+def test_every_route_tool_points_at_a_studio_route() -> None:
+    from latentflow import mcp_routes
+
+    routes = {(method.upper(), path) for path, item in app.openapi()["paths"].items() for method in item}
+    for tool in mcp_routes.ROUTE_TOOLS:
+        assert (tool.method, tool.path) in routes, tool.name
+        assert set(tool.required) <= set(tool.properties), tool.name
+        assert set(tool.query) | set(tool.body) <= set(tool.properties), tool.name
+    names = [t["name"] for t in MCP_TOOLS]
+    assert len(names) == len(set(names))
+
+
+def test_read_only_route_tools_answer_through_the_api() -> None:
+    init_db()
+    client = _StubClient(TestClient(app))
+    for name in ("latentflow_list_queue", "latentflow_list_workspace_tabs", "latentflow_list_saved_workflows",
+                 "latentflow_list_downloads", "latentflow_list_run_history"):
+        resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                                       "params": {"name": name, "arguments": {}}}, client)
+        assert resp["result"]["isError"] is False, (name, resp)
+
+
+def test_convert_model_builds_the_three_node_graph_and_runs_up_to_save() -> None:
+    from latentflow import mcp_routes
+
+    calls: list[tuple[str, str, Any]] = []
+
+    class _Recorder:
+        def request_json(self, method: str, path: str, payload: Any | None = None, timeout: int = 30) -> Any:
+            calls.append((method, path, payload))
+            return {"ok": True}
+
+    out = mcp_routes.convert_model(_Recorder(), {"source": "Qwen/Qwen3-0.6B", "format": "W4A8 int",
+                                                 "rounding": "GPTQ (calibrated)", "calibration_samples": 32,
+                                                 "output_path": "./workspace/models/q4"})
+    (push_method, push_path, pushed), (start_method, start_path, started) = calls
+    assert (push_method, push_path, start_method, start_path) == ("POST", "/api/workspaces/push", "POST", "/api/train/start")
+    assert started["target_node_id"] == "save" and started["tab_id"] == out["tab_id"] == pushed["tab_id"]
+    quantize = next(n for n in started["nodes"] if n["type"] == "model_quantize")["params"]
+    assert quantize["rounding"] == "GPTQ (calibrated)" and quantize["calibration_samples"] == 32
+    report = TestClient(app).post("/api/graph/validate", json={k: v for k, v in started.items() if k != "target_node_id"})
+    assert report.status_code == 200
+    assert not [e for e in report.json().get("errors", []) if "Unknown node" in str(e) or "port" in str(e).lower()], report.json()

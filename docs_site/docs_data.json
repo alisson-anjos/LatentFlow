@@ -7920,7 +7920,7 @@
       "title": "Quantize / Convert Model",
       "category": "Model Tools",
       "accent": "#14b8a6",
-      "description": "Converts the weight matrices of any model, including stacked mixture-of-experts weights: ComfyUI int8 (ConvRot), nvfp4 (4 bit), fp8, bf16 or fp16. Sharded models are converted one shard at a time into a folder. Connect a Save Model node.",
+      "description": "Converts the weight matrices of any model, including stacked mixture-of-experts weights: integer W8A8 to W3A8, W4A4 and W4A16, int8 (ConvRot), nvfp4, fp8, bf16 or fp16. Weights are rounded to nearest, or calibrated with GPTQ on sample text for language and vision language models. Sharded models are converted one shard at a time into a folder. Connect a Save Model node.",
       "implemented": true,
       "inputs": [
         {
@@ -7951,7 +7951,7 @@
           ],
           "option_help": {
             "ComfyUI / LatentFlow": "ComfyUI's quantized layout (comfy_quant markers), also read by LatentFlow's native models. Mixture-of-experts banks load in ComfyUI's MoEExperts.",
-            "Hugging Face (compressed-tensors)": "The compressed-tensors layout loaded by transformers (with the compressed-tensors package) and vLLM: needs a model folder or repository with config.json, quantizes linear layers only (int8, fp8 or nvfp4; no ConvRot) and records the scheme in config.json."
+            "Hugging Face (compressed-tensors)": "The compressed-tensors layout loaded by transformers (with the compressed-tensors package) and vLLM: needs a model folder or repository with config.json, quantizes linear layers only (W8A8, W4A8, W4A16, int8, fp8 or nvfp4; no ConvRot) and records the scheme in config.json."
           },
           "min": null,
           "max": null,
@@ -7969,7 +7969,14 @@
             "nvfp4 (ComfyUI)",
             "fp8 e4m3",
             "bf16",
-            "fp16"
+            "fp16",
+            "W8A8 int",
+            "W6A8 int",
+            "W5A8 int",
+            "W4A8 int",
+            "W3A8 int",
+            "W4A4 int ConvRot",
+            "W4A16 int"
           ],
           "option_help": {
             "int8 ConvRot (ComfyUI)": "int8 with a rotation that spreads outliers: about half the size, very close to bf16.",
@@ -7977,7 +7984,14 @@
             "nvfp4 (ComfyUI)": "4 bit floats in blocks of 16 with fp8 block scales and one tensor scale: about a quarter of bf16, less exact than int8. Fast on Blackwell GPUs in ComfyUI; LatentFlow expands it on any GPU.",
             "fp8 e4m3": "8 bit float.",
             "bf16": "16 bit brain float.",
-            "fp16": "16 bit half precision."
+            "fp16": "16 bit half precision.",
+            "W8A8 int": "int8 weights, one scale per output channel; activations are quantized to int8 per token when run. ComfyUI: int8 with ConvRot.",
+            "W6A8 int": "6 bit weights in groups of 16 (ComfyUI, ConvRot): about 40% of bf16, nearly lossless. Needs comfy-kitchen.",
+            "W5A8 int": "5 bit weights in groups of 16 (ComfyUI, ConvRot). Needs comfy-kitchen.",
+            "W4A8 int": "4 bit weights with int8 activations. ComfyUI: a learned 16 level codebook in groups of 16 with ConvRot (needs comfy-kitchen); Hugging Face: symmetric int4 in groups of 128. Use GPTQ.",
+            "W3A8 int": "3 bit weights, 8 level codebook in groups of 16 (ComfyUI, ConvRot): the smallest; GPTQ strongly advised. Needs comfy-kitchen.",
+            "W4A4 int ConvRot": "4 bit weights and 4 bit activations with ConvRot, one scale per output channel (ComfyUI). Expert banks use W4A8, which ComfyUI's MoEExperts loads.",
+            "W4A16 int": "4 bit weights in groups of 128, activations stay 16 bit (Hugging Face / vLLM only)."
           },
           "min": null,
           "max": null,
@@ -7988,13 +8002,67 @@
           "name": "skip_layers",
           "label": "Keep in Float (names containing)",
           "kind": "string",
-          "default": "norm, embed, patch, modulation, adaln, time_in, img_in, txt_in, final_layer, proj_out",
+          "default": "norm, embed, patch, modulation, adaln, time_in, img_in, txt_in, final_layer, proj_out, lm_head, mlp.gate., shared_expert_gate, hyper_connection",
           "options": null,
           "option_help": null,
           "min": null,
           "max": null,
           "visible_when": null,
           "description": "Comma separated. Matrices whose name contains one of these are copied unchanged."
+        },
+        {
+          "name": "rounding",
+          "label": "Rounding",
+          "kind": "select",
+          "default": "Round to nearest",
+          "options": [
+            "Round to nearest",
+            "GPTQ (calibrated)"
+          ],
+          "option_help": {
+            "Round to nearest": "Each weight takes the nearest representable value. Fast, needs only the weights.",
+            "GPTQ (calibrated)": "Runs the model block by block on sample text (transformers, on the GPU) and rounds each layer so its outputs change least, mixture-of-experts banks included. Needs a model folder or repository; layers outside the transformer blocks are rounded to nearest."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Round to nearest needs nothing else. GPTQ runs the model on sample text and picks the rounding that changes each layer's outputs least: much better at 4 bits and below."
+        },
+        {
+          "name": "calibration_data",
+          "label": "Calibration Text",
+          "kind": "string",
+          "default": "Salesforce/wikitext",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "GPTQ only: a .txt, .jsonl or .parquet file, a folder of them, or a Hugging Face dataset id."
+        },
+        {
+          "name": "calibration_samples",
+          "label": "Calibration Samples",
+          "kind": "integer",
+          "default": 128,
+          "options": null,
+          "option_help": null,
+          "min": 8.0,
+          "max": 2048.0,
+          "visible_when": null,
+          "description": "GPTQ only: how many text windows run through the model."
+        },
+        {
+          "name": "calibration_tokens",
+          "label": "Tokens per Sample",
+          "kind": "integer",
+          "default": 512,
+          "options": null,
+          "option_help": null,
+          "min": 64.0,
+          "max": 8192.0,
+          "visible_when": null,
+          "description": "GPTQ only: the length of each text window."
         }
       ]
     },
@@ -12875,6 +12943,102 @@
     {
       "name": "latentflow_list_custom_modules",
       "description": "List all installed ComfyUI-style custom modules (nodes, templates, locales, and assets) discovered in custom_modules/."
+    },
+    {
+      "name": "latentflow_get_hardware",
+      "description": "GPUs, CUDA, driver, CPU and RAM detected on the Studio machine."
+    },
+    {
+      "name": "latentflow_get_system_live",
+      "description": "Live GPU/VRAM/CPU/RAM/disk telemetry (what the Studio's status bar shows)."
+    },
+    {
+      "name": "latentflow_list_queue",
+      "description": "List the jobs waiting in the FIFO execution queue."
+    },
+    {
+      "name": "latentflow_cancel_queued",
+      "description": "Remove a waiting job from the queue (a running job is stopped with latentflow_stop_training instead)."
+    },
+    {
+      "name": "latentflow_list_run_history",
+      "description": "Finished and running runs recorded in SQLite, newest first."
+    },
+    {
+      "name": "latentflow_list_workspace_tabs",
+      "description": "The workflow tabs open in the Studio, with their full graphs."
+    },
+    {
+      "name": "latentflow_list_saved_workflows",
+      "description": "Workflows the person saved by name (workspace/workflows), with graphs."
+    },
+    {
+      "name": "latentflow_save_workflow",
+      "description": "Save a workflow by name into workspace/workflows so it appears in the Studio's saved list."
+    },
+    {
+      "name": "latentflow_validate_node",
+      "description": "Check one node's settings (paths, ranges, choices) without a whole graph."
+    },
+    {
+      "name": "latentflow_get_node_history",
+      "description": "Per-run summary of one node of a tab across its runs (loss, step time...)."
+    },
+    {
+      "name": "latentflow_get_dataset_cursor",
+      "description": "Where a Dataset Loader node is in its dataset (resumable order)."
+    },
+    {
+      "name": "latentflow_reset_dataset_cursor",
+      "description": "Start a Dataset Loader node from the beginning of its dataset again."
+    },
+    {
+      "name": "latentflow_get_dataset_artifact",
+      "description": "Read a dataset artifact (a JSON or text file a data node wrote)."
+    },
+    {
+      "name": "latentflow_inspect_model_file",
+      "description": "Tensors, shapes, dtypes, quantization formats and metadata of a model file in the workspace (.safetensors, .gguf...)."
+    },
+    {
+      "name": "latentflow_list_model_cache",
+      "description": "Hugging Face repositories in the download cache, with their sizes."
+    },
+    {
+      "name": "latentflow_list_cached_weights",
+      "description": "Weight files in the Hugging Face cache that Model File can point at."
+    },
+    {
+      "name": "latentflow_download_to_workspace",
+      "description": "Download an http(s) file or a Hugging Face repository (hf:user/name) into a workspace folder in the background; follow it with latentflow_list_downloads."
+    },
+    {
+      "name": "latentflow_list_downloads",
+      "description": "Downloads started in this Studio session and their progress."
+    },
+    {
+      "name": "latentflow_make_folder",
+      "description": "Create a folder inside the workspace."
+    },
+    {
+      "name": "latentflow_move_files",
+      "description": "Move files or folders to another workspace folder."
+    },
+    {
+      "name": "latentflow_copy_files",
+      "description": "Copy files or folders to another workspace folder."
+    },
+    {
+      "name": "latentflow_rename_file",
+      "description": "Rename a file or folder inside the workspace."
+    },
+    {
+      "name": "latentflow_extract_zip",
+      "description": "Extract a .zip inside the workspace next to it."
+    },
+    {
+      "name": "latentflow_convert_model",
+      "description": "Quantize or convert a model in one call: builds Model File -> Quantize / Convert Model -> Save Model in a new tab and runs it. Formats: W8A8/W6A8/W5A8/W4A8/W3A8 int, W4A4 int ConvRot, W4A16 int (Hugging Face only), int8 ConvRot (ComfyUI), int8 (ComfyUI), nvfp4 (ComfyUI), fp8 e4m3, bf16, fp16. Rounding 'GPTQ (calibrated)' runs the model on sample text (needs a folder or repository)."
     }
   ]
 }

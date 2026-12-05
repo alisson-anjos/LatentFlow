@@ -13,8 +13,11 @@ from torch import Tensor
 
 from latentflow.models.common.convrot import rotate_groups
 
-SUPPORTED = ("float8_e4m3fn", "int8_tensorwise", "nvfp4")
-_SIDE = ("comfy_quant", "weight_scale", "weight_scale_2", "input_scale", "pre_quant_scale")
+#: grouped W·A8 layouts (code width in bits); read back with the optional comfy_kitchen package
+GROUPED_A8 = {"w3a8_int8": 3, "asym_w4a8_int8": 4, "w5a8_int8": 5, "w6a8_int8": 6}
+SUPPORTED = ("float8_e4m3fn", "int8_tensorwise", "nvfp4", "convrot_w4a4", *GROUPED_A8)
+_SIDE = ("comfy_quant", "weight_scale", "weight_scale_2", "input_scale", "pre_quant_scale", "weight_s_rel",
+         "weight_s_channel", "weight_codebook")
 _E2M1 = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0)
 _BLOCK = 16
 
@@ -145,6 +148,8 @@ class ComfyFile:
     def _expand(self, layer: str, value: Tensor) -> Tensor:
         description = self.formats[layer]
         kind, scale = description["format"], self._side(layer, "weight_scale")
+        if kind in GROUPED_A8:
+            return self._grouped_a8(layer, value, description)
         if kind == "float8_e4m3fn":
             return value.float() if scale is None else value.float() * scale.float()
         if scale is None:
@@ -161,5 +166,29 @@ class ComfyFile:
                 weight = weight[..., : shape[-2], : shape[-1]]
             return weight
         settings = {**description.get("params", {}), **description}
+        if kind == "convrot_w4a4":
+            codes = torch.stack([value & 0x0F, (value >> 4) & 0x0F], dim=-1).reshape(*value.shape[:-1], -1).to(torch.int32)
+            codes = torch.where(codes > 7, codes - 16, codes)  # signed nibbles, low one is the even column
+            weight = codes.float() * scale.float().reshape(*value.shape[:-1], 1)
+            return rotate_groups(weight, int(settings.get("convrot_groupsize", 256)))
         weight = value.float() * scale.float()
         return rotate_groups(weight, int(settings.get("convrot_groupsize", 256))) if settings.get("convrot") else weight
+
+    def _grouped_a8(self, layer: str, value: Tensor, description: dict) -> Tensor:
+        try:
+            from comfy_kitchen.backends.eager.w4a8_int8 import dequantize_w4a8_int8_weight
+        except Exception as exc:  # noqa: BLE001 - missing, or failing to start its GPU backends
+            raise RuntimeError(f"{self.path.name}: '{layer}' is {description['format']}; reading it needs the optional "
+                               "package comfy-kitchen (pip install comfy-kitchen).") from exc
+        s_rel, s_channel = self._side(layer, "weight_s_rel"), self._side(layer, "weight_s_channel")
+        codebook = self._side(layer, "weight_codebook")
+        group = int(description.get("group_size", 16))
+        rotation = int(description.get("convrot_groupsize", 256))
+
+        def one(packed: Tensor, relative: Tensor, channel: Tensor) -> Tensor:
+            return dequantize_w4a8_int8_weight(packed, relative, channel.float(), codebook, None, group, rotation,
+                                               torch.float32)
+
+        if value.dim() == 3:  # an expert bank stored [E, N, ...]
+            return torch.stack([one(value[i], s_rel[i], s_channel[i]) for i in range(value.shape[0])])
+        return one(value, s_rel, s_channel)

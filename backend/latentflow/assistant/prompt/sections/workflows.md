@@ -39,3 +39,9 @@
 - Train only part of each picture (a face, a character, no background): set the Dataset Loader's mask_source
   (mask_folder with a masks subfolder, or alpha_channel) and insert a masked_loss on the custom_loss -> trainer_engine
   wire. Both halves are needed; read_guide DATASETS "Loss masks" has the settings.
+- Quantize or convert a model: model_file (a .safetensors file, a model folder or a Hugging Face repo id) ->
+  model_quantize -> model_save, then run up to the save node. Pick target first (ComfyUI / LatentFlow, or Hugging Face
+  compressed-tensors for transformers and vLLM), then format: W8A8 / int8 ConvRot are nearly lossless; W6A8 and W5A8
+  are small and close; W4A8 and W3A8 need rounding "GPTQ (calibrated)", which runs the model on sample text and needs
+  a folder or repository transformers can load (not a lone file); W4A16 is Hugging Face only. The grouped W6A8 to
+  W3A8 ComfyUI formats need the comfy-kitchen package. Check disk space first: a sharded model is written as a folder.

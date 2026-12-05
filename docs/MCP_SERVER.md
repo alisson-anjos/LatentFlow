@@ -10,6 +10,7 @@ Any MCP-compatible AI coding agent (**Claude Code**, **Cursor**, **Antigravity**
 - Validate graphs (tensor contracts, local paths, loss formulas) before launching
 - **Push workflows LIVE to the user's browser canvas** via `latentflow_push_workflow_to_ui` (`POST /api/workspaces/push` → WebSocket `workspace_pushed`) so you literally watch the AI build and edit the graph in real time!
 - Upload reference images for `Validation Sampler` (`latentflow_upload_ref_image`)
+- Quantize or convert models (integer W·A formats, nvfp4, fp8; GPTQ calibration) with `latentflow_convert_model`
 - Start, stop, or enqueue training & Plato's Key runs and read live metrics, logs, and optional Block Activity Heatmaps from SQLite
 
 ---
@@ -72,6 +73,22 @@ Just point `LATENTFLOW_URL` to your pod proxy URL and set `LATENTFLOW_PASSWORD`:
 | `latentflow_read_text_file` | Read any text/caption/JSON/YAML/Python file inside the workspace (up to 256 KB) |
 | `latentflow_write_text_file` | Create or edit a text/caption/JSON/YAML/config file inside the workspace (max 2 MB) |
 | `latentflow_list_custom_modules` | List all installed ComfyUI-style custom modules (nodes, templates, locales, and assets) |
+| `latentflow_convert_model` | Quantize or convert a model in one call (Model File → Quantize / Convert Model → Save Model in a new tab, run at once): W8A8…W3A8, W4A4, W4A16, int8, nvfp4, fp8, bf16, fp16; round to nearest or GPTQ |
+| `latentflow_inspect_model_file` | Tensors, shapes, dtypes, quantization formats and metadata of a workspace model file |
+| `latentflow_list_model_cache` / `latentflow_list_cached_weights` | Hugging Face repositories in the download cache, and the weight files Model File can use |
+| `latentflow_get_hardware` / `latentflow_get_system_live` | Detected GPUs, CUDA, CPU and RAM; live GPU/CPU/RAM/disk telemetry |
+| `latentflow_list_queue` / `latentflow_cancel_queued` | Jobs waiting in the queue; remove one |
+| `latentflow_list_run_history` | Runs recorded in SQLite, newest first |
+| `latentflow_list_workspace_tabs` | The open workflow tabs with their graphs |
+| `latentflow_list_saved_workflows` / `latentflow_save_workflow` | Workflows saved by name in `workspace/workflows` |
+| `latentflow_validate_node` | Check one node's settings without a whole graph |
+| `latentflow_get_node_history` | Per-run summary of one node of a tab |
+| `latentflow_get_dataset_cursor` / `latentflow_reset_dataset_cursor` | Where a Dataset Loader is in its dataset; start it over |
+| `latentflow_get_dataset_artifact` | Read a JSON or text artifact a data node wrote |
+| `latentflow_download_to_workspace` / `latentflow_list_downloads` | Download a URL or a Hugging Face repository (`hf:user/name`) into the workspace in the background; follow progress |
+| `latentflow_make_folder`, `latentflow_move_files`, `latentflow_copy_files`, `latentflow_rename_file`, `latentflow_extract_zip` | Organise workspace files (nothing is deleted through MCP) |
+
+Tools that map onto a single Studio route are declared in [`mcp_routes.py`](../backend/latentflow/mcp_routes.py): adding one is a single entry there.
 
 
 ## Select a workspace file and run up to a node

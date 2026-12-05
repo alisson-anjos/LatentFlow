@@ -8,7 +8,9 @@ from typing import Any
 
 from latentflow.core.types import GraphNode
 from latentflow.engine.model_tools import ExtractSettings, ModelSource, convert_model, extract_lora, merge_lora, model_source, resize_lora
+from latentflow.engine.model_tools.calibration import DEFAULT_DATA, CalibrationSettings
 from latentflow.engine.model_tools.hf_compressed import TARGETS, scheme_for
+from latentflow.engine.model_tools.quantize import ROUNDINGS
 from latentflow.execution.core import ExecutionContext, NodeResult, executor, in_thread
 
 
@@ -43,9 +45,21 @@ async def model_quantize(node: GraphNode, inputs: dict[str, Any], ctx: Execution
     if not source:
         raise RuntimeError("Quantize / Convert Model: connect a Model File.")
     plan = {"kind": "convert", "source": source, "node": node.id, "format": str(node.params.get("format")),
-            "skip": str(node.params.get("skip_layers", "")), "target": str(node.params.get("target") or TARGETS[0])}
+            "skip": str(node.params.get("skip_layers", "")), "target": str(node.params.get("target") or TARGETS[0]),
+            "rounding": str(node.params.get("rounding") or ROUNDINGS[0]),
+            "calibration": CalibrationSettings(str(node.params.get("calibration_data") or DEFAULT_DATA),
+                                               int(node.params.get("calibration_samples") or 128),
+                                               int(node.params.get("calibration_tokens") or 512))}
     if plan["target"] != TARGETS[0]:
         scheme_for(plan["format"])  # refuse a format the target has no layout for before anything runs
+    elif plan["format"] == "W4A16 int":
+        raise RuntimeError("Quantize / Convert Model: W4A16 int is a Hugging Face format; for ComfyUI choose W4A8 int.")
+    if plan["rounding"] != ROUNDINGS[0]:
+        if plan["format"] in ("bf16", "fp16"):
+            raise RuntimeError(f"Quantize / Convert Model: {plan['format']} is not quantized, so GPTQ has nothing to do.")
+        if not (isinstance(source, ModelSource) and source.sharded):
+            raise RuntimeError("Quantize / Convert Model: GPTQ runs the model, so give the model folder or repository "
+                               "(config.json and tokenizer included), not a lone .safetensors file.")
     return NodeResult(values={"result": plan}, label="Convert", value=plan["format"], details={"kind": "config"})
 
 
@@ -100,16 +114,23 @@ async def model_save(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCont
         raise RuntimeError(f"Save Model: {target.name} already exists; change the name or allow overwriting.")
     loop = asyncio.get_running_loop()
 
+    shown = [-1]
+
     def progress(done: int, total: int) -> None:
-        if done % max(1, total // 40) == 0 or done == total:
+        percent = 100 * done // max(1, total)
+        if percent != shown[0] or done == total:  # about a hundred updates, whatever the step size
+            shown[0] = percent
             asyncio.run_coroutine_threadsafe(ctx.progress(plan["node"], done, total), loop)
 
     if plan["kind"] == "convert":
         source = plan["source"] if isinstance(plan["source"], ModelSource) else ModelSource((plan["source"],), None, plan["source"].name)
         result = await in_thread(convert_model, source, target, plan["format"], plan["skip"], None, progress,
-                                 plan.get("target", TARGETS[0]))
+                                 plan.get("target", TARGETS[0]), plan.get("rounding", ROUNDINGS[0]), plan.get("calibration"),
+                                 lambda text: asyncio.run_coroutine_threadsafe(ctx.log("info", f"[Quantize] {text}"), loop))
         summary = (f"{result.converted} converted, {result.kept} kept | {result.bytes_before / 1024**3:.2f} -> "
                    f"{result.bytes_after / 1024**3:.2f} GB | mean weight error {result.mean_error:.2%}")
+        if plan.get("rounding", ROUNDINGS[0]) != ROUNDINGS[0]:
+            summary = summary.replace("mean weight error", "mean error (layer outputs for calibrated layers)")
     elif plan["kind"] == "merge":
         result = await in_thread(merge_lora, plan["base"], plan["lora"], target, plan["strength"], None, progress)
         summary = f"{result.layers} layers merged at strength {plan['strength']:g}, {result.copied} tensors copied"

@@ -434,5 +434,9 @@
   "Invert Mask": "Инвертировать маску",
   "Normalize by Mask Area": "Нормировать по площади маски",
   "Model Path, Folder or HF Repo": "Путь, папка или репозиторий HF модели",
-  "Target": "Назначение"
+  "Target": "Назначение",
+  "Rounding": "Округление",
+  "Calibration Text": "Текст для калибровки",
+  "Calibration Samples": "Образцы для калибровки",
+  "Tokens per Sample": "Токенов на образец"
 }

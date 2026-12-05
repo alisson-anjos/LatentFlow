@@ -22,7 +22,15 @@ TARGETS = (COMFY, TARGET)
 ALWAYS_SKIP = ("embed",)
 
 
+#: format name -> compressed-tensors scheme for the formats added with calibration
+_NEW_SCHEMES = {"W8A8 int": "w8a8", "W4A8 int": "w4a8", "W4A16 int": "w4a16"}
+#: 4 bit integer weights are stored in groups of this many inputs
+INT4_GROUP = 128
+
+
 def scheme_for(format: str) -> str:
+    if format in _NEW_SCHEMES:
+        return _NEW_SCHEMES[format]
     if format.startswith("int8") and "ConvRot" not in format:
         return "int8"
     if format.startswith("nvfp4"):
@@ -31,8 +39,9 @@ def scheme_for(format: str) -> str:
         return "fp8"
     if format in ("bf16", "fp16"):
         return "float"
-    raise RuntimeError(f"{TARGET}: '{format}' has no equivalent in this layout (ConvRot is ComfyUI only); "
-                       "choose int8, nvfp4, fp8 e4m3, bf16 or fp16.")
+    raise RuntimeError(f"{TARGET}: '{format}' has no equivalent in this layout (ConvRot and the 3, 5 and 6 bit "
+                       "formats are ComfyUI only); choose W8A8 int, int8, W4A8 int, W4A16 int, nvfp4, fp8 e4m3, "
+                       "bf16 or fp16.")
 
 
 def store(layer: str, weight: Tensor, scheme: str, out: dict[str, Tensor], dtype: torch.dtype) -> Tensor:
@@ -62,7 +71,10 @@ def store(layer: str, weight: Tensor, scheme: str, out: dict[str, Tensor], dtype
 
 
 def _weights_args(scheme: str) -> dict:
-    if scheme == "int8":
+    if scheme in ("w4a8", "w4a16"):
+        return {"num_bits": 4, "type": "int", "symmetric": True, "strategy": "group", "group_size": INT4_GROUP,
+                "dynamic": False}
+    if scheme in ("int8", "w8a8"):
         return {"num_bits": 8, "type": "int", "symmetric": True, "strategy": "channel", "dynamic": False}
     if scheme == "fp8":
         return {"num_bits": 8, "type": "float", "symmetric": True, "strategy": "channel", "dynamic": False}
@@ -70,7 +82,10 @@ def _weights_args(scheme: str) -> dict:
             "dynamic": False, "scale_dtype": "torch.float8_e4m3fn"}
 
 
-_FORMATS = {"int8": "int-quantized", "fp8": "float-quantized", "nvfp4": "nvfp4-pack-quantized"}
+_FORMATS = {"int8": "int-quantized", "fp8": "float-quantized", "nvfp4": "nvfp4-pack-quantized",
+            "w8a8": "int-quantized", "w4a8": "pack-quantized", "w4a16": "pack-quantized"}
+#: int8 activations quantized per token while the model runs
+_DYNAMIC_INT8 = {"num_bits": 8, "type": "int", "symmetric": True, "strategy": "token", "dynamic": True}
 
 
 def write_config(folder: Path, scheme: str, skip_patterns: list[str], ignored: list[str]) -> None:
@@ -86,7 +101,8 @@ def write_config(folder: Path, scheme: str, skip_patterns: list[str], ignored: l
         "quant_method": "compressed-tensors",
         "format": _FORMATS[scheme],
         "quantization_status": "compressed",
-        "config_groups": {"group_0": {"targets": ["Linear"], "weights": _weights_args(scheme), "input_activations": None,
+        "config_groups": {"group_0": {"targets": ["Linear"], "weights": _weights_args(scheme),
+                                      "input_activations": _DYNAMIC_INT8 if scheme in ("w8a8", "w4a8") else None,
                                       "output_activations": None, "format": _FORMATS[scheme]}},
         "ignore": patterns + sorted(ignored),
         "kv_cache_scheme": None,

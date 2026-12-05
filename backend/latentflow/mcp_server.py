@@ -30,6 +30,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from latentflow import mcp_routes
+
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_INFO = {"name": "latentflow-mcp", "version": "0.1.0"}
@@ -321,6 +323,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
         "description": "List all installed ComfyUI-style custom modules (nodes, templates, locales, and assets) discovered in custom_modules/.",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    *mcp_routes.schemas(),
 ]
 
 
@@ -418,6 +421,9 @@ def dispatch_tool(client: LatentFlowClient, name: str, args: dict[str, Any]) -> 
         return client.request_json("POST", "/api/fs/write", {"path": args["path"], "content": args["content"]})
     if name == "latentflow_list_custom_modules":
         return client.request_json("GET", "/api/custom-modules")
+    handled, result = mcp_routes.dispatch(client, name, args)
+    if handled:
+        return result
     raise ValueError(f"Unknown MCP tool: {name}")
 
 

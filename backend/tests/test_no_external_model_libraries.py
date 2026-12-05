@@ -8,7 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN = {"diffusers", "peft"}
 #: Optional inference only; training and native model implementations stay independent.
-TRANSFORMERS_ALLOWED: set[str] = {"vlm/transformers_backend.py", "vlm/features.py"}
+#: (GPTQ calibration only runs a model forward on sample text to measure its layers' inputs.)
+TRANSFORMERS_ALLOWED: set[str] = {"vlm/transformers_backend.py", "vlm/features.py", "engine/model_tools/calibration.py"}
 
 
 def _imports(path: Path) -> set[str]:

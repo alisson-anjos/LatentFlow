@@ -172,8 +172,8 @@ HELP = {
                                     "Mixture-of-experts banks load in ComfyUI's MoEExperts.",
             "Hugging Face (compressed-tensors)": "The compressed-tensors layout loaded by transformers (with the "
                                                  "compressed-tensors package) and vLLM: needs a model folder or repository "
-                                                 "with config.json, quantizes linear layers only (int8, fp8 or nvfp4; no "
-                                                 "ConvRot) and records the scheme in config.json.",
+                                                 "with config.json, quantizes linear layers only (W8A8, W4A8, W4A16, int8, "
+                                                 "fp8 or nvfp4; no ConvRot) and records the scheme in config.json.",
         }, "format": {
             "int8 ConvRot (ComfyUI)": "int8 with a rotation that spreads outliers: about half the size, very close to bf16.",
             "int8 (ComfyUI)": "Plain per-channel int8.",
@@ -182,6 +182,22 @@ HELP = {
             "fp8 e4m3": "8 bit float.",
             "bf16": "16 bit brain float.",
             "fp16": "16 bit half precision.",
+            "W8A8 int": "int8 weights, one scale per output channel; activations are quantized to int8 per token when run. "
+                        "ComfyUI: int8 with ConvRot.",
+            "W6A8 int": "6 bit weights in groups of 16 (ComfyUI, ConvRot): about 40% of bf16, nearly lossless. Needs comfy-kitchen.",
+            "W5A8 int": "5 bit weights in groups of 16 (ComfyUI, ConvRot). Needs comfy-kitchen.",
+            "W4A8 int": "4 bit weights with int8 activations. ComfyUI: a learned 16 level codebook in groups of 16 with ConvRot "
+                        "(needs comfy-kitchen); Hugging Face: symmetric int4 in groups of 128. Use GPTQ.",
+            "W3A8 int": "3 bit weights, 8 level codebook in groups of 16 (ComfyUI, ConvRot): the smallest; GPTQ strongly advised. "
+                        "Needs comfy-kitchen.",
+            "W4A4 int ConvRot": "4 bit weights and 4 bit activations with ConvRot, one scale per output channel (ComfyUI). "
+                                "Expert banks use W4A8, which ComfyUI's MoEExperts loads.",
+            "W4A16 int": "4 bit weights in groups of 128, activations stay 16 bit (Hugging Face / vLLM only).",
+        }, "rounding": {
+            "Round to nearest": "Each weight takes the nearest representable value. Fast, needs only the weights.",
+            "GPTQ (calibrated)": "Runs the model block by block on sample text (transformers, on the GPU) and rounds each "
+                                 "layer so its outputs change least, mixture-of-experts banks included. Needs a model folder "
+                                 "or repository; layers outside the transformer blocks are rounded to nearest.",
         }},
     },
     "model_save": {"params": {"output_path": "Where the converted file is written. A sharded model is written to a folder "
@@ -196,7 +212,8 @@ LIST_SETTINGS = {
         "provider": "Where the vision model runs."
     },
     "model_quantize": {
-        "format": "Format of the converted matrices."
+        "format": "Format of the converted matrices.",
+        "rounding": "How each weight's value is chosen."
     },
     "lora_extract": {
         "method": "How the rank of each layer is chosen."

@@ -91,7 +91,7 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 - **Dataset tools:** folder and single-file loaders, augmentation preview, export to `.txt` / `metadata.jsonl`, VLM auto-captioning.
 - **Drag and drop from your computer:** drop a file, several files, a folder or a `.zip` onto the canvas; it is uploaded and added as the matching data source node.
 - **Workspace file manager:** browse, edit captions, chunked uploads with auto-unzip; inspect the tensors and metadata of `.safetensors`, GGUF, ONNX, PyTorch and NumPy files; see and delete downloaded models.
-- **Model tools:** quantize or convert a model (ComfyUI int8, fp8, bf16, fp16), extract a LoRA from two models, merge a LoRA into its base, lower a LoRA's rank.
+- **Model tools:** quantize or convert a model (integer W8A8 to W3A8, W4A4, W4A16, int8 ConvRot, nvfp4, fp8, bf16, fp16; round to nearest or GPTQ), for ComfyUI or Hugging Face compressed-tensors, extract a LoRA from two models, merge a LoRA into its base, lower a LoRA's rank.
 - **Low memory training:** FLUX.2 Klein 4B templates for 12, 8 and 6 GB cards.
 - **Training data panel:** pick the task (T2I, edit, T2V, FL2V, R2V, V2V, A2V), the target and reference folders and the captions in the Dataset Loader; mixed image and video datasets are detected ([guide](docs/DATASETS.md)).
 - **LyCORIS adapters:** LoHa, LoKr, GLoRA, OFT and full difference besides LoRA and DoRA, saved in layouts ComfyUI loads.

@@ -25,6 +25,8 @@ dependencies = [
 
 [project.optional-dependencies]
 inference = ["transformers>=5.2,<6"]
+# grouped W·A8 ComfyUI formats (W6A8 to W3A8); GPTQ calibration also needs the inference extra
+quantization = ["comfy-kitchen>=0.2.42", "pyarrow"]
 gpu = [
     "torch>=2.5.0",
     "safetensors>=0.4.5",

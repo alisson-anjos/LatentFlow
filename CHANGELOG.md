@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Quantize / Convert Model** writes integer weight formats: **W8A8**, **W6A8**, **W5A8**, **W4A8**, **W3A8** and **W4A4 ConvRot** for ComfyUI, and **W8A8**, **W4A8** and **W4A16** in the Hugging Face compressed-tensors layout (`int-quantized` / `pack-quantized`) for `transformers` and vLLM. The grouped ComfyUI layouts (16 weights per group, a learned codebook at 3 and 4 bits, ConvRot) are written with the optional `comfy-kitchen` package, exactly as ComfyUI reads them; mixture-of-experts banks get them as well.
+- A new **Rounding** setting adds **GPTQ (calibrated)**: the model runs block by block on sample text (WikiText-2 by default, or your own `.txt` / `.jsonl` / `.parquet` files or a Hugging Face dataset) and every layer, expert banks included with one Hessian per expert, is rounded so its outputs change least. Calibrated banks are split back into per-expert tensors when the checkpoint stores them that way. Needs a model folder or repository that `transformers` can load.
+- LatentFlow reads the new ComfyUI formats back, so quantized files can be converted again or used as a base for LoRA extraction (grouped formats need `comfy-kitchen`).
+- Existing formats write the same bytes as before, and rounding to nearest stays the default.
+
 ## [1.0.23] - 2026-12-04
 
 - The MiniMax-H3-Image LoRA template no longer includes an Augment & Bucket node that did nothing (every augmentation was off and its bucketing option is not read; buckets are planned by the trainer either way).

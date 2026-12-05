@@ -353,7 +353,7 @@
   },
   "model_quantize": {
     "title": "量化 / 转换模型",
-    "desc": "转换任意模型的权重矩阵，包括堆叠的混合专家权重：ComfyUI int8（ConvRot）、nvfp4（4 位）、fp8、bf16 或 fp16。分片模型逐个分片转换到文件夹中。请连接“保存模型”节点。"
+    "desc": "转换任意模型的权重矩阵，包括堆叠的混合专家权重：整数 W8A8 至 W3A8、W4A4 与 W4A16、int8（ConvRot）、nvfp4、fp8、bf16 或 fp16。权重按最近值取整，或对语言模型和视觉语言模型使用 GPTQ 在样本文本上校准。分片模型逐个分片转换到一个文件夹中。请连接 Save Model 节点。"
   },
   "lora_extract": {
     "title": "提取 LoRA",

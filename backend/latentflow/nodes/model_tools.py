@@ -6,7 +6,8 @@ from latentflow.core.registry import BaseNode, register_node
 from latentflow.core.types import NodeSpec, ParamSpec, PortSpec, PortType
 from latentflow.engine.model_tools.extract import METHODS
 from latentflow.engine.model_tools.hf_compressed import TARGETS
-from latentflow.engine.model_tools.quantize import DEFAULT_SKIP, FORMATS
+from latentflow.engine.model_tools.calibration import DEFAULT_DATA
+from latentflow.engine.model_tools.quantize import DEFAULT_SKIP, FORMATS, ROUNDINGS
 
 _ACCENT = "#14b8a6"
 
@@ -31,9 +32,10 @@ class ModelFileNode(BaseNode):
 class ModelQuantizeNode(BaseNode):
     spec = NodeSpec(
         type="model_quantize", title="Quantize / Convert Model", category="Model Tools", icon="cpu", accent=_ACCENT,
-        description="Converts the weight matrices of any model, including stacked mixture-of-experts weights: ComfyUI "
-                    "int8 (ConvRot), nvfp4 (4 bit), fp8, bf16 or fp16. Sharded models are converted one shard at a time into a folder. "
-                    "Connect a Save Model node.",
+        description="Converts the weight matrices of any model, including stacked mixture-of-experts weights: integer "
+                    "W8A8 to W3A8, W4A4 and W4A16, int8 (ConvRot), nvfp4, fp8, bf16 or fp16. Weights are rounded to nearest, "
+                    "or calibrated with GPTQ on sample text for language and vision language models. Sharded models are "
+                    "converted one shard at a time into a folder. Connect a Save Model node.",
         inputs=[_file_port("file", "Model File")], outputs=[_file_port("result", "Converted Model")],
         params=[
             ParamSpec(name="target", label="Target", kind="select", default=TARGETS[0], options=list(TARGETS),
@@ -41,6 +43,15 @@ class ModelQuantizeNode(BaseNode):
             ParamSpec(name="format", label="Weight Format", kind="select", default=FORMATS[0], options=list(FORMATS)),
             ParamSpec(name="skip_layers", label="Keep in Float (names containing)", kind="string", default=DEFAULT_SKIP,
                       description="Comma separated. Matrices whose name contains one of these are copied unchanged."),
+            ParamSpec(name="rounding", label="Rounding", kind="select", default=ROUNDINGS[0], options=list(ROUNDINGS),
+                      description="Round to nearest needs nothing else. GPTQ runs the model on sample text and picks the "
+                                  "rounding that changes each layer's outputs least: much better at 4 bits and below."),
+            ParamSpec(name="calibration_data", label="Calibration Text", kind="string", default=DEFAULT_DATA,
+                      description="GPTQ only: a .txt, .jsonl or .parquet file, a folder of them, or a Hugging Face dataset id."),
+            ParamSpec(name="calibration_samples", label="Calibration Samples", kind="integer", default=128, min=8, max=2048,
+                      description="GPTQ only: how many text windows run through the model."),
+            ParamSpec(name="calibration_tokens", label="Tokens per Sample", kind="integer", default=512, min=64, max=8192,
+                      description="GPTQ only: the length of each text window."),
         ],
     )
 

@@ -353,7 +353,7 @@
   },
   "model_quantize": {
     "title": "Cuantizar / Convertir Modelo",
-    "desc": "Convierte las matrices de pesos de cualquier modelo, incluidos los pesos apilados de mixture-of-experts: ComfyUI int8 (ConvRot), nvfp4 (4 bits), fp8, bf16 o fp16. Los modelos en shards se convierten un shard a la vez en una carpeta. Conecta Guardar Modelo."
+    "desc": "Convierte las matrices de pesos de cualquier modelo, incluidos los pesos apilados de mixture-of-experts: enteros W8A8 a W3A8, W4A4 y W4A16, int8 (ConvRot), nvfp4, fp8, bf16 o fp16. Los pesos se redondean al más cercano, o se calibran con GPTQ sobre texto de muestra para modelos de lenguaje y de visión-lenguaje. Los modelos fragmentados se convierten un fragmento a la vez en una carpeta. Conecta un nodo Save Model."
   },
   "lora_extract": {
     "title": "Extraer LoRA",

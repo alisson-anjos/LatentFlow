@@ -62,13 +62,13 @@ def test_a_branch_makes_the_references_from_the_targets() -> None:
                  [{"source": "ds_h3", "source_handle": "media", "target": "pair", "target_handle": "media"},
                   {"source": "ds_h3", "source_handle": "media", "target": "gray", "target_handle": "media"},
                   {"source": "gray", "source_handle": "media", "target": "pair", "target_handle": "guide"},
-                  {"source": "pair", "source_handle": "media", "target": "aug_h3", "target_handle": "media"}],
-                 [{"source": "ds_h3", "source_handle": "media", "target": "aug_h3", "target_handle": "media"}])
+                  {"source": "pair", "source_handle": "media", "target": "vae_h3", "target_handle": "media"}],
+                 [{"source": "ds_h3", "source_handle": "media", "target": "vae_h3", "target_handle": "media"}])
     wires = {(e["source"], e["source_handle"], e["target"], e["target_handle"]) for e in out["edges"]}
-    assert ("gray", "media", "pair", "guide") in wires and ("pair", "media", "aug_h3", "media") in wires
-    assert ("ds_h3", "media", "aug_h3", "media") not in wires
+    assert ("gray", "media", "pair", "guide") in wires and ("pair", "media", "vae_h3", "media") in wires
+    assert ("ds_h3", "media", "vae_h3", "media") not in wires
     with pytest.raises(RuntimeError, match="has no input"):
-        rewire(graph, [], [{"source": "ds_h3", "source_handle": "media", "target": "aug_h3", "target_handle": "nope"}], [])
+        rewire(graph, [], [{"source": "ds_h3", "source_handle": "media", "target": "vae_h3", "target_handle": "nope"}], [])
 
 
 def test_a_local_model_cannot_invent_the_rest_of_the_conversation() -> None:
