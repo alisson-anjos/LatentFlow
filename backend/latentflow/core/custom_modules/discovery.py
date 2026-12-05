@@ -1,3 +1,8 @@
+"""Finding and loading custom modules: the module roots, each folder's metadata, its optional
+dependency install, its Python package and its workflow templates. Assets and locales are
+collected by ``assets.py``. A module that fails to load is recorded and never stops the others.
+"""
+
 from __future__ import annotations
 
 import importlib.util
@@ -10,13 +15,15 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from . import assets
+
 logger = logging.getLogger("latentflow.custom_modules")
 
 _LOADED_MODULES: list[dict[str, Any]] = []
 _CUSTOM_TEMPLATES: list[dict[str, Any]] = []
-_CUSTOM_LOCALES: dict[str, dict[str, Any]] = {}
-_CUSTOM_ASSETS: dict[str, Path] = {}
 _INITIALIZED = False
+# Record of the module whose __init__.py is running, so register_module_router knows its owner.
+_LOADING: dict[str, Any] | None = None
 
 
 def get_custom_module_roots() -> list[Path]:
@@ -24,12 +31,17 @@ def get_custom_module_roots() -> list[Path]:
     1) <repo_root>/custom_modules  (local git clones)
     2) <repo_root>/workspace/custom_modules  (persistent volume in Docker / RunPod / Vast.ai)
     """
-    repo_root = Path(__file__).resolve().parents[3]
+    repo_root = Path(__file__).resolve().parents[4]
     roots = [
         repo_root / "custom_modules",
         repo_root / "workspace" / "custom_modules",
     ]
     return [r for r in roots if r.exists() and r.is_dir()]
+
+
+def loading_module_record() -> dict[str, Any] | None:
+    """The record of the module being imported right now, or None outside a module load."""
+    return _LOADING
 
 
 def _read_pyproject_meta(mod_dir: Path) -> dict[str, Any]:
@@ -64,27 +76,6 @@ def _maybe_install_requirements(mod_dir: Path) -> None:
     )
 
 
-def _merge_module_locales(mod_dir: Path) -> int:
-    loc_dir = mod_dir / "locales"
-    if not loc_dir.exists() or not loc_dir.is_dir():
-        return 0
-    count = 0
-    for lf in sorted(loc_dir.glob("*.json")):
-        lang = lf.stem.lower()
-        try:
-            payload = json.loads(lf.read_text(encoding="utf-8"))
-            if not isinstance(payload, dict):
-                continue
-            bucket = _CUSTOM_LOCALES.setdefault(lang, {"nodes": {}, "ports": {}, "params": {}})
-            for section in ("nodes", "ports", "params"):
-                if isinstance(payload.get(section), dict):
-                    bucket[section].update(payload[section])
-            count += 1
-        except Exception as exc:
-            logger.warning("[custom_modules] Failed reading locale %s: %s", lf, exc)
-    return count
-
-
 def _collect_module_templates(mod_dir: Path, mod_name: str) -> int:
     tpl_dir = mod_dir / "templates"
     if not tpl_dir.exists() or not tpl_dir.is_dir():
@@ -103,16 +94,22 @@ def _collect_module_templates(mod_dir: Path, mod_name: str) -> int:
     return added
 
 
-def _collect_module_assets(mod_dir: Path) -> int:
-    asset_dir = mod_dir / "assets"
-    if not asset_dir.exists() or not asset_dir.is_dir():
-        return 0
-    count = 0
-    for af in sorted(asset_dir.iterdir()):
-        if af.is_file() and af.suffix.lower() in {".svg", ".gif", ".webp", ".png", ".jpg", ".jpeg"}:
-            _CUSTOM_ASSETS[af.stem] = af.resolve()
-            count += 1
-    return count
+def _import_module(entry: Path, record: dict[str, Any]) -> None:
+    global _LOADING
+    mod_key = f"latentflow_custom_{entry.name.replace('-', '_')}"
+    spec = importlib.util.spec_from_file_location(
+        mod_key,
+        str(entry / "__init__.py"),
+        submodule_search_locations=[str(entry)],
+    )
+    if spec and spec.loader:
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[mod_key] = module
+        _LOADING = record
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            _LOADING = None
 
 
 def discover_and_load_custom_modules(force_reload: bool = False) -> list[dict[str, Any]]:
@@ -125,8 +122,7 @@ def discover_and_load_custom_modules(force_reload: bool = False) -> list[dict[st
 
     _LOADED_MODULES.clear()
     _CUSTOM_TEMPLATES.clear()
-    _CUSTOM_LOCALES.clear()
-    _CUSTOM_ASSETS.clear()
+    assets.clear()
 
     seen_names: set[str] = set()
     for root in get_custom_module_roots():
@@ -139,7 +135,6 @@ def discover_and_load_custom_modules(force_reload: bool = False) -> list[dict[st
 
             meta = _read_pyproject_meta(entry)
             mod_name = str(meta.get("name") or entry.name)
-            init_py = entry / "__init__.py"
             has_reqs = (entry / "requirements.txt").exists()
 
             record: dict[str, Any] = {
@@ -156,32 +151,23 @@ def discover_and_load_custom_modules(force_reload: bool = False) -> list[dict[st
                 "locales_loaded": 0,
             }
 
-            if init_py.exists():
+            if (entry / "__init__.py").exists():
                 try:
                     _maybe_install_requirements(entry)
-                    mod_key = f"latentflow_custom_{entry.name.replace('-', '_')}"
-                    spec = importlib.util.spec_from_file_location(
-                        mod_key,
-                        str(init_py),
-                        submodule_search_locations=[str(entry)],
-                    )
-                    if spec and spec.loader:
-                        module = importlib.util.module_from_spec(spec)
-                        sys.modules[mod_key] = module
-                        spec.loader.exec_module(module)
+                    _import_module(entry, record)
                 except ModuleNotFoundError as exc:
                     record["status"] = "missing_dependency"
                     hint = f" Run: pip install -r {entry / 'requirements.txt'}" if has_reqs else ""
                     record["error"] = f"Missing dependency '{exc.name}'.{hint}"
                     logger.warning("[custom_modules] %s: %s", entry.name, record["error"])
-                except Exception as exc:
+                except (Exception, SystemExit) as exc:
                     record["status"] = "error"
-                    record["error"] = str(exc)
+                    record["error"] = str(exc) or type(exc).__name__
                     logger.warning("[custom_modules] Failed loading '%s': %s", entry.name, exc)
 
             record["templates_loaded"] = _collect_module_templates(entry, mod_name)
-            record["locales_loaded"] = _merge_module_locales(entry)
-            record["assets_loaded"] = _collect_module_assets(entry)
+            record["locales_loaded"] = assets.merge_module_locales(entry)
+            record["assets_loaded"] = assets.collect_module_assets(entry)
             _LOADED_MODULES.append(record)
 
     _INITIALIZED = True
@@ -194,11 +180,3 @@ def get_loaded_custom_modules() -> list[dict[str, Any]]:
 
 def get_custom_module_templates() -> list[dict[str, Any]]:
     return list(_CUSTOM_TEMPLATES)
-
-
-def get_custom_module_locales() -> dict[str, dict[str, Any]]:
-    return _CUSTOM_LOCALES
-
-
-def get_custom_module_asset(node_type: str) -> Path | None:
-    return _CUSTOM_ASSETS.get(node_type)

@@ -13,6 +13,9 @@ from starlette.requests import HTTPConnection
 
 _session_secrets: dict[str, bytes] = {}
 
+# The only /api/* paths the auth middleware lets through without a token (custom-module routers may never claim them).
+PUBLIC_API_PATHS = frozenset({"/api/health", "/api/auth/status", "/api/auth/login"})
+
 
 def _session_secret() -> bytes:
     """Random per installation, so tokens cannot be derived from the password, and kept in a private file next to
