@@ -123,6 +123,7 @@ HELP = {
                 "pk_lora_vision": "pk_lora plus a vision projection and a LoRA on the vision tower, for reference pictures.",
                 "vision_adapter": "A linear text key plus a vision projection and vision tower LoRA. Connect both vision encoders, even when text states are pre-computed.",
                 "pk_lora_token": "Token reference alignment with a frozen linear text key and a trained text LoRA. Requires paired target states and a Transformers donor.",
+                "spanflow_v2": "Plato's Key v2 Span-Flow Transformer: purified per-channel standardized Ridge + span-position cross-tokenizer resampling + 2-block residual Conv1d/Self-Attention SwiGLU (~3-5 min, zero donor LoRAs).",
             },
             "solver": {"procrustes": "Best rotation between the spaces: keeps geometry, needs equal widths.",
                        "ridge": "Least squares with a penalty: any widths.",

@@ -1,0 +1,118 @@
+{
+  "id": "platos_key_spanflow_v2",
+  "name": "Plato's Key v2 — Span-Flow Transformer (Any Donor -> H3)",
+  "description": "Train a Plato's Key v2 Span-Flow Transformer connector from any donor LLM/VLM (e.g. Qwen4-35B-A3B W4A8, Gemma 4, Qwen 3.5) to MiniMax-H3 using pre-computed multilingual teacher targets (25 languages + Ref2VA). Combines Purified Per-Channel Standardized Ridge (sink-filtered at norm < 1000), Span-Position-Aware cross-tokenizer resampling (rel_start, rel_end, span_ratio — zero stuttering), and a 2-block residual Conv1d + Bidirectional Self-Attention SwiGLU connector (~3-5 min training, zero donor LoRAs, <2 ms inference in ComfyUI-H3-Text-Encoders v0.11.0+).",
+  "model_family": "Plato's Key",
+  "modality": "text",
+  "badge": "Span-Flow v2",
+  "tags": [
+    "Plato's Key",
+    "Span-Flow v2",
+    "Text Encoder",
+    "Multilingual Speech",
+    "MiniMax-H3"
+  ],
+  "vram": "Extracts donor features once (bf16/W4A8), then trains Span-Flow Transformer in ~4 GB VRAM in 3-5 minutes.",
+  "nodes": [
+    {
+      "id": "ds_sf",
+      "type": "dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 200
+      },
+      "params": {
+        "source_type": "huggingface",
+        "source_uri": "Alissonerdx/PlatosKey-H3-Calibration-Dataset",
+        "hf_split": "train",
+        "modality": "text",
+        "batch_size": 1,
+        "iteration_mode": "all_once"
+      }
+    },
+    {
+      "id": "donor_enc",
+      "type": "text_encoder",
+      "position": {
+        "x": 400,
+        "y": 140
+      },
+      "params": {
+        "encoder_arch": "Custom HF / Single-File .safetensors",
+        "model_repo_or_path": "./workspace/models/qwen4_35b_a3b_w4a8_gptq.safetensors",
+        "layer_indices": "0,12,23,33,39",
+        "quantization": "bf16",
+        "cache_embeddings": false,
+        "max_tokens": 512
+      }
+    },
+    {
+      "id": "platos_key_sf",
+      "type": "platos_key",
+      "position": {
+        "x": 810,
+        "y": 160
+      },
+      "params": {
+        "export_variant": "spanflow_v2",
+        "solver": "ridge_norm",
+        "alignment_mode": "char_overlap",
+        "ridge_lambda": 10000.0,
+        "max_prompts": 6750,
+        "max_target_norm": 1000.0,
+        "spanflow_steps": 4000,
+        "spanflow_batch_size": 32,
+        "spanflow_hidden": 2048,
+        "spanflow_heads": 16,
+        "spanflow_lr": 0.0005,
+        "text_speech_weight": 5.0,
+        "text_reference_weight": 3.0,
+        "text_validate_every": 500,
+        "spanflow_vision_key_path": "",
+        "save_dtype": "float16",
+        "output_path": "./workspace/platos_keys/platos_key_spanflow_v2.safetensors"
+      }
+    },
+    {
+      "id": "met_sf",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 1200,
+        "y": 200
+      },
+      "params": {
+        "log_backend": "local_ui"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "esf1",
+      "source": "ds_sf",
+      "sourceHandle": "text",
+      "target": "donor_enc",
+      "targetHandle": "text"
+    },
+    {
+      "id": "esf2",
+      "source": "ds_sf",
+      "sourceHandle": "text",
+      "target": "platos_key_sf",
+      "targetHandle": "text"
+    },
+    {
+      "id": "esf3",
+      "source": "donor_enc",
+      "sourceHandle": "conditioning",
+      "target": "platos_key_sf",
+      "targetHandle": "donor_encoder"
+    },
+    {
+      "id": "esf4",
+      "source": "platos_key_sf",
+      "sourceHandle": "metrics",
+      "target": "met_sf",
+      "targetHandle": "metrics"
+    }
+  ]
+}

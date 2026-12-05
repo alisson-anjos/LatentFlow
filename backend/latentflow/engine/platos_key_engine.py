@@ -391,7 +391,7 @@ async def run_platos_key_calibration(
     variant = str(pk_params.get("export_variant", "linear"))
     text_adapter = variant in ("pk_lora", "pk_lora_vision")
     vision_adapter = variant in ("vision_adapter", "pk_lora_vision")
-    if variant not in ("linear", "pk_lora", "pk_lora_vision", "vision_adapter", "pk_lora_token"):
+    if variant not in ("linear", "pk_lora", "pk_lora_vision", "vision_adapter", "pk_lora_token", "spanflow_v2"):
         raise RuntimeError(f"Unsupported Plato's Key variant: {variant}")
     if text_adapter and (pk_params.get("feature_backend", "auto") not in ("native", "auto")
                                   or pk_params.get("alignment_mode", "auto") != "sentence"):
@@ -426,6 +426,10 @@ async def run_platos_key_calibration(
 
         reporter = LivePhaseReporter(asyncio.get_running_loop(), session, broadcast, emit_log)
         return await run_token_text_workflow(session, plan, pk_node, donor_repo, lora_node, broadcast, emit_log, reporter)
+    if variant == "spanflow_v2":
+        from latentflow.engine.platos_spanflow_workflow import run_spanflow_workflow
+
+        return await run_spanflow_workflow(plan, session, broadcast, emit_log, pk_node, donor_node, _local_or_repo)
     donor_label = donor_repo or str((donor_node.params if donor_node else {}).get("encoder_arch", "Donor LLM/VLM"))
     target_label = target_repo or str((target_node.params if target_node else {}).get("encoder_arch", "Target LLM/VLM"))
     donor_layers = _parse_layers(str((donor_node.params if donor_node else {}).get("layer_indices", "-1")))
