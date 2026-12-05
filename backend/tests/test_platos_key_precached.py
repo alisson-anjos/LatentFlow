@@ -34,6 +34,23 @@ def test_reference_masks_exclude_truncated_markers_and_keep_covered_tokens() -> 
     assert masks["picture_1"].tolist() == [True, True, False, False, False]
 
 
+def test_reference_margins_distinguish_number_swaps_within_each_kind() -> None:
+    from latentflow.training.platos_quantized_text_adapter import reference_margins
+
+    targets = torch.tensor([[1., 0.], [0., 1.], [0., 1.]])
+    masks = {
+        "picture_1": torch.tensor([True, False, False]),
+        "picture_2": torch.tensor([False, True, False]),
+        "subject_1": torch.tensor([False, False, True]),
+    }
+    assert torch.equal(reference_margins(targets, targets, masks), torch.tensor([1., 1.]))
+    swapped = targets[[1, 0, 2]].clone().requires_grad_(True)
+    margin = reference_margins(swapped, targets, masks)
+    assert torch.equal(margin, torch.tensor([-1., -1.]))
+    (0.1 - margin).relu().mean().backward()
+    assert swapped.grad is not None and swapped.grad[:2].abs().sum() > 0
+
+
 def test_platos_key_node_offers_precomputed_targets() -> None:
     from latentflow.nodes.encoders import PlatosKeyNode
 

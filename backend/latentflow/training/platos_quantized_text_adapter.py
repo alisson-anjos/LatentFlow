@@ -18,7 +18,7 @@ from latentflow.vlm.features import TransformersFeatures, _decoder_layers
 REFERENCE_MARKER = re.compile(r"<(Picture|Subject)\s+(\d+)>", re.IGNORECASE)
 
 
-def reference_token_masks(prompt, target_offsets, donor_offsets, *, device):
+def reference_token_masks(prompt, target_offsets, donor_offsets, *, device, numbers_only=False):
     """Keep covered target rows and locate the tokens of each complete reference marker."""
     donor_end = max((end for start, end in donor_offsets if end > start), default=0)
     starts = torch.tensor([start for start, _ in target_offsets], device=device)
@@ -29,21 +29,43 @@ def reference_token_masks(prompt, target_offsets, donor_offsets, *, device):
         if match.end() > donor_end:
             continue
         label = f"{match.group(1).lower()}_{match.group(2)}"
-        overlap = covered & (starts < match.end()) & (ends > match.start())
+        left, right = match.span(2 if numbers_only else 0)
+        overlap = covered & (starts < right) & (ends > left)
         markers[label] = markers[label] | overlap if label in markers else overlap
     return covered, markers
+
+
+def reference_margins(prediction, target, number_masks):
+    """Contrast each marker's number against the other numbers of its own kind in the prompt."""
+    examples = {}
+    for label, mask in number_masks.items():
+        if mask.any():
+            predicted = torch.nn.functional.normalize(prediction[mask].mean(dim=0), dim=0)
+            expected = torch.nn.functional.normalize(target[mask].mean(dim=0), dim=0)
+            examples[label] = predicted, expected
+    margins = []
+    for label, (predicted, expected) in examples.items():
+        kind = label.partition("_")[0]
+        negatives = [predicted @ other_target for other, (_, other_target) in examples.items()
+                     if other != label and other.partition("_")[0] == kind]
+        if negatives:
+            margins.append((predicted @ expected) - torch.stack(negatives).max())
+    return torch.stack(margins) if margins else prediction.new_empty(0)
 
 
 def train_quantized_text_adapter(
     source, key_file, output, prompts, targets, offsets, *, device, steps, rank, lr,
     max_tokens=512, on_step=lambda step, loss: None, validation_count=None, reference_weight=1.0,
     validate_every=0, on_validation=lambda step, mse, refs: None, warm_start=None,
+    contrastive_weight=0.0, contrastive_margin=0.08,
 ):
     """Train the deepest usable attention block, keeping the key and donor weights frozen."""
     if steps < 1 or rank < 1 or lr <= 0:
         raise ValueError("Text adapter training requires positive steps, rank and learning rate.")
     if not 1.0 <= reference_weight < float("inf"):
         raise ValueError("Reference token weight must be finite and at least 1.")
+    if not 0 <= contrastive_weight < float("inf") or not 0 < contrastive_margin < 2:
+        raise ValueError("Invalid reference contrastive loss weight or cosine margin.")
     if Path(key_file).resolve() == Path(output).resolve():
         raise ValueError("Text adapter export needs a separate output file.")
     with safe_open(str(key_file), framework="pt", device="cpu") as handle:
@@ -100,42 +122,65 @@ def train_quantized_text_adapter(
             raise RuntimeError("The donor states do not match the key's projection width.")
         xs, ys = pair_rows([hidden], [spans], [targets[i]], [offsets[i]])
         prediction = (xs[0] - donor_mean) @ projection + target_mean
-        token_error = (prediction - ys[0].to(device)).square().mean(dim=-1)
+        expected = ys[0].to(device)
+        token_error = (prediction - expected).square().mean(dim=-1)
         if len(offsets[i]) != len(targets[i]) or len(spans) != len(hidden):
             raise RuntimeError("Cannot verify reference alignment because feature rows and tokenizer offsets differ.")
         removed = len(targets[i]) - len(token_error)
         covered, markers = reference_token_masks(prompts[i], offsets[i][removed:], spans, device=device)
         if not covered.any():
             raise RuntimeError("No target token remains within the donor's untruncated text.")
-        return token_error, covered, markers
+        margins = prediction.new_empty(0)
+        if contrastive_weight:
+            _, numbers = reference_token_masks(prompts[i], offsets[i][removed:], spans,
+                                               device=device, numbers_only=True)
+            margins = reference_margins(prediction, expected, numbers)
+        return token_error, covered, markers, margins
 
     def measure():
         errors, reference_totals, counts = [], {}, {}
+        margin_values = []
         with torch.no_grad():
             for i in range(fit_count, len(prompts)):
-                token_error, covered, markers = errors_at(i)
+                token_error, covered, markers, margins = errors_at(i)
                 errors.append(float(token_error[covered].mean()))
+                margin_values.extend(margins.tolist())
                 for label, mask in markers.items():
                     reference_totals[label] = reference_totals.get(label, 0.) + float(token_error[mask].sum())
                     counts[label] = counts.get(label, 0) + int(mask.sum())
         references = {label: {"mse": reference_totals[label] / n, "tokens": n}
                       for label, n in counts.items() if n}
+        if contrastive_weight:
+            if not margin_values:
+                raise RuntimeError("Contrastive validation needs prompts containing different reference numbers.")
+            references["contrastive"] = {"pairs": len(margin_values),
+                                          "accuracy": sum(m > 0 for m in margin_values) / len(margin_values),
+                                          "mean_margin": sum(margin_values) / len(margin_values)}
         return sum(errors) / len(errors), references
 
     before, references_before = measure()
     on_validation(0, before, references_before)
+
+    def reference_score(references):
+        if contrastive_weight:
+            stats = references["contrastive"]
+            return -stats["accuracy"], -stats["mean_margin"]
+        return (sum(r["mse"] for r in references.values()),)
+
     best = None
-    best_reference_score = sum(r["mse"] for r in references_before.values())
+    best_reference_score = reference_score(references_before)
     completed = 0
     for step in range(1, steps + 1):
         optimizer.zero_grad(set_to_none=True)
         # Keep the expanded tensors that backward needs even after the packing hooks clear live parameters.
         with torch.autograd.graph.saved_tensors_hooks(lambda tensor: tensor.detach(), lambda tensor: tensor):
-            token_error, covered, markers = errors_at(rng.randrange(fit_count))
+            token_error, covered, markers, margins = errors_at(rng.randrange(fit_count))
             weights = covered.float()
             if markers and reference_weight > 1.0:
                 weights = weights + torch.stack(list(markers.values())).any(dim=0).float() * (reference_weight - 1.0)
             loss = (token_error * weights).sum() / weights.sum()
+            if margins.numel():
+                loss = loss + contrastive_weight * (contrastive_margin - margins).relu().mean()
         if not torch.isfinite(loss):
             raise RuntimeError("Text adapter loss became non-finite.")
         loss.backward()
@@ -148,11 +193,11 @@ def train_quantized_text_adapter(
         if validate_every and (step % validate_every == 0 or step == steps):
             mse, references = measure()
             on_validation(step, mse, references)
-            score = sum(r["mse"] for r in references.values())
+            score = reference_score(references)
             if (references and references.keys() == references_before.keys()
                     and mse <= before * 1.01 and score < best_reference_score
                     and all(references[k]["mse"] <= baseline["mse"] * 1.05
-                            for k, baseline in references_before.items())):
+                            for k, baseline in references_before.items() if "mse" in baseline)):
                 best_reference_score = score
                 best = (step, mse, references, [p.detach().cpu().clone() for p in parameters])
     if validate_every:
@@ -172,6 +217,8 @@ def train_quantized_text_adapter(
                         text_validation_prompts=str(validation_count), text_validation_mse_baseline=str(before),
                         text_validation_mse_adapter=str(after), text_max_tokens=str(max_tokens),
                         text_reference_weight=str(reference_weight),
+                        text_reference_contrastive_weight=str(contrastive_weight),
+                        text_reference_contrastive_margin=str(contrastive_margin),
                         text_reference_validation_baseline=json.dumps(references_before, sort_keys=True),
                         text_reference_validation_adapter=json.dumps(references_after, sort_keys=True))
     if not warm_start:
