@@ -65,6 +65,10 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
     cosine_weight = float(params.get("text_cosine_weight", 0.0))
     rl_alignment = bool(params.get("text_rl_alignment", False))
     rl_temperature = float(params.get("text_rl_temperature", 1.0))
+    joint_projection = bool(params.get("text_joint_projection", False))
+    proj_lr = float(params.get("text_proj_lr", 0.0005))
+    grad_accum = max(1, int(params.get("text_grad_accum", 1)))
+    max_target_norm = float(params.get("max_target_norm", 0.0))
     if not contrastive_weight >= 0.0:
         raise ValueError("Contrastive weight must be nonnegative.")
     rank = int(adapter_node.params.get("rank", 32)) if adapter_node else 32
@@ -117,6 +121,10 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
         cosine_weight=cosine_weight,
         rl_alignment=rl_alignment,
         rl_temperature=rl_temperature,
+        joint_projection=joint_projection,
+        proj_lr=proj_lr,
+        grad_accum=grad_accum,
+        max_target_norm=max_target_norm,
         max_tokens=int(params.get("text_max_tokens", 512)), warm_start=warm,
         validate_every=min(steps, max(1, int(params.get("text_validate_every", 150)))),
         should_stop=session.stop_event.is_set,

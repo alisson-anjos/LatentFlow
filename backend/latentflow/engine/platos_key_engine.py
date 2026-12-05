@@ -112,10 +112,18 @@ def fit_ridge_key(
     norm_variance: bool = True,
     metadata: Optional[Dict[str, Any]] = None,
     save_dtype: torch.dtype = torch.float16,
+    max_target_norm: float = 0.0,
 ) -> PlatosKeyResult:
-    """Closed-form Ridge Regression (with optional variance matching for anisotropic spaces)."""
+    """Closed-form Ridge Regression (with optional variance matching and sink-outlier filtering)."""
     xd = x_donor.detach().cpu()
     xt = x_target.detach().cpu()
+    filtered_outliers = 0
+    if max_target_norm and max_target_norm > 0.0:
+        keep = xt.float().norm(dim=-1) < float(max_target_norm)
+        if keep.any() and not keep.all():
+            filtered_outliers = int((~keep).sum().item())
+            xd = xd[keep]
+            xt = xt[keep]
     donor_mean = xd.mean(dim=0, dtype=torch.float64)
     target_mean = xt.mean(dim=0, dtype=torch.float64)
     gram = torch.zeros(xd.shape[1], xd.shape[1], dtype=torch.float64)
@@ -148,6 +156,9 @@ def fit_ridge_key(
         "num_samples": str(xd.shape[0]),
         "scale": f"{scale_val:.8f}",
     }
+    if max_target_norm and max_target_norm > 0.0:
+        str_meta["max_target_norm"] = f"{float(max_target_norm):.1f}"
+        str_meta["filtered_sink_outliers"] = str(filtered_outliers)
     if metadata:
         for k, v in metadata.items():
             str_meta[str(k)] = v if isinstance(v, str) else json.dumps(v)
@@ -624,9 +635,10 @@ async def run_platos_key_calibration(
         meta["alignment_mode"] = "char_overlap"
 
     phase_rep.report("solving", f"Solving {solver} ({x_donor.shape[1]}d -> {x_target.shape[1]}d)", 85.0, f"{n_fit} fit / {n_val} val", force=True)
+    max_target_norm = float(pk_params.get("max_target_norm", 0.0))
     if solver in ("ridge", "ridge_norm"):
         key_res = await asyncio.to_thread(
-            fit_ridge_key, xd_fit, xt_fit, ridge_lambda, solver == "ridge_norm", meta, save_dtype
+            fit_ridge_key, xd_fit, xt_fit, ridge_lambda, solver == "ridge_norm", meta, save_dtype, max_target_norm
         )
     else:
         key_res = await asyncio.to_thread(fit_procrustes_key, xd_fit, xt_fit, meta, save_dtype)

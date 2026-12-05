@@ -76,11 +76,18 @@ def train_quantized_text_adapter(
     contrastive_weight=0.0, contrastive_margin=0.08,
     adapter_blocks=1, speech_weight=1.0, cosine_weight=0.0,
     rl_alignment=False, rl_temperature=1.0, reward_fn=None,
+    joint_projection=False, proj_lr=0.0005, grad_accum=1, max_target_norm=0.0,
     should_stop=lambda: False, on_alignment=None,
 ):
-    """Train one or more deepest usable attention blocks, keeping the key and donor weights frozen."""
+    """Train one or more deepest usable attention blocks, optionally jointly optimizing R and target_mean."""
     if steps < 1 or rank < 1 or lr <= 0:
         raise ValueError("Text adapter training requires positive steps, rank and learning rate.")
+    if grad_accum < 1:
+        raise ValueError("grad_accum must be at least 1.")
+    if joint_projection and proj_lr <= 0:
+        raise ValueError("proj_lr must be positive when joint_projection is enabled.")
+    if not 0.0 <= max_target_norm < float("inf"):
+        raise ValueError("max_target_norm must be finite and nonnegative.")
     if not 1.0 <= reference_weight < float("inf"):
         raise ValueError("Reference token weight must be finite and at least 1.")
     if not 1.0 <= speech_weight < float("inf"):
@@ -141,9 +148,21 @@ def train_quantized_text_adapter(
                 if f"{prefix}.lora_A" in saved_keys and f"{prefix}.lora_B" in saved_keys:
                     module.lora_down.copy_(handle.get_tensor(f"{prefix}.lora_A"))
                     module.lora_up.copy_(handle.get_tensor(f"{prefix}.lora_B"))
-    projection = (key.R.float() * key.scale.float()).to(device)
-    donor_mean, target_mean = key.donor_mean.float().to(device), key.target_mean.float().to(device)
-    optimizer = torch.optim.AdamW(parameters, lr=lr)
+    donor_mean = key.donor_mean.float().to(device)
+    if joint_projection:
+        projection = torch.nn.Parameter((key.R.float() * key.scale.float()).to(device))
+        target_mean = torch.nn.Parameter(key.target_mean.float().to(device))
+        opt_params = [
+            {"params": parameters, "lr": lr},
+            {"params": [projection, target_mean], "lr": float(proj_lr)},
+        ]
+        all_trainable = list(parameters) + [projection, target_mean]
+        optimizer = torch.optim.AdamW(opt_params)
+    else:
+        projection = (key.R.float() * key.scale.float()).to(device)
+        target_mean = key.target_mean.float().to(device)
+        all_trainable = list(parameters)
+        optimizer = torch.optim.AdamW(parameters, lr=lr)
     rng = random.Random(42)
     validation_count = validation_count or max(2, min(24, len(prompts) // 5))
     if not 1 <= validation_count < len(prompts):
@@ -164,9 +183,14 @@ def train_quantized_text_adapter(
             raise RuntimeError("Cannot verify reference alignment because feature rows and tokenizer offsets differ.")
         removed = len(targets[i]) - len(token_error)
         covered, markers = reference_token_masks(prompts[i], offsets[i][removed:], spans, device=device)
+        if max_target_norm and max_target_norm > 0.0:
+            non_sink = expected.norm(dim=-1) < float(max_target_norm)
+            if (covered & non_sink).any():
+                covered = covered & non_sink
+                markers = {k: (m & non_sink) for k, m in markers.items()}
         if not covered.any():
             raise RuntimeError("No target token remains within the donor's untruncated text.")
-        speech_mask = speech_token_mask(prompts[i], offsets[i][removed:], spans, device=device)
+        speech_mask = speech_token_mask(prompts[i], offsets[i][removed:], spans, device=device) & covered
         margins = prediction.new_empty(0)
         if contrastive_weight:
             _, numbers = reference_token_masks(prompts[i], offsets[i][removed:], spans,
@@ -270,46 +294,51 @@ def train_quantized_text_adapter(
         if should_stop():
             raise RuntimeError("Text adapter stopped by the user.")
         optimizer.zero_grad(set_to_none=True)
-        idx = pick_fit_index()
-        # Keep the expanded tensors that backward needs even after the packing hooks clear live parameters.
-        with torch.autograd.graph.saved_tensors_hooks(lambda tensor: tensor.detach(), lambda tensor: tensor):
-            token_error, covered, markers, speech_mask, margins, prediction, expected, _ = errors_at(idx)
-            weights = covered.float()
-            if markers and reference_weight > 1.0:
-                weights = weights + torch.stack(list(markers.values())).any(dim=0).float() * (reference_weight - 1.0)
-            if speech_mask.any() and speech_weight > 1.0:
-                weights = weights + speech_mask.float() * (speech_weight - 1.0)
-            if rl_alignment:
-                # Group-normalized per-token advantage weighting (GRPO-style focus on hardest tokens)
-                with torch.no_grad():
-                    cos_t = torch.nn.functional.cosine_similarity(prediction, expected, dim=-1)
-                    focus = speech_mask if speech_mask.any() else covered
-                    r_val = float(cos_t[focus].mean())
-                    if reward_fn is not None:
-                        ext = reward_fn(step, prompts[idx], prediction.detach())
-                        if ext is not None:
-                            r_val = float(ext)
-                    prompt_rewards[idx] = r_val if not prompt_seen[idx] else (0.7 * prompt_rewards[idx] + 0.3 * r_val)
-                    prompt_seen[idx] = True
-                    # Upweight tokens with below-average cosine reward inside this prompt
-                    adv = (cos_t[covered].mean() - cos_t).clamp(min=0.0)
-                    adv_scale = 1.0 + (adv / (adv.std().clamp(min=1e-4) + 1e-4)).clamp(max=3.0)
-                weights = weights * adv_scale
-            loss = (token_error * weights).sum() / weights.sum()
-            if cosine_weight > 0.0:
-                cos_loss = (1.0 - torch.nn.functional.cosine_similarity(prediction, expected, dim=-1))
-                loss = loss + cosine_weight * ((cos_loss * weights).sum() / weights.sum())
-            if margins.numel():
-                loss = loss + contrastive_weight * (contrastive_margin - margins).relu().mean()
-        if not torch.isfinite(loss):
-            raise RuntimeError("Text adapter loss became non-finite.")
-        loss.backward()
+        step_loss = 0.0
+        accum = int(grad_accum)
+        for _ in range(accum):
+            idx = pick_fit_index()
+            # Keep the expanded tensors that backward needs even after the packing hooks clear live parameters.
+            with torch.autograd.graph.saved_tensors_hooks(lambda tensor: tensor.detach(), lambda tensor: tensor):
+                token_error, covered, markers, speech_mask, margins, prediction, expected, _ = errors_at(idx)
+                weights = covered.float()
+                if markers and reference_weight > 1.0:
+                    weights = weights + torch.stack(list(markers.values())).any(dim=0).float() * (reference_weight - 1.0)
+                if speech_mask.any() and speech_weight > 1.0:
+                    weights = weights + speech_mask.float() * (speech_weight - 1.0)
+                if rl_alignment:
+                    # Group-normalized per-token advantage weighting (GRPO-style focus on hardest tokens)
+                    with torch.no_grad():
+                        cos_t = torch.nn.functional.cosine_similarity(prediction, expected, dim=-1)
+                        focus = speech_mask if speech_mask.any() else covered
+                        r_val = float(cos_t[focus].mean())
+                        if reward_fn is not None:
+                            ext = reward_fn(step, prompts[idx], prediction.detach())
+                            if ext is not None:
+                                r_val = float(ext)
+                        prompt_rewards[idx] = r_val if not prompt_seen[idx] else (0.7 * prompt_rewards[idx] + 0.3 * r_val)
+                        prompt_seen[idx] = True
+                        # Upweight tokens with below-average cosine reward inside this prompt
+                        adv = (cos_t[covered].mean() - cos_t).clamp(min=0.0)
+                        adv_scale = 1.0 + (adv / (adv.std().clamp(min=1e-4) + 1e-4)).clamp(max=3.0)
+                    weights = weights * adv_scale
+                loss = (token_error * weights).sum() / weights.sum()
+                if cosine_weight > 0.0:
+                    cos_loss = (1.0 - torch.nn.functional.cosine_similarity(prediction, expected, dim=-1))
+                    loss = loss + cosine_weight * ((cos_loss * weights).sum() / weights.sum())
+                if margins.numel():
+                    loss = loss + contrastive_weight * (contrastive_margin - margins).relu().mean()
+                micro_loss = loss / accum
+            if not torch.isfinite(micro_loss):
+                raise RuntimeError("Text adapter loss became non-finite.")
+            micro_loss.backward()
+            step_loss += float(micro_loss.detach())
         if step == 1 and not any(p.grad is not None and p.grad.abs().max().item() > 0 for p in parameters):
             raise RuntimeError("The packed donor did not propagate a gradient to the text adapter.")
-        torch.nn.utils.clip_grad_norm_(parameters, 1.0, error_if_nonfinite=True)
+        torch.nn.utils.clip_grad_norm_(all_trainable, 1.0, error_if_nonfinite=True)
         optimizer.step()
         completed = step
-        on_step(step, float(loss.detach()))
+        on_step(step, step_loss)
         if validate_every and (step % validate_every == 0 or step == steps):
             mse, references, points = measure()
             on_validation(step, mse, references)
@@ -336,13 +365,13 @@ def train_quantized_text_adapter(
             if improved:
                 best_reference_score = score
                 best_mse = mse
-                best = (step, mse, references, [p.detach().cpu().clone() for p in parameters])
+                best = (step, mse, references, [p.detach().cpu().clone() for p in all_trainable])
     if validate_every:
         if best is None:
             raise RuntimeError("No checkpoint improved alignment within the validation gate.")
         selected_step, after, references_after, best_weights = best
         with torch.no_grad():
-            for parameter, saved in zip(parameters, best_weights, strict=True):
+            for parameter, saved in zip(all_trainable, best_weights, strict=True):
                 parameter.copy_(saved)
     else:
         selected_step = completed
@@ -360,10 +389,18 @@ def train_quantized_text_adapter(
                         text_speech_weight=str(speech_weight),
                         text_cosine_weight=str(cosine_weight),
                         text_rl_alignment=str(bool(rl_alignment)).lower(),
+                        text_joint_projection=str(bool(joint_projection)).lower(),
+                        text_grad_accum=str(int(grad_accum)),
+                        text_max_target_norm=str(float(max_target_norm)),
                         text_reference_contrastive_weight=str(contrastive_weight),
                         text_reference_contrastive_margin=str(contrastive_margin),
                         text_reference_validation_baseline=json.dumps(references_before, sort_keys=True),
                         text_reference_validation_adapter=json.dumps(references_after, sort_keys=True))
+    if joint_projection:
+        key.R = projection.detach().cpu().to(dtype=key.R.dtype).contiguous()
+        key.scale = torch.tensor([1.0], dtype=key.scale.dtype)
+        key.target_mean = target_mean.detach().cpu().to(dtype=key.target_mean.dtype).contiguous()
+        key.metadata["solver"] = "ridge_joint_lora"
     if not warm_start:
         key.metadata["text_validation_mse_linear"] = str(before)
     pairs = {f"{name}.{b_idx}.{module_name}": (module.lora_down.detach().cpu(), module.lora_up.detach().cpu())

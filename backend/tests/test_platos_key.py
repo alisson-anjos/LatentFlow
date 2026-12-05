@@ -80,3 +80,23 @@ def test_platos_key_graph_end_to_end_exports_safetensors(tmp_path: Path) -> None
     assert out_key.is_file(), f"Expected calibrated Plato's Key at {out_key}"
     tensors = load_file(str(out_key))
     assert set(tensors.keys()) == {"R", "scale", "donor_mean", "target_mean"}
+
+
+def test_ridge_max_target_norm_filters_attention_sink_outliers() -> None:
+    torch.manual_seed(0)
+    xd = torch.randn(200, 16)
+    true_w = torch.randn(16, 16)
+    xt = xd @ true_w
+    xd_val, xt_val = xd[160:], xt[160:]
+    xd_fit, xt_fit = xd[:160].clone(), xt[:160].clone()
+    # Inject token-0 style extreme attention-sink outliers (norm ~16,000)
+    xt_fit[0] = torch.full((16,), 4000.0)
+    xt_fit[1] = torch.full((16,), -4000.0)
+
+    dirty = fit_ridge_key(xd_fit, xt_fit, ridge_lambda=1e-2, norm_variance=False)
+    clean = fit_ridge_key(xd_fit, xt_fit, ridge_lambda=1e-2, norm_variance=False, max_target_norm=1000.0)
+    dirty_eval = evaluate_key(dirty, xd_val, xt_val)
+    clean_eval = evaluate_key(clean, xd_val, xt_val)
+    assert clean.metadata.get("filtered_sink_outliers") == "2"
+    assert clean_eval["r2"] > 0.99
+    assert clean_eval["r2"] > dirty_eval["r2"] + 0.5
