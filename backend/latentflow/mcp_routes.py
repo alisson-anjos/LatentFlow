@@ -114,7 +114,7 @@ def convert_model(client, args: dict[str, Any]) -> Any:
     """Model File -> Quantize / Convert Model -> Save Model in its own tab, started at once."""
     quantize = {"format": args["format"], "target": args.get("target", "ComfyUI / LatentFlow"),
                 "rounding": args.get("rounding", "Round to nearest")}
-    for key in ("skip_layers", "calibration_data", "calibration_samples", "calibration_tokens"):
+    for key in ("skip_layers", "calibration_data", "calibration_samples", "calibration_tokens", "embedding_tables"):
         if args.get(key) is not None:
             quantize[key] = args[key]
     nodes = [
@@ -153,6 +153,8 @@ _CONVERT_SCHEMA = {
             "rounding": {"type": "string", "enum": ["Round to nearest", "GPTQ (calibrated)"], "default": "Round to nearest"},
             "skip_layers": {"type": "string", "description": "Comma separated name parts kept in float (default list if omitted)."},
             "calibration_data": {"type": "string", "description": "GPTQ: .txt/.jsonl/.parquet, a folder or a HF dataset id."},
+            "embedding_tables": {"type": "string", "enum": ["Keep in float", "int8 per row"], "default": "Keep in float",
+                                 "description": "int8 per row halves large embedding / n-gram tables almost losslessly."},
             "calibration_samples": {"type": "integer", "default": 128},
             "calibration_tokens": {"type": "integer", "default": 512},
             "output_path": {"type": "string", "description": "Output file; a sharded model becomes a folder of this name."},

@@ -29,6 +29,10 @@ _ORIGINAL_FORMATS = ("int8 ConvRot (ComfyUI)", "int8 (ComfyUI)", "nvfp4 (ComfyUI
 GRID_FORMATS = ("W8A8 int", "W6A8 int", "W5A8 int", "W4A8 int", "W3A8 int", "W4A4 int ConvRot", "W4A16 int")
 FORMATS = _ORIGINAL_FORMATS + GRID_FORMATS
 ROUNDINGS = ("Round to nearest", "GPTQ (calibrated)")
+#: what happens to embedding tables (token embeddings, n-gram tables): looked up a few rows at a time, never
+#: multiplied, so int8 with one scale per row keeps them almost exactly (cosine 0.99998 on Qwen4's n-gram table)
+TABLES = ("Keep in float", "int8 per row")
+_TABLE_MIN = 1 << 24  # elements: smaller tables (position embeddings...) are not worth it
 #: layers that are small or sensitive and normally stay in floating point (routers and mixers of language models too)
 DEFAULT_SKIP = ("norm, embed, patch, modulation, adaln, time_in, img_in, txt_in, final_layer, proj_out, lm_head, "
                 "mlp.gate., shared_expert_gate, hyper_connection")
@@ -152,6 +156,13 @@ def _write(layer: str, stored: Stored, out: dict[str, Tensor]) -> None:
         out[f"{layer}.comfy_quant"] = _marker(stored.description)
 
 
+def _table(key: str, value: Tensor) -> bool:
+    """A large embedding table: a 2D floating tensor named like one (``embed_tokens``, ``*_embedding``)."""
+    name = plain_name(key)
+    return (value.dim() == 2 and value.is_floating_point() and value.numel() >= _TABLE_MIN and key.endswith(".weight")
+            and ("embed_tokens" in name or "embedding" in name))
+
+
 def _quantizable(key: str, value: Tensor, patterns: list[re.Pattern]) -> bool:
     """Linear weights (``*.weight``, 2D) and stacked weights such as mixture-of-experts tensors (3D, any name)."""
     if not value.is_floating_point() or any(p.search(plain_name(key)) for p in patterns):
@@ -165,9 +176,11 @@ def _quantizable(key: str, value: Tensor, patterns: list[re.Pattern]) -> bool:
 def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern], device: torch.device,
                      tick: Callable[[], None], hf_scheme: str | None = None,
                      ignored: list[str] | None = None,
-                     calibrated: dict | None = None) -> tuple[dict[str, Tensor], Conversion, list[float]]:
+                     calibrated: dict | None = None,
+                     tables: str = TABLES[0]) -> tuple[dict[str, Tensor], Conversion, list[float]]:
     """``hf_scheme`` set: write the compressed-tensors layout (linear weights only; small ones go to ``ignored``).
-    ``calibrated``: checkpoint key -> :class:`~calibration.Calibrated` weights GPTQ already chose."""
+    ``calibrated``: checkpoint key -> :class:`~calibration.Calibrated` weights GPTQ already chose.
+    ``tables``: :data:`TABLES`; int8 tables are written whatever the skip list says (ComfyUI layout only)."""
     out: dict[str, Tensor] = {}
     converted = kept = before = 0
     errors: list[float] = []
@@ -177,6 +190,17 @@ def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern],
         value = model.tensor(key, device)
         before += value.numel() * value.element_size()
         matrix = _quantizable(key, value, patterns)
+        if tables == TABLES[1] and hf_scheme is None and _table(key, value):
+            weight = value.float()
+            stored, scale, _group, back = _int8(weight, False)  # one scale per row: a row is what a lookup reads
+            layer = key.removesuffix(".weight")
+            out[f"{layer}.weight"], out[f"{layer}.weight_scale"] = stored.cpu().contiguous(), scale.cpu().contiguous()
+            out[f"{layer}.comfy_quant"] = _marker({"format": "int8_tensorwise", "convrot": False})
+            errors.append(float((back - weight).norm() / weight.norm().clamp(min=1e-12)))
+            converted += 1
+            del value, weight, back
+            tick()
+            continue
         if calibrated and key in calibrated:
             _write(key.removesuffix(".weight"), calibrated[key].stored, out)
             errors.append(calibrated[key].error)
@@ -249,6 +273,21 @@ def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern],
     return out, Conversion(converted, kept, before, after, 0.0), errors
 
 
+def _signature(format: str, rounding: str, calibration, tables: str) -> dict[str, str]:
+    """What a converted file says about how it was made."""
+    from latentflow import __version__
+
+    signed = {"converted_by": "LatentFlow", "latentflow_version": __version__,
+              "latentflow_url": "https://github.com/alisson-anjos/LatentFlow", "weight_format": format,
+              "rounding": rounding}
+    if rounding != ROUNDINGS[0] and calibration is not None:
+        signed["calibration"] = (f"{calibration.samples} samples x {calibration.tokens} tokens"
+                                 f" ({calibration.data})")
+    if tables != TABLES[0]:
+        signed["embedding_tables"] = tables
+    return signed
+
+
 def _skip_words(skip: str, target: str) -> list[str]:
     words = [p.strip() for p in skip.split(",") if p.strip()]
     if target == hf_compressed.TARGET:
@@ -269,7 +308,8 @@ def _prepare(format: str, skip: str, device: torch.device | None,
 
 
 def convert_file(source: Path, target: Path, format: str, skip: str = DEFAULT_SKIP, device: torch.device | None = None,
-                 progress: Callable[[int, int], None] | None = None, rounding: str = ROUNDINGS[0]) -> Conversion:
+                 progress: Callable[[int, int], None] | None = None, rounding: str = ROUNDINGS[0],
+                 tables: str = TABLES[0]) -> Conversion:
     """Write ``target`` with the matrices of ``source`` converted to ``format``; everything else is copied
     (floating point tensors follow the precision for bf16 / fp16)."""
     from safetensors.torch import save_file
@@ -289,8 +329,8 @@ def convert_file(source: Path, target: Path, format: str, skip: str = DEFAULT_SK
             if progress:
                 progress(done[0], total)
 
-        out, result, errors = _convert_tensors(model, format, patterns, device, tick)
-        metadata = {**model.metadata, "converted_by": "LatentFlow", "weight_format": format}
+        out, result, errors = _convert_tensors(model, format, patterns, device, tick, tables=tables)
+        metadata = {**model.metadata, **_signature(format, rounding, None, tables)}
     target.parent.mkdir(parents=True, exist_ok=True)
     save_file(out, str(target), metadata=metadata)
     result.mean_error = sum(errors) / len(errors) if errors else 0.0
@@ -300,7 +340,7 @@ def convert_file(source: Path, target: Path, format: str, skip: str = DEFAULT_SK
 def convert_model(source, target: Path, format: str, skip: str = DEFAULT_SKIP, device: torch.device | None = None,
                   progress: Callable[[int, int], None] | None = None, layout: str = hf_compressed.COMFY,
                   rounding: str = ROUNDINGS[0], calibration=None,
-                  note: Callable[[str], None] | None = None) -> Conversion:
+                  note: Callable[[str], None] | None = None, tables: str = TABLES[0]) -> Conversion:
     """Convert a :class:`ModelSource`: a lone file goes to the ``target`` file; a sharded model goes to the ``target``
     folder shard by shard (only one shard is held in memory), with a new index and the configuration and tokenizer
     files copied beside it, so the folder loads as the same model.
@@ -318,7 +358,7 @@ def convert_model(source, target: Path, format: str, skip: str = DEFAULT_SKIP, d
         if hf_scheme is not None:
             raise RuntimeError(f"{hf_compressed.TARGET}: give the model folder or repository (with its config.json), "
                                "not a lone .safetensors file.")
-        return convert_file(source.shards[0], target, format, skip, device, progress, rounding)
+        return convert_file(source.shards[0], target, format, skip, device, progress, rounding, tables)
     from safetensors.torch import save_file
 
     if target.suffix.lower() == ".safetensors":
@@ -357,8 +397,8 @@ def convert_model(source, target: Path, format: str, skip: str = DEFAULT_SKIP, d
     for shard in source.shards:
         with DenseModel(shard) as model:
             out, result, shard_errors = _convert_tensors(model, format, patterns, device, tick, hf_scheme, ignored,
-                                                         calibrated)
-            metadata = {**model.metadata, "converted_by": "LatentFlow", "weight_format": format}
+                                                         calibrated, tables)
+            metadata = {**model.metadata, **_signature(format, rounding, calibration, tables)}
             if hf_scheme is not None:
                 metadata = {"format": "pt", **model.metadata}  # what transformers expects in a shard header
         save_file(out, str(target / shard.name), metadata=metadata)

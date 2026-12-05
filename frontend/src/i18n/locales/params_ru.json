@@ -439,5 +439,8 @@
   "Calibration Text": "Текст для калибровки",
   "Calibration Samples": "Образцы для калибровки",
   "Tokens per Sample": "Токенов на образец",
-  "Single File": "Один файл"
+  "Single File": "Один файл",
+  "Embedding Tables": "Таблицы эмбеддингов",
+  "Keep in float": "Оставить во float",
+  "int8 per row": "int8 по строкам"
 }

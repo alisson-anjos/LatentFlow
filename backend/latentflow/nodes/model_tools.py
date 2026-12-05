@@ -7,7 +7,7 @@ from latentflow.core.types import NodeSpec, ParamSpec, PortSpec, PortType
 from latentflow.engine.model_tools.extract import METHODS
 from latentflow.engine.model_tools.hf_compressed import TARGETS
 from latentflow.engine.model_tools.calibration import DEFAULT_DATA
-from latentflow.engine.model_tools.quantize import DEFAULT_SKIP, FORMATS, ROUNDINGS
+from latentflow.engine.model_tools.quantize import DEFAULT_SKIP, FORMATS, ROUNDINGS, TABLES
 
 _ACCENT = "#14b8a6"
 
@@ -43,6 +43,11 @@ class ModelQuantizeNode(BaseNode):
             ParamSpec(name="format", label="Weight Format", kind="select", default=FORMATS[0], options=list(FORMATS)),
             ParamSpec(name="skip_layers", label="Keep in Float (names containing)", kind="string", default=DEFAULT_SKIP,
                       description="Comma separated. Matrices whose name contains one of these are copied unchanged."),
+            ParamSpec(name="embedding_tables", label="Embedding Tables", kind="select", default=TABLES[0],
+                      options=list(TABLES),
+                      description="Large embedding tables (token embeddings, n-gram tables): int8 with one scale per "
+                                  "row halves them with almost no change, since they are only looked up. Any "
+                                  "safetensors reader can expand them: weight x weight_scale."),
             ParamSpec(name="rounding", label="Rounding", kind="select", default=ROUNDINGS[0], options=list(ROUNDINGS),
                       description="Round to nearest needs nothing else. GPTQ runs the model on sample text and picks the "
                                   "rounding that changes each layer's outputs least: much better at 4 bits and below."),

@@ -198,11 +198,17 @@ HELP = {
             "GPTQ (calibrated)": "Runs the model block by block on sample text (transformers, on the GPU) and rounds each "
                                  "layer so its outputs change least, mixture-of-experts banks included. Needs a model folder "
                                  "or repository; layers outside the transformer blocks are rounded to nearest.",
+        }, "embedding_tables": {
+            "Keep in float": "Embedding tables are copied as they are (or follow the skip list).",
+            "int8 per row": "Large embedding and n-gram tables become int8 with one scale per row: half their size, "
+                            "almost no change (they are only looked up). Any reader expands them as weight x weight_scale.",
         }},
     },
     "model_save": {"params": {"output_path": "Where the converted file is written. A sharded model is written to a folder "
                                              "of this name (a .safetensors ending is dropped), with its index and configuration.",
-                              "overwrite": "Replace a file of the same name."}},
+                              "overwrite": "Replace a file of the same name.",
+                              "single_file": "Write a sharded model as one .safetensors (the form ComfyUI loads), "
+                                             "with the repository it came from in its metadata."}},
 }
 
 #: what each list setting decides (its choices are explained in HELP)

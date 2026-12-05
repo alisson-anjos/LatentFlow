@@ -361,3 +361,65 @@ def test_a_held_bank_expands_only_the_routed_experts() -> None:
     assert held.asked.tolist() == [1, 3]
     full = torch.arange(24, dtype=torch.float32).reshape(4, 2, 3)
     assert torch.equal(bank.data[1], full[1]) and torch.equal(bank.data[3], full[3])
+
+
+def _table_file(tmp_path: Path, monkeypatch) -> tuple[Path, torch.Tensor]:
+    from latentflow.engine.model_tools import quantize as quantize_module
+
+    monkeypatch.setattr(quantize_module, "_TABLE_MIN", 64)
+    table = torch.randn(40, 16)
+    source = tmp_path / "source.safetensors"
+    save_file({"model.table_embedding.shard_0.weight": table[:20].contiguous(),
+               "model.table_embedding.shard_1.weight": table[20:].contiguous(),
+               "model.proj.weight": torch.randn(16, 16)}, str(source))
+    folder = tmp_path / "out"
+    folder.mkdir()
+    quantize_module.convert_file(source, folder / "model.safetensors", "W8A8 int", quantize_module.DEFAULT_SKIP, torch.device("cpu"),
+                                 tables="int8 per row")
+    return folder, table
+
+
+class _TableModel(torch.nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.model = torch.nn.Module()
+        self.model.table_embedding = torch.nn.Embedding(40, 16)
+
+    def forward(self, ids):
+        return self.model.table_embedding(ids)
+
+
+def test_embedding_tables_are_written_in_int8_per_row_and_read_back_whole(tmp_path: Path, monkeypatch) -> None:
+    from latentflow.engine.model_tools.quantized_weights import fill
+
+    folder, table = _table_file(tmp_path, monkeypatch)
+    with DenseModel(folder / "model.safetensors") as written:
+        assert written.file.formats["model.table_embedding.shard_0"]["format"] == "int8_tensorwise"  # despite "embed"
+        assert written.file.handle.get_tensor("model.table_embedding.shard_0.weight").dtype == torch.int8
+        assert written.file.handle.get_tensor("model.table_embedding.shard_0.weight_scale").numel() == 20  # per row
+    model = _TableModel()
+    assert fill(model, folder, torch.device("cpu")) == 2  # both pieces, joined in order
+    cosine = torch.nn.functional.cosine_similarity(model.model.table_embedding.weight.data, table, dim=1)
+    assert cosine.min() > 0.9999
+
+
+def test_a_held_int8_table_is_looked_up_without_being_expanded(tmp_path: Path, monkeypatch) -> None:
+    from latentflow.engine.model_tools import calibration
+    from latentflow.engine.model_tools.quantized_weights import fill, hold
+
+    folder, _ = _table_file(tmp_path, monkeypatch)
+    monkeypatch.setattr(calibration, "_LARGE_TABLE", 100)
+    expanded, held = _TableModel(), _TableModel()
+    fill(expanded, folder, torch.device("cpu"))
+    hold(held, folder, torch.device("cpu"))
+    ids = torch.tensor([[0, 19, 20, 39, 5]])
+    assert held.model.table_embedding.weight.numel() == 0  # never expanded
+    assert torch.allclose(held(ids), expanded(ids), atol=1e-6)
+
+
+def test_a_single_file_names_the_repository_it_came_from() -> None:
+    from latentflow.engine.model_tools.single_file import base_model
+
+    assert base_model("Qwen/Qwen4-35B-A3B") == "Qwen/Qwen4-35B-A3B"
+    assert base_model("/cache/hf/models--Qwen--Qwen4-35B-A3B/snapshots/abc123/") == "Qwen/Qwen4-35B-A3B"
+    assert base_model("./workspace/models/my_model") is None

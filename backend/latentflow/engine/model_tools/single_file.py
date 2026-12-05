@@ -8,6 +8,7 @@ deleted once copied, so the disk holds little more than the final file at any ti
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import struct
 from pathlib import Path
@@ -21,14 +22,15 @@ def _header(path: Path) -> tuple[dict, int]:
         return json.loads(handle.read(length)), 8 + length
 
 
-def join_shards(shards: list[Path], target: Path, remove: bool = False) -> int:
-    """Write ``target`` holding every tensor of ``shards`` (in order); returns its size in bytes."""
+def join_shards(shards: list[Path], target: Path, remove: bool = False, metadata: dict | None = None) -> int:
+    """Write ``target`` holding every tensor of ``shards`` (in order); returns its size in bytes. ``metadata`` is
+    added to the shards' header metadata (for example the base model a single file needs its configuration from)."""
     if not shards:
         raise RuntimeError("Single file: there are no shards to join.")
-    headers, joined, metadata, offset = [], {}, {}, 0
+    headers, joined, found, offset = [], {}, {}, 0
     for shard in shards:
         header, start = _header(shard)
-        metadata.update(header.pop("__metadata__", None) or {})
+        found.update(header.pop("__metadata__", None) or {})
         # tensors of one shard keep their order and spacing; the shard's bytes go after the previous shard's
         entries = sorted(header.items(), key=lambda item: item[1]["data_offsets"][0])
         size = max((entry["data_offsets"][1] for _, entry in entries), default=0)
@@ -39,8 +41,9 @@ def join_shards(shards: list[Path], target: Path, remove: bool = False) -> int:
             joined[name] = {**entry, "data_offsets": [offset + begin, offset + end]}
         headers.append((shard, start, size))
         offset += size
-    if metadata:
-        joined["__metadata__"] = {key: str(value) for key, value in metadata.items()}
+    found.update(metadata or {})
+    if found:
+        joined["__metadata__"] = {key: str(value) for key, value in found.items()}
     text = json.dumps(joined, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 8)  # the data starts 8-byte aligned
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -64,9 +67,25 @@ def join_shards(shards: list[Path], target: Path, remove: bool = False) -> int:
     return target.stat().st_size
 
 
-def join_folder(folder: Path, target: Path) -> int:
+_CACHE_NAME = re.compile(r"models--([^/]+?)--([^/]+)")
+
+
+def base_model(source: str) -> str | None:
+    """The Hugging Face repository a model came from: its id, or the one in a hub cache path
+    (``.../models--Qwen--Qwen4-35B-A3B/snapshots/...``). A single file names it so a loader can fetch the
+    configuration and tokenizer it no longer carries."""
+    from latentflow.engine.model_tools.sources import _REPO_ID
+
+    text = str(source).strip()
+    if _REPO_ID.match(text) and not Path(text).exists():
+        return text
+    found = _CACHE_NAME.search(text.replace("\\", "/"))
+    return f"{found.group(1)}/{found.group(2)}" if found else None
+
+
+def join_folder(folder: Path, target: Path, metadata: dict | None = None) -> int:
     """Join a converted model folder's shards into ``target`` and remove the folder."""
     shards = sorted(Path(folder).glob("*.safetensors"))
-    size = join_shards(shards, target, remove=True)
+    size = join_shards(shards, target, remove=True, metadata=metadata)
     shutil.rmtree(folder)
     return size

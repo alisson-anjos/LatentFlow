@@ -439,5 +439,8 @@
   "Calibration Text": "Texto de Calibração",
   "Calibration Samples": "Amostras de Calibração",
   "Tokens per Sample": "Tokens por Amostra",
-  "Single File": "Arquivo Único"
+  "Single File": "Arquivo Único",
+  "Embedding Tables": "Tabelas de Embedding",
+  "Keep in float": "Manter em float",
+  "int8 per row": "int8 por linha"
 }

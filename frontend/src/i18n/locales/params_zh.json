@@ -439,5 +439,8 @@
   "Calibration Text": "校准文本",
   "Calibration Samples": "校准样本数",
   "Tokens per Sample": "每个样本的 Token 数",
-  "Single File": "单个文件"
+  "Single File": "单个文件",
+  "Embedding Tables": "嵌入表",
+  "Keep in float": "保持浮点",
+  "int8 per row": "按行 int8"
 }

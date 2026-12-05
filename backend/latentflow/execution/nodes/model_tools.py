@@ -10,8 +10,8 @@ from latentflow.core.types import GraphNode
 from latentflow.engine.model_tools import ExtractSettings, ModelSource, convert_model, extract_lora, merge_lora, model_source, resize_lora
 from latentflow.engine.model_tools.calibration import DEFAULT_DATA, CalibrationSettings
 from latentflow.engine.model_tools.hf_compressed import TARGETS, scheme_for
-from latentflow.engine.model_tools.quantize import ROUNDINGS
-from latentflow.engine.model_tools.single_file import join_folder
+from latentflow.engine.model_tools.quantize import ROUNDINGS, TABLES
+from latentflow.engine.model_tools.single_file import base_model, join_folder
 from latentflow.execution.core import ExecutionContext, NodeResult, executor, in_thread
 
 
@@ -48,6 +48,7 @@ async def model_quantize(node: GraphNode, inputs: dict[str, Any], ctx: Execution
     plan = {"kind": "convert", "source": source, "node": node.id, "format": str(node.params.get("format")),
             "skip": str(node.params.get("skip_layers", "")), "target": str(node.params.get("target") or TARGETS[0]),
             "rounding": str(node.params.get("rounding") or ROUNDINGS[0]),
+            "tables": str(node.params.get("embedding_tables") or TABLES[0]),
             "calibration": CalibrationSettings(str(node.params.get("calibration_data") or DEFAULT_DATA),
                                                int(node.params.get("calibration_samples") or 128),
                                                int(node.params.get("calibration_tokens") or 512))}
@@ -136,14 +137,16 @@ async def model_save(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCont
         source = plan["source"] if isinstance(plan["source"], ModelSource) else ModelSource((plan["source"],), None, plan["source"].name)
         result = await in_thread(convert_model, source, target, plan["format"], plan["skip"], None, progress,
                                  plan.get("target", TARGETS[0]), plan.get("rounding", ROUNDINGS[0]), plan.get("calibration"),
-                                 lambda text: asyncio.run_coroutine_threadsafe(ctx.log("info", f"[Quantize] {text}"), loop))
+                                 lambda text: asyncio.run_coroutine_threadsafe(ctx.log("info", f"[Quantize] {text}"), loop),
+                                 plan.get("tables", TABLES[0]))
         summary = (f"{result.converted} converted, {result.kept} kept | {result.bytes_before / 1024**3:.2f} -> "
                    f"{result.bytes_after / 1024**3:.2f} GB | mean weight error {result.mean_error:.2%}")
         if plan.get("rounding", ROUNDINGS[0]) != ROUNDINGS[0]:
             summary = summary.replace("mean weight error", "mean error (layer outputs for calibrated layers)")
         if single:
             await ctx.log("info", f"[Model Tools] Joining the shards into {final.name}")
-            size = await in_thread(join_folder, target, final)
+            origin = base_model(str(source.folder or source.label))
+            size = await in_thread(join_folder, target, final, {"base_model": origin} if origin else None)
             summary += f" | one file, {size / 1024**3:.2f} GB"
             target = final
     elif plan["kind"] == "merge":

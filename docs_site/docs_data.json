@@ -1,5 +1,5 @@
 {
-  "version": "1.0.23",
+  "version": "1.0.24",
   "node_count": 94,
   "template_count": 32,
   "nodes": [
@@ -8009,6 +8009,24 @@
           "max": null,
           "visible_when": null,
           "description": "Comma separated. Matrices whose name contains one of these are copied unchanged."
+        },
+        {
+          "name": "embedding_tables",
+          "label": "Embedding Tables",
+          "kind": "select",
+          "default": "Keep in float",
+          "options": [
+            "Keep in float",
+            "int8 per row"
+          ],
+          "option_help": {
+            "Keep in float": "Embedding tables are copied as they are (or follow the skip list).",
+            "int8 per row": "Large embedding and n-gram tables become int8 with one scale per row: half their size, almost no change (they are only looked up). Any reader expands them as weight x weight_scale."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Large embedding tables (token embeddings, n-gram tables): int8 with one scale per row halves them with almost no change, since they are only looked up. Any safetensors reader can expand them: weight x weight_scale."
         },
         {
           "name": "rounding",

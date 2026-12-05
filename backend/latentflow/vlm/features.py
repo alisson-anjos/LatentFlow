@@ -7,6 +7,8 @@ blocks that do not fit on the GPU stay on the CPU and run there.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import torch
 
 #: some repositories ship a tokenizer that needs remote code, plus a standard one in this folder
@@ -134,14 +136,28 @@ class TransformersFeatures:
         self.device = device
         config = AutoConfig.from_pretrained(source, trust_remote_code=False)
         factory = AutoModelForImageTextToText if getattr(config, "vision_config", None) is not None else AutoModel
+        if Path(source).is_file() and source.endswith(".safetensors"):  # one quantized file (ComfyUI layout)
+            from latentflow.engine.model_tools.quantized_weights import single_file_folder
+
+            source = str(single_file_folder(Path(source)))
+            config = AutoConfig.from_pretrained(source, trust_remote_code=False)
+            factory = AutoModelForImageTextToText if getattr(config, "vision_config", None) is not None else AutoModel
         self.tokenizer = _fast_tokenizer(source)
         dtype = {"bf16": torch.bfloat16, "fp16": torch.float16}.get(precision, torch.float32) if device.type == "cuda" else torch.float32
         from latentflow.engine.model_tools.calibration import from_pretrained
 
-        model = from_pretrained(factory, source, dtype)  # loads into CPU RAM; a LatentFlow-quantized folder works too
+        from latentflow.engine.model_tools.quantized_weights import is_quantized
+
+        packed = device.type == "cuda" and Path(source).is_dir() and is_quantized(Path(source))
+        # a quantized model stays packed on the GPU, each layer expanded only while it runs (a 35B MoE: about 21 GB)
+        model = from_pretrained(factory, source, dtype, packed_on=device if packed else None)
         keep_layers(model, list(layer_indices or []))
         self.cpu_blocks = 0
-        if device.type == "cuda":
+        if packed:
+            from latentflow.engine.model_tools.calibration import place_block
+
+            place_block(model, device)  # everything but tables over 1 GB, which are looked up on the CPU
+        elif device.type == "cuda":
             free, _ = torch.cuda.mem_get_info(device)
             self.cpu_blocks = place(model, device, int(free) - (4 << 30))  # leave room for activations
         else:

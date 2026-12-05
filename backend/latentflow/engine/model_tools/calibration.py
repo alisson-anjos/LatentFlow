@@ -174,6 +174,8 @@ def from_pretrained(factory, source, dtype: torch.dtype, packed_on: torch.device
     from latentflow.engine.model_tools import quantized_weights
 
     folder = Path(source)
+    if folder.is_file() and folder.suffix == ".safetensors":  # one quantized file: its base model's configuration
+        folder = source = quantized_weights.single_file_folder(folder)
     if not (folder.is_dir() and quantized_weights.is_quantized(folder)):
         return factory.from_pretrained(source, trust_remote_code=False, dtype=dtype)
     from transformers import PreTrainedModel
