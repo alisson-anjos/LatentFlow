@@ -166,17 +166,46 @@ def _blocks(model) -> tuple[nn.Module, str, list[nn.Module]]:
     return owner, name, list(getattr(owner, name))
 
 
-def from_pretrained(factory, source, dtype: torch.dtype):
+def from_pretrained(factory, source, dtype: torch.dtype, packed_on: torch.device | None = None):
     """``factory.from_pretrained`` that also reads a folder LatentFlow quantized: its float tensors load as usual,
-    the packed matrices are skipped by the loader and written expanded by :func:`quantized_weights.fill`."""
+    the packed matrices are skipped by the loader and written expanded by :func:`quantized_weights.fill`.
+    ``packed_on``: keep them packed on that device instead, expanded only while their layer runs
+    (:func:`quantized_weights.hold`); the caller moves the rest of the model there."""
     from latentflow.engine.model_tools import quantized_weights
 
     folder = Path(source)
     if not (folder.is_dir() and quantized_weights.is_quantized(folder)):
         return factory.from_pretrained(source, trust_remote_code=False, dtype=dtype)
-    model = factory.from_pretrained(source, trust_remote_code=False, dtype=dtype, ignore_mismatched_sizes=True)
-    quantized_weights.fill(model, folder)
+    from transformers import PreTrainedModel
+
+    original = getattr(PreTrainedModel, "_initialize_missing_keys", None)
+    if original is None:  # another transformers version: initialised, then overwritten (slower, same result)
+        model = factory.from_pretrained(source, trust_remote_code=False, dtype=dtype, ignore_mismatched_sizes=True)
+        _write_quantized(model, folder, packed_on)
+        return model
+
+    def skip_filled(model, *args, **kwargs):  # the loader would fill them with random values first: tens of GB for MoE
+        params = dict(model.named_parameters())
+        for name in quantized_weights.targets(params, folder):
+            params[name]._is_hf_initialized = True
+        return original(model, *args, **kwargs)
+
+    PreTrainedModel._initialize_missing_keys = skip_filled
+    try:
+        model = factory.from_pretrained(source, trust_remote_code=False, dtype=dtype, ignore_mismatched_sizes=True)
+    finally:
+        PreTrainedModel._initialize_missing_keys = original
+    _write_quantized(model, folder, packed_on)
     return model
+
+
+def _write_quantized(model, folder: Path, packed_on: torch.device | None) -> None:
+    from latentflow.engine.model_tools import quantized_weights
+
+    if packed_on is None:
+        quantized_weights.fill(model, folder)
+    else:
+        quantized_weights.hold(model, folder, packed_on)
 
 
 def load_model(source: Path):
@@ -288,11 +317,16 @@ def _experts_per_pass(features: int, rows: int, device: torch.device) -> int:
 _LARGE_TABLE = 1 << 30
 
 
-def _place(block: nn.Module, device: torch.device) -> list:
+def large_tables(module: nn.Module) -> list[nn.Embedding]:
+    """Embedding tables of ``module`` too large to be worth a GPU: they are only looked up, a few rows per token."""
+    return [m for m in module.modules() if isinstance(m, nn.Embedding)
+            and m.weight.numel() * m.weight.element_size() > _LARGE_TABLE]
+
+
+def place_block(block: nn.Module, device: torch.device) -> list:
     """Move ``block`` to ``device`` except its large embedding tables, which are only looked up: they stay on the
     CPU, their indices go there and the rows they return come back. Returns the hooks to remove afterwards."""
-    tables = [m for m in block.modules() if isinstance(m, nn.Embedding)
-              and m.weight.numel() * m.weight.element_size() > _LARGE_TABLE]
+    tables = large_tables(block)
     if not tables or device.type == "cpu":
         block.to(device)
         return []
@@ -385,7 +419,7 @@ def calibrate(source: Path, grid_for: Callable[[str, Tensor], Grid | None], sett
     done, total, started = 0, 0, time.monotonic()
     for number, block in enumerate(blocks):
         check()
-        placed = _place(block, device)
+        placed = place_block(block, device)
         targets: list[_Target] = []
         hooks = []
         for module in block.modules():

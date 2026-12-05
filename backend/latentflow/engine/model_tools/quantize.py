@@ -7,6 +7,7 @@ original round-to-nearest code, so files converted before are reproduced byte fo
 
 from __future__ import annotations
 
+import gc
 import json
 import re
 from dataclasses import dataclass
@@ -393,7 +394,12 @@ def _calibrate(source, format: str, layout: str, patterns: list[re.Pattern], dev
     def grid_for(name: str, weight: Tensor) -> Grid | None:
         return make_grid(format, layout, weight) if _quantizable(name, weight, patterns) else None
 
-    results = calibrate(source.folder, grid_for, settings or CalibrationSettings(), device, progress, note=note)
+    try:
+        results = calibrate(source.folder, grid_for, settings or CalibrationSettings(), device, progress, note=note)
+    finally:  # the model, its activations and Hessians are gone: give their GPU memory back to other runs
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
     from safetensors import safe_open
 
     keys: dict[str, tuple] = {}

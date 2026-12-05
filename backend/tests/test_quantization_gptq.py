@@ -263,7 +263,7 @@ def test_large_embedding_tables_stay_on_the_cpu_while_their_block_runs(monkeypat
     monkeypatch.setattr(calibration, "_LARGE_TABLE", 1000)
     block, ids = Block(), torch.randint(0, 1000, (2, 8))
     expected = block(ids)
-    hooks = calibration._place(block, torch.device("cuda"))
+    hooks = calibration.place_block(block, torch.device("cuda"))
     assert block.table.weight.device.type == "cpu" and block.proj.weight.device.type == "cuda"
     assert torch.allclose(block(ids.cuda()).cpu(), expected, atol=1e-5)
     for hook in hooks:
@@ -314,7 +314,50 @@ def test_a_quantized_folder_loads_back_into_transformers(tmp_path: Path) -> None
             expected.update({k: source.tensor(k, torch.device("cpu")) for k in source.names() if source.file.quantized(k)})
     assert expected and tokenizer("abc")["input_ids"]
     q = next(k for k in expected if k.endswith("self_attn.q_proj.weight"))
-    assert torch.allclose(params[q].float(), expected[q].to(torch.bfloat16).float())
+    # expanded on the GPU when there is one: the order of operations can move a value by one bf16 step
+    assert torch.allclose(params[q].float(), expected[q].to(torch.bfloat16).float(), rtol=1e-2, atol=1e-4)
     up = expected["model.layers.0.mlp.experts.1.up_proj.weight"].to(torch.bfloat16).float()
     bank = params["model.layers.0.mlp.experts.gate_up_proj"]
-    assert torch.allclose(bank[1, bank.shape[1] // 2:].float(), up)  # per-expert matrices go into the fused bank
+    assert torch.allclose(bank[1, bank.shape[1] // 2:].float(), up, rtol=1e-2, atol=1e-4)  # into the fused bank
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+def test_a_model_held_packed_on_the_gpu_matches_one_expanded_at_load(tmp_path: Path) -> None:
+    from transformers import AutoModelForCausalLM
+
+    from latentflow.engine.model_tools.calibration import from_pretrained, place_block
+
+    folder = tmp_path / "tiny"
+    _tiny_moe(folder)
+    out = tmp_path / "out"
+    convert_model(model_source(str(folder), Path), out, "W8A8 int", "norm, embed, lm_head, mlp.gate.", torch.device("cpu"))
+    cuda = torch.device("cuda")
+    expanded = from_pretrained(AutoModelForCausalLM, out, torch.float32).to(cuda).eval()
+    held = from_pretrained(AutoModelForCausalLM, out, torch.float32, packed_on=cuda).eval()
+    place_block(held, cuda)
+    ids = torch.randint(0, 100, (1, 12), device=cuda)
+    with torch.no_grad():
+        want, got = expanded(ids).logits, held(ids).logits
+    assert torch.allclose(got, want, atol=1e-4, rtol=1e-4)
+    assert all(p.numel() == 0 for n, p in held.named_parameters() if n.endswith("q_proj.weight"))  # emptied after use
+
+
+def test_a_held_bank_expands_only_the_routed_experts() -> None:
+    from latentflow.engine.model_tools.quantized_weights import _expand_into
+
+    class Held:
+        value = torch.zeros(4, 2, 3)
+
+        def __init__(self) -> None:
+            self.asked = None
+
+        def expand(self, experts=None):
+            self.asked = experts
+            full = torch.arange(4 * 2 * 3, dtype=torch.float32).reshape(4, 2, 3)
+            return full if experts is None else full[experts]
+
+    held, bank = Held(), torch.nn.Parameter(torch.empty(0))
+    _expand_into([(bank, (4, 2, 3), torch.float32, [((), held)])], (torch.randn(5, 3), torch.tensor([[3, 1], [1, 3]])), {})
+    assert held.asked.tolist() == [1, 3]
+    full = torch.arange(24, dtype=torch.float32).reshape(4, 2, 3)
+    assert torch.equal(bank.data[1], full[1]) and torch.equal(bank.data[3], full[3])

@@ -17,6 +17,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A folder LatentFlow quantized loads back into transformers (GPTQ calibration, Plato's Key): its packed matrices are expanded into the model, expert banks included.
 - New optional extra `inference-dev`: transformers from source at a tested commit (plus flash-linear-attention) for models newer than its last release, such as Qwen4.
 - The folder buttons of a path field open where the path points: its folder, the folder of a file, the nearest existing folder of a path not written yet, or an absolute path inside the workspace.
+- A quantized folder can run in its quantized size: its matrices stay packed on the GPU and each is expanded only while its layer runs; in an expert bank, only the experts the router picked. Qwen4-35B-A3B W4A8 runs whole on a 44 GB GPU (21 GB) at about 0.6 s per generated token.
+- Loading a quantized folder into transformers no longer fills the packed matrices with random values first, and expands them on the GPU (Qwen4-35B-A3B: from over 20 minutes to 2).
+- Block offloading keeps embedding tables over 1 GB on the CPU instead of moving every later block there; GPU memory is released after a GPTQ calibration; W4A8 expert banks decode in one call.
 - **Fix:** the pre-flight check refused a Model File given as a folder of shards or a Hugging Face repository id, so sharded models could not be converted from the Studio; it now accepts them as the node does.
 
 ## [1.0.23] - 2026-12-04

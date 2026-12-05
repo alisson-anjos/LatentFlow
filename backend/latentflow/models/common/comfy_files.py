@@ -189,6 +189,45 @@ class ComfyFile:
             return dequantize_w4a8_int8_weight(packed, relative, channel.float(), codebook, None, group, rotation,
                                                torch.float32)
 
-        if value.dim() == 3:  # an expert bank stored [E, N, ...]
-            return torch.stack([one(value[i], s_rel[i], s_channel[i]) for i in range(value.shape[0])])
+        if value.dim() == 3:  # an expert bank stored [E, N, ...]: rows decode independently, so all in one call
+            experts, rows = value.shape[:2]
+            flat = one(value.reshape(experts * rows, -1), s_rel.reshape(experts * rows, -1), s_channel.reshape(-1))
+            return flat.reshape(experts, rows, -1)
         return one(value, s_rel, s_channel)
+
+
+class HeldWeight:
+    """One quantized weight kept as stored (packed codes and their side tensors), expanded on demand. Holding a
+    model this way takes its quantized size in memory; each weight is expanded only while its layer runs."""
+
+    def __init__(self, file: ComfyFile, key: str) -> None:
+        self.layer = file.layer_of(key)
+        if self.layer is None:
+            raise RuntimeError(f"{file.path.name}: {key} is not a quantized weight.")
+        self.path = file.path  # read by the expansion code for its messages
+        self.formats = {self.layer: file.formats[self.layer]}
+        self.value = file.handle.get_tensor(key)
+        self.sides = {leaf: file._side(self.layer, leaf) for leaf in _SIDE if leaf != "comfy_quant"}
+
+    def _side(self, layer: str, leaf: str) -> Tensor | None:
+        return self.sides.get(leaf)
+
+    _expand = ComfyFile._expand
+    _grouped_a8 = ComfyFile._grouped_a8
+
+    def expand(self, experts: Tensor | None = None) -> Tensor:
+        """The weight in float32, as ``ComfyFile.tensor`` returns it. ``experts``: for an expert bank, only these
+        experts (in that order): a token routed to 8 of 256 experts needs 8 decoded, not the whole bank."""
+        value, sides = self.value, self.sides
+        if experts is not None and value.dim() == 3:
+            banks = value.shape[0]
+            value = value[experts]
+            sides = {leaf: (t[experts] if t is not None and t.dim() > 0 and t.shape[0] == banks and t.numel() > 1 else t)
+                     for leaf, t in sides.items()}
+        held, self.sides = self.sides, sides
+        try:
+            weight = self._expand(self.layer, value)
+        finally:
+            self.sides = held
+        smoothing = sides.get("pre_quant_scale")
+        return weight if smoothing is None else weight * smoothing.float()[None, :]

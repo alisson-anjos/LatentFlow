@@ -80,7 +80,11 @@ def _move(value, device: torch.device):
 
 
 def _nbytes(module: torch.nn.Module) -> int:
-    return sum(p.numel() * p.element_size() for p in module.parameters())
+    """Bytes a module takes on the GPU: large embedding tables stay on the CPU (see ``calibration.place_block``)."""
+    from latentflow.engine.model_tools.calibration import large_tables
+
+    kept = {id(p) for table in large_tables(module) for p in table.parameters()}
+    return sum(p.numel() * p.element_size() for p in module.parameters() if id(p) not in kept)
 
 
 def place(model, device: torch.device, budget: int) -> int:
@@ -110,7 +114,9 @@ def place(model, device: torch.device, budget: int) -> int:
     for block in blocks:
         size = _nbytes(block)
         if on_cpu == 0 and size <= budget:
-            block.to(device)
+            from latentflow.engine.model_tools.calibration import place_block
+
+            place_block(block, device)  # a large embedding table (Qwen4's n-gram table) stays on the CPU
             budget -= size
             continue
         on_cpu += 1
