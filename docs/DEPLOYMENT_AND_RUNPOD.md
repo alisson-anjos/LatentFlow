@@ -53,7 +53,27 @@ point at one of them. A file picked there is stored as its absolute path, which 
 - **Windows:** no symlinks or junctions are created, so no special privilege is needed. Drive letters and network
   shares (`\\server\share\models`) work, but files on a network share load as slowly as the network allows.
 
-Locations do not replace the other ways of pointing at local weights: `workspace/local_files.json`, `huggingface.models_dir` and `LATENTFLOW_MODELS_DIR` keep working as before.
+### Model files: use a file you have instead of a download
+Under the locations, **Model files** lists the files the built-in model families download (transformer, text
+encoder, VAE, training adapter) and the local file used in place of each. It is a view of
+`workspace/local_files.json` (or the file named by `LATENTFLOW_LOCAL_FILES`), which a model set to download
+automatically already reads.
+
+- **Find matches** looks in the model folders of your locations (`diffusion_models`, `text_encoders`, `vae`,
+  `loras` and the A1111 equivalents; the Hugging Face cache is left out because downloads already use it) for
+  `.safetensors` files that fit, and offers them per file.
+- **Auto-map** takes the best match for every file that has no usable entry yet. Entries that already point at a
+  file are kept.
+- **Choose file** picks any `.safetensors` file inside a model location or the workspace.
+- **Download** fetches a file that is neither mapped nor in the Hugging Face cache yet, the same way a model does
+  when it first loads. It runs in the background with its progress shown, cannot be stopped, and reports why it
+  failed (a restricted repository, no disk space). A file already in the cache shows as **Downloaded**.
+- A mapped file that no longer exists is shown as **File missing**; remove the entry or choose another file, since a
+  model whose mapped file is missing does not load.
+- Entries written by hand for other repositories are listed under **Other entries** and are never changed.
+- With `LATENTFLOW_MODEL_LOCATIONS_LOCKED=true` the list is read-only.
+
+`huggingface.models_dir` and `LATENTFLOW_MODELS_DIR` keep working as before.
 
 ## 2. Optional Password Authentication
 ```bash

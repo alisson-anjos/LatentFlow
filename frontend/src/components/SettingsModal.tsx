@@ -37,6 +37,7 @@ import {
 } from '../hooks/useStudioSettings';
 import { LOCALE_OPTIONS, useI18n } from '../i18n';
 import { AssistantSettingsSection } from './assistant/AssistantSettingsSection';
+import { ModelFileMapSection } from './ModelFileMapSection';
 import { ModelLocationsSection } from './ModelLocationsSection';
 
 interface StorageFileItem {
@@ -437,7 +438,12 @@ export function SettingsModal({
 
             {tab === 'assistant' && <AssistantSettingsSection />}
 
-            {tab === 'locations' && <ModelLocationsSection />}
+            {tab === 'locations' && (
+              <>
+                <ModelLocationsSection />
+                <ModelFileMapSection />
+              </>
+            )}
 
             {tab === 'workflow' && (
               <>

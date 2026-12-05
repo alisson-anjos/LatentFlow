@@ -8,6 +8,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from latentflow.core import model_file_fetch as file_fetch
+from latentflow.core import model_file_map as file_map
 from latentflow.core import model_locations as registry
 
 router = APIRouter(prefix="/api/model-locations", tags=["model locations"])
@@ -26,6 +28,12 @@ class LocationsIn(BaseModel):
 
 class CheckIn(BaseModel):
     path: str = Field(max_length=4096)
+
+
+class FileIn(BaseModel):
+    repo: str = Field(max_length=200)
+    key: str = Field(default="", max_length=300)
+    path: str | None = Field(default=None, max_length=4096)  # None forgets the entry
 
 
 def _overview() -> dict[str, Any]:
@@ -61,6 +69,56 @@ def check(req: CheckIn) -> dict[str, Any]:
         return {"ok": False, "reason": reason, "path": None, "name": None, "kind": None}
     return {"ok": True, "reason": None, "path": str(path), "name": registry.default_name(path),
             "kind": registry.guess_kind(path)}
+
+
+# ---- which local file stands in for which model file (workspace/local_files.json) ----
+
+def _files_editable() -> None:
+    if registry.is_locked():
+        raise HTTPException(status_code=403, detail="Model locations are fixed by the server administrator.")
+
+
+@router.get("/files")
+def get_files(scan: bool = False) -> dict[str, Any]:
+    """The known model files and what each is mapped to; `scan` also looks for matches in the locations."""
+    return file_map.overview(scan=scan)
+
+
+@router.put("/files")
+def put_file(req: FileIn) -> dict[str, Any]:
+    _files_editable()
+    reason = file_map.set_entry(req.repo, req.key, req.path)
+    if reason:
+        raise HTTPException(status_code=400, detail=reason)
+    return file_map.overview()
+
+
+@router.post("/files/auto")
+def auto_map_files() -> dict[str, Any]:
+    """Map every unmapped known model file to its best match in the locations; existing entries are kept."""
+    _files_editable()
+    try:
+        added = file_map.auto_map()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**file_map.overview(scan=True), "added": added}
+
+
+class DownloadIn(BaseModel):
+    repo: str = Field(max_length=200)
+    key: str = Field(default="", max_length=300)
+
+
+@router.post("/files/download")
+def download_file(req: DownloadIn) -> dict[str, Any]:
+    """Download one of the known model files into the Hugging Face cache, in the background. Progress is in the
+    `download` field of GET /files."""
+    slot = file_fetch.slot_of(req.repo, req.key)
+    if slot is None:
+        raise HTTPException(status_code=400, detail="This is not one of the known model files.")
+    if not file_fetch.start(slot):
+        raise HTTPException(status_code=409, detail="This file is already being downloaded.")
+    return file_map.overview()
 
 
 # ---- used by /api/fs/browse in main.py ----
