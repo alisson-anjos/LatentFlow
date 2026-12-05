@@ -1,4 +1,9 @@
 {
+  "Existing Linear Key": "现有线性密钥",
+  "Reuse an existing linear Plato's Key and train only the vision adapter. Export to a separate file.": "重复使用现有的线性 Plato’s Key，仅训练视觉适配器。请导出到另一个文件。",
+  "Linear projection, native text LoRA, or a bundle with a visual projection and vision tower LoRA.": "线性投影、原生文本 LoRA，或包含视觉投影和视觉塔 LoRA 的包。",
+  "Optional folder override. Leave blank to use images from the calibration dataset. Both vision towers see the same images. Vision-only adapters require a connected Target encoder even with pre-computed text states.": "可选文件夹。留空时使用校准数据集中的图像。两个视觉塔接收相同的图像。即使文本状态已预计算，视觉适配器也需要连接目标编码器。",
+  "A linear text key plus a vision projection and vision tower LoRA. Connect both vision encoders, even when text states are pre-computed.": "包含视觉投影和视觉塔 LoRA 的线性文本密钥。即使文本状态已预计算，也要连接两个视觉编码器。",
   "Resume Latest Checkpoint": "从最新检查点恢复",
   "Inference LoRA (.safetensors)": "推理 LoRA (.safetensors)",
   "Inference LoRA Strength": "推理 LoRA 强度",

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import torch
 
-from latentflow.models.common.downloads import fetch_folder
-from latentflow.models.common.weights import build_and_load
+from latentflow.models.common.downloads import fetch_file, fetch_folder
+from latentflow.models.common.weights import build_and_load, vision_weight_files
 from latentflow.models.qwen3_vl.config import read_config
 from latentflow.models.qwen3_vl.model import Qwen3VL
 from latentflow.models.qwen3_vl.tokenizer import QwenVLTokenizer
@@ -20,10 +20,9 @@ def load_vision_tower(source: str, device: torch.device, dtype: torch.dtype):
     from latentflow.models.qwen3_vl.vision import VisionTower
 
     folder = Path(source).expanduser()
-    if not folder.is_dir():
-        folder = fetch_folder(source, ["*.safetensors", "config.json"])
-    _, config = read_config(folder / "config.json")
-    return build_and_load(lambda: VisionTower(config), sorted(folder.glob("*.safetensors")), device, dtype,
+    config_path = folder / "config.json" if folder.is_dir() else fetch_file(source, "config.json")
+    _, config = read_config(config_path)
+    return build_and_load(lambda: VisionTower(config), vision_weight_files(source), device, dtype,
                           prefixes=("model.visual.", "visual."),
                           ignore_unused=("model.language_model.", "language_model.", "model.layers.",
                                          "model.embed_tokens.", "model.norm.", "lm_head."))

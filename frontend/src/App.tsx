@@ -2949,7 +2949,7 @@ function StudioCanvas() {
                   edges.some((edge) => edge.source === selectedNode.id && edge.target === node.id && edge.targetHandle === 'text'));
                 if (!calibrator) return undefined;
                 const params = (calibrator.data as FlowNodeData).params;
-                return params.export_variant === 'pk_lora_vision' ? {
+                return ['pk_lora_vision', 'vision_adapter'].includes(String(params.export_variant)) ? {
                   vision: {
                     folder: String(params.vision_dataset_path || ''),
                     onChange: (path: string) => handleParamChange(calibrator.id, 'vision_dataset_path', path),

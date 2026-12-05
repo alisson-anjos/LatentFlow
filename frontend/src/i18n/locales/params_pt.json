@@ -1,4 +1,9 @@
 {
+  "Existing Linear Key": "Chave linear existente",
+  "Reuse an existing linear Plato's Key and train only the vision adapter. Export to a separate file.": "Reutiliza uma chave linear do Plato’s Key e treina apenas o adaptador visual. Exporte para outro arquivo.",
+  "Linear projection, native text LoRA, or a bundle with a visual projection and vision tower LoRA.": "Projeção linear, LoRA de texto nativa ou pacote com projeção e LoRA da torre visual.",
+  "Optional folder override. Leave blank to use images from the calibration dataset. Both vision towers see the same images. Vision-only adapters require a connected Target encoder even with pre-computed text states.": "Pasta opcional. Se estiver vazia, usa as imagens do dataset de calibração. As duas torres recebem as mesmas imagens. Conecte o encoder alvo para o adapter visual, mesmo com estados de texto pré-calculados.",
+  "A linear text key plus a vision projection and vision tower LoRA. Connect both vision encoders, even when text states are pre-computed.": "Chave linear de texto com projeção e LoRA visual. Conecte os dois encoders visuais, mesmo com estados de texto pré-calculados.",
   "Resume Latest Checkpoint": "Retomar do último checkpoint",
   "Inference LoRA (.safetensors)": "LoRA de inferência (.safetensors)",
   "Inference LoRA Strength": "Força da LoRA de inferência",

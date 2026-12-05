@@ -63,7 +63,11 @@ class EncoderProgress:
         if elapsed > 0 and done:
             rate = done / elapsed
             remaining = round(max(0, total - done) / rate)
-            detail += f" · {rate:.2f} prompts/s · ETA {remaining // 60}m {remaining % 60:02d}s"
+            elapsed_seconds = round(elapsed)
+            detail += (
+                f" · {rate:.2f} prompts/s · elapsed {elapsed_seconds // 60}m {elapsed_seconds % 60:02d}s"
+                f" · ETA {remaining // 60}m {remaining % 60:02d}s"
+            )
         log_line = self._last_extraction_log is None or now - self._last_extraction_log >= 60 or done == total
         if log_line:
             self._last_extraction_log = now

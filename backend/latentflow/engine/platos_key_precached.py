@@ -35,6 +35,33 @@ def language_codes(spec: str) -> List[str]:
     return codes or ["en"]
 
 
+def load_selected_targets(spec: str, max_prompts: int, repo: str, folder: str):
+    """Optional group quotas, for example all:250,ref2va:250."""
+    if ":" not in spec:
+        return load_targets(language_codes(spec), max_prompts, repo, folder)
+    groups = []
+    seen = set()
+    for item in spec.split(","):
+        name, sep, count = item.strip().partition(":")
+        if not name or not sep or not count.isdecimal() or int(count) < 1:
+            raise ValueError(f"Invalid calibration group quota: {item!r}. Expected set:count.")
+        codes = language_codes(name)
+        if seen.intersection(codes):
+            raise ValueError(f"Calibration group {name!r} overlaps a previous group.")
+        seen.update(codes)
+        groups.append((codes, int(count)))
+    if sum(count for _, count in groups) > max_prompts:
+        raise ValueError("Calibration group quotas exceed Max Calibration Prompts.")
+    loaded = [load_targets(codes, count, repo, folder) for codes, count in groups]
+    prompts, targets = [], []
+    for index in range(max(len(p) for p, _ in loaded)):
+        for group_prompts, group_targets in loaded:
+            if index < len(group_prompts):
+                prompts.append(group_prompts[index])
+                targets.append(group_targets[index])
+    return prompts, targets
+
+
 def load_targets(codes: Sequence[str], max_prompts: int, repo: str = DATASET, folder: str = FOLDER,
                  log=lambda message: None) -> Tuple[List[str], List[torch.Tensor]]:
     """Prompts and their [tokens, 5120] targets, taken in turn from each language up to ``max_prompts``."""
@@ -84,20 +111,19 @@ def overlap_matrix(target: Sequence[Tuple[int, int]], donor: Sequence[Tuple[int,
     """[target tokens, donor tokens]: each target token is the mean of the donor tokens sharing its characters,
     weighted by how many characters they share (the nearest donor token when none does)."""
     rows, cols = len(target), len(donor)
-    matrix = torch.zeros(rows, cols)
-    spans = [(s, e) for s, e in donor]
-    centres = torch.tensor([(s + e) / 2 for s, e in spans], dtype=torch.float32) if cols else torch.zeros(0)
-    for i, (ts, te) in enumerate(target):
-        for j, (ds, de) in enumerate(spans):
-            if de > ds and te > ts:
-                shared = min(te, de) - max(ts, ds)
-                if shared > 0:
-                    matrix[i, j] = shared
-        total = matrix[i].sum()
-        if total > 0:
-            matrix[i] /= total
-        elif cols:
-            matrix[i, int(torch.argmin((centres - (ts + te) / 2).abs()))] = 1.0
+    if not rows or not cols:
+        return torch.zeros(rows, cols)
+    starts, ends = torch.tensor(target, dtype=torch.int64).T
+    donor_starts, donor_ends = torch.tensor(donor, dtype=torch.int64).T
+    overlap = torch.minimum(ends[:, None], donor_ends) - torch.maximum(starts[:, None], donor_starts)
+    matrix = overlap.clamp_min(0).float()
+    totals = matrix.sum(dim=1, keepdim=True)
+    matrix /= totals.clamp_min(1)
+    missing = (totals[:, 0] == 0).nonzero(as_tuple=True)[0]
+    if missing.numel():
+        # Compare doubled centres to preserve half-character positions exactly.
+        distances = ((starts[missing] + ends[missing])[:, None] - (donor_starts + donor_ends)).abs()
+        matrix[missing, distances.argmin(dim=1)] = 1.0
     return matrix
 
 

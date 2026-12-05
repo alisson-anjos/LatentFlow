@@ -25,7 +25,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     id: 'image-dit-lora',
     name: 'Flux.1-dev Image DiT LoRA',
     modality: 'image',
-    description: 'Modular Image LoRA pipeline with Dual Text Encoder, 16ch VAE, DiT + LoRA, Custom Loss formula, and AdamW8bit.',
+    description: 'Modular Image LoRA pipeline with Dual Text Encoder, 16ch VAE, DiT + LoRA, MSE loss, and AdamW8bit.',
     nodes: [
       {
         id: 'ds_1',
@@ -92,7 +92,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
         position: { x: 1030, y: 110 },
         params: {
           objective: 'flow_matching',
-          formula: '0.85 * mse(pred, target) + 0.15 * l1(pred, target)',
+          formula: 'mse(pred, target)',
           snr_gamma: 5.0,
         },
       },

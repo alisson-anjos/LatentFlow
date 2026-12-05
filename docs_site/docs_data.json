@@ -1,5 +1,5 @@
 {
-  "version": "1.0.24",
+  "version": "1.0.26",
   "node_count": 94,
   "template_count": 32,
   "nodes": [
@@ -3797,17 +3797,35 @@
           "options": [
             "linear",
             "pk_lora",
-            "pk_lora_vision"
+            "pk_lora_vision",
+            "vision_adapter"
           ],
           "option_help": {
             "linear": "A single linear map (ridge or Procrustes): no training, tiny file.",
             "pk_lora": "Linear map plus a trained LoRA on the donor's text layers. Experimental: check the held-out error in the log, it must be lower than the linear key's.",
-            "pk_lora_vision": "pk_lora plus a vision projection and a LoRA on the vision tower, for reference pictures."
+            "pk_lora_vision": "pk_lora plus a vision projection and a LoRA on the vision tower, for reference pictures.",
+            "vision_adapter": "A linear text key plus a vision projection and vision tower LoRA. Connect both vision encoders, even when text states are pre-computed."
           },
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "Linear projection or a native text-encoder LoRA bundled with its trained projection."
+          "description": "Linear projection, native text LoRA, or a bundle with a visual projection and vision tower LoRA."
+        },
+        {
+          "name": "vision_base_key_path",
+          "label": "Existing Linear Key",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "export_variant": [
+              "vision_adapter"
+            ]
+          },
+          "description": "Reuse an existing linear Plato's Key and train only the vision adapter. Export to a separate file."
         },
         {
           "name": "vision_dataset_path",
@@ -3819,7 +3837,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "Optional folder override. Leave blank to use images from the calibration dataset. Both vision towers see the same images."
+          "description": "Optional folder override. Leave blank to use images from the calibration dataset. Both vision towers see the same images. Vision-only adapters require a connected Target encoder even with pre-computed text states."
         },
         {
           "name": "allow_synthetic_calibration",

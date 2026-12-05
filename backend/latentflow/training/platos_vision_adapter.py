@@ -40,10 +40,12 @@ def visual_features(tower, image, device, max_pixels):
 
 
 def train_vision_adapter(tower, images, targets, key, *, device, steps, rank, alpha, learning_rate,
-                         max_pixels=256 * 256, should_stop=lambda: False, on_step=lambda step, loss: None):
+                         max_pixels=256 * 256, should_stop=lambda: False, on_step=lambda step, loss: None,
+                         extract=None):
     if not images or len(images) != len(targets) or steps < 1:
         raise ValueError("Vision adapter training needs paired images, visual targets and optimizer steps.")
-    parameters = inject_lora(tower, [r"attn\.(qkv|proj)$"], rank, alpha, device=device)
+    parameters = inject_lora(tower, [r"(attn|attention|self_attn)\.(qkv|proj|q_proj|k_proj|v_proj|o_proj)$"],
+                             rank, alpha, device=device)
     projection = torch.nn.Parameter((key.R.float() * key.scale.float()).to(device))
     donor_mean, target_mean = key.donor_mean.float().to(device), key.target_mean.float().to(device)
     optimizer = adapter_optimizer(parameters, projection, learning_rate)
@@ -54,7 +56,8 @@ def train_vision_adapter(tower, images, targets, key, *, device, steps, rank, al
         index = random.randrange(len(images))
         optimizer.zero_grad(set_to_none=True)
         target_sample = targets[index]
-        donor = visual_tokens(tower, images[index], device, max_pixels)
+        donor = (extract(images[index], max_pixels) if extract else
+                 visual_tokens(tower, images[index], device, max_pixels))
         if isinstance(target_sample, VisualTokens):
             features = donor.on_grid(target_sample.grid).float()
             target_sample = target_sample.tokens

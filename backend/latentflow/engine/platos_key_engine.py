@@ -114,24 +114,30 @@ def fit_ridge_key(
     save_dtype: torch.dtype = torch.float16,
 ) -> PlatosKeyResult:
     """Closed-form Ridge Regression (with optional variance matching for anisotropic spaces)."""
-    xd = x_donor.detach().to(device="cpu", dtype=torch.float64)
-    xt = x_target.detach().to(device="cpu", dtype=torch.float64)
-    donor_mean = xd.mean(dim=0)
-    target_mean = xt.mean(dim=0)
-    xd_c = xd - donor_mean
-    xt_c = xt - target_mean
-
-    gram = xd_c.T @ xd_c
+    xd = x_donor.detach().cpu()
+    xt = x_target.detach().cpu()
+    donor_mean = xd.mean(dim=0, dtype=torch.float64)
+    target_mean = xt.mean(dim=0, dtype=torch.float64)
+    gram = torch.zeros(xd.shape[1], xd.shape[1], dtype=torch.float64)
+    cross = torch.zeros(xd.shape[1], xt.shape[1], dtype=torch.float64)
+    target_energy = 0.0
+    for dc, tc in zip(xd.split(8192), xt.split(8192)):
+        dc = dc.to(torch.float64) - donor_mean
+        tc = tc.to(torch.float64) - target_mean
+        gram.addmm_(dc.T, dc)
+        cross.addmm_(dc.T, tc)
+        if norm_variance:
+            target_energy += float(tc.square().sum())
     gram.diagonal().add_(float(ridge_lambda))
-    W = torch.linalg.solve(gram, xd_c.T @ xt_c)
+    W = torch.linalg.solve(gram, cross)
 
     scale_val = 1.0
     if norm_variance:
-        pred_c = xd_c @ W
-        pred_std = float(pred_c.pow(2).mean().sqrt().item())
-        tgt_std = float(xt_c.pow(2).mean().sqrt().item())
-        if pred_std > 1e-12:
-            scale_val = tgt_std / pred_std
+        # Sum of squared predictions is trace(Wᵀ Xᵀ X W), using the unregularized Gram matrix.
+        gram.diagonal().sub_(float(ridge_lambda))
+        predicted_energy = float(((gram @ W) * W).sum())
+        if predicted_energy > 1e-24 * xt.numel():
+            scale_val = (target_energy / predicted_energy) ** 0.5
 
     str_meta = {
         "format": "platos_key_v1",
@@ -372,9 +378,11 @@ async def run_platos_key_calibration(
 
     pk_params = pk_node.params
     variant = str(pk_params.get("export_variant", "linear"))
-    if variant not in ("linear", "pk_lora", "pk_lora_vision"):
+    text_adapter = variant in ("pk_lora", "pk_lora_vision")
+    vision_adapter = variant in ("vision_adapter", "pk_lora_vision")
+    if variant not in ("linear", "pk_lora", "pk_lora_vision", "vision_adapter"):
         raise RuntimeError(f"Unsupported Plato's Key variant: {variant}")
-    if variant != "linear" and (pk_params.get("feature_backend", "auto") not in ("native", "auto")
+    if text_adapter and (pk_params.get("feature_backend", "auto") not in ("native", "auto")
                                   or pk_params.get("alignment_mode", "auto") != "sentence"):
         raise RuntimeError("PK-LoRA training currently requires native encoders and sentence alignment.")
     solver = str(pk_params.get("solver", "ridge_norm"))
@@ -408,9 +416,11 @@ async def run_platos_key_calibration(
     target_layers = _parse_layers(str((target_node.params if target_node else {}).get("layer_indices", "-1")))
 
     vision_folder = str(pk_params.get("vision_dataset_path") or "").strip()
-    if variant == "pk_lora_vision":
+    if vision_adapter:
         from latentflow.training.platos_vision_calibration import vision_images
 
+        if not donor_repo or not target_repo:
+            raise RuntimeError("Vision adapter calibration needs both Donor and Target vision encoders, even with pre-computed text states.")
         if not vision_folder:
             ds_params = ds_node.params if ds_node else {}
             source = str(ds_params.get("source_uri") or "").strip()
@@ -428,6 +438,50 @@ async def run_platos_key_calibration(
                 vision_folder = source
         images = await asyncio.to_thread(vision_images, vision_folder)
         await emit_log(session, "info", f"[PK-LoRA Vision] Using {len(images)} images from {vision_folder}")
+
+    base_vision_key = str(pk_params.get("vision_base_key_path") or "").strip()
+    if variant == "vision_adapter" and base_vision_key:
+        from latentflow.engine.checkpoint_sync import CheckpointSyncEngine
+        from latentflow.training.platos_vision_calibration import append_vision_adapter
+
+        base_path = Path(_local_or_repo(base_vision_key)).expanduser().resolve()
+        if not base_path.is_file():
+            raise RuntimeError(f"Linear Plato's Key file does not exist: {base_path}")
+        out_path = Path(str(pk_params.get("output_path") or "./workspace/platos_keys/vision_adapter.safetensors")).expanduser()
+        if not out_path.is_absolute():
+            out_path = Path(__file__).resolve().parents[3] / out_path
+        out_path = out_path.with_suffix(".safetensors").resolve()
+        visual_device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+        rank = int((lora_node.params if lora_node else {}).get("rank", 16))
+        alpha = float((lora_node.params if lora_node else {}).get("alpha", rank))
+        steps = max(1, int(pk_params.get("pk_lora_steps", 50) or 50))
+        lr = float(pk_params.get("pk_lora_lr", 0.0002) or 0.0002)
+        loop = asyncio.get_running_loop()
+        backend_choice = str(pk_params.get("feature_backend", "auto"))
+        donor_backend = await asyncio.to_thread(resolve_feature_backend, donor_repo) if backend_choice == "auto" else backend_choice
+        target_backend = await asyncio.to_thread(resolve_feature_backend, target_repo) if backend_choice == "auto" else backend_choice
+
+        async def report_vision_step(step, loss):
+            event = {"type": "step_metrics", "tab_id": session.tab_id, "run_id": session.run_id,
+                     "step": step, "max_steps": steps, "loss": loss, "lr": lr, "grad_norm": 0.0, "step_ms": 0.0}
+            session.metrics.append(event)
+            db_insert_metric(session.run_id, step=step, loss=loss, grad_norm=0., lr=lr, step_ms=0.)
+            db_update_run_progress(session.run_id, current_step=step, max_steps=steps, loss=loss)
+            await broadcast(event)
+            await emit_log(session, "info", f"[PK-LoRA Vision] Step {step}/{steps} | MSE={loss:.5f}")
+
+        await emit_log(session, "info", f"[PK-LoRA Vision] Reusing linear text key: {base_path.name}")
+        stats = await asyncio.to_thread(
+            append_vision_adapter, base_path, out_path, donor_repo, target_repo, vision_folder, visual_device,
+            steps=steps, rank=rank, alpha=alpha, learning_rate=lr, donor_backend=donor_backend,
+            target_backend=target_backend, should_stop=session.stop_event.is_set,
+            on_step=lambda step, loss: asyncio.run_coroutine_threadsafe(report_vision_step(step, loss), loop).result())
+        await emit_log(session, "info", "[PK-LoRA Vision] Held-out image: "
+                       f"MSE {float(stats['vision_validation_mse_linear']):.5f} linear, "
+                       f"{float(stats['vision_validation_mse_adapter']):.5f} with adapter | "
+                       f"cos={float(stats['vision_validation_cosine_adapter']):.4f} | saved -> {out_path}")
+        await CheckpointSyncEngine(plan, session, emit_log).sync_checkpoint(out_path, is_final=True)
+        return True
 
     precached = str(pk_params.get("target_source", TARGET_SOURCES[0])) == TARGET_SOURCES[1]
     if precached:  # the prompts come with the target states
@@ -462,14 +516,15 @@ async def run_platos_key_calibration(
 
         if not donor_repo:
             raise RuntimeError("Plato's Key needs a model repo or path on the Donor Text Encoder node.")
-        if variant != "linear":
-            raise RuntimeError("Pre-computed target states calibrate the Linear key variant.")
-        codes = cached.language_codes(str(pk_params.get("precached_languages", "all")))
+        if text_adapter:
+            raise RuntimeError("Pre-computed token states support a linear text key, optionally with a vision adapter.")
+        selection = str(pk_params.get("precached_languages", "all"))
+        codes = cached.language_codes(selection)
         repo = str(pk_params.get("precached_dataset") or cached.DATASET).strip()
         folder = str(pk_params.get("precached_folder") or cached.FOLDER).strip().strip("/")
         tokenizer_repo = str(pk_params.get("precached_tokenizer") or cached.TARGET_TOKENIZER).strip()
         phase_rep.report("downloading", f"Pre-computed target states: {repo} ({', '.join(codes)})", 5.0, force=True, log_line=True)
-        prompts, targets = await asyncio.to_thread(cached.load_targets, codes, max_prompts, repo, folder)
+        prompts, targets = await asyncio.to_thread(cached.load_selected_targets, selection, max_prompts, repo, folder)
         t_offsets = await asyncio.to_thread(cached.target_offsets, prompts, tokenizer_repo)
         prompt_src, target_label, target_layers, target_backend = f"{repo} ({len(codes)} sets)", (
             "minimax_h3_32b" if repo == cached.DATASET else f"{repo}/{folder}"), [], "precomputed"
@@ -481,6 +536,8 @@ async def run_platos_key_calibration(
             _extract_hidden_states, donor_repo, prompts, donor_layers, "token", device, max_tokens(donor_node), precision(donor_node), EncoderProgress(asyncio.get_running_loop(), session, broadcast, phase_rep, donor_node.id if donor_node else None, "Donor", 12.0, 80.0, ds_node.id if ds_node else None, prompts), feature_backend=donor_backend, offsets_out=d_offsets
         )
         xs, ys = await asyncio.to_thread(cached.pair_rows, d_feats, d_offsets, targets, t_offsets)
+        fit_prompt_count = max(1, len(xs) - max(1, int(len(xs) * 0.15)))
+        fit_rows = sum(len(rows) for rows in xs[:fit_prompt_count])
         x_donor, x_target = torch.cat(xs, dim=0), torch.cat(ys, dim=0)
         del d_feats, targets, xs, ys
         used_real_hf = True
@@ -493,7 +550,7 @@ async def run_platos_key_calibration(
     if not precached:
         donor_backend = await asyncio.to_thread(resolve_feature_backend, donor_repo) if backend_choice == "auto" and donor_repo else backend_choice
         target_backend = await asyncio.to_thread(resolve_feature_backend, target_repo) if backend_choice == "auto" and target_repo else backend_choice
-    if variant != "linear" and "transformers" in (donor_backend, target_backend):
+    if text_adapter and "transformers" in (donor_backend, target_backend):
         raise RuntimeError("PK-LoRA training needs native encoders (Qwen3 / Qwen3-VL); use the Linear key variant for other models.")
     if donor_repo and target_repo and not precached:
         await emit_log(session, "info", f"[Plato's Key] Encoder backends: donor={donor_backend}, target={target_backend}")
@@ -535,8 +592,14 @@ async def run_platos_key_calibration(
 
     # Train/val split (85% fit / 15% eval)
     n_total = x_donor.shape[0]
-    n_val = max(2, int(n_total * 0.15))
-    n_fit = max(2, n_total - n_val)
+    if precached:
+        n_fit = fit_rows
+        n_val = n_total - n_fit
+        if min(n_fit, n_val) < 2:
+            raise RuntimeError("Pre-computed calibration needs at least two usable fit and validation token rows from separate prompts.")
+    else:
+        n_val = max(2, int(n_total * 0.15))
+        n_fit = max(2, n_total - n_val)
     xd_fit, xt_fit = x_donor[:n_fit], x_target[:n_fit]
     xd_val, xt_val = x_donor[n_fit:], x_target[n_fit:]
 
@@ -565,6 +628,13 @@ async def run_platos_key_calibration(
     phase_rep.clear()
 
     eval_stats = await asyncio.to_thread(evaluate_key, key_res, xd_val, xt_val)
+    if precached:
+        key_res.metadata.update(
+            validation_split="held_out_prompts",
+            fit_prompts=str(fit_prompt_count),
+            validation_prompts=str(len(prompts) - fit_prompt_count),
+            **{f"validation_{metric}": str(eval_stats[metric]) for metric in ("cosine_sim", "r2", "mse")},
+        )
 
     # Compute 2D PCA alignment scatter (Donor Before -> Donor Aligned -> Target) for live UI visualization
     xd_vis = xd_val.float()
@@ -589,8 +659,8 @@ async def run_platos_key_calibration(
     pk_steps = max(1, int(pk_params.get("pk_lora_steps", 50) or 50))
     pk_lr = float(pk_params.get("pk_lora_lr", 0.0002) or 0.0002)
     total_steps = (1 + pk_steps) if use_refinement else 1
-    if variant != "linear":
-        total_steps = 1 + pk_steps * (2 if variant == "pk_lora_vision" else 1)
+    if text_adapter or vision_adapter:
+        total_steps = 1 + pk_steps * (int(text_adapter) + int(vision_adapter))
 
     # Emit calibration step metric (step 1)
     per_node = {
@@ -714,13 +784,8 @@ async def run_platos_key_calibration(
         save_platos_key(key_res, out_path)
         await emit_log(session, "info", "[Plato's Key] Refined projection saved to the exported key.")
 
-    if variant != "linear":
+    if text_adapter or vision_adapter:
         from latentflow.models.common.platos_bundle import save_bundle
-        from latentflow.training.platos_text_adapter import text_error, train_text_adapter
-
-        if not used_real_hf or len(prompts) != n_total:
-            raise RuntimeError("PK-LoRA needs real, sentence-aligned encoder features for every prompt.")
-        encoder = await asyncio.to_thread(load_text_features, donor_repo, precision(donor_node), torch.device(device))
         rank = int((lora_node.params if lora_node else {}).get("rank", 16))
         alpha = float((lora_node.params if lora_node else {}).get("alpha", rank))
         loop = asyncio.get_running_loop()
@@ -734,6 +799,12 @@ async def run_platos_key_calibration(
             await broadcast(event)
             await emit_log(session, "info", f"[PK-LoRA {stage}] step {step}/{pk_steps} loss={loss:.5f}")
 
+    if text_adapter:
+        from latentflow.training.platos_text_adapter import text_error, train_text_adapter
+
+        if not used_real_hf or len(prompts) != n_total:
+            raise RuntimeError("PK-LoRA needs real, sentence-aligned encoder features for every prompt.")
+        encoder = await asyncio.to_thread(load_text_features, donor_repo, precision(donor_node), torch.device(device))
         try:
             held_out = (prompts[n_fit:], xt_val, donor_layers, key_res, max_tokens(donor_node))
             before = await asyncio.to_thread(text_error, encoder, *held_out) if prompts[n_fit:] else None
@@ -748,25 +819,41 @@ async def run_platos_key_calibration(
                 await emit_log(session, "info" if after <= before else "warning",
                                f"[PK-LoRA Text] Held-out prompts: error {before:.5f} with the ridge key, {after:.5f} with the adapter"
                                + ("." if after <= before else " (worse: use more prompts or steps, or export the linear key)."))
-            key_res.metadata["variant"] = variant
-            bundle_options = {}
-            if variant == "pk_lora_vision":
-                from latentflow.training.platos_vision_calibration import calibrate_vision
-
-                vision_key, vision_pairs = await asyncio.to_thread(
-                    calibrate_vision, donor_repo, target_repo, vision_folder,
-                    torch.device(device), steps=pk_steps, rank=rank, alpha=alpha, learning_rate=pk_lr,
-                    should_stop=session.stop_event.is_set,
-                    on_step=lambda step, loss: asyncio.run_coroutine_threadsafe(
-                        report_adapter(step, loss, pk_steps + 1, "Vision"), loop).result())
-                bundle_options = dict(vision_key=vision_key, vision_pairs=vision_pairs, vision_rank=rank, vision_alpha=alpha)
-            await asyncio.to_thread(save_bundle, key_res, out_path, text_pairs=pairs, text_rank=rank, text_alpha=alpha,
-                                    **bundle_options)
-            await emit_log(session, "info", f"[PK-LoRA Text] Exported {len(pairs)} trained text adapter modules and projection.")
         finally:
             del encoder
             gc.collect()
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+    else:
+        pairs = {}
+
+    if text_adapter or vision_adapter:
+        key_res.metadata["variant"] = variant
+        bundle_options = {}
+        if vision_adapter:
+            from latentflow.training.platos_vision_calibration import calibrate_vision
+
+            vision_target_backend = (
+                await asyncio.to_thread(resolve_feature_backend, target_repo)
+                if target_backend == "precomputed" else target_backend
+            )
+            vision_offset = 1 + (pk_steps if text_adapter else 0)
+            vision_key, vision_pairs = await asyncio.to_thread(
+                calibrate_vision, donor_repo, target_repo, vision_folder, torch.device(device),
+                steps=pk_steps, rank=rank, alpha=alpha, learning_rate=pk_lr,
+                donor_backend=donor_backend, target_backend=vision_target_backend,
+                should_stop=session.stop_event.is_set,
+                on_step=lambda step, loss: asyncio.run_coroutine_threadsafe(
+                    report_adapter(step, loss, vision_offset, "Vision"), loop).result())
+            bundle_options = dict(vision_key=vision_key, vision_pairs=vision_pairs, vision_rank=rank, vision_alpha=alpha)
+            await emit_log(session, "info", f"[PK-LoRA Vision] Trained {len(vision_pairs)} vision adapter modules.")
+            vision_stats = vision_key.metadata
+            await emit_log(session, "info", f"[PK-LoRA Vision] {stats['vision_validation_images']} held-out images | "
+                           f"MSE {float(vision_stats['vision_validation_mse_linear']):.5f} linear, "
+                           f"{float(vision_stats['vision_validation_mse_adapter']):.5f} with adapter | "
+                           f"cos={float(vision_stats['vision_validation_cosine_adapter']):.4f}")
+        await asyncio.to_thread(save_bundle, key_res, out_path, text_pairs=pairs, text_rank=rank, text_alpha=alpha,
+                                **bundle_options)
+        await emit_log(session, "info", f"[Plato's Key] Adapter bundle exported to {out_path}.")
     await CheckpointSyncEngine(plan, session, emit_log).sync_checkpoint(out_path, is_final=True)
     return True

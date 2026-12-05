@@ -7,6 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.26] - 2026-12-05
+
+- Plato's Key supports prompt set quotas and reports throughput, elapsed time and ETA. Precomputed calibration reserves whole prompts for validation and records the metrics in the exported key.
+- Ridge calibration computes the fit in chunks to reduce peak RAM. Align opens by default in Plato's Key workflows.
+- The experimental vision adapter variant can extend an existing linear key. It supports native Qwen3-VL and Transformers towers that expose a merged spatial token grid, including Qwen4. The export records adapter quality on held-out images.
+- The FLUX.1-dev starter template uses plain MSE. The Hub client requires Brotli 1.2 or newer for streamed downloads.
+
 ## [1.0.25] - 2026-12-05
 
 - Plato's Key can calibrate a linear key from precomputed Hugging Face target states, with configurable dataset, folder, languages and tokenizer.

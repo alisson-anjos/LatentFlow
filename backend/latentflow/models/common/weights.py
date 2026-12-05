@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Callable
 
@@ -10,6 +11,37 @@ from torch import nn
 
 from latentflow.core.cancel import check
 from latentflow.models.common.comfy_files import ComfyFile, checkpoint_keys
+
+
+VISION_WEIGHT_PREFIXES = ("model.visual.", "visual.", "model.vision_tower.", "vision_tower.")
+
+
+def vision_weight_files(source: str) -> list[Path]:
+    """Find only the shards that contain a known vision tower, when the checkpoint supplies an index."""
+    from latentflow.models.common.downloads import fetch_file, fetch_folder
+
+    path = Path(source).expanduser()
+    if path.is_file():
+        return [path]
+    index_name = "model.safetensors.index.json"
+    if path.is_dir():
+        index = path / index_name
+        if not index.is_file():
+            return sorted(path.glob("*.safetensors"))
+    else:
+        from huggingface_hub import hf_hub_download
+        from huggingface_hub.errors import RemoteEntryNotFoundError
+        from latentflow.core.hf_auth import hf_token
+
+        try:
+            index = Path(hf_hub_download(source, index_name, token=hf_token()))
+        except RemoteEntryNotFoundError:
+            return sorted(fetch_folder(source, ["*.safetensors"]).glob("*.safetensors"))
+    mapping = json.loads(index.read_text())["weight_map"]
+    names = sorted({file for name, file in mapping.items() if name.startswith(VISION_WEIGHT_PREFIXES)})
+    if not names:
+        raise RuntimeError(f"No supported vision tower was found in the checkpoint index for {source}.")
+    return [path / name if path.is_dir() else fetch_file(source, name) for name in names]
 
 
 def vae_weight_files(source: str, default: Callable[[], list[Path]]) -> list[Path]:

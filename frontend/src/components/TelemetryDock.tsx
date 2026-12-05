@@ -729,7 +729,10 @@ export function TelemetryDock({
       setOutputView('selected');
     }
   }, [selectedNodeId, perNodeMetrics]);
-  const [series, setSeries] = useState<MetricSeriesKey>('loss');
+  const [series, setSeries] = useState<MetricSeriesKey>(() => isAlignmentWorkflow ? 'align' : 'loss');
+  useEffect(() => {
+    setSeries(isAlignmentWorkflow ? 'align' : 'loss');
+  }, [isAlignmentWorkflow]);
   const [xAxis, setXAxis] = useState<XAxisMode>('step');
   const [smoothing, setSmoothing] = useState<number>(0.85);
   const [showRaw, setShowRaw] = useState<boolean>(true);

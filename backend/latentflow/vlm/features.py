@@ -186,6 +186,74 @@ class TransformersFeatures:
         return kept
 
 
+def load_spatial_vision_features(source: str, device: torch.device, dtype: torch.dtype):
+    """Load a Transformers vision tower that emits a rectangular grid of merged image tokens."""
+    from transformers import AutoConfig, AutoImageProcessor, AutoModelForImageTextToText
+
+    from latentflow.models.common.comfy_files import ComfyFile
+    from latentflow.models.common.weights import VISION_WEIGHT_PREFIXES, vision_weight_files
+
+    config_source = source
+    if Path(source).is_file() and source.endswith(".safetensors"):
+        from latentflow.engine.model_tools.quantized_weights import single_file_folder
+
+        config_source = str(single_file_folder(Path(source)))
+    config = AutoConfig.from_pretrained(config_source, trust_remote_code=False)
+    if getattr(config, "vision_config", None) is None:
+        raise RuntimeError(f"{source} has no vision configuration.")
+    with torch.device("meta"):
+        model = AutoModelForImageTextToText.from_config(config, trust_remote_code=False)
+    spatial_tower = next((module for name, module in model.named_modules()
+                          if name + "." in VISION_WEIGHT_PREFIXES
+                          and getattr(getattr(module, "config", None), "spatial_merge_size", None)), None)
+    if spatial_tower is None:
+        raise RuntimeError(f"{source} has no supported spatial vision tower.")
+    tower_class, vision_config = type(spatial_tower), spatial_tower.config
+    del spatial_tower, model
+    with torch.device("cpu"):
+        tower = tower_class(vision_config)
+    merge = getattr(tower.config, "spatial_merge_size", None)
+    if not isinstance(merge, int) or merge < 1:
+        raise RuntimeError(f"{source} does not describe the merged spatial token grid.")
+    expected = set(tower.state_dict())
+    state = {}
+    for path in vision_weight_files(source):
+        weights = ComfyFile(path)
+        for key in weights.names():
+            prefix = next((p for p in VISION_WEIGHT_PREFIXES if key.startswith(p)), "")
+            name = key.removeprefix(prefix)
+            if name in expected:
+                tensor = weights.tensor(key)
+                state[name] = tensor.to(dtype=dtype) if tensor.is_floating_point() else tensor
+    missing = expected - state.keys()
+    if missing:
+        raise RuntimeError(f"{source} is missing vision weights: {', '.join(sorted(missing)[:4])}.")
+    tower.load_state_dict(state, assign=True)
+    tower.to(device=device, dtype=dtype).eval().requires_grad_(False)
+    image_processor = AutoImageProcessor.from_pretrained(config_source, trust_remote_code=False)
+
+    def extract(image, max_pixels):
+        if image.width * image.height > max_pixels:
+            scale = (max_pixels / (image.width * image.height)) ** 0.5
+            image = image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))))
+        inputs = image_processor(images=image, return_tensors="pt")
+        grid = inputs.get("image_grid_thw")
+        pixels = inputs.get("pixel_values")
+        if grid is None or pixels is None or tuple(grid.shape) != (1, 3):
+            raise RuntimeError(f"{source}'s image processor does not expose a single spatial token grid.")
+        frames, rows, cols = (int(value) for value in grid[0])
+        if frames != 1 or rows < merge or cols < merge or rows % merge or cols % merge:
+            raise RuntimeError(f"{source} returned an unsupported image grid: {frames}×{rows}×{cols}.")
+        with torch.autocast(device_type=device.type, dtype=dtype, enabled=device.type == "cuda"):
+            output = tower(pixels.to(device=device, dtype=next(tower.parameters()).dtype), grid_thw=grid.to(device))
+        tokens = getattr(output, "pooler_output", None)
+        if not isinstance(tokens, torch.Tensor) or tokens.ndim != 2 or tokens.shape[0] != (rows // merge) * (cols // merge):
+            raise RuntimeError(f"{source}'s vision tower does not return merged spatial image tokens.")
+        return tokens, (rows // merge, cols // merge)
+
+    return tower, extract
+
+
 def merge_streams(state: torch.Tensor, width: int) -> torch.Tensor:
     """Models with hyper-connections (Qwen4) keep k residual streams side by side in their intermediate hidden states
     (k x the model width) and mix them only after the last layer: the mean of the streams has the last layer's width."""
