@@ -407,3 +407,21 @@ def test_no_locations_keeps_workspace_behaviour(tmp_path: Path, client: TestClie
     assert client.get("/api/fs/browse", params={"path": "../../etc"}).status_code == 403
     written = client.post("/api/fs/write", json={"path": str(outside / "b.txt"), "content": "x"})
     assert written.status_code == 200 and not (outside / "b.txt").exists()  # an absolute path lands in the workspace
+
+
+def test_workspace_link_into_a_location_is_browsed_as_that_location(tmp_path: Path, client: TestClient) -> None:
+    comfy, other = _folder(tmp_path, "comfy"), _folder(tmp_path, "other")
+    (comfy / "vae").mkdir()
+    (main.WORKSPACE_DIR / "models").symlink_to(comfy)
+    (main.WORKSPACE_DIR / "datasets").symlink_to(other)
+    assert client.get("/api/fs/browse", params={"path": "models"}).status_code == 403  # no location: as before
+    _add(comfy)
+    for path in ("models", "./workspace/models"):
+        body = client.get("/api/fs/browse", params={"path": path}).json()
+        assert body["read_only"] is True and body["current_rel"] == str(comfy)
+        assert [d["rel_path"] for d in body["dirs"]] == [str(comfy / "vae")]
+    assert client.get("/api/fs/browse", params={"path": "models/vae"}).json()["current_rel"] == str(comfy / "vae")
+    assert client.get("/api/fs/browse", params={"path": "datasets"}).status_code == 403  # a link to no location
+    assert client.get("/api/fs/browse", params={"path": "../../etc"}).status_code == 403
+    assert client.post("/api/fs/mkdir", json={"parent_path": "models", "folder_name": "x"}).status_code == 403
+    assert not (comfy / "x").exists()

@@ -869,6 +869,23 @@ def _browse_start(path: str, ws_root: Path) -> Path:
     return target
 
 
+def _follow_workspace_link(path: str, ws_root: Path) -> str:
+    """The real folder behind a workspace path that is a link leading out of the workspace (``workspace/models``
+    linked to a ComfyUI folder), so it can be shown as a model location when it is one; any other path unchanged."""
+    raw = (path or "").strip().replace("\\", "/")
+    if not raw or Path(raw).expanduser().is_absolute():
+        return path
+    for prefix in ("./workspace/", "workspace/"):
+        if raw.startswith(prefix):
+            raw = raw[len(prefix):]
+            break
+    try:
+        target = (ws_root / raw.lstrip("/")).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return path
+    return path if target == ws_root or target.is_relative_to(ws_root) else str(target)
+
+
 @app.get("/api/fs/browse")
 def browse_workspace_fs(path: str = "") -> dict[str, Any]:
     """Browse directories and files inside WORKSPACE_DIR for cloud-friendly path picking."""
@@ -877,7 +894,7 @@ def browse_workspace_fs(path: str = "") -> dict[str, Any]:
     for std in ("models", "datasets", "runs", "platos_keys", "cache"):
         (ws_root / std).mkdir(parents=True, exist_ok=True)
 
-    shortcuts, external = model_locations.browse(path, [
+    shortcuts, external = model_locations.browse(_follow_workspace_link(path, ws_root), [
         {"label": "Workspace", "rel": ""},
         {"label": "Models", "rel": "models"},
         {"label": "Datasets", "rel": "datasets"},
