@@ -10,6 +10,7 @@ import {
   FolderPlus,
   HardDrive,
   Loader2,
+  Lock,
   RefreshCw,
   Scissors,
   Trash2,
@@ -40,9 +41,12 @@ interface FsBrowseResponse {
   current_rel: string;
   workspace_path: string;
   parent_rel: string | null;
-  shortcuts: Array<{ label: string; rel: string }>;
+  shortcuts: Array<{ label: string; rel: string; location_id?: string; read_only?: boolean }>;
   dirs: FsDir[];
   files: FsFile[];
+  /** set inside a model location: paths are absolute and nothing can be changed */
+  read_only?: boolean;
+  location_name?: string;
 }
 
 interface WorkspaceFilePickerModalProps {
@@ -53,6 +57,8 @@ interface WorkspaceFilePickerModalProps {
   acceptExts?: string[];
   allowCachedWeights?: boolean;
   referenceSelection?: boolean;
+  /** the chosen path is written to (an output): a read-only model location cannot be picked */
+  forOutput?: boolean;
   onSelect: (workspacePath: string) => void;
   onClose: () => void;
 }
@@ -71,6 +77,7 @@ export function WorkspaceFilePickerModal({
   acceptExts,
   allowCachedWeights = false,
   referenceSelection = false,
+  forOutput = false,
   onSelect,
   onClose,
 }: WorkspaceFilePickerModalProps) {
@@ -98,6 +105,7 @@ export function WorkspaceFilePickerModal({
     relPath: string;
     kind: 'image' | 'text';
     text?: string;
+    readOnly?: boolean;
   } | null>(null);
   const [copiedPreview, setCopiedPreview] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -184,8 +192,9 @@ export function WorkspaceFilePickerModal({
   };
 
   const handleOpenPreview = async (name: string, relPath: string) => {
+    const readOnly = Boolean(data?.read_only);
     if (IMAGE_EXTS.test(name)) {
-      setPreviewItem({ name, relPath, kind: 'image' });
+      setPreviewItem({ name, relPath, kind: 'image', readOnly });
       return;
     }
     if (TEXT_EXTS.test(name)) {
@@ -193,7 +202,7 @@ export function WorkspaceFilePickerModal({
         const r = await fetch(`/api/fs/preview?path=${encodeURIComponent(relPath)}`);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const res = await r.json();
-        setPreviewItem({ name, relPath, kind: 'text', text: String(res.content || '') });
+        setPreviewItem({ name, relPath, kind: 'text', text: String(res.content || ''), readOnly });
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : t('fp.preview_failed'));
       }
@@ -230,6 +239,9 @@ export function WorkspaceFilePickerModal({
   }, [open, initialPath, browse]);
 
   if (!open) return null;
+
+  const readOnly = Boolean(data?.read_only);
+  const canPick = !(readOnly && forOutput);
 
   const openCachedWeights = async () => {
     setCachedView(true);
@@ -382,6 +394,12 @@ export function WorkspaceFilePickerModal({
               <p className="text-[11px] text-slate-400 font-mono truncate">
                 {data?.workspace_path || './workspace'}
               </p>
+              {readOnly && !cachedView && (
+                <p className="inline-flex items-center gap-1 text-[10.5px] text-cyan-300" title={t('fs.read_only_hint')}>
+                  <Lock className="w-3 h-3" />
+                  <span>{t('fs.read_only')}{data?.location_name ? ` · ${data.location_name}` : ''}</span>
+                </p>
+              )}
             </div>
           </div>
           <button
@@ -401,15 +419,17 @@ export function WorkspaceFilePickerModal({
               const active = !cachedView && data?.current_rel === sc.rel;
               return (
                 <button
-                  key={sc.label}
+                  key={sc.location_id || sc.rel}
                   type="button"
                   onClick={() => void browse(sc.rel)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
+                  title={sc.read_only ? `${sc.rel} · ${t('fs.read_only')}` : undefined}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
                     active
                       ? 'bg-indigo-600/25 border-indigo-400/55 text-indigo-100'
                       : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
                   }`}
                 >
+                  {sc.read_only && <Lock className="w-2.5 h-2.5 text-cyan-400" />}
                   {sc.label}
                 </button>
               );
@@ -441,6 +461,7 @@ export function WorkspaceFilePickerModal({
                   <span>{t('fs.up')}</span>
                 </button>
               )}
+              {!readOnly && (
               <button
                 type="button"
                 onClick={() => setCreatingFolder((v) => !v)}
@@ -449,6 +470,7 @@ export function WorkspaceFilePickerModal({
                 <FolderPlus className="w-3 h-3 text-amber-300" />
                 <span>{t('fs.new_folder')}</span>
               </button>
+              )}
               <button
                 type="button"
                 onClick={() => data && void browse(data.current_rel)}
@@ -459,6 +481,12 @@ export function WorkspaceFilePickerModal({
               </button>
             </div>
 
+            {readOnly ? (
+              <span className="inline-flex items-center gap-1 text-[10.5px] text-cyan-300">
+                <Lock className="w-3 h-3" />
+                <span>{t('fs.read_only_hint')}</span>
+              </span>
+            ) : (
             <div className="flex items-center gap-2">
               <label className="inline-flex items-center gap-1.5 text-[10.5px] text-slate-400 cursor-pointer">
                 <input
@@ -489,9 +517,10 @@ export function WorkspaceFilePickerModal({
                 }}
               />
             </div>
+            )}
           </div>
 
-          {creatingFolder && (
+          {creatingFolder && !readOnly && (
             <div className="flex items-center gap-1.5 pt-1">
               <input
                 type="text"
@@ -530,7 +559,7 @@ export function WorkspaceFilePickerModal({
           {errorMsg && <div className="text-[11px] text-rose-300">{errorMsg}</div>}
 
           {/* Pending Move Clipboard Banner */}
-          {pendingMove.length > 0 && (
+          {pendingMove.length > 0 && !readOnly && (
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/45 text-[11px]">
               <span className="text-amber-100 font-medium">
                 {t('fp.moving_banner').replace('{count}', String(pendingMove.length))}
@@ -557,7 +586,7 @@ export function WorkspaceFilePickerModal({
           )}
 
           {/* Multi-Select Action Bar */}
-          {checkedRels.size > 0 && (
+          {checkedRels.size > 0 && !readOnly && (
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-indigo-500/15 border border-indigo-400/40 text-[11px]">
               <span className="text-indigo-200 font-mono">
                 {t('fm.selected_count').replace('{count}', String(checkedRels.size))}
@@ -620,7 +649,7 @@ export function WorkspaceFilePickerModal({
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
-            if (!cachedView) void handleUploadFiles(e.dataTransfer.files);
+            if (!cachedView && !readOnly) void handleUploadFiles(e.dataTransfer.files);
           }}
         >
           {cachedView ? (
@@ -655,7 +684,7 @@ export function WorkspaceFilePickerModal({
           ) : (
             <>
               {(data?.dirs || []).map((d) => {
-                const canDelete = !PROTECTED_DIRS.has(d.rel_path);
+                const canDelete = !readOnly && !PROTECTED_DIRS.has(d.rel_path);
                 const confirming = confirmDeleteRel === d.rel_path;
                 const isChecked = checkedRels.has(d.rel_path);
                 return (
@@ -750,7 +779,7 @@ export function WorkspaceFilePickerModal({
                   !acceptExts ||
                   acceptExts.length === 0 ||
                   acceptExts.some((ext) => f.name.toLowerCase().endsWith(ext.toLowerCase()));
-                const clickable = mode !== 'folder' && extAllowed;
+                const clickable = mode !== 'folder' && extAllowed && canPick;
                 const isImg = IMAGE_EXTS.test(f.name);
                 const isTxt = TEXT_EXTS.test(f.name);
                 const confirming = confirmDeleteRel === f.rel_path;
@@ -768,7 +797,7 @@ export function WorkspaceFilePickerModal({
                             : 'bg-slate-950/40 border-slate-900 text-slate-300'
                     }`}
                   >
-                    {!referenceSelection && (
+                    {!referenceSelection && !readOnly && (
                       <input
                         type="checkbox"
                         checked={isChecked}
@@ -829,7 +858,7 @@ export function WorkspaceFilePickerModal({
                           <Eye className="w-3.5 h-3.5" />
                         </button>
                       )}
-                      {confirming ? (
+                      {readOnly ? null : confirming ? (
                         <>
                           <button
                             type="button"
@@ -896,6 +925,7 @@ export function WorkspaceFilePickerModal({
                             <span>{copiedPreview ? t('fm.copied') : t('fm.copy')}</span>
                           </button>
                         )}
+                        {!previewItem.readOnly && (
                         <a
                           href={`/api/fs/download?path=${encodeURIComponent(previewItem.relPath)}`}
                           download={previewItem.name}
@@ -905,6 +935,7 @@ export function WorkspaceFilePickerModal({
                           <Download className="w-3 h-3" />
                           <span>{t('fm.download')}</span>
                         </a>
+                        )}
                         <button
                           type="button"
                           onClick={() => setPreviewItem(null)}
@@ -933,7 +964,11 @@ export function WorkspaceFilePickerModal({
 
               {data && data.dirs.length === 0 && data.files.length === 0 && (
                 <div className="py-10 text-center text-xs text-slate-500">
-                  Empty folder — drag &amp; drop files here or click <strong className="text-slate-300">Upload Here</strong>.
+                  {readOnly ? (
+                    t('fs.empty_location')
+                  ) : (
+                    <>Empty folder — drag &amp; drop files here or click <strong className="text-slate-300">Upload Here</strong>.</>
+                  )}
                 </div>
               )}
             </>
@@ -942,8 +977,11 @@ export function WorkspaceFilePickerModal({
 
         {/* Footer Confirm Bar */}
         <div className="px-4 py-3 border-t border-slate-800 bg-slate-950/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="text-[11px] font-mono text-slate-400 truncate max-w-[340px]">
-            {selectedFile || (cachedView ? t('fp.cached_weights') : data?.workspace_path || './workspace')}
+          <div className="min-w-0 max-w-[340px]">
+            <div className="text-[11px] font-mono text-slate-400 truncate">
+              {selectedFile || (cachedView ? t('fp.cached_weights') : data?.workspace_path || './workspace')}
+            </div>
+            {!canPick && !cachedView && <div className="text-[10.5px] text-amber-300">{t('fp.output_in_location')}</div>}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -956,11 +994,12 @@ export function WorkspaceFilePickerModal({
             {(mode === 'folder' || mode === 'any') && data && (
               <button
                 type="button"
+                disabled={!canPick && !cachedView}
                 onClick={() => {
                   onSelect(data.workspace_path);
                   onClose();
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600/25 hover:bg-amber-600/40 border border-amber-400/50 text-xs font-semibold text-amber-100 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600/25 hover:bg-amber-600/40 border border-amber-400/50 text-xs font-semibold text-amber-100 cursor-pointer disabled:opacity-40"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>{t('fs.select_folder')}</span>

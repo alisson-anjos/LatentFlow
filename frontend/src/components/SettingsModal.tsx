@@ -7,6 +7,7 @@ import {
   Copy,
   Cpu,
   ExternalLink,
+  FolderOpen,
   HardDrive,
   Heart,
   Palette,
@@ -36,6 +37,7 @@ import {
 } from '../hooks/useStudioSettings';
 import { LOCALE_OPTIONS, useI18n } from '../i18n';
 import { AssistantSettingsSection } from './assistant/AssistantSettingsSection';
+import { ModelLocationsSection } from './ModelLocationsSection';
 
 interface StorageFileItem {
   filename: string;
@@ -71,7 +73,7 @@ interface SettingsModalProps {
   onStorageChanged?: () => void;
 }
 
-type SettingsTab = 'appearance' | 'workflow' | 'assistant' | 'storage' | 'about';
+type SettingsTab = 'appearance' | 'workflow' | 'assistant' | 'storage' | 'locations' | 'about';
 
 function formatSize(mb: number): string {
   if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
@@ -239,6 +241,7 @@ export function SettingsModal({
     { id: 'workflow', label: t('settings.tab.workflow'), icon: Sliders },
     { id: 'assistant', label: t('assistant.title'), icon: Sparkles },
     { id: 'storage', label: t('settings.tab.storage'), icon: HardDrive },
+    { id: 'locations', label: t('settings.tab.locations'), icon: FolderOpen },
     { id: 'about', label: t('settings.tab.about'), icon: Heart },
   ];
 
@@ -433,6 +436,8 @@ export function SettingsModal({
             )}
 
             {tab === 'assistant' && <AssistantSettingsSection />}
+
+            {tab === 'locations' && <ModelLocationsSection />}
 
             {tab === 'workflow' && (
               <>

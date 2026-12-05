@@ -27,6 +27,34 @@ Models are downloaded on first use. For gated repositories accept the license on
 studio a token (Settings > Integrations, `HF_TOKEN`, or `huggingface-cli login`). Point `HF_HOME` at a large
 volume: FLUX.2 9B needs about 35 GB, Qwen-Image 2.1 about 33 GB.
 
+## Model locations (folders you already have)
+A model location is a folder on the server that already holds models: a ComfyUI `models` folder, a Stable
+Diffusion WebUI / Forge / reForge `models` folder, a SwarmUI `Models` folder, a Hugging Face cache (`.../hub`) or any
+other folder. Add them in **Settings > Model locations**, by typing the full path or with **Detect**, which looks
+only at the usual install folders and at `HF_HUB_CACHE` / `HF_HOME`. Each location then shows as a shortcut in the
+file picker and the file manager, where its files can be browsed, previewed and inspected, and a node setting can
+point at one of them. A file picked there is stored as its absolute path, which training reads as it is.
+
+- **Read-only.** Nothing is copied, linked or moved. The Studio never writes, renames, deletes, uploads into or
+  downloads from a location; settings that are written to (output folders and files) cannot be picked there.
+- **Refused folders:** a drive or filesystem root (`/mnt/<letter>` on WSL), your home folder and any folder that
+  contains it, system folders and folders that contain one, hidden folders in your home (except the Hugging Face
+  cache), the workspace, LatentFlow's own folder and any folder that contains the workspace, the database or the
+  code. Hidden files and folders inside a location are not shown or read. The reason is shown when a folder is
+  refused.
+- **Stored** in the SQLite `app_config` table (key `model_locations`).
+- **Operator control** (pods, shared servers):
+  - `LATENTFLOW_MODEL_LOCATIONS`: paths separated by `:` (`;` on Windows). They are always present, shown as set by
+    the server, and cannot be removed from the UI.
+  - `LATENTFLOW_MODEL_LOCATIONS_LOCKED=true`: the list cannot be changed through the UI or the API; only the
+    `LATENTFLOW_MODEL_LOCATIONS` folders apply.
+- **Docker:** the folder must be mounted into the container (for example `-v /data/ComfyUI/models:/models/comfyui:ro`)
+  and added by its path inside the container.
+- **Windows:** no symlinks or junctions are created, so no special privilege is needed. Drive letters and network
+  shares (`\\server\share\models`) work, but files on a network share load as slowly as the network allows.
+
+Locations do not replace the other ways of pointing at local weights: `workspace/local_files.json`, `huggingface.models_dir` and `LATENTFLOW_MODELS_DIR` keep working as before.
+
 ## 2. Optional Password Authentication
 ```bash
 export LATENTFLOW_AUTH_ENABLED=true

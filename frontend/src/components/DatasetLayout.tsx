@@ -37,9 +37,15 @@ const SOURCES = [
 const IMAGE = /\.(png|jpe?g|webp|bmp|gif|tiff?)$/i;
 const VIDEO = /\.(mp4|webm|mov|mkv|avi)$/i;
 const AUDIO = /\.(wav|mp3|flac|ogg|m4a)$/i;
-const toRel = (path: string) => path.trim().replace(/^\.?\/?workspace\/?/, '').replace(/\/+$/, '');
-const toWorkspace = (rel: string) => (rel ? `./workspace/${rel}` : './workspace');
-const lastName = (path: string) => toRel(path).split('/').pop() || path;
+/** An absolute path (a model location, or anywhere on the server) is kept as it is. */
+const isAbsolute = (path: string) => /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
+const toRel = (path: string) => {
+  const text = path.trim();
+  if (isAbsolute(text)) return text.replace(/(.)[\\/]+$/, '$1');
+  return text.replace(/^(?:\.\/)?workspace(?:\/+|$)/, '').replace(/\/+$/, '');
+};
+const toWorkspace = (rel: string) => (isAbsolute(rel) ? rel : rel ? `./workspace/${rel}` : './workspace');
+const lastName = (path: string) => toRel(path).split(/[\\/]/).pop() || path;
 const isGuide = (path: string) => /^guide/i.test(lastName(path));
 
 interface FolderInfo {
