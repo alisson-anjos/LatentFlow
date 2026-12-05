@@ -243,6 +243,20 @@ def save_platos_key(key: PlatosKeyResult, output_path: Path) -> Path:
     return output_path
 
 
+
+def _local_or_repo(source: str) -> str:
+    """A path relative to the project folder (./workspace/...) made absolute; repository ids stay as they are."""
+    path = Path(source).expanduser()
+    if source and not path.is_absolute() and not path.exists():
+        candidate = Path(__file__).resolve().parents[3] / path
+        if candidate.exists():
+            return str(candidate)
+    return source
+
+
+TARGET_SOURCES = ("Target encoder", "Pre-computed target states (Hugging Face)")
+
+
 def load_calibration_prompts(ds_params: Dict[str, Any], max_prompts: int = 256) -> Tuple[List[str], str]:
     """Prompts of the configured dataset (see ``engine.calibration_prompts``)."""
     return read_prompts(ds_params, max_prompts, _BUILTIN_FALLBACK_PROMPTS)
@@ -294,6 +308,7 @@ def _extract_hidden_states(
     progress: Optional[EncoderProgress] = None,
     batch_size: int = 32,
     feature_backend: str = "native",
+    offsets_out: Optional[List[Any]] = None,
 ) -> Tuple[List[torch.Tensor], int]:
     """Per prompt pooled, per token or per word hidden states of a Qwen text encoder (native PyTorch)."""
     if feature_backend == "auto":
@@ -307,12 +322,18 @@ def _extract_hidden_states(
         raise RuntimeError(f"Unknown feature backend: {feature_backend}")
     feats: List[torch.Tensor] = []
     hidden_dim = 0
+    if progress is not None and not progress.features(0, len(prompts)):
+        raise RuntimeError("Calibration stopped by the user.")
+    if feature_backend == "transformers" and progress is not None:
+        batch_size = min(batch_size, 4)
     for start in range(0, len(prompts), batch_size):
         group = list(prompts[start : start + batch_size])
         encoded = [encoder.tokenize(prompt, max_length) for prompt in group]
         states = encoder.batch_states([ids for ids, _ in encoded], layer_indices)
         for row, prompt in enumerate(group):
             offsets = encoded[row][1]
+            if offsets_out is not None:
+                offsets_out.append([(int(a), int(b)) for a, b in offsets])
             selected = [layer[row].float().cpu() for layer in states]
             h = torch.cat(selected, dim=-1) if len(selected) > 1 else selected[0]
             hidden_dim = int(h.shape[-1])
@@ -379,8 +400,8 @@ async def run_platos_key_calibration(
             elif e.target_handle == "target_encoder" and src is not None:
                 target_node = src
 
-    donor_repo = str((donor_node.params if donor_node else {}).get("model_repo_or_path", "")).strip()
-    target_repo = str((target_node.params if target_node else {}).get("model_repo_or_path", "")).strip()
+    donor_repo = _local_or_repo(str((donor_node.params if donor_node else {}).get("model_repo_or_path", "")).strip())
+    target_repo = _local_or_repo(str((target_node.params if target_node else {}).get("model_repo_or_path", "")).strip())
     donor_label = donor_repo or str((donor_node.params if donor_node else {}).get("encoder_arch", "Donor LLM/VLM"))
     target_label = target_repo or str((target_node.params if target_node else {}).get("encoder_arch", "Target LLM/VLM"))
     donor_layers = _parse_layers(str((donor_node.params if donor_node else {}).get("layer_indices", "-1")))
@@ -408,9 +429,13 @@ async def run_platos_key_calibration(
         images = await asyncio.to_thread(vision_images, vision_folder)
         await emit_log(session, "info", f"[PK-LoRA Vision] Using {len(images)} images from {vision_folder}")
 
-    prompts, prompt_src = await asyncio.to_thread(
-        load_calibration_prompts, ds_node.params if ds_node else {}, max_prompts
-    )
+    precached = str(pk_params.get("target_source", TARGET_SOURCES[0])) == TARGET_SOURCES[1]
+    if precached:  # the prompts come with the target states
+        prompts, prompt_src = [], "pre-computed target states"
+    else:
+        prompts, prompt_src = await asyncio.to_thread(
+            load_calibration_prompts, ds_node.params if ds_node else {}, max_prompts
+        )
     device = "cuda:0" if torch.cuda.is_available() else "cpu"
 
     def max_tokens(node: Any) -> int:
@@ -431,18 +456,46 @@ async def run_platos_key_calibration(
     t0 = time.perf_counter()
     used_real_hf = False
     synthetic_ok = bool(pk_params.get("allow_synthetic_calibration", False))
-    if not (donor_repo and target_repo) and not synthetic_ok:
+    backend_choice = str(pk_params.get("feature_backend", "auto"))
+    if precached:
+        from latentflow.engine import platos_key_precached as cached
+
+        if not donor_repo:
+            raise RuntimeError("Plato's Key needs a model repo or path on the Donor Text Encoder node.")
+        if variant != "linear":
+            raise RuntimeError("Pre-computed target states calibrate the Linear key variant.")
+        codes = cached.language_codes(str(pk_params.get("precached_languages", "all")))
+        repo = str(pk_params.get("precached_dataset") or cached.DATASET).strip()
+        folder = str(pk_params.get("precached_folder") or cached.FOLDER).strip().strip("/")
+        tokenizer_repo = str(pk_params.get("precached_tokenizer") or cached.TARGET_TOKENIZER).strip()
+        phase_rep.report("downloading", f"Pre-computed target states: {repo} ({', '.join(codes)})", 5.0, force=True, log_line=True)
+        prompts, targets = await asyncio.to_thread(cached.load_targets, codes, max_prompts, repo, folder)
+        t_offsets = await asyncio.to_thread(cached.target_offsets, prompts, tokenizer_repo)
+        prompt_src, target_label, target_layers, target_backend = f"{repo} ({len(codes)} sets)", (
+            "minimax_h3_32b" if repo == cached.DATASET else f"{repo}/{folder}"), [], "precomputed"
+        donor_backend = await asyncio.to_thread(resolve_feature_backend, donor_repo) if backend_choice == "auto" else backend_choice
+        await emit_log(session, "info", f"[Plato's Key] {len(prompts)} prompts with pre-computed target states; donor backend {donor_backend}")
+        d_offsets: List[Any] = []
+        phase_rep.report("downloading", f"Loading / extracting Donor: {donor_repo}", 25.0, f"layers={donor_layers}", force=True, log_line=True)
+        d_feats, _ = await asyncio.to_thread(
+            _extract_hidden_states, donor_repo, prompts, donor_layers, "token", device, max_tokens(donor_node), precision(donor_node), EncoderProgress(asyncio.get_running_loop(), session, broadcast, phase_rep, donor_node.id if donor_node else None, "Donor", 12.0, 80.0, ds_node.id if ds_node else None, prompts), feature_backend=donor_backend, offsets_out=d_offsets
+        )
+        xs, ys = await asyncio.to_thread(cached.pair_rows, d_feats, d_offsets, targets, t_offsets)
+        x_donor, x_target = torch.cat(xs, dim=0), torch.cat(ys, dim=0)
+        del d_feats, targets, xs, ys
+        used_real_hf = True
+    elif not (donor_repo and target_repo) and not synthetic_ok:
         raise RuntimeError(
             "Plato's Key needs a model repo or path on both the Donor and Target Text Encoder nodes. "
             "For a dry run on random data, enable 'Synthetic Dry-Run' on the Plato's Key node."
         )
 
-    backend_choice = str(pk_params.get("feature_backend", "auto"))
-    donor_backend = await asyncio.to_thread(resolve_feature_backend, donor_repo) if backend_choice == "auto" and donor_repo else backend_choice
-    target_backend = await asyncio.to_thread(resolve_feature_backend, target_repo) if backend_choice == "auto" and target_repo else backend_choice
+    if not precached:
+        donor_backend = await asyncio.to_thread(resolve_feature_backend, donor_repo) if backend_choice == "auto" and donor_repo else backend_choice
+        target_backend = await asyncio.to_thread(resolve_feature_backend, target_repo) if backend_choice == "auto" and target_repo else backend_choice
     if variant != "linear" and "transformers" in (donor_backend, target_backend):
         raise RuntimeError("PK-LoRA training needs native encoders (Qwen3 / Qwen3-VL); use the Linear key variant for other models.")
-    if donor_repo and target_repo:
+    if donor_repo and target_repo and not precached:
         await emit_log(session, "info", f"[Plato's Key] Encoder backends: donor={donor_backend}, target={target_backend}")
         try:
             eff_align = "sentence" if align_mode == "auto" else align_mode
@@ -498,6 +551,9 @@ async def run_platos_key_calibration(
         "feature_backend": f"{donor_backend}->{target_backend}",
         "feature_modality": "text",
     }
+    if precached:  # token keys: ComfyUI-H3-Text-Encoders resamples donor tokens onto H3's by character overlap
+        meta["alignment"] = "char_overlap_qwen"
+        meta["alignment_mode"] = "char_overlap"
 
     phase_rep.report("solving", f"Solving {solver} ({x_donor.shape[1]}d -> {x_target.shape[1]}d)", 85.0, f"{n_fit} fit / {n_val} val", force=True)
     if solver in ("ridge", "ridge_norm"):

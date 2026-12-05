@@ -442,5 +442,13 @@
   "Single File": "Arquivo Único",
   "Embedding Tables": "Tabelas de Embedding",
   "Keep in float": "Manter em float",
-  "int8 per row": "int8 por linha"
+  "int8 per row": "int8 por linha",
+  "Target States": "Estados Alvo",
+  "Target States Dataset": "Dataset de Estados Alvo",
+  "Folder in the Dataset": "Pasta no Dataset",
+  "Target Tokenizer": "Tokenizer do Alvo",
+  "Prompt Sets": "Conjuntos de Prompts",
+  "Target encoder": "Encoder alvo",
+  "Pre-computed target states (Hugging Face)": "Estados alvo pré-calculados (Hugging Face)",
+  "The folder of the dataset that holds the text_<set> files.": "A pasta do dataset com os arquivos text_<set>."
 }

@@ -442,5 +442,13 @@
   "Single File": "Один файл",
   "Embedding Tables": "Таблицы эмбеддингов",
   "Keep in float": "Оставить во float",
-  "int8 per row": "int8 по строкам"
+  "int8 per row": "int8 по строкам",
+  "Target States": "Целевые состояния",
+  "Target States Dataset": "Датасет целевых состояний",
+  "Folder in the Dataset": "Папка в датасете",
+  "Target Tokenizer": "Токенизатор цели",
+  "Prompt Sets": "Наборы промптов",
+  "Target encoder": "Целевой энкодер",
+  "Pre-computed target states (Hugging Face)": "Предвычисленные целевые состояния (Hugging Face)",
+  "The folder of the dataset that holds the text_<set> files.": "Папка датасета с файлами text_<set>."
 }

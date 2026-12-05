@@ -442,5 +442,13 @@
   "Single File": "单个文件",
   "Embedding Tables": "嵌入表",
   "Keep in float": "保持浮点",
-  "int8 per row": "按行 int8"
+  "int8 per row": "按行 int8",
+  "Target States": "目标状态",
+  "Target States Dataset": "目标状态数据集",
+  "Folder in the Dataset": "数据集中的文件夹",
+  "Target Tokenizer": "目标分词器",
+  "Prompt Sets": "提示词集合",
+  "Target encoder": "目标编码器",
+  "Pre-computed target states (Hugging Face)": "预计算的目标状态 (Hugging Face)",
+  "The folder of the dataset that holds the text_<set> files.": "数据集中存放 text_<set> 文件的文件夹。"
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any, Awaitable, Callable, Sequence
 
 from latentflow.engine.download_progress import LivePhaseReporter
@@ -17,18 +18,23 @@ class EncoderProgress:
         self.loop, self.session, self.broadcast, self.reporter = loop, session, broadcast, reporter
         self.node_id, self.label, self.low, self.high = node_id, label, low, high
         self.dataset_node, self.prompts = dataset_node, prompts
+        self._extraction_started = None
+        self._last_extraction_log = None
 
     def _send(self, event: dict) -> None:
         asyncio.run_coroutine_threadsafe(
             self.broadcast({"tab_id": self.session.tab_id, "run_id": self.session.run_id, **event}), self.loop)
 
-    def _show(self, phase: str, what: str, done: int, total: int, share: tuple[float, float]) -> None:
+    def _show(self, phase: str, what: str, done: int, total: int, share: tuple[float, float],
+              detail: str = "", log_line: bool = False) -> None:
         start, end = share
         percent = self.low + (self.high - self.low) * (start + (end - start) * done / max(1, total))
-        self.reporter.report(phase, f"{self.label}: {what}", percent, f"{done}/{total}", force=done == total or done % 4 == 0)
+        detail = detail or f"{done}/{total}"
+        self.reporter.report(phase, f"{self.label}: {what}", percent, detail,
+                             force=done == total or done % 4 == 0, log_line=log_line)
         cards = {}
         if self.node_id:
-            cards[self.node_id] = self._card(what, f"{done}/{total}", done / max(1, total))
+            cards[self.node_id] = self._card(what, detail, done / max(1, total))
         if self.dataset_node and phase == "extracting" and 0 < done <= len(self.prompts):
             text = self.prompts[done - 1]
             cards[self.dataset_node] = self._card("Prompt", f"{done}/{total}", done / max(1, total), {"caption": text[:300]})
@@ -49,5 +55,17 @@ class EncoderProgress:
 
     def features(self, done: int, total: int) -> bool:
         """False asks the extraction to stop."""
-        self._show("extracting", "Prompts", done, total, (0.4, 1.0))
+        now = time.monotonic()
+        if self._extraction_started is None:
+            self._extraction_started = now
+        elapsed = now - self._extraction_started
+        detail = f"{done}/{total}"
+        if elapsed > 0 and done:
+            rate = done / elapsed
+            remaining = round(max(0, total - done) / rate)
+            detail += f" · {rate:.2f} prompts/s · ETA {remaining // 60}m {remaining % 60:02d}s"
+        log_line = self._last_extraction_log is None or now - self._last_extraction_log >= 60 or done == total
+        if log_line:
+            self._last_extraction_log = now
+        self._show("extracting", "Prompts", done, total, (0.4, 1.0), detail, log_line)
         return not self.session.stop_event.is_set()

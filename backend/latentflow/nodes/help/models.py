@@ -107,6 +107,12 @@ HELP = {
     },
     "platos_key": {
         "options": {
+            "target_source": {
+                "Target encoder": "States of the encoder connected to Target, on the Dataset Loader's prompts.",
+                "Pre-computed target states (Hugging Face)": "A target model's states published with their prompts "
+                                                             "(default: MiniMax-H3's Qwen3-VL-32B): no Target encoder, "
+                                                             "no dataset, the target model never loads.",
+            },
             "feature_backend": {"auto": "Native for Qwen3 / Qwen3-VL, Transformers for any other model, chosen per encoder.",
                                 "native": "LatentFlow's own PyTorch Qwen3 / Qwen3-VL encoders.",
                                 "transformers": "Any model transformers can run (optional dependency, inference only)."},

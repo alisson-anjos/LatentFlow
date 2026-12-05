@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.25] - 2026-12-05
+
+- Plato's Key can calibrate a linear key from precomputed Hugging Face target states, with configurable dataset, folder, languages and tokenizer.
+- Fixed configuration loading for a local single-file quantized donor. The calibration reports extracted prompts, throughput and estimated time remaining.
+- Native vision calibration aligns donor tokens to the target spatial grid when the grids differ.
+
 ## [1.0.24] - 2026-12-05
 
 - **Quantize / Convert Model** writes integer weight formats: **W8A8**, **W6A8**, **W5A8**, **W4A8**, **W3A8** and **W4A4 ConvRot** for ComfyUI, and **W8A8**, **W4A8** and **W4A16** in the Hugging Face compressed-tensors layout (`int-quantized` / `pack-quantized`) for `transformers` and vLLM. The grouped ComfyUI layouts (16 weights per group, a learned codebook at 3 and 4 bits, ConvRot) are written with the optional `comfy-kitchen` package, exactly as ComfyUI reads them; mixture-of-experts banks get them as well.

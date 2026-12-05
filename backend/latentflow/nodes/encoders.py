@@ -1,4 +1,5 @@
 from latentflow.core.arch_specs import TEXT_ENCODER_SPECS, VAE_SPECS
+from latentflow.engine.platos_key_engine import TARGET_SOURCES
 from latentflow.core.registry import BaseNode, register_node
 from latentflow.core.types import NodeSpec, ParamSpec, PortSpec, PortType
 
@@ -231,7 +232,7 @@ class PlatosKeyNode(BaseNode):
         description="Calibrates a closed-form Plato's Key (.safetensors) aligning a Donor LLM/VLM/Text Encoder to a Target Encoder (Orthogonal Procrustes SVD or Ridge Regression) — with optional PK-LoRA / Visual Adapter joint refinement.",
         inputs=[
             PortSpec(id="donor_encoder", label="Donor LLM / VLM", port_type=PortType.CONDITIONING),
-            PortSpec(id="target_encoder", label="Target LLM / VLM", port_type=PortType.CONDITIONING),
+            PortSpec(id="target_encoder", label="Target LLM / VLM", port_type=PortType.CONDITIONING, required=False),
             PortSpec(id="text", label="Calibration Text / Prompts", port_type=PortType.TEXT_BATCH),
             PortSpec(id="media", label="Visual / VLM Media (Opt.)", port_type=PortType.MEDIA_BATCH, required=False),
             PortSpec(id="lora", label="PK-LoRA / Visual Adapter (Opt.)", port_type=PortType.LORA, required=False),
@@ -298,6 +299,51 @@ class PlatosKeyNode(BaseNode):
                 step=1.0,
                 visible_when={"solver": ["ridge", "ridge_norm"]},
                 description="L2 regularization strength for closed-form Ridge solver (10.0 works well for 5120-dim H3/Qwen3 spaces).",
+            ),
+            ParamSpec(
+                name="target_source",
+                label="Target States",
+                kind="select",
+                default=TARGET_SOURCES[0],
+                options=list(TARGET_SOURCES),
+                description="Pre-computed: a target model's token states published with their prompts on Hugging "
+                            "Face (the default is MiniMax-H3's Qwen3-VL-32B, 25 languages); no Target encoder or "
+                            "Dataset Loader is needed and the target model never loads. Donor tokens are matched to "
+                            "the target's by character overlap.",
+            ),
+            ParamSpec(
+                name="precached_dataset",
+                label="Target States Dataset",
+                kind="string",
+                default="Alissonerdx/PlatosKey-H3-Calibration-Dataset",
+                visible_when={"target_source": [TARGET_SOURCES[1]]},
+                description="Hugging Face dataset with <folder>/text_<set>.jsonl (prompt, token_start, token_end) and "
+                            "<folder>/text_<set>.safetensors (prompt_embeds) for each set.",
+            ),
+            ParamSpec(
+                name="precached_folder",
+                label="Folder in the Dataset",
+                kind="string",
+                default="precached_h3_32b",
+                visible_when={"target_source": [TARGET_SOURCES[1]]},
+                description="The folder of the dataset that holds the text_<set> files.",
+            ),
+            ParamSpec(
+                name="precached_tokenizer",
+                label="Target Tokenizer",
+                kind="string",
+                default="Qwen/Qwen3-VL-32B-Instruct",
+                visible_when={"target_source": [TARGET_SOURCES[1]]},
+                description="The repository whose tokenizer.json produced the target tokens (only that file is downloaded).",
+            ),
+            ParamSpec(
+                name="precached_languages",
+                label="Prompt Sets",
+                kind="string",
+                default="all",
+                visible_when={"target_source": [TARGET_SOURCES[1]]},
+                description="Sets separated by commas, as named in the dataset (en, zh, pt, ref2va...). 'all' stands "
+                            "for the 25 languages of the default dataset. Prompts are shared evenly between sets.",
             ),
             ParamSpec(
                 name="max_prompts",

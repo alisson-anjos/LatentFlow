@@ -134,14 +134,12 @@ class TransformersFeatures:
         if precision not in ("bf16", "fp16", "fp32", "none", ""):
             raise RuntimeError("Transformers calibration supports bf16, fp16 or fp32; select native for native int8.")
         self.device = device
-        config = AutoConfig.from_pretrained(source, trust_remote_code=False)
-        factory = AutoModelForImageTextToText if getattr(config, "vision_config", None) is not None else AutoModel
         if Path(source).is_file() and source.endswith(".safetensors"):  # one quantized file (ComfyUI layout)
             from latentflow.engine.model_tools.quantized_weights import single_file_folder
 
             source = str(single_file_folder(Path(source)))
-            config = AutoConfig.from_pretrained(source, trust_remote_code=False)
-            factory = AutoModelForImageTextToText if getattr(config, "vision_config", None) is not None else AutoModel
+        config = AutoConfig.from_pretrained(source, trust_remote_code=False)
+        factory = AutoModelForImageTextToText if getattr(config, "vision_config", None) is not None else AutoModel
         self.tokenizer = _fast_tokenizer(source)
         dtype = {"bf16": torch.bfloat16, "fp16": torch.float16}.get(precision, torch.float32) if device.type == "cuda" else torch.float32
         from latentflow.engine.model_tools.calibration import from_pretrained
