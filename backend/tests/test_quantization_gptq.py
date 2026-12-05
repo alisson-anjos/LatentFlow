@@ -423,3 +423,21 @@ def test_a_single_file_names_the_repository_it_came_from() -> None:
     assert base_model("Qwen/Qwen4-35B-A3B") == "Qwen/Qwen4-35B-A3B"
     assert base_model("/cache/hf/models--Qwen--Qwen4-35B-A3B/snapshots/abc123/") == "Qwen/Qwen4-35B-A3B"
     assert base_model("./workspace/models/my_model") is None
+
+
+def test_a_single_quantized_file_is_read_with_transformers(tmp_path: Path, monkeypatch) -> None:
+    from latentflow.engine import platos_key_engine
+
+    file = tmp_path / "model.safetensors"
+    save_file({"a.weight": torch.zeros(2, 2)}, str(file), metadata={"base_model": "Org/Model"})
+    seen = []
+    original = platos_key_engine.resolve_feature_backend
+
+    def resolve(source):
+        if source == "Org/Model":
+            seen.append(source)
+            return "transformers"
+        return original(source)
+
+    monkeypatch.setattr(platos_key_engine, "resolve_feature_backend", resolve)
+    assert platos_key_engine.resolve_feature_backend(str(file)) == "transformers" and seen == ["Org/Model"]

@@ -265,6 +265,12 @@ def resolve_feature_backend(source: str) -> str:
     from latentflow.models.qwen_text.encoder import SUPPORTED
 
     folder = Path(source).expanduser()
+    if folder.is_file() and folder.suffix == ".safetensors":  # one quantized file: judged by the model it came from
+        from latentflow.engine.model_tools.single_file import _header
+
+        base = (_header(folder)[0].get("__metadata__") or {}).get("base_model")
+        if base:
+            return resolve_feature_backend(base) if base != source else "transformers"
     try:
         if folder.is_dir():
             config = json.loads((folder / "config.json").read_text())
