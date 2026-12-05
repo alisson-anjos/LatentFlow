@@ -385,6 +385,8 @@ def _quantize_target(target: _Target, settings: CalibrationSettings) -> Calibrat
                                       hessian.matrix)
         change, size = change + moved, size + total
     target.parameter.data.copy_(back.to(target.parameter.dtype))
+    # kept until the files are written: in CPU memory, or a 35B model's packed weights (about 20 GB) fill the GPU
+    stored = Stored({suffix: tensor.cpu() for suffix, tensor in stored.tensors.items()}, stored.description)
     return Calibrated(stored, max(change, 0.0) ** 0.5 / max(size, 1e-30) ** 0.5, tuple(weight.shape))
 
 
