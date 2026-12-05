@@ -184,5 +184,13 @@ class TransformersFeatures:
             for dest, index in zip(kept, indices):
                 if not -len(states) <= index < len(states):
                     raise RuntimeError(f"Layer {index} is outside this model's {len(states)} hidden states.")
-                dest.append(states[index][0].detach().cpu())
+                dest.append(merge_streams(states[index], states[-1].shape[-1])[0].detach().cpu())
         return kept
+
+
+def merge_streams(state: torch.Tensor, width: int) -> torch.Tensor:
+    """Models with hyper-connections (Qwen4) keep k residual streams side by side in their intermediate hidden states
+    (k x the model width) and mix them only after the last layer: the mean of the streams has the last layer's width."""
+    if state.shape[-1] != width and state.shape[-1] % width == 0:
+        return state.unflatten(-1, (state.shape[-1] // width, width)).mean(-2)
+    return state

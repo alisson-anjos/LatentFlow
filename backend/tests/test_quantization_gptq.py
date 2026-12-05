@@ -441,3 +441,12 @@ def test_a_single_quantized_file_is_read_with_transformers(tmp_path: Path, monke
 
     monkeypatch.setattr(platos_key_engine, "resolve_feature_backend", resolve)
     assert platos_key_engine.resolve_feature_backend(str(file)) == "transformers" and seen == ["Org/Model"]
+
+
+def test_hyper_connection_streams_are_averaged_to_the_model_width() -> None:
+    from latentflow.vlm.features import merge_streams
+
+    state = torch.arange(16.0).reshape(1, 2, 8)  # two tokens, 4 streams of width 2
+    merged = merge_streams(state, 2)
+    assert merged.shape == (1, 2, 2) and torch.allclose(merged[0, 0], torch.tensor([3.0, 4.0]))
+    assert merge_streams(torch.ones(1, 2, 2), 2).shape == (1, 2, 2)
