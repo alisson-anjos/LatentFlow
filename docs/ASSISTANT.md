@@ -11,12 +11,13 @@ Open **Studio Settings → Assistant**, or open the orb and use its settings but
 
 | Setting | Meaning |
 | :--- | :--- |
-| Provider | Ollama, LM Studio, OpenAI, Claude, native Qwen3-VL, or optional Transformers inference (including Qwen3.5). Keys and addresses for remote providers are set under **Integrations**, which has a "How to set this up" note with the official page for each |
-| Model | Picked from the provider's own list, or typed |
+| Provider | Ollama, LM Studio, OpenAI, Claude, native Qwen3-VL, or optional Transformers inference (Qwen3.5 & **Qwen4-35B-A3B W4A8**). Keys and addresses for remote providers are set under **Integrations**, which has a "How to set this up" note with the official page for each |
+| Model | Picked from the provider's own list (including `Qwen4-35B-A3B (W4A8)`, which auto-downloads `Alissonerdx/TE-PK-Minimax-H3/text_encoders/qwen4_35b_a3b_w4a8_gptq.safetensors`), or typed / pasted as a Hugging Face URL or local `.safetensors` path |
 | History | One conversation per workflow tab, or one for everything |
 | Context (tokens) | How much the model can read. Older messages are dropped to fit. With Ollama or LM Studio, set the same length where the model is loaded (Ollama `num_ctx` or `OLLAMA_CONTEXT_LENGTH`, LM Studio Context Length) |
 | Longest reply (tokens) | Upper limit of each answer |
 | Think before answering | Local transformers models only: the model reasons first (slower, fewer tool mistakes); the reasoning is not shown |
+| **DynamicVRAM** | Local providers (`Qwen3-VL (PyTorch)` & `Qwen3.5 / Qwen4 (Transformers)`): `auto` keeps as many layers on GPU as fit with 2 GiB headroom and streams the rest; `full` keeps ~0 MB idle VRAM and streams 1 layer at a time; `off` keeps the whole model on GPU. When `auto`/`full` is enabled on native `Qwen3-VL`, the assistant can answer **safely during an active training run** (auto-falling back to CPU if free VRAM drops below 2 GiB or on OOM) |
 | Approvals | Ask before every change (default); change workflows without asking but ask for the rest; approve everything |
 | Let it look at pictures | Dataset images, run samples and workflow drawings are sent to the chosen model |
 | Research tools | Papers, models, code and web pages. Queries leave your machine |

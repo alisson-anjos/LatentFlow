@@ -77,7 +77,7 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 | Z-Image / Z-Image-Turbo LoRA (6B single-stream DiT + Qwen3-4B + FLUX.1 16ch VAE) | Working (template 34), unit-tested ([details](docs/NATIVE_MODELS.md#z-image--z-image-turbo)) |
 | Ideogram 4 LoRA (12B 34L single-stream DiT + 13-layer Qwen3-VL-8B + FLUX.2 32ch VAE) | Working (template 35), unit-tested ([details](docs/NATIVE_MODELS.md#ideogram-4)) |
 | Reinforcement learning (Flow-GRPO) with a vision language model as reward judge, local or OpenAI | Working in short runs (template 02) |
-| In-app assistant (OpenAI, Claude, Ollama, LM Studio, local Qwen3-VL) | New; tested with OpenAI |
+| In-app assistant (OpenAI, Claude, Ollama, LM Studio, local Qwen3-VL / Qwen3.5 / **Qwen4-35B-A3B W4A8** with DynamicVRAM) | Working; tested with OpenAI + local unit tests |
 | Plato's Key calibration between Qwen3 / Qwen3-VL encoders | Experimental |
 | Google Drive datasets | Not implemented |
 
