@@ -1,10 +1,20 @@
 from __future__ import annotations
 
+import ast
+import logging
 import math
 from typing import Any
 
+logger = logging.getLogger("latentflow.lr_schedule")
 
-_SAFE_MATH: dict[str, Any] = {
+
+def _safe_pow(base: float, exp: float) -> float:
+    if not (math.isfinite(base) and math.isfinite(exp)) or abs(exp) > 16:
+        raise ValueError("Exponent must be finite and have magnitude <= 16.")
+    return math.pow(base, exp)
+
+
+_SAFE_FUNCS: dict[str, Any] = {
     "sin": math.sin,
     "cos": math.cos,
     "exp": math.exp,
@@ -13,10 +23,56 @@ _SAFE_MATH: dict[str, Any] = {
     "abs": abs,
     "min": min,
     "max": max,
-    "pow": pow,
+    "pow": _safe_pow,
+}
+
+_SAFE_MATH: dict[str, Any] = {
+    **_SAFE_FUNCS,
     "pi": math.pi,
     "e": math.e,
 }
+
+_LR_VARS = frozenset({"lr", "p", "progress", "step", "max_steps", "min_ratio"})
+_ALLOWED_NAMES = _LR_VARS | frozenset(_SAFE_MATH)
+_ALLOWED_NODES = (
+    ast.Expression, ast.BinOp, ast.UnaryOp, ast.Call, ast.Name, ast.Constant, ast.Load,
+    ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow,
+    ast.USub, ast.UAdd, ast.Not, ast.BoolOp, ast.And, ast.Or,
+    ast.Compare, ast.IfExp, ast.Lt, ast.Gt, ast.LtE, ast.GtE, ast.Eq, ast.NotEq,
+)
+
+
+def _const_number(node: ast.AST) -> float | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return float(node.value)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        inner = _const_number(node.operand)
+        if inner is not None:
+            return -inner if isinstance(node.op, ast.USub) else inner
+    return None
+
+
+def _check_lr_formula(expr: str) -> None:
+    """Validate a custom LR formula AST against a strict arithmetic allowlist."""
+    if len(expr) > 512:
+        raise ValueError("Custom LR formula is too long (max 512 chars).")
+    tree = ast.parse(expr, mode="eval")
+    for node in ast.walk(tree):
+        if not isinstance(node, _ALLOWED_NODES):
+            raise ValueError(f"Disallowed syntax in LR formula: {type(node).__name__}")
+        if isinstance(node, ast.Constant) and not isinstance(node.value, (int, float, bool)):
+            raise ValueError(f"Disallowed constant type in LR formula: {type(node.value).__name__}")
+        if isinstance(node, ast.Name) and node.id not in _ALLOWED_NAMES:
+            raise ValueError(f"Unknown identifier in LR formula: {node.id!r}")
+        if isinstance(node, ast.Call):
+            if not (isinstance(node.func, ast.Name) and node.func.id in _SAFE_FUNCS):
+                raise ValueError("Only whitelisted math functions may be called in LR formula.")
+            if node.keywords:
+                raise ValueError("Keyword arguments are not allowed in LR formula.")
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+            exp_val = _const_number(node.right)
+            if exp_val is None or abs(exp_val) > 16:
+                raise ValueError("Exponent in LR formula must be a constant number with |exp| <= 16.")
 
 
 def compute_scheduled_lr(
@@ -89,11 +145,12 @@ def compute_scheduled_lr(
             }
         )
         try:
-            val = float(eval(expr, {"__builtins__": {}}, env))
+            _check_lr_formula(expr)
+            val = float(eval(compile(ast.parse(expr, mode="eval"), "<lr_formula>", "eval"), {"__builtins__": {}}, env))
             if math.isfinite(val) and val >= 0.0:
                 return val
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Rejected custom_lr_formula %r (%s); falling back to cosine.", expr[:80], exc)
 
     # Default: cosine
     factor = min_ratio + (1.0 - min_ratio) * 0.5 * (1.0 + math.cos(math.pi * prog))

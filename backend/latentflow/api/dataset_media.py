@@ -11,17 +11,31 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 from PIL import Image
 
+from latentflow.core.model_locations import resolve_readable
 from latentflow.engine.media import media_kind, still_image
 
 router = APIRouter(prefix="/api/dataset", tags=["dataset media"])
 _REPO_ROOT = Path(__file__).resolve().parents[3]
+_WORKSPACE_ROOT = (_REPO_ROOT / "workspace").resolve()
+_DATASETS_ROOT = (_REPO_ROOT / "datasets").resolve()
+
+
+def _is_allowed_dataset_path(resolved: Path) -> bool:
+    """Allow files strictly inside workspace/, datasets/, or an enabled read-only model location."""
+    if resolved.is_relative_to(_WORKSPACE_ROOT) or resolved.is_relative_to(_DATASETS_ROOT):
+        return True
+    return resolve_readable(str(resolved)) is not None
 
 
 def _existing(path: str, kinds: tuple[str, ...]) -> Path:
-    p = Path(path).expanduser()
-    if not p.is_absolute():
-        p = _REPO_ROOT / p
-    if not p.is_file() or media_kind(p) not in kinds:
+    raw = Path(path).expanduser()
+    if not raw.is_absolute():
+        raw = _REPO_ROOT / raw
+    try:
+        p = raw.resolve(strict=True)
+    except OSError as exc:
+        raise HTTPException(status_code=404, detail="Dataset file not found") from exc
+    if not _is_allowed_dataset_path(p) or not p.is_file() or media_kind(p) not in kinds:
         raise HTTPException(status_code=404, detail="Dataset file not found")
     return p
 
@@ -61,13 +75,28 @@ def get_dataset_artifact(path: str) -> dict[str, Any]:
         except Exception:
             pass
     caption_file = p if kind == "text" else p.with_suffix(".txt")
-    caption = caption_file.read_text(encoding="utf-8", errors="ignore")[:20000].strip() if caption_file.is_file() else ""
+    caption = ""
+    if caption_file.is_file():
+        try:
+            cap_resolved = caption_file.resolve(strict=True)
+            if _is_allowed_dataset_path(cap_resolved):
+                caption = cap_resolved.read_text(encoding="utf-8", errors="ignore")[:20000].strip()
+        except OSError:
+            pass
 
     source: Path | None = None
     sources = p.parent.parent / "sources"
     if sources.is_dir():
         candidates = (sources / f"{p.stem}{ext}" for ext in (p.suffix, ".png", ".jpg", ".jpeg", ".webp"))
-        source = next((c for c in candidates if c.is_file()), None)
+        for c in candidates:
+            if c.is_file():
+                try:
+                    c_res = c.resolve(strict=True)
+                    if _is_allowed_dataset_path(c_res):
+                        source = c_res
+                        break
+                except OSError:
+                    continue
 
     def url(route: str, file: Path, extra: str = "") -> str:
         return f"/api/dataset/{route}?path={quote(str(file), safe='')}{extra}"
