@@ -6,7 +6,7 @@ LatentFlow ships with a **100% standalone MCP Server** ([`backend/latentflow/mcp
 Any MCP-compatible AI coding agent (**Claude Code**, **Cursor**, **Antigravity**, **Windsurf**, **Codex**, etc.) can:
 
 - Inspect the visual node catalog, ports, `visible_when` parameters, and model tensor contracts
-- Load any of the built-in templates (MiniMax-H3, FLUX.2, Qwen-2.1, MOSS, LTX, Plato's Key)
+- Load any of the built-in templates (MiniMax-H3, FLUX.2, Qwen-2.1, MOSS, LTX-2.5, Z-Image, Ideogram 4, Plato's Key)
 - Validate graphs (tensor contracts, local paths, loss formulas) before launching
 - **Push workflows LIVE to the user's browser canvas** via `latentflow_push_workflow_to_ui` (`POST /api/workspaces/push` → WebSocket `workspace_pushed`) so you literally watch the AI build and edit the graph in real time!
 - Upload reference images for `Validation Sampler` (`latentflow_upload_ref_image`)

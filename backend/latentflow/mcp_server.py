@@ -123,7 +123,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "latentflow_list_templates",
-        "description": "List all built-in validated workflow templates (MiniMax-H3, FLUX.2, Qwen-Image-2.1, MOSS, LTX-2.5, Plato's Key, Dataset Forge).",
+        "description": "List all built-in validated workflow templates (MiniMax-H3, FLUX.2, Qwen-Image-2.1, MOSS, LTX-2.5, Z-Image, Ideogram 4, Plato's Key, Dataset Forge).",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
