@@ -11,6 +11,7 @@ SEARCH_ENGINES = ("none", "searxng", "brave", "tavily", "google")
 SCOPES = ("tab", "global")
 #: which actions run without asking: none, only changes on the canvas, or every one
 APPROVAL = ("ask", "canvas", "all")
+DYNAMIC_VRAM_MODES = ("off", "auto", "full")
 _DEFAULTS: dict[str, Any] = {
     "enabled": True,
     "provider": "local_transformers",
@@ -30,6 +31,8 @@ _DEFAULTS: dict[str, Any] = {
     "reply_tokens": 2048,
     #: local transformers models think before answering (Qwen3.5 and similar): slower, fewer tool mistakes
     "thinking": False,
+    #: DynamicVRAM for native PyTorch local assistant: auto (offload excess layers), full (0 MB idle, training-safe), off
+    "dynamic_vram": "auto",
 }
 
 
@@ -51,7 +54,8 @@ def save(updates: dict[str, Any]) -> dict[str, Any]:
         if key not in _DEFAULTS or (key == "search_key" and not str(value).strip()):
             continue
         data[key] = type(_DEFAULTS[key])(value)
-    for key, allowed in (("provider", PROVIDERS), ("search_engine", SEARCH_ENGINES), ("history_scope", SCOPES), ("approval", APPROVAL)):
+    for key, allowed in (("provider", PROVIDERS), ("search_engine", SEARCH_ENGINES), ("history_scope", SCOPES),
+                         ("approval", APPROVAL), ("dynamic_vram", DYNAMIC_VRAM_MODES)):
         if data[key] not in allowed:
             raise AssistantSettingsError(f"{key} must be one of: {', '.join(allowed)}.")
     if data["context_tokens"] and data["context_tokens"] < 2048:

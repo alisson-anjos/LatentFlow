@@ -64,6 +64,15 @@ class VLMCriticNode(BaseNode):
                 description="int8 needs about half the GPU memory, for example when a judge shares the card with the model being trained.",
             ),
             ParamSpec(
+                name="dynamic_vram",
+                label="DynamicVRAM Offload",
+                kind="select",
+                default="auto",
+                options=["auto", "full", "off"],
+                visible_when={"provider": ["local_native"]},
+                description="auto keeps as many layers on GPU as fit with 2 GB headroom and streams the rest; full streams every layer 1-by-1 (~0 MB idle VRAM, ideal for Flow-GRPO or large VLMs); off keeps the whole model on GPU.",
+            ),
+            ParamSpec(
                 name="endpoint_url",
                 label="API / Local Endpoint URL",
                 kind="string",

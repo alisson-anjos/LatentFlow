@@ -75,6 +75,21 @@ export function SettingsForm({ settings, save }: { settings: AssistantSettings; 
         {settings.approval === 'all' && <span className="block text-amber-200">{t('assistant.approval_all_warning')}</span>}
       </label>
       {settings.provider === 'local_transformers' && check('thinking', t('assistant.thinking'), t('assistant.thinking_help'))}
+      {settings.provider === 'local' && (
+        <label className="block space-y-1">
+          <span className="text-slate-400">{t('assistant.dynamic_vram')}</span>
+          <select
+            value={settings.dynamic_vram ?? 'auto'}
+            onChange={(e) => put({ dynamic_vram: e.target.value as AssistantSettings['dynamic_vram'] })}
+            className={FIELD}
+          >
+            <option value="auto">{t('assistant.dynamic_vram_auto')}</option>
+            <option value="full">{t('assistant.dynamic_vram_full')}</option>
+            <option value="off">{t('assistant.dynamic_vram_off')}</option>
+          </select>
+          <span className="block text-slate-500">{t('assistant.dynamic_vram_help')}</span>
+        </label>
+      )}
       {check('vision', t('assistant.vision'), t('assistant.vision_help'))}
       <McpServersPanel onHfMcpChange={(enabled) => put({ hf_mcp: enabled })} />
       {check('research', t('assistant.research'), t('assistant.research_help'))}

@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **DynamicVRAM for local Assistant & VLM nodes (`auto` / `full` / `off`)**: `NativeSession` (`Qwen3-VL`) now supports automatic partial/full layer streaming via `BlockSwapper` + `stream_module()` (~0 MB idle VRAM in `full` mode), allowing larger local models and safe replies **during an active training run** with automatic CPU fallback when GPU headroom drops below 2 GiB or on OOM. Exposed in Assistant Settings (`Qwen3-VL (PyTorch)`) and the `VLM / LLM Critic` node.
+
 ## [1.0.28] - 2026-12-06
 
 - **Ideogram 4 (12B)** native pure-PyTorch support (zero `diffusers`): 34-layer single-stream DiT with 3D MRoPE + AdaLN, 13-layer Qwen3-VL-8B conditioning, FLUX.2 32ch KL VAE + 128ch latent normalization, FP8 weight-scale folding, `model_file_map.py` slots, and starter LoRA template (`templates/35_ideogram4_lora.json`).

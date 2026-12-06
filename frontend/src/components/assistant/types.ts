@@ -16,6 +16,7 @@ export interface ModelList { models: string[]; default: string; error: string | 
 export interface AssistantSettings {
   context_tokens?: number;
   thinking?: boolean;
+  dynamic_vram?: 'off' | 'auto' | 'full';
   reply_tokens?: number;
   enabled: boolean;
   provider: 'ollama' | 'lmstudio' | 'openai' | 'anthropic' | 'local' | 'local_transformers';

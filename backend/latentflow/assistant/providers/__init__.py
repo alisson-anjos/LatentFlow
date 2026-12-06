@@ -25,9 +25,10 @@ def _make(settings: dict[str, Any]) -> Provider:
     name = settings["provider"]
     model = str(settings.get("model", "")).strip()
     if name == "local":
-        return LocalProvider(model)
+        return LocalProvider(model, dynamic_vram=str(settings.get("dynamic_vram", "auto") or "auto"))
     if name == "local_transformers":
-        return LocalProvider(model or "Qwen/Qwen3.5-9B", backend="transformers")
+        return LocalProvider(model or "Qwen/Qwen3.5-9B", backend="transformers",
+                             dynamic_vram=str(settings.get("dynamic_vram", "auto") or "auto"))
     config = load_raw_config()[name]
     model = model or str(config.get("default_model", ""))
     key = str(config.get("api_key", "")).strip()
