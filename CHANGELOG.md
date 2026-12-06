@@ -7,9 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.28] - 2026-12-06
+
 - **Ideogram 4 (12B)** native pure-PyTorch support (zero `diffusers`): 34-layer single-stream DiT with 3D MRoPE + AdaLN, 13-layer Qwen3-VL-8B conditioning, FLUX.2 32ch KL VAE + 128ch latent normalization, FP8 weight-scale folding, `model_file_map.py` slots, and starter LoRA template (`templates/35_ideogram4_lora.json`).
 - **DynamicVRAM async block-swap prefetch & layer streaming** (`training/memory/block_swap.py`): `BlockSwapper` overlaps H2D PCIe prefetch of block `i+1` on a secondary CUDA stream with GPU compute of block `i`, and exports `stream_module()` for low-VRAM single-module GPU streaming.
 - **Z-Image / Z-Image-Turbo (6B)** native pure-PyTorch support (zero `diffusers`): 30-block single-stream DiT + 2 noise/context refiners, 3D RoPE, FLUX.1 16ch KL VAE, Qwen3-4B text encoder (layer `-2`), ComfyUI single-file & HF checkpoint loader, `model_file_map.py` slots, and starter LoRA template (`templates/34_z_image_turbo_lora.json`).
+- **Shared VAE/TE availability**: `availability.py` and standalone encoder execution now recognize shared presets (such as `FLUX.1 16ch VAE` used by Z-Image) as runnable whenever any compatible model family is implemented.
+- **Docs & Roadmap**: updated `README.md`, `docs/NATIVE_MODELS.md`, `docs/MCP_SERVER.md`, `mcp_server.py`, and `ROADMAP.md` (including multi-model cascade training on a shared dataset).
 
 ## [1.0.27] - 2026-12-06
 
