@@ -114,7 +114,7 @@ class LocalProvider(Provider):
             if self.backend == "transformers":
                 from latentflow.vlm.sessions import TransformersSession
 
-                self.model = TransformersSession({"model_name": self.source})
+                self.model = TransformersSession({"model_name": self.source, "dynamic_vram": desired_vram})
             else:
                 precision = "int8" if torch.cuda.is_available() else "bf16"
                 self.model = NativeSession({

@@ -24,7 +24,7 @@ async def list_models(provider: str) -> dict[str, Any]:
     if provider == "local":
         return {"models": LOCAL, "default": LOCAL[0], "error": None}
     if provider == "local_transformers":
-        models = [f"Qwen/Qwen3.5-{size}" for size in ("9B", "4B", "2B", "0.8B")]
+        models = ["Qwen/Qwen3.5-9B", "Qwen4-35B-A3B (W4A8)", "Qwen/Qwen3.5-4B", "Qwen/Qwen3.5-2B", "Qwen/Qwen3.5-0.8B"]
         return {"models": models, "default": models[0], "error": None}
     config = load_raw_config().get(provider)
     if config is None:

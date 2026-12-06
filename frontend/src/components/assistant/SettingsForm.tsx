@@ -9,7 +9,7 @@ import { OPEN_INTEGRATIONS } from '../../lib/errorActions';
 type Save = (updates: Partial<AssistantSettings> & { search_key?: string }) => Promise<unknown>;
 
 const PROVIDERS: Array<[AssistantSettings['provider'], string]> = [
-  ['ollama', 'Ollama'], ['lmstudio', 'LM Studio'], ['openai', 'OpenAI'], ['anthropic', 'Claude (Anthropic)'], ['local_transformers', 'Qwen3.5 (Transformers)'], ['local', 'Qwen3-VL (PyTorch)'],
+  ['ollama', 'Ollama'], ['lmstudio', 'LM Studio'], ['openai', 'OpenAI'], ['anthropic', 'Claude (Anthropic)'], ['local_transformers', 'Qwen3.5 / Qwen4 (Transformers)'], ['local', 'Qwen3-VL (PyTorch)'],
 ];
 const ENGINES: AssistantSettings['search_engine'][] = ['none', 'searxng', 'brave', 'tavily', 'google'];
 const FIELD = 'w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-slate-200 outline-none focus:border-indigo-400';
@@ -75,7 +75,7 @@ export function SettingsForm({ settings, save }: { settings: AssistantSettings; 
         {settings.approval === 'all' && <span className="block text-amber-200">{t('assistant.approval_all_warning')}</span>}
       </label>
       {settings.provider === 'local_transformers' && check('thinking', t('assistant.thinking'), t('assistant.thinking_help'))}
-      {settings.provider === 'local' && (
+      {['local', 'local_transformers'].includes(settings.provider) && (
         <label className="block space-y-1">
           <span className="text-slate-400">{t('assistant.dynamic_vram')}</span>
           <select

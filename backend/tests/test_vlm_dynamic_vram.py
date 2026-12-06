@@ -94,3 +94,53 @@ def test_local_provider_training_safe_dynamic_vram(monkeypatch) -> None:
     reply = asyncio.run(p_auto.reply("sys", [{"role": "user", "content": "status?"}], []))
     assert called["training_active"] is True
     assert "healthy" in reply.text
+
+
+def test_qwen4_w4a8_assistant_preset_and_resolver(tmp_path, monkeypatch) -> None:
+    from latentflow.assistant.providers import catalogue
+    from latentflow.vlm import transformers_backend
+
+    listed = asyncio.run(catalogue.list_models("local_transformers"))
+    assert "Qwen4-35B-A3B (W4A8)" in listed["models"]
+    assert "Qwen4-35B-A3B (W4A8)" in transformers_backend.SINGLE_FILE_PRESETS
+
+    fake_ckpt = tmp_path / "qwen4_35b_a3b_w4a8_gptq.safetensors"
+    fake_ckpt.write_bytes(b"stub")
+    fake_folder = tmp_path / ".qwen4_35b_a3b_w4a8_gptq.hf"
+    fake_folder.mkdir()
+
+    seen: dict[str, object] = {}
+
+    def fake_download(repo_id: str, filename: str) -> str:
+        seen["repo_id"] = repo_id
+        seen["filename"] = filename
+        return str(fake_ckpt)
+
+    def fake_single_file_folder(path, repo_id=None):
+        seen["base_repo"] = repo_id
+        return fake_folder
+
+    import huggingface_hub
+    from latentflow.engine.model_tools import quantized_weights
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_download)
+    monkeypatch.setattr(quantized_weights, "single_file_folder", fake_single_file_folder)
+
+    resolved, is_quant = transformers_backend.resolve_transformers_source("Qwen4-35B-A3B (W4A8)")
+    assert is_quant is True
+    assert resolved == str(fake_folder)
+    assert seen == {
+        "repo_id": "Alissonerdx/TE-PK-Minimax-H3",
+        "filename": "text_encoders/qwen4_35b_a3b_w4a8_gptq.safetensors",
+        "base_repo": "Qwen/Qwen4-35B-A3B",
+    }
+
+    # Direct Hugging Face URL also resolves cleanly
+    seen.clear()
+    url = "https://huggingface.co/Alissonerdx/TE-PK-Minimax-H3/blob/main/text_encoders/qwen4_35b_a3b_w4a8_gptq.safetensors"
+    resolved2, is_quant2 = transformers_backend.resolve_transformers_source(url)
+    assert is_quant2 is True
+    assert resolved2 == str(fake_folder)
+    assert seen["repo_id"] == "Alissonerdx/TE-PK-Minimax-H3"
+    assert seen["filename"] == "text_encoders/qwen4_35b_a3b_w4a8_gptq.safetensors"
+

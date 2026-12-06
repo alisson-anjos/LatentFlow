@@ -270,7 +270,10 @@ class TransformersSession(NativeSession):
         if params.get("model_precision", "bf16") != "bf16":
             raise RuntimeError("The transformers backend currently supports bf16 weights; choose bf16 or native int8.")
         self.frames = max(1, int(params.get("video_frames_to_sample", 4) or 4))
-        self.model = TransformersModel(_model_source(params, "Qwen/Qwen3.5-0.8B"))
+        self.model = TransformersModel(
+            _model_source(params, "Qwen/Qwen3.5-9B"),
+            dynamic_vram=str(params.get("dynamic_vram", "auto") or "auto"),
+        )
 
     def close(self) -> None:
         if self.model is not None:
