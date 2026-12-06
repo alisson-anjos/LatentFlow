@@ -5,6 +5,9 @@ and restart LatentFlow to see this custom node appear in Modular Blocks!
 """
 from __future__ import annotations
 
+from fastapi import APIRouter
+
+from latentflow.core.custom_modules import register_module_router
 from latentflow.core.registry import BaseNode, register_node
 from latentflow.core.types import NodeSpec, ParamSpec, PortSpec, PortType
 
@@ -44,3 +47,16 @@ class ExampleColorBalanceNode(BaseNode):
             ),
         ],
     )
+
+
+# Optional HTTP routes. They must live under /api/custom-modules/<folder>/ ("_" and "-" are
+# interchangeable), so this works once the folder is renamed to `example_module`.
+router = APIRouter(prefix="/api/custom-modules/example-module")
+
+
+@router.get("/ping")
+def ping() -> dict:
+    return {"ok": True}
+
+
+register_module_router(router)

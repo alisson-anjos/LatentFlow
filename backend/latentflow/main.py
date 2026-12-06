@@ -23,7 +23,7 @@ from latentflow.ai_loop.integrations import get_public_config, save_config, test
 from latentflow.api import assistant, dataset_media, model_files, model_locations, node_history, workspace_archives, workspace_downloads
 from latentflow.core import GraphCompiler, GraphPayload, NodeRegistry
 from latentflow.core.arch_specs import get_all_architecture_specs
-from latentflow.core.auth import cors_origins, get_auth_password, is_auth_enabled, is_origin_allowed, issue_ws_ticket, verify_ws_ticket, verify_credentials, verify_request_auth
+from latentflow.core.auth import PUBLIC_API_PATHS, cors_origins, get_auth_password, is_auth_enabled, is_origin_allowed, issue_ws_ticket, verify_ws_ticket, verify_credentials, verify_request_auth
 from latentflow.core.database import (
     db_clear_finished_runs,
     db_delete_run,
@@ -82,9 +82,6 @@ if is_auth_enabled():
 
 init_db()
 recover_interrupted_runs()
-
-
-PUBLIC_API_PATHS = {"/api/health", "/api/auth/status", "/api/auth/login"}
 
 
 @app.middleware("http")
@@ -190,33 +187,15 @@ def list_architectures() -> dict:
 
 
 from latentflow.core.custom_modules import (
+    create_custom_modules_router,
     discover_and_load_custom_modules,
-    get_custom_module_asset,
-    get_custom_module_locales,
     get_custom_module_templates,
-    get_loaded_custom_modules,
+    mount_custom_module_routers,
 )
 
 # Auto-load community custom_modules/ (and workspace/custom_modules/) at startup
 discover_and_load_custom_modules()
-
-
-@app.get("/api/custom-modules")
-def list_custom_modules() -> dict:
-    return {"modules": get_loaded_custom_modules()}
-
-
-@app.get("/api/custom-modules/locales")
-def list_custom_module_locales() -> dict:
-    return get_custom_module_locales()
-
-
-@app.get("/api/custom-modules/asset/{node_type}")
-def get_custom_module_node_asset(node_type: str):
-    asset = get_custom_module_asset(node_type)
-    if not asset or not asset.exists():
-        raise HTTPException(status_code=404, detail="Custom node asset not found.")
-    return FileResponse(str(asset))
+app.include_router(create_custom_modules_router())
 
 
 @app.get("/api/templates")
@@ -1599,6 +1578,9 @@ async def telemetry_socket(ws: WebSocket) -> None:
     finally:
         trainer.remove_listener(send_event)
 
+
+# Module routers go after every core route, so core routes always win.
+mount_custom_module_routers(app)
 
 # Serve built React frontend in single-port Docker / Cloud Pod mode
 if FRONTEND_DIST.exists():
