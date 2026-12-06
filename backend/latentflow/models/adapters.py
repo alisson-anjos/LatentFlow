@@ -292,3 +292,83 @@ class MossImageAdapter(BaseModelAdapter):
         if custom_targets and custom_targets.strip():
             return [t.strip() for t in custom_targets.split(",") if t.strip()]
         return list(self.descriptor.capabilities.default_lora_targets)
+
+
+@register_model
+class ZImageTurboAdapter(BaseModelAdapter):
+    """Z-Image Turbo (6B 30L Single-Stream DiT + Qwen3-4B + FLUX.1 16ch KL VAE)."""
+
+    descriptor = ModelDescriptor(
+        id="z_image_turbo",
+        display_name="Z-Image-Turbo",
+        family="Z-Image",
+        default_repo_id="Tongyi-MAI/Z-Image-Turbo",
+        recommended_vram_gb=12,
+        description="6B 30-layer single-stream DiT (distilled 8-step) with Qwen3-4B text encoder and FLUX.1 16ch KL VAE.",
+        capabilities=ModelCapabilities(
+            modality="image",
+            uses_external_text_encoder=True,
+            uses_external_vae=True,
+            supports_edit_training=False,
+            supports_guide_conditioning=False,
+            supports_lora=True,
+            supports_fp8=True,
+            supports_block_swap=True,
+            default_objective="flow_matching",
+            default_lora_targets=["attention.to_q", "attention.to_k", "attention.to_v", "attention.to_out.0"],
+            export_formats=["comfyui", "diffusers"],
+        ),
+    )
+
+    def build_training_config(self, node_params: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "adapter": self.descriptor.id,
+            "repo_id": node_params.get("model_id", self.descriptor.default_repo_id),
+            "quantization": node_params.get("quantization", "bf16"),
+            "flow_shift": 3.0,
+        }
+
+    def get_lora_target_modules(self, custom_targets: str | None = None) -> list[str]:
+        if custom_targets and custom_targets.strip():
+            return [t.strip() for t in custom_targets.split(",") if t.strip()]
+        return list(self.descriptor.capabilities.default_lora_targets)
+
+
+@register_model
+class ZImageAdapter(BaseModelAdapter):
+    """Z-Image Base (6B 30L Single-Stream DiT + Qwen3-4B + FLUX.1 16ch KL VAE)."""
+
+    descriptor = ModelDescriptor(
+        id="z_image",
+        display_name="Z-Image",
+        family="Z-Image",
+        default_repo_id="Tongyi-MAI/Z-Image",
+        recommended_vram_gb=12,
+        description="6B 30-layer base single-stream DiT with Qwen3-4B text encoder and FLUX.1 16ch KL VAE.",
+        capabilities=ModelCapabilities(
+            modality="image",
+            uses_external_text_encoder=True,
+            uses_external_vae=True,
+            supports_edit_training=False,
+            supports_guide_conditioning=False,
+            supports_lora=True,
+            supports_fp8=True,
+            supports_block_swap=True,
+            default_objective="flow_matching",
+            default_lora_targets=["attention.to_q", "attention.to_k", "attention.to_v", "attention.to_out.0"],
+            export_formats=["comfyui", "diffusers"],
+        ),
+    )
+
+    def build_training_config(self, node_params: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "adapter": self.descriptor.id,
+            "repo_id": node_params.get("model_id", self.descriptor.default_repo_id),
+            "quantization": node_params.get("quantization", "bf16"),
+            "flow_shift": 3.0,
+        }
+
+    def get_lora_target_modules(self, custom_targets: str | None = None) -> list[str]:
+        if custom_targets and custom_targets.strip():
+            return [t.strip() for t in custom_targets.split(",") if t.strip()]
+        return list(self.descriptor.capabilities.default_lora_targets)

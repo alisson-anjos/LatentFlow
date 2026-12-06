@@ -52,6 +52,8 @@ HELP = {
                 "Qwen-Image-2.1": "Qwen-Image 2.1: strong text rendering, RGBA and reference edits.",
                 "MOSS-Image": "MOSS-Image: Qwen3.5 text encoder, good typography.",
                 "LTX-2.5": "LTX-2.5 text to video with audio. Gated.",
+                "Z-Image-Turbo": "Z-Image Turbo (6B): fast 8-step single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
+                "Z-Image": "Z-Image Base (6B): un-distilled single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
             },
             "model_source": {"huggingface_auto": "Downloads the official files (or uses ComfyUI files mapped in local_files.json).",
                              "local_safetensors_or_folder": "A file or folder you point to."},

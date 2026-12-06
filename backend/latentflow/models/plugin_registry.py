@@ -238,3 +238,41 @@ register_model_plugin(
         training_ready=True,
     )
 )
+
+register_model_plugin(
+    ModelPluginSpec(
+        arch_key="Z-Image-Turbo",
+        family="Z-Image",
+        modality="image",
+        latent_channels=16,
+        text_dim=2560,
+        num_blocks=30,
+        params_label="6B Single-Stream DiT (Turbo)",
+        default_vae_key="FLUX.1 16ch VAE (16ch 8x KL)",
+        default_text_encoder_key="Qwen3-4B (Layer -2 · 2560d · Z-Image)",
+        default_hf_repo="Tongyi-MAI/Z-Image-Turbo",
+        aliases=["Z-Image-Turbo (6B)", "zimage_turbo", "z_image_turbo"],
+        lora_target_modules=["attention.to_q", "attention.to_k", "attention.to_v", "attention.to_out.0", "feed_forward.w1", "feed_forward.w2", "feed_forward.w3"],
+        trainer_hook=make_hook("Z-Image"),
+        training_ready=True,
+    )
+)
+
+register_model_plugin(
+    ModelPluginSpec(
+        arch_key="Z-Image",
+        family="Z-Image",
+        modality="image",
+        latent_channels=16,
+        text_dim=2560,
+        num_blocks=30,
+        params_label="6B Single-Stream DiT (Base)",
+        default_vae_key="FLUX.1 16ch VAE (16ch 8x KL)",
+        default_text_encoder_key="Qwen3-4B (Layer -2 · 2560d · Z-Image)",
+        default_hf_repo="Tongyi-MAI/Z-Image",
+        aliases=["Z-Image (6B)", "zimage", "z_image"],
+        lora_target_modules=["attention.to_q", "attention.to_k", "attention.to_v", "attention.to_out.0", "feed_forward.w1", "feed_forward.w2", "feed_forward.w3"],
+        trainer_hook=make_hook("Z-Image"),
+        training_ready=True,
+    )
+)

@@ -24,6 +24,8 @@ The calibration solver remains native PyTorch, and remote model code is disabled
 | `models/vision/` | DINOv3, DINOv2, SigLIP and LPIPS feature extractors |
 | `models/face/` | Face detection, MediaPipe face mesh and blendshapes |
 | `models/qwen_image21/` | Qwen-Image 2.1 transformer, RGBA autoencoder, prompt encoding, sampler |
+| `models/z_image/` | Z-Image / Z-Image-Turbo 6B single-stream DiT, 16ch FLUX.1 KL VAE, shifted Euler sampler, HF + ComfyUI key converter |
+| `training/backends/z_image.py` | Z-Image / Z-Image-Turbo backend (uses `models/qwen_text/` Qwen3-4B layer -2) |
 | `models/qwen3_vl/` | Qwen3-VL vision tower, decoder, tokenizer and generation |
 | `training/aux_losses/` | Perceptual, frequency and face losses and the Loss Mixer |
 | `training/memory/` | Weight quantization and block swapping |

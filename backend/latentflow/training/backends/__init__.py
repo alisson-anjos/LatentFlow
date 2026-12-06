@@ -13,6 +13,7 @@ FAMILIES: dict[str, tuple[str, str]] = {
     "MiniMax-H3": ("latentflow.training.backends.minimax_h3_image", "MiniMaxH3ImageBackend"),
     "LTX-2.5": ("latentflow.training.backends.ltx2", "Ltx2Backend"),
     "MOSS-Image": ("latentflow.training.backends.moss_image", "MossImageBackend"),
+    "Z-Image": ("latentflow.training.backends.z_image", "ZImageBackend"),
 }
 
 
