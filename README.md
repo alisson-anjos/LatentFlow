@@ -15,11 +15,11 @@
 <p align="center"><strong>PyTorch first: our own pure-PyTorch training engine across all diffusion architectures — no diffusers or peft wrappers.</strong></p>
 
 <p align="center">
-  Train LoRAs and DoRAs for <strong>FLUX.2 Klein (4B / 9B)</strong>, <strong>Qwen-Image-2.1</strong>, <strong>MOSS-Image</strong>, <strong>MiniMax-H3 (Image &amp; Video)</strong>, and <strong>LTX-2.5</strong> visually across 1 or multiple GPUs. See <a href="#status">Status</a> and <a href="#multi-gpu-training-native-pure-pytorch">Multi-GPU</a> for what is verified.
+  Train LoRAs and DoRAs for <strong>FLUX.2 Klein (4B / 9B)</strong>, <strong>Qwen-Image-2.1</strong>, <strong>MOSS-Image</strong>, <strong>MiniMax-H3 (Image &amp; Video)</strong>, <strong>LTX-2.5</strong>, <strong>Z-Image / Z-Image-Turbo</strong>, and <strong>Ideogram 4</strong> visually across 1 or multiple GPUs. See <a href="#status">Status</a> and <a href="#multi-gpu-training-native-pure-pytorch">Multi-GPU</a> for what is verified.
 </p>
 
 <p align="center">
-  Single-port (<code>:8000</code>) FastAPI + ReactFlow + SQLite application · <strong>32 built-in workflow templates</strong>.
+  Single-port (<code>:8000</code>) FastAPI + ReactFlow + SQLite application · <strong>35 built-in workflow templates</strong>.
 </p>
 
 ---
@@ -59,14 +59,14 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 
 | Area | State |
 | :--- | :--- |
-| Graph editor, 32 templates, saved workflows (`.json` export), Engine Console auto-scroll, 5 full UI languages (`EN/PT/ES/ZH/RU`) | Working |
+| Graph editor, 35 templates, saved workflows (`.json` export), Engine Console auto-scroll, 5 full UI languages (`EN/PT/ES/ZH/RU`) | Working |
 | Datasets: local folder, zip, Hugging Face, drag and drop; single image / video / text nodes + Workspace File Manager | Working |
 | 94 nodes, including image operations, dataset and caption operations, video trim ([reference](docs/NODES.md)) | Working |
 | Multi-GPU training (`pytorch_block_parallel` & `pytorch_data_parallel`) across all 6 pure-PyTorch models | Verified on 2× NVIDIA A40 ([Multi-GPU guide](docs/MULTI_GPU.md)) |
 | LoRA / DoRA, block-targeted `target_blocks`, and reference-image edit training: FLUX.2 Klein base 4B and 9B | Working, [verified](docs/NATIVE_MODELS.md) |
 | Qwen-Image 2.1 LoRA (T2I Character/Style & Multi-Ref RGBA Edit) | Working, [verified](docs/NATIVE_MODELS.md) |
 | Perceptual (DINOv3 / DINOv2 / SigLIP / LPIPS / FFT), face mesh and Loss Mixer in training | Working |
-| Weight quantization (`fp8`, `int8`, `nf4`), CPU block swapping, and **Auto / Partial Gradient Checkpointing** | Working (`+25%` MOSS / `+27%` FLUX.2 speedups measured on A40) |
+| Weight quantization (`fp8`, `int8`, `nf4`), **DynamicVRAM** async CUDA-stream block swapping & `stream_module()`, and **Auto / Partial Gradient Checkpointing** | Working (`+25%` MOSS / `+27%` FLUX.2 speedups measured on A40) |
 | Pure-PyTorch **CAME**, **Automagic (v1–v4)**, **Muon**, **Prodigy**, **SOAP**, **Lion**, per-node history & `node_metrics.jsonl` | Working |
 | Universal frozen **Assistant / Context LoRA** hooks & **`clean_end_likeness`** timestep curriculum | Working across all 6 native backends |
 | Built-in Qwen3-VL captioner and quality curator (or your own Ollama / LM Studio / vLLM / API) | Working |
@@ -74,6 +74,8 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 | MiniMax-H3-Image LoRA, text to image and multi reference edit (optional `ostris` V1 or `Fizgig` adapters) | Working, [verified](docs/NATIVE_MODELS.md) |
 | MiniMax-H3 Video LoRA: FL2VA, Ref2VA with N references and guide latents (optional V3 training adapters) | Working, [verified](docs/NATIVE_MODELS.md); video sampling not yet verified |
 | LTX-2.5 LoRA, text to video with audio | Working, [verified](docs/NATIVE_MODELS.md); video samples not implemented |
+| Z-Image / Z-Image-Turbo LoRA (6B single-stream DiT + Qwen3-4B + FLUX.1 16ch VAE) | Working (template 34), unit-tested ([details](docs/NATIVE_MODELS.md#z-image--z-image-turbo)) |
+| Ideogram 4 LoRA (12B 34L single-stream DiT + 13-layer Qwen3-VL-8B + FLUX.2 32ch VAE) | Working (template 35), unit-tested ([details](docs/NATIVE_MODELS.md#ideogram-4)) |
 | Reinforcement learning (Flow-GRPO) with a vision language model as reward judge, local or OpenAI | Working in short runs (template 02) |
 | In-app assistant (OpenAI, Claude, Ollama, LM Studio, local Qwen3-VL) | New; tested with OpenAI |
 | Plato's Key calibration between Qwen3 / Qwen3-VL encoders | Experimental |
@@ -85,14 +87,14 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 
 ## Highlights
 
-- **Visual pipeline editor:** typed ports, tensor-contract validation, drop-a-wire-on-a-node auto connect, **32 curated templates** (including MOSS-Image Character & Style CAME, FLUX.2 Klein 9B Block-Targeted Identity & Style, MiniMax-H3 Likeness, and Qwen-Image-2.1 Character & Style).
+- **Visual pipeline editor:** typed ports, tensor-contract validation, drop-a-wire-on-a-node auto connect, compatible-model auto-sync confirmation when changing the Generative Backbone, **35 curated templates** (including MOSS-Image Character & Style CAME, FLUX.2 Klein 9B Block-Targeted Identity & Style, MiniMax-H3 Likeness, Qwen-Image-2.1 Character & Style, Z-Image Turbo, and Ideogram 4).
 - **Pure-PyTorch speed & quality controls:** **Auto / Partial Gradient Checkpointing** (`full`, `partial_50`, `partial_25`, `auto` — measured `+25%` step speedup on MOSS-Image & `+27%` on FLUX.2 Klein 4B on A40), genuine **`PureCAMEOptimizer`**, surgical **block-targeted LoRAs** (`target_blocks`, e.g. `single_blocks:1-16` or `double_blocks:0-7,single_blocks:0-1`), universal frozen **Assistant / Context LoRAs**, **`clean_end_likeness`** timestep curriculum, and prioritized PyTorch SDPA **Flash / Efficient** attention kernels.
 - **Native multi-GPU training:** block-parallel model distribution (`pytorch_block_parallel`) across all 6 native architectures and native data parallel (`pytorch_data_parallel`); see [docs/MULTI_GPU.md](docs/MULTI_GPU.md).
 - **Dataset tools:** folder and single-file loaders, augmentation preview, export to `.txt` / `metadata.jsonl`, VLM auto-captioning.
 - **Drag and drop from your computer:** drop a file, several files, a folder or a `.zip` onto the canvas; it is uploaded and added as the matching data source node.
 - **Workspace file manager:** browse, edit captions, chunked uploads with auto-unzip; inspect the tensors and metadata of `.safetensors`, GGUF, ONNX, PyTorch and NumPy files; see and delete downloaded models.
 - **Model tools:** quantize or convert a model (integer W8A8 to W3A8, W4A4, W4A16, int8 ConvRot, nvfp4, fp8, bf16, fp16; round to nearest or GPTQ), for ComfyUI or Hugging Face compressed-tensors, extract a LoRA from two models, merge a LoRA into its base, lower a LoRA's rank.
-- **Low memory training:** FLUX.2 Klein 4B templates for 12, 8 and 6 GB cards.
+- **Low memory training & DynamicVRAM:** FLUX.2 Klein 4B templates for 12, 8 and 6 GB cards, plus **DynamicVRAM** (`training/memory/block_swap.py`) with async CUDA-stream block-swap prefetching (overlapping H2D transfer of block `i+1` with GPU compute of block `i`) and `stream_module()` single-layer GPU streaming for large text/vision encoders.
 - **Training data panel:** pick the task (T2I, edit, T2V, FL2V, R2V, V2V, A2V), the target and reference folders and the captions in the Dataset Loader; mixed image and video datasets are detected ([guide](docs/DATASETS.md)).
 - **LyCORIS adapters:** LoHa, LoKr, GLoRA, OFT and full difference besides LoRA and DoRA, saved in layouts ComfyUI loads.
 - **In-app assistant:** a draggable chat that builds and explains workflows, finds your data, reads errors and can research papers; you approve what it changes ([guide](docs/ASSISTANT.md)).
@@ -104,7 +106,7 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 
 ## Model Support
 
-Trainable today: **FLUX.2 Klein 4B / 9B**, **Qwen-Image 2.1**, **MiniMax-H3** (image and video), **MOSS-Image** and **LTX-2.5**.
+Trainable today: **FLUX.2 Klein 4B / 9B**, **Qwen-Image 2.1**, **MiniMax-H3** (image and video), **MOSS-Image**, **LTX-2.5**, **Z-Image / Z-Image-Turbo**, and **Ideogram 4**.
 Not implemented yet: video decoding for LTX-2.5 samples, slider LoRAs.
 Gated repositories (FLUX.2 9B, DINOv3, LTX-2.5) need a Hugging Face token with the license accepted: save it under
 **Settings > Integrations**, set `HF_TOKEN`, or run `huggingface-cli login`.

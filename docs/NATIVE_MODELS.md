@@ -166,6 +166,40 @@ and the effect of a trained LoRA. Reference pictures and videos are encoded at a
 Not verified: the exact tokenisation and padding of the released prompt pipeline, and the effect of a trained LoRA.
 The video and audio decoders are not implemented, so validation samples are refused.
 
+## Z-Image / Z-Image-Turbo
+
+Pure-PyTorch implementation in `models/z_image/` and `training/backends/z_image.py` (template `34_z_image_turbo_lora.json`):
+- **Backbone:** 6B single-stream DiT (`30` main blocks + `2` noise refiners + `2` context refiners, `3840d`, `30` heads, 3D RoPE, SwiGLU FFN, QK-norm).
+- **VAE:** 16-channel KL autoencoder (`models/z_image/autoencoder.py`, FLUX.1 16ch layout).
+- **Text Encoder:** Qwen3-4B (extracting penultimate hidden state layer `-2`, `2560d`) via `models/qwen_text/`.
+- **Checkpoints & LoRA:** Supports Hugging Face sharded weights and ComfyUI single-file `.safetensors` key mapping (`models/z_image/weights.py`); shifted flow-matching Euler sampler (`shift=3.0` for Turbo).
+
+| Check | How | Result |
+| :--- | :--- | :--- |
+| Architecture forward, 3D RoPE, 16ch KL VAE, ComfyUI key conversion, LoRA backward + sampling | `tests/test_z_image_native.py` (zero `diffusers`) | Pass |
+
+Not verified yet: full-scale 6B LoRA quality run on real weights in ComfyUI.
+
+## Ideogram 4
+
+Pure-PyTorch implementation in `models/ideogram4/` and `training/backends/ideogram4.py` (template `35_ideogram4_lora.json`):
+- **Backbone:** 12B 34-layer single-stream DiT (`4096d`, `32` heads, 3D M-RoPE, GQA `qkv`/`o`, SwiGLU `w1`/`w2`/`w3`, AdaLN-Zero + gated residuals).
+- **VAE & Latent Norm:** FLUX.2 32-channel KL VAE + 128-channel patchified latent normalization (`models/ideogram4/latent_norm.py`).
+- **Text Encoder:** 13-layer Qwen3-VL-8B concatenation (`layers 0, 3, 6, ..., 35 -> 53248d`) via `models/qwen_text/`.
+- **Checkpoints & LoRA:** Single-file and sharded `.safetensors` loader with FP8 weight-scale folding (`models/ideogram4/weights.py`); logit-normal rectified-flow sampler.
+
+| Check | How | Result |
+| :--- | :--- | :--- |
+| Dual-modality forward, 3D M-RoPE, 128ch latent norm, FP8 scale folding, LoRA targets (`qkv`, `o`, `w1`, `w2`, `w3`) + backward | `tests/test_ideogram4_and_dynamic_vram.py` (zero `diffusers`) | Pass |
+
+Not verified yet: full-scale 12B LoRA quality run on real weights.
+
+## DynamicVRAM (`training/memory/block_swap.py`)
+
+LatentFlow's native memory engine extends CPU block swapping with two DynamicVRAM primitives:
+- **Async CUDA-stream prefetch (`BlockSwapper`):** While the GPU executes transformer block `i`, a secondary CUDA stream overlaps H2D PCIe prefetch of block `i+1` and non-blocking D2H offload of completed blocks, cutting CPU-offload step overhead on 8–16 GB GPUs.
+- **Layer-by-layer streaming (`stream_module(module, device)`):** Context manager that streams large frozen encoders (e.g. Qwen3-VL-32B, Qwen4-35B, Gemma 4) onto GPU one layer at a time during embedding caching or Plato's Key calibration, keeping peak VRAM around 1–2 GB instead of OOMing.
+
 ## Small GPUs (FLUX.2 Klein 4B)
 
 Run on a 46 GB A40 with the process limited to the stated amount (*GPU Memory Limit* on the Trainer Engine), so the
