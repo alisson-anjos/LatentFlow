@@ -21,6 +21,7 @@ import { Link2, PackageOpen,
   LayoutGrid,
   List,
   Loader2,
+  Lock,
   Music,
   Pencil,
   RefreshCw,
@@ -57,9 +58,13 @@ interface BrowseResponse {
   current_rel: string;
   workspace_path: string;
   parent_rel: string | null;
-  shortcuts: Array<{ label: string; rel: string }>;
+  shortcuts: Array<{ label: string; rel: string; location_id?: string; read_only?: boolean }>;
   dirs: FsDir[];
   files: FsFile[];
+  /** set inside a model location: every path is absolute and nothing can be changed */
+  read_only?: boolean;
+  location_name?: string;
+  location_root?: string;
 }
 
 interface WorkspaceFileManagerProps {
@@ -73,6 +78,9 @@ const VIDEO_EXTS = /\.(mp4|webm|mov)$/i;
 const AUDIO_EXTS = /\.(wav|mp3|flac|ogg)$/i;
 const TEXT_EXTS = /\.(txt|json|jsonl|md|ya?ml|toml|py|log|csv|sh|ini|cfg)$/i;
 const PROTECTED_DIRS = new Set(['models', 'datasets', 'runs', 'cache', 'platos_keys']);
+
+/** Workspace entries carry relative paths; entries of a read-only model location carry absolute ones. */
+const isAbsolutePath = (path: string) => /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
 
 function formatSize(sizeMb: number): string {
   if (sizeMb >= 1024) return `${(sizeMb / 1024).toFixed(2)} GB`;
@@ -475,7 +483,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
 
   /** Copies a workspace path in the form nodes accept (./workspace/...). */
   const copyPath = async (rel: string) => {
-    const path = rel ? `./workspace/${rel}` : './workspace';
+    const path = data?.read_only ? rel : rel ? `./workspace/${rel}` : './workspace';
     try {
       await navigator.clipboard.writeText(path);
       showBanner('ok', t('fm.msg_path_copied', { path }));
@@ -591,18 +599,30 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
   };
 
   const selectableRels = useMemo(() => {
+    if (data?.read_only) return [];
     const d = filteredDirs.filter((x) => !PROTECTED_DIRS.has(x.rel_path)).map((x) => x.rel_path);
     const f = filteredFiles.map((x) => x.rel_path);
     return [...d, ...f];
-  }, [filteredDirs, filteredFiles]);
+  }, [filteredDirs, filteredFiles, data?.read_only]);
 
   const allSelected = selectableRels.length > 0 && selectableRels.every((r) => checkedRels.has(r));
 
   if (!open) return null;
 
-  const breadcrumbs = (data?.current_rel || '').split('/').filter(Boolean);
+  const readOnly = Boolean(data?.read_only);
+  // inside a model location the crumbs start at the location's root, written with its own separator
+  const locationRoot = readOnly ? data?.location_root || '' : '';
+  const sep = locationRoot.includes('\\') && !locationRoot.includes('/') ? '\\' : '/';
+  const breadcrumbs = readOnly
+    ? (data?.current_rel || '').slice(locationRoot.length).split(/[\\/]/).filter(Boolean)
+    : (data?.current_rel || '').split('/').filter(Boolean);
+  const crumbPath = (count: number) =>
+    readOnly
+      ? [locationRoot.replace(/[\\/]+$/, ''), ...breadcrumbs.slice(0, count)].join(sep)
+      : breadcrumbs.slice(0, count).join('/');
   const totalFolderMb = (data?.files || []).reduce((s, f) => s + f.size_mb, 0);
   const activeKind = activeFile ? getFileKind(activeFile.name) : null;
+  const activeReadOnly = activeFile ? isAbsolutePath(activeFile.rel_path) : false;
   const activeImageIdx =
     activeFile && activeKind === 'image'
       ? imageFilesInFolder.findIndex((f) => f.rel_path === activeFile.rel_path)
@@ -630,6 +650,12 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
               <div className="text-[10.5px] font-mono text-slate-400 truncate">
                 {data?.workspace_path || './workspace'}
               </div>
+              {readOnly && (
+                <div className="inline-flex items-center gap-1 text-[10.5px] text-cyan-300" title={t('fs.read_only_hint')}>
+                  <Lock className="w-3 h-3" />
+                  <span>{t('fs.read_only')}{data?.location_name ? ` · ${data.location_name}` : ''}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -678,7 +704,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
               const active = (data?.current_rel || '') === sc.rel;
               return (
                 <button
-                  key={sc.rel}
+                  key={sc.location_id || sc.rel}
                   type="button"
                   onClick={() => void browse(sc.rel)}
                   className={`w-full px-2.5 py-2 rounded-xl text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer ${
@@ -687,8 +713,12 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                       : 'text-slate-300 hover:bg-slate-800/70 hover:text-white border border-transparent'
                   }`}
                 >
-                  <Folder className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-indigo-300' : 'text-amber-400/80'}`} />
-                  <span className="truncate">{sc.label}</span>
+                  {sc.read_only ? (
+                    <Lock className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-indigo-300' : 'text-cyan-400/80'}`} />
+                  ) : (
+                    <Folder className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-indigo-300' : 'text-amber-400/80'}`} />
+                  )}
+                  <span className="truncate" title={sc.read_only ? `${sc.rel} · ${t('fs.read_only')}` : undefined}>{sc.label}</span>
                 </button>
               );
             })}
@@ -717,7 +747,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
-            void handleUploadFiles(e.dataTransfer.files);
+            if (!readOnly) void handleUploadFiles(e.dataTransfer.files);
           }}
         >
           {/* Breadcrumbs + Action Toolbar */}
@@ -746,13 +776,14 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                 <div className="flex items-center gap-1 text-xs font-mono text-slate-400 pl-1 flex-wrap">
                   <button
                     type="button"
-                    onClick={() => void browse('')}
+                    onClick={() => void browse(readOnly ? locationRoot : '')}
                     className="hover:text-white cursor-pointer"
+                    title={readOnly ? locationRoot : undefined}
                   >
-                    workspace
+                    {readOnly ? data?.location_name || locationRoot : 'workspace'}
                   </button>
                   {breadcrumbs.map((seg, i) => {
-                    const targetRel = breadcrumbs.slice(0, i + 1).join('/');
+                    const targetRel = crumbPath(i + 1);
                     return (
                       <span key={targetRel} className="inline-flex items-center gap-1">
                         <span className="text-slate-600">/</span>
@@ -781,6 +812,12 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
               </div>
 
               {/* Action Buttons */}
+              {readOnly ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-[11px] text-cyan-200">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>{t('fs.read_only_hint')}</span>
+                </span>
+              ) : (
               <div className="flex items-center gap-1.5 flex-wrap">
                 <button
                   type="button"
@@ -841,9 +878,10 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                   <span>{t('fm.auto_unzip')}</span>
                 </label>
               </div>
+              )}
             </div>
 
-            {urlOpen && (
+            {urlOpen && !readOnly && (
               <form
                 className="flex flex-wrap items-center gap-2"
                 onSubmit={(e) => {
@@ -889,7 +927,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
               </div>
 
               <div className="flex items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer select-none">
+                <label hidden={readOnly} className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={allSelected}
@@ -945,7 +983,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
             </div>
 
             {/* Inline Create Folder / New File Inputs */}
-            {creatingFolder && (
+            {creatingFolder && !readOnly && (
               <div className="flex items-center gap-2 pt-1">
                 <input
                   type="text"
@@ -973,7 +1011,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
               </div>
             )}
 
-            {creatingFile && (
+            {creatingFile && !readOnly && (
               <div className="flex items-center gap-2 pt-1">
                 <input
                   type="text"
@@ -1015,7 +1053,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
             )}
 
             {/* Clipboard Paste Banner */}
-            {clipboard && clipboard.sources.length > 0 && (
+            {clipboard && clipboard.sources.length > 0 && !readOnly && (
               <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs">
                 <span className="text-amber-200 font-mono">
                   {(clipboard.mode === 'move' ? t('fm.clipboard_cut') : t('fm.clipboard_copied')).replace('{count}', String(clipboard.sources.length))}
@@ -1042,7 +1080,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
             )}
 
             {/* Multi-select Bulk Actions */}
-            {checkedRels.size > 0 && (
+            {checkedRels.size > 0 && !readOnly && (
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-indigo-500/15 border border-indigo-400/40 text-xs">
                 <span className="text-indigo-200 font-mono">{t('fm.selected_count').replace('{count}', String(checkedRels.size))}</span>
                 <div className="flex items-center gap-1.5">
@@ -1119,7 +1157,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
               <div className="h-full flex flex-col items-center justify-center text-center gap-2 text-slate-500">
                 <Folder className="w-10 h-10 text-slate-700" />
                 <p className="text-xs">
-                  {search ? t('fm.no_match').replace('{query}', search) : t('fm.empty_folder')}
+                  {search ? t('fm.no_match').replace('{query}', search) : readOnly ? t('fs.empty_location') : t('fm.empty_folder')}
                 </p>
               </div>
             ) : viewMode === 'list' ? (
@@ -1128,6 +1166,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                   const isProtected = PROTECTED_DIRS.has(d.rel_path);
                   const isChecked = checkedRels.has(d.rel_path);
                   const isRenaming = renamingRel === d.rel_path;
+                  const editable = !isProtected && !readOnly;
                   return (
                     <div
                       key={d.rel_path}
@@ -1138,7 +1177,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        {!isProtected ? (
+                        {editable ? (
                           <input
                             type="checkbox"
                             checked={isChecked}
@@ -1183,7 +1222,17 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
 
                       <div className="flex items-center gap-2 shrink-0 text-[11px] font-mono text-slate-500">
                         <span className="hidden sm:inline">{formatDate(d.modified_at)}</span>
-                        {!isProtected && !isRenaming && (
+                        {readOnly && (
+                          <button
+                            type="button"
+                            onClick={() => void copyPath(d.rel_path)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                            title={t('fm.copy_path_hint')}
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {editable && !isRenaming && (
                           <>
                             <button
                               type="button"
@@ -1256,13 +1305,17 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={() => toggleChecked(f.rel_path)}
-                          className="accent-indigo-500 cursor-pointer shrink-0"
-                        />
+                        {readOnly ? (
+                          <span className="w-3.5 shrink-0" />
+                        ) : (
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={() => toggleChecked(f.rel_path)}
+                            className="accent-indigo-500 cursor-pointer shrink-0"
+                          />
+                        )}
                         {kind === 'image' ? (
                           <img
                             src={`/api/fs/preview?path=${encodeURIComponent(f.rel_path)}`}
@@ -1311,6 +1364,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                       >
                         <span className="text-slate-500">{formatSize(f.size_mb)}</span>
                         <span className="hidden lg:inline text-slate-600">{formatDate(f.modified_at)}</span>
+                        {!readOnly && (
                         <a
                           href={`/api/fs/download?path=${encodeURIComponent(f.rel_path)}`}
                           download={f.name}
@@ -1319,7 +1373,8 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                         >
                           <Download className="w-3.5 h-3.5" />
                         </a>
-                        {/\.zip$/i.test(f.name) && (
+                        )}
+                        {!readOnly && /\.zip$/i.test(f.name) && (
                           <button
                             type="button"
                             disabled={extractingRel !== null}
@@ -1339,6 +1394,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
+                        {!readOnly && (<>
                         <button
                           type="button"
                           onClick={() => {
@@ -1377,6 +1433,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         )}
+                        </>)}
                       </div>
                     </div>
                   );
@@ -1399,7 +1456,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                           : 'bg-slate-900/60 hover:bg-slate-800/80 border-slate-800'
                       }`}
                     >
-                      {!isProtected && (
+                      {!isProtected && !readOnly && (
                         <input
                           type="checkbox"
                           checked={isChecked}
@@ -1430,13 +1487,15 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                             : 'bg-slate-900/60 hover:bg-slate-800/80 border-slate-800'
                       }`}
                     >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={() => toggleChecked(f.rel_path)}
-                        className="absolute top-2 left-2 z-10 accent-indigo-500 cursor-pointer"
-                      />
+                      {!readOnly && (
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggleChecked(f.rel_path)}
+                          className="absolute top-2 left-2 z-10 accent-indigo-500 cursor-pointer"
+                        />
+                      )}
                       <div className="h-28 bg-slate-950 flex items-center justify-center overflow-hidden">
                         {kind === 'image' ? (
                           <img
@@ -1515,6 +1574,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                     {copiedKey === 'path' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                     <span>{copiedKey === 'path' ? t('fm.path_copied') : t('fm.copy_path')}</span>
                   </button>
+                  {!activeReadOnly && (
                   <a
                     href={`/api/fs/download?path=${encodeURIComponent(activeFile.rel_path)}`}
                     download={activeFile.name}
@@ -1523,6 +1583,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                     <Download className="w-3 h-3" />
                     <span>{t('fm.download')}</span>
                   </a>
+                  )}
                   {activeKind === 'image' && imageFilesInFolder.length > 1 && (
                     <div className="ml-auto flex items-center gap-1">
                       <button
@@ -1581,7 +1642,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                               {copiedKey === 'caption' ? <Check className="w-2.5 h-2.5 text-emerald-400" /> : <Copy className="w-2.5 h-2.5" />}
                               <span>{copiedKey === 'caption' ? t('fm.copied') : t('fm.copy')}</span>
                             </button>
-                            {!editingCaption ? (
+                            {activeReadOnly ? null : !editingCaption ? (
                               <button
                                 type="button"
                                 onClick={() => setEditingCaption(true)}
@@ -1663,7 +1724,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                           {copiedKey === 'text' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                           <span>{copiedKey === 'text' ? t('fm.copied') : t('fm.copy')}</span>
                         </button>
-                        {!textTruncated && !editingText && (
+                        {!textTruncated && !editingText && !activeReadOnly && (
                           <button
                             type="button"
                             onClick={() => {
@@ -1736,7 +1797,9 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                     </div>
                     {MODEL_FILES.test(activeFile.name) && <ModelFileView key={activeFile.rel_path} path={activeFile.rel_path} />}
                     <p className="text-[11px] text-slate-500">
-                      {t('fm.binary_hint_prefix')}<strong>{t('fm.copy_path')}</strong>{t('fm.binary_hint_mid')}<strong>{t('fm.download')}</strong>{t('fm.binary_hint_suffix')}
+                      {activeReadOnly ? t('fs.read_only_hint') : (
+                        <>{t('fm.binary_hint_prefix')}<strong>{t('fm.copy_path')}</strong>{t('fm.binary_hint_mid')}<strong>{t('fm.download')}</strong>{t('fm.binary_hint_suffix')}</>
+                      )}
                     </p>
                   </div>
                 )}

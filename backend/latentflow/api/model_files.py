@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
+from latentflow.core.model_locations import resolve_readable
 from latentflow.engine import model_cache
 from latentflow.engine.model_formats import READERS, describe
 
@@ -16,9 +17,11 @@ _WORKSPACE = (Path(__file__).resolve().parents[3] / "workspace").resolve()
 
 @router.get("/inspect")
 def contents(path: str) -> dict[str, Any]:
-    """Structure and metadata of a model file given relative to the workspace."""
-    target = (_WORKSPACE / path).resolve()
-    if not target.is_relative_to(_WORKSPACE) or target.suffix.lower() not in READERS or not target.is_file():
+    """Structure and metadata of a model file given relative to the workspace, or by its absolute path in a model
+    location (read-only; the name and suffix are those of the path asked for, as HF cache blobs have none)."""
+    external = resolve_readable(path)
+    target = external.requested if external else (_WORKSPACE / path).resolve()
+    if not (external or target.is_relative_to(_WORKSPACE)) or target.suffix.lower() not in READERS or not target.is_file():
         raise HTTPException(status_code=404, detail="Model file not found in the workspace.")
     try:
         return describe(target)

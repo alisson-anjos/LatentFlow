@@ -27,6 +27,54 @@ Models are downloaded on first use. For gated repositories accept the license on
 studio a token (Settings > Integrations, `HF_TOKEN`, or `huggingface-cli login`). Point `HF_HOME` at a large
 volume: FLUX.2 9B needs about 35 GB, Qwen-Image 2.1 about 33 GB.
 
+## Model locations (folders you already have)
+A model location is a folder on the server that already holds models: a ComfyUI `models` folder, a Stable
+Diffusion WebUI / Forge / reForge `models` folder, a SwarmUI `Models` folder, a Hugging Face cache (`.../hub`) or any
+other folder. Add them in **Settings > Model locations**, by typing the full path or with **Detect**, which looks
+only at the usual install folders and at `HF_HUB_CACHE` / `HF_HOME`. Each location then shows as a shortcut in the
+file picker and the file manager, where its files can be browsed, previewed and inspected, and a node setting can
+point at one of them. A file picked there is stored as its absolute path, which training reads as it is.
+
+- **Read-only.** Nothing is copied, linked or moved. The Studio never writes, renames, deletes, uploads into or
+  downloads from a location; settings that are written to (output folders and files) cannot be picked there.
+- **Refused folders:** a drive or filesystem root (`/mnt/<letter>` on WSL), your home folder and any folder that
+  contains it, system folders and folders that contain one, hidden folders in your home (except the Hugging Face
+  cache), the workspace, LatentFlow's own folder and any folder that contains the workspace, the database or the
+  code. Hidden files and folders inside a location are not shown or read. The reason is shown when a folder is
+  refused.
+- **Stored** in the SQLite `app_config` table (key `model_locations`).
+- **Operator control** (pods, shared servers):
+  - `LATENTFLOW_MODEL_LOCATIONS`: paths separated by `:` (`;` on Windows). They are always present, shown as set by
+    the server, and cannot be removed from the UI.
+  - `LATENTFLOW_MODEL_LOCATIONS_LOCKED=true`: the list cannot be changed through the UI or the API; only the
+    `LATENTFLOW_MODEL_LOCATIONS` folders apply.
+- **Docker:** the folder must be mounted into the container (for example `-v /data/ComfyUI/models:/models/comfyui:ro`)
+  and added by its path inside the container.
+- **Windows:** no symlinks or junctions are created, so no special privilege is needed. Drive letters and network
+  shares (`\\server\share\models`) work, but files on a network share load as slowly as the network allows.
+
+### Model files: use a file you have instead of a download
+Under the locations, **Model files** lists the files the built-in model families download (transformer, text
+encoder, VAE, training adapter) and the local file used in place of each. It is a view of
+`workspace/local_files.json` (or the file named by `LATENTFLOW_LOCAL_FILES`), which a model set to download
+automatically already reads.
+
+- **Find matches** looks in the model folders of your locations (`diffusion_models`, `text_encoders`, `vae`,
+  `loras` and the A1111 equivalents; the Hugging Face cache is left out because downloads already use it) for
+  `.safetensors` files that fit, and offers them per file.
+- **Auto-map** takes the best match for every file that has no usable entry yet. Entries that already point at a
+  file are kept.
+- **Choose file** picks any `.safetensors` file inside a model location or the workspace.
+- **Download** fetches a file that is neither mapped nor in the Hugging Face cache yet, the same way a model does
+  when it first loads. It runs in the background with its progress shown, cannot be stopped, and reports why it
+  failed (a restricted repository, no disk space). A file already in the cache shows as **Downloaded**.
+- A mapped file that no longer exists is shown as **File missing**; remove the entry or choose another file, since a
+  model whose mapped file is missing does not load.
+- Entries written by hand for other repositories are listed under **Other entries** and are never changed.
+- With `LATENTFLOW_MODEL_LOCATIONS_LOCKED=true` the list is read-only.
+
+`huggingface.models_dir` and `LATENTFLOW_MODELS_DIR` keep working as before.
+
 ## 2. Optional Password Authentication
 ```bash
 export LATENTFLOW_AUTH_ENABLED=true

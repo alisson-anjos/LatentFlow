@@ -313,6 +313,8 @@ export function NodeInspector({
     initialPath: string;
     acceptExts?: string[];
     referenceSelection?: boolean;
+    /** the setting names a file or folder that is written (a read-only model location cannot be picked) */
+    forOutput?: boolean;
     /** when set, the chosen path goes here instead of into a setting */
     onPicked?: (path: string) => void;
   } | null>(null);
@@ -1096,7 +1098,7 @@ export function NodeInspector({
                       const currentPath = String(val || '').trim();
                       const multipleFolders = p.name === 'guide_folder' && params.guide_mode === 'multi_control_folders';
                       const folders = multipleFolders ? currentPath.split(',').map((path) => path.trim()).filter(Boolean) : [];
-                      const datasetRelative = p.name === 'caption_json_file' && !/^(?:\.\/workspace\/|\/)/.test(currentPath);
+                      const datasetRelative = p.name === 'caption_json_file' && !/^(?:\.\/workspace\/|\/|[A-Za-z]:[\\/]|\\\\)/.test(currentPath);
                       const initialPath = (datasetRelative ? '' : multipleFolders ? folders[folders.length - 1] : currentPath) || pathCfg.initialDir;
                       return (
                         <div className="flex items-center gap-1.5">
@@ -1116,6 +1118,7 @@ export function NodeInspector({
                                 mode: pathCfg.mode,
                                 initialPath,
                                 acceptExts: pathCfg.acceptExts,
+                                forOutput: spec.type === 'model_save' || /output|backup|save|cache_dir|log_dir/i.test(p.name),
                                 onPicked: multipleFolders
                                   ? (path) => onParamChange(nodeId, p.name, [...new Set([...folders, path])].join(', '))
                                   : undefined,
@@ -1507,6 +1510,7 @@ export function NodeInspector({
           initialPath={fsPicker.initialPath}
           acceptExts={fsPicker.acceptExts}
           referenceSelection={fsPicker.referenceSelection}
+          forOutput={fsPicker.forOutput}
           allowCachedWeights={spec.type === 'model_file' && fsPicker.paramName === 'path'}
           onSelect={(selectedPath) => (fsPicker.onPicked ? fsPicker.onPicked(selectedPath) : onParamChange(nodeId, fsPicker.paramName, selectedPath))}
           onClose={() => setFsPicker(null)}

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import re
 import shutil
 import time
@@ -19,7 +20,7 @@ import latentflow.models  # noqa: F401
 from latentflow.engine.training_gate import training_block_reason
 from latentflow.core.availability import annotate_template
 from latentflow.ai_loop.integrations import get_public_config, save_config, test_integration
-from latentflow.api import assistant, dataset_media, model_files, node_history, workspace_archives, workspace_downloads
+from latentflow.api import assistant, dataset_media, model_files, model_locations, node_history, workspace_archives, workspace_downloads
 from latentflow.core import GraphCompiler, GraphPayload, NodeRegistry
 from latentflow.core.arch_specs import get_all_architecture_specs
 from latentflow.core.auth import cors_origins, get_auth_password, is_auth_enabled, is_origin_allowed, issue_ws_ticket, verify_ws_ticket, verify_credentials, verify_request_auth
@@ -37,6 +38,7 @@ from latentflow.core.database import (
     init_db,
     recover_interrupted_runs,
 )
+from latentflow.core.model_locations import is_location_path, resolve_readable
 from latentflow.core.node_validator import IMAGE_EXTS, VIDEO_EXTS, validate_node_config
 from latentflow.core.setup_check import setup_issues
 from latentflow.engine import TrainingManager, detect_hardware, get_live_system_stats
@@ -52,6 +54,7 @@ app = FastAPI(
 app.include_router(dataset_media.router)
 app.include_router(node_history.router)
 app.include_router(model_files.router)
+app.include_router(model_locations.router)
 app.include_router(assistant.router)
 app.include_router(workspace_archives.router)
 app.include_router(workspace_downloads.router)
@@ -822,6 +825,8 @@ def clear_storage_cache() -> dict[str, Any]:
 
 def _resolve_workspace_subpath(rel: str | None) -> Path:
     """Safely resolve a relative path jailed strictly inside WORKSPACE_DIR."""
+    if is_location_path(rel or ""):
+        raise HTTPException(status_code=403, detail="Model locations are read-only.")
     ws_root = WORKSPACE_DIR.resolve()
     ws_root.mkdir(parents=True, exist_ok=True)
     raw = (rel or "").strip().replace("\\", "/")
@@ -864,6 +869,23 @@ def _browse_start(path: str, ws_root: Path) -> Path:
     return target
 
 
+def _follow_workspace_link(path: str, ws_root: Path) -> str:
+    """The real folder behind a workspace path that is a link leading out of the workspace (``workspace/models``
+    linked to a ComfyUI folder), so it can be shown as a model location when it is one; any other path unchanged."""
+    raw = (path or "").strip().replace("\\", "/")
+    if not raw or Path(raw).expanduser().is_absolute():
+        return path
+    for prefix in ("./workspace/", "workspace/"):
+        if raw.startswith(prefix):
+            raw = raw[len(prefix):]
+            break
+    try:
+        target = (ws_root / raw.lstrip("/")).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return path
+    return path if target == ws_root or target.is_relative_to(ws_root) else str(target)
+
+
 @app.get("/api/fs/browse")
 def browse_workspace_fs(path: str = "") -> dict[str, Any]:
     """Browse directories and files inside WORKSPACE_DIR for cloud-friendly path picking."""
@@ -872,6 +894,16 @@ def browse_workspace_fs(path: str = "") -> dict[str, Any]:
     for std in ("models", "datasets", "runs", "platos_keys", "cache"):
         (ws_root / std).mkdir(parents=True, exist_ok=True)
 
+    shortcuts, external = model_locations.browse(_follow_workspace_link(path, ws_root), [
+        {"label": "Workspace", "rel": ""},
+        {"label": "Models", "rel": "models"},
+        {"label": "Datasets", "rel": "datasets"},
+        {"label": "Runs / LoRAs", "rel": "runs"},
+        {"label": "Plato's Keys", "rel": "platos_keys"},
+        {"label": "Cache", "rel": "cache"},
+    ])
+    if external is not None:  # a read-only model location: absolute paths
+        return external
     target = _browse_start(path, ws_root)
 
     rel_curr = "" if target == ws_root else str(target.relative_to(ws_root)).replace("\\", "/")
@@ -916,14 +948,7 @@ def browse_workspace_fs(path: str = "") -> dict[str, Any]:
         "current_rel": rel_curr,
         "workspace_path": "./workspace" if not rel_curr else f"./workspace/{rel_curr}",
         "parent_rel": parent_rel,
-        "shortcuts": [
-            {"label": "Workspace", "rel": ""},
-            {"label": "Models", "rel": "models"},
-            {"label": "Datasets", "rel": "datasets"},
-            {"label": "Runs / LoRAs", "rel": "runs"},
-            {"label": "Plato's Keys", "rel": "platos_keys"},
-            {"label": "Cache", "rel": "cache"},
-        ],
+        "shortcuts": shortcuts,
         "dirs": dirs[:200],
         "files": files[:300],
     }
@@ -1014,22 +1039,32 @@ def move_workspace_entries(req: MoveEntriesRequest) -> dict[str, Any]:
 
 @app.get("/api/fs/preview")
 def preview_workspace_file(path: str):
-    """Preview an image/video/audio (streamed binary) or text/caption/JSON file inside WORKSPACE_DIR."""
+    """Preview an image/video/audio (streamed binary) or text/caption/JSON file inside WORKSPACE_DIR or a model location."""
     ws_root = WORKSPACE_DIR.resolve()
-    target = _resolve_workspace_subpath(path)
-    if not target.exists() or not target.is_file() or not target.is_relative_to(ws_root):
+    external = resolve_readable(path)  # read-only; its name and suffix come from the path asked for (HF blobs have none)
+    target = external.resolved if external else _resolve_workspace_subpath(path)
+    if not target.exists() or not target.is_file() or not (external or target.is_relative_to(ws_root)):
         raise HTTPException(status_code=404, detail="File not found.")
-    ext = target.suffix.lower()
+    shown = external.requested if external else target
+    ext = shown.suffix.lower()
     if ext in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".mp4", ".webm", ".mov", ".wav", ".mp3", ".flac", ".ogg"}:
-        return FileResponse(str(target))
+        if not external:
+            return FileResponse(str(target))
+        # a file the person never imported: an SVG from it must not run script on the Studio's origin
+        headers = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+                   "X-Content-Type-Options": "nosniff"} if ext == ".svg" else None
+        return FileResponse(str(target), media_type=mimetypes.guess_type(shown.name)[0], headers=headers)
     if ext in {".txt", ".json", ".jsonl", ".md", ".yaml", ".yml", ".toml", ".py", ".log", ".csv", ".sh", ".ini", ".cfg"}:
         raw_bytes = target.stat().st_size
         max_chars = 262144  # 256 KB
-        full = target.read_text(encoding="utf-8", errors="ignore")
-        truncated = len(full) > max_chars
+        with target.open("rb") as handle:
+            data = handle.read(max_chars * 4 + 4)  # never the whole file: at most 4 bytes per character
+        # as text mode would read it: undecodable bytes dropped, universal newlines
+        full = data.decode("utf-8", errors="ignore").replace("\r\n", "\n").replace("\r", "\n")
+        truncated = len(full) > max_chars or raw_bytes > len(data)
         return {
             "kind": "text",
-            "name": target.name,
+            "name": shown.name,
             "content": full[:max_chars],
             "truncated": truncated,
             "size_bytes": raw_bytes,
