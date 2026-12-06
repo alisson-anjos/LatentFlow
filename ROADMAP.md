@@ -6,8 +6,8 @@
 - [x] Single-port FastAPI + ReactFlow + SQLite studio with optional authentication
 - [x] Visual node editor with tensor-contract validation, templates, saved workflows and queue
 - [x] Dataset loading, image / dataset / caption operation nodes, export
-- [x] Native pure PyTorch training: FLUX.2 Klein 4B and 9B, Qwen-Image 2.1 (LoRA, DoRA, edit references)
-- [x] Perceptual, face and mixed losses; quantization and block swapping; Automagic optimizers
+- [x] Native pure PyTorch training: FLUX.2 Klein 4B and 9B, Qwen-Image 2.1, MOSS-Image, MiniMax-H3 (Image + Video), LTX-2.5, Z-Image / Z-Image-Turbo, Ideogram 4 (LoRA, DoRA, LyCORIS, edit references)
+- [x] Perceptual, face and mixed losses; quantization, DynamicVRAM async CUDA-stream block swapping (`stream_module`), and Automagic optimizers
 - [x] Native Qwen3-VL captioning and curation
 - [x] Per node training history, step samples in the loss chart
 
@@ -68,3 +68,10 @@ Design rule: data nodes (transforms, captions, dataset operations) stay independ
 - **Building blocks and macros:** a menu of partial workflows added to the current canvas (the data part, the core of an
   image training, of a video training, a sampler with metrics), so a beginner does not have to know which nodes to place;
   later, select nodes and save them as your own block (a macro). Templates stay the way to start a whole workflow.
+- **Multi-model cascade training (shared dataset):** allow a single workflow to fan out from one `dataset_loader` (plus
+  optional VLM captioning/curation) into multiple sequential `trainer_engine` stages for different backbones (e.g.
+  Z-Image → Ideogram 4 → FLUX.2-Klein) or hyperparameter sweeps. Partition the graph into per-trainer subgraphs, run
+  shared data prep once, isolate each stage in its own subprocess for guaranteed 100% VRAM/RAM release between models,
+  reuse compatible disk latent/text caches across stages (with optional per-stage cache cleanup), support per-stage
+  resume, and optionally schedule independent branches across multiple GPUs.
+- **Additional native model families (pure PyTorch, zero `diffusers`):** Anima, Krea 2, and FLUX.3.
