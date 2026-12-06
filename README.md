@@ -32,7 +32,7 @@
 
 ## Multi-GPU Training (Native Pure PyTorch)
 
-LatentFlow provides **two native, single-process PyTorch multi-GPU modes** configurable directly on the **Trainer Engine** node (`Multi-GPU Strategy` + `GPU Count`) — supporting **all 6 native diffusion model families**:
+LatentFlow provides **two native, single-process PyTorch multi-GPU modes** configurable directly on the **Trainer Engine** node (`Multi-GPU Strategy` + `GPU Count`) — supporting **all 8 native diffusion model families** *(2× A40 verification matrix below covers the first 6)*:
 
 | Strategy | Best For | How It Works | Compatibility |
 | :--- | :--- | :--- | :--- |
@@ -62,13 +62,13 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 | Graph editor, 35 templates, saved workflows (`.json` export), Engine Console auto-scroll, 5 full UI languages (`EN/PT/ES/ZH/RU`) | Working |
 | Datasets: local folder, zip, Hugging Face, drag and drop; single image / video / text nodes + Workspace File Manager | Working |
 | 94 nodes, including image operations, dataset and caption operations, video trim ([reference](docs/NODES.md)) | Working |
-| Multi-GPU training (`pytorch_block_parallel` & `pytorch_data_parallel`) across all 6 pure-PyTorch models | Verified on 2× NVIDIA A40 ([Multi-GPU guide](docs/MULTI_GPU.md)) |
+| Multi-GPU training (`pytorch_block_parallel` & `pytorch_data_parallel`) across native pure-PyTorch models | Verified on 2× NVIDIA A40 for 6 families ([Multi-GPU guide](docs/MULTI_GPU.md)) |
 | LoRA / DoRA, block-targeted `target_blocks`, and reference-image edit training: FLUX.2 Klein base 4B and 9B | Working, [verified](docs/NATIVE_MODELS.md) |
 | Qwen-Image 2.1 LoRA (T2I Character/Style & Multi-Ref RGBA Edit) | Working, [verified](docs/NATIVE_MODELS.md) |
 | Perceptual (DINOv3 / DINOv2 / SigLIP / LPIPS / FFT), face mesh and Loss Mixer in training | Working |
 | Weight quantization (`fp8`, `int8`, `nf4`), **DynamicVRAM** async CUDA-stream block swapping & `stream_module()`, and **Auto / Partial Gradient Checkpointing** | Working (`+25%` MOSS / `+27%` FLUX.2 speedups measured on A40) |
 | Pure-PyTorch **CAME**, **Automagic (v1–v4)**, **Muon**, **Prodigy**, **SOAP**, **Lion**, per-node history & `node_metrics.jsonl` | Working |
-| Universal frozen **Assistant / Context LoRA** hooks & **`clean_end_likeness`** timestep curriculum | Working across all 6 native backends |
+| Universal frozen **Assistant / Context LoRA** hooks & **`clean_end_likeness`** timestep curriculum | Working across all 8 native backends |
 | Built-in Qwen3-VL captioner and quality curator (or your own Ollama / LM Studio / vLLM / API) | Working |
 | MOSS-Image LoRA (SFT, Character + Face Sim, Style CAME `5e-5`) | Working, [verified](docs/NATIVE_MODELS.md) |
 | MiniMax-H3-Image LoRA, text to image and multi reference edit (optional `ostris` V1 or `Fizgig` adapters) | Working, [verified](docs/NATIVE_MODELS.md) |
@@ -89,7 +89,7 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 
 - **Visual pipeline editor:** typed ports, tensor-contract validation, drop-a-wire-on-a-node auto connect, compatible-model auto-sync confirmation when changing the Generative Backbone, **35 curated templates** (including MOSS-Image Character & Style CAME, FLUX.2 Klein 9B Block-Targeted Identity & Style, MiniMax-H3 Likeness, Qwen-Image-2.1 Character & Style, Z-Image Turbo, and Ideogram 4).
 - **Pure-PyTorch speed & quality controls:** **Auto / Partial Gradient Checkpointing** (`full`, `partial_50`, `partial_25`, `auto` — measured `+25%` step speedup on MOSS-Image & `+27%` on FLUX.2 Klein 4B on A40), genuine **`PureCAMEOptimizer`**, surgical **block-targeted LoRAs** (`target_blocks`, e.g. `single_blocks:1-16` or `double_blocks:0-7,single_blocks:0-1`), universal frozen **Assistant / Context LoRAs**, **`clean_end_likeness`** timestep curriculum, and prioritized PyTorch SDPA **Flash / Efficient** attention kernels.
-- **Native multi-GPU training:** block-parallel model distribution (`pytorch_block_parallel`) across all 6 native architectures and native data parallel (`pytorch_data_parallel`); see [docs/MULTI_GPU.md](docs/MULTI_GPU.md).
+- **Native multi-GPU training:** block-parallel model distribution (`pytorch_block_parallel`) across native architectures and native data parallel (`pytorch_data_parallel`); see [docs/MULTI_GPU.md](docs/MULTI_GPU.md).
 - **Dataset tools:** folder and single-file loaders, augmentation preview, export to `.txt` / `metadata.jsonl`, VLM auto-captioning.
 - **Drag and drop from your computer:** drop a file, several files, a folder or a `.zip` onto the canvas; it is uploaded and added as the matching data source node.
 - **Workspace file manager:** browse, edit captions, chunked uploads with auto-unzip; inspect the tensors and metadata of `.safetensors`, GGUF, ONNX, PyTorch and NumPy files; see and delete downloaded models.
@@ -98,7 +98,7 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 - **Training data panel:** pick the task (T2I, edit, T2V, FL2V, R2V, V2V, A2V), the target and reference folders and the captions in the Dataset Loader; mixed image and video datasets are detected ([guide](docs/DATASETS.md)).
 - **LyCORIS adapters:** LoHa, LoKr, GLoRA, OFT and full difference besides LoRA and DoRA, saved in layouts ComfyUI loads.
 - **In-app assistant:** a draggable chat that builds and explains workflows, finds your data, reads errors and can research papers; you approve what it changes ([guide](docs/ASSISTANT.md)).
-- **Training conveniences:** resume or warm start, saved workflows with one-click `.json` export, live Engine Console auto-scroll, a latent and embedding cache reused between runs, and local ComfyUI model files used instead of downloading ([how](docs/NATIVE_MODELS.md)).
+- **Training conveniences:** resume or warm start, saved workflows with one-click `.json` export, live Engine Console auto-scroll, a latent and embedding cache reused between runs, and read-only **Model Locations** (ComfyUI, A1111/Forge, SwarmUI, HF cache, or custom folders) to reuse local model files without copying or re-downloading ([how](docs/NATIVE_MODELS.md)).
 - **MCP server:** let an AI agent inspect, build, validate and push workflows to your canvas.
 - **`custom_modules/`:** add your own nodes, templates and model backends.
 
@@ -230,7 +230,7 @@ Point `LATENTFLOW_URL` at your pod's proxy URL and pass your `LATENTFLOW_PASSWOR
 - *"Inspect my datasets in LatentFlow, build a dataset augmentation workflow, and push it live to my browser canvas."*
 - *"Validate my current workflow and explain which nodes are not implemented yet."*
 
-See [docs/MCP_SERVER.md](docs/MCP_SERVER.md) for the full 21-tool reference.
+See [docs/MCP_SERVER.md](docs/MCP_SERVER.md) for the full MCP tool reference.
 
 ---
 
