@@ -40,6 +40,7 @@ class Slot:
 _H3, _H3_IMAGE, _H3_ADAPTERS = "Comfy-Org/MiniMax-H3", "Comfy-Org/MiniMax-H3-Image", "ostris/minimax_h3_training_adapter"
 _QWEN, _MOSS, _LTX = "Qwen/Qwen-Image-2.1", "OpenMOSS-Team/MOSS-Image-SFT", "Lightricks/LTX-2.5"
 _ZIMAGE_TURBO, _ZIMAGE_BASE = "Tongyi-MAI/Z-Image-Turbo", "Tongyi-MAI/Z-Image"
+_IDEOGRAM4 = "ideogram-ai/ideogram-4"
 
 SLOTS: tuple[Slot, ...] = (
     Slot("FLUX.2 Klein", "Transformer 4B", "black-forest-labs/FLUX.2-klein-base-4B", "flux-2-klein-base-4b.safetensors",
@@ -71,6 +72,10 @@ SLOTS: tuple[Slot, ...] = (
          ("ae.safetensors", "flux1-vae.safetensors")),
     Slot("Z-Image", "Transformer", _ZIMAGE_BASE, "transformer", _DIT,
          ("z_image_bf16.safetensors", "*z_image*.safetensors")),
+    Slot("Ideogram-4", "Transformer", _IDEOGRAM4, "transformer", _DIT,
+         ("ideogram4_fp8.safetensors", "ideogram4_bf16.safetensors", "*ideogram*4*.safetensors")),
+    Slot("Ideogram-4", "Text encoder (Qwen3-VL 8B)", "Qwen/Qwen3-VL-8B-Instruct", "", _TEXT,
+         ("qwen3vl_8b_int8_convrot.safetensors", "*qwen3*vl*8b*.safetensors")),
     Slot("MiniMax-H3 Image", "Transformer", _H3_IMAGE,
          "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors", _DIT,
          ("minimax_h3_image_pruned_int8_convrot.safetensors", "*minimax_h3_image*.safetensors")),

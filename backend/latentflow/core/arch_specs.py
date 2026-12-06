@@ -36,7 +36,7 @@ VAE_SPECS: dict[str, dict[str, Any]] = {
         "temporal_compression": "1× (Image)",
         "layers": "AutoencoderKLFlux2 (4 down / 4 up)",
         "output_shape": "[B, 32, H/8, W/8]",
-        "compatible_with": ["MOSS-Image", "FLUX.2-Klein-9B", "FLUX.2-Klein-4B", "MOSS-Image"],
+        "compatible_with": ["MOSS-Image", "FLUX.2-Klein-9B", "FLUX.2-Klein-4B", "Ideogram-4"],
     },
     "Qwen-Image-2.1 RGBA VAE (64ch 16x Alpha)": {
         "family": "Qwen-Image-2.1",
@@ -101,6 +101,15 @@ TEXT_ENCODER_SPECS: dict[str, dict[str, Any]] = {
         "supports_vision_refs": True,
         "output_shape": "[B, seq, 5120]",
         "compatible_with": ["MiniMax-H3-Image", "MiniMax-H3-Video-Ref2VA", "MiniMax-H3-Video-FL2VA"],
+    },
+    "Qwen3-VL-8B (13-Layer · 53248d · Ideogram-4)": {
+        "family": "Ideogram-4",
+        "hidden_dim": 4096,
+        "layers": "13 Qwen3-VL-8B Layers (0,3,6,...,35 concat -> 53248d)",
+        "max_tokens": 512,
+        "supports_vision_refs": False,
+        "output_shape": "[B, seq, 53248]",
+        "compatible_with": ["Ideogram-4"],
     },
     "Qwen3-VL-8B (36L · 4096d · Qwen-Image-2.1)": {
         "family": "Qwen-Image-2.1",
@@ -337,6 +346,22 @@ DIT_SPECS: dict[str, dict[str, Any]] = {
         "compatible_with": ["FLUX.1 16ch VAE (16ch 8x KL)", "Qwen3-4B (Layer -2 · 2560d · Z-Image)"],
         "recommended_vae": "FLUX.1 16ch VAE (16ch 8x KL)",
         "recommended_text_encoder": "Qwen3-4B (Layer -2 · 2560d · Z-Image)",
+    },
+    "Ideogram-4": {
+        "family": "Ideogram-4",
+        "params": "12B Single-Stream DiT (Typography & Design)",
+        "layers": "34 Single-Stream Blocks (MRoPE + AdaLN 512d)",
+        "hidden_dim": 4608,
+        "patch_size": "2×2 (16px/token)",
+        "rope": "3D MRoPE (theta=5M)",
+        "max_control_images": 0,
+        "supports_control_latent_only": False,
+        "expected_vae_channels": 32,
+        "expected_text_dim": 4096,
+        "input_latent_shape": "[B, 128, H/16, W/16]",
+        "compatible_with": ["FLUX.2 32ch VAE (32ch 8x Patch-128)", "Qwen3-VL-8B (13-Layer · 53248d · Ideogram-4)"],
+        "recommended_vae": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "recommended_text_encoder": "Qwen3-VL-8B (13-Layer · 53248d · Ideogram-4)",
     },
 }
 

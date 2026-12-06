@@ -26,6 +26,8 @@ The calibration solver remains native PyTorch, and remote model code is disabled
 | `models/qwen_image21/` | Qwen-Image 2.1 transformer, RGBA autoencoder, prompt encoding, sampler |
 | `models/z_image/` | Z-Image / Z-Image-Turbo 6B single-stream DiT, 16ch FLUX.1 KL VAE, shifted Euler sampler, HF + ComfyUI key converter |
 | `training/backends/z_image.py` | Z-Image / Z-Image-Turbo backend (uses `models/qwen_text/` Qwen3-4B layer -2) |
+| `models/ideogram4/` | Ideogram 4 12B 34-layer single-stream DiT (MRoPE + AdaLN), 128ch latent norm, logit-normal Euler sampler, FP8 scale folder |
+| `training/backends/ideogram4.py` | Ideogram 4 backend (13-layer Qwen3-VL-8B via `models/qwen_text/` + FLUX.2 32ch KL VAE) |
 | `models/qwen3_vl/` | Qwen3-VL vision tower, decoder, tokenizer and generation |
 | `training/aux_losses/` | Perceptual, frequency and face losses and the Loss Mixer |
 | `training/memory/` | Weight quantization and block swapping |

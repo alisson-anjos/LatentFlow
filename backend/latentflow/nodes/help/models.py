@@ -54,6 +54,7 @@ HELP = {
                 "LTX-2.5": "LTX-2.5 text to video with audio. Gated.",
                 "Z-Image-Turbo": "Z-Image Turbo (6B): fast 8-step single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
                 "Z-Image": "Z-Image Base (6B): un-distilled single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
+                "Ideogram-4": "Ideogram 4 (12B): 34-block single-stream DiT with 13-layer Qwen3-VL-8B conditioning and FLUX.2 32ch VAE.",
             },
             "model_source": {"huggingface_auto": "Downloads the official files (or uses ComfyUI files mapped in local_files.json).",
                              "local_safetensors_or_folder": "A file or folder you point to."},

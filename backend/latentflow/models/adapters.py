@@ -372,3 +372,42 @@ class ZImageAdapter(BaseModelAdapter):
         if custom_targets and custom_targets.strip():
             return [t.strip() for t in custom_targets.split(",") if t.strip()]
         return list(self.descriptor.capabilities.default_lora_targets)
+
+
+@register_model
+class Ideogram4Adapter(BaseModelAdapter):
+    """Ideogram 4 (12B 34L Single-Stream DiT + 13-layer Qwen3-VL-8B + FLUX.2 32ch VAE)."""
+
+    descriptor = ModelDescriptor(
+        id="ideogram_4",
+        display_name="Ideogram-4",
+        family="Ideogram-4",
+        default_repo_id="ideogram-ai/ideogram-4",
+        recommended_vram_gb=16,
+        description="12B 34-layer single-stream DiT with 13-layer Qwen3-VL-8B conditioning and FLUX.2 32ch KL VAE.",
+        capabilities=ModelCapabilities(
+            modality="image",
+            uses_external_text_encoder=True,
+            uses_external_vae=True,
+            supports_edit_training=False,
+            supports_guide_conditioning=False,
+            supports_lora=True,
+            supports_fp8=True,
+            supports_block_swap=True,
+            default_objective="flow_matching",
+            default_lora_targets=["qkv", "o", "w1", "w2", "w3"],
+            export_formats=["comfyui", "diffusers"],
+        ),
+    )
+
+    def build_training_config(self, node_params: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "adapter": self.descriptor.id,
+            "repo_id": node_params.get("model_id", self.descriptor.default_repo_id),
+            "quantization": node_params.get("quantization", "bf16"),
+        }
+
+    def get_lora_target_modules(self, custom_targets: str | None = None) -> list[str]:
+        if custom_targets and custom_targets.strip():
+            return [t.strip() for t in custom_targets.split(",") if t.strip()]
+        return list(self.descriptor.capabilities.default_lora_targets)

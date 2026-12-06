@@ -190,6 +190,7 @@ class DiTModelNode(BaseNode):
                     "LTX-2.5",
                     "Z-Image-Turbo",
                     "Z-Image",
+                    "Ideogram-4",
                 ],
                 option_groups={
                     "MiniMax-H3-Image": DIT_SPECS["MiniMax-H3-Image"]["family"],
@@ -202,6 +203,7 @@ class DiTModelNode(BaseNode):
                     "LTX-2.5": DIT_SPECS["LTX-2.5"]["family"],
                     "Z-Image-Turbo": DIT_SPECS["Z-Image-Turbo"]["family"],
                     "Z-Image": DIT_SPECS["Z-Image"]["family"],
+                    "Ideogram-4": DIT_SPECS["Ideogram-4"]["family"],
                 },
                 description="Target generative backbone architecture. Controls latent channels, RoPE, control-image packing, and compatibility validation.",
             ),
