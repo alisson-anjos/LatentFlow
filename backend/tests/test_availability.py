@@ -13,7 +13,7 @@ TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
 
 def test_templates_announce_whether_they_can_run(tmp_path) -> None:
     status = {p.stem[:2]: annotate_template(json.loads(p.read_text()))["availability"] for p in TEMPLATES.glob("*.json")}
-    for number in ("00", "01", "02", "04", "05", "07", "09", "10", "11", "12", "15", "17"):
+    for number in ("00", "01", "02", "04", "05", "07", "09", "10", "11", "12", "15", "17", "34", "35"):
         assert status[number]["runnable"], (number, status[number]["missing"])
     template = json.loads(next(TEMPLATES.glob("16_*.json")).read_text())
     missing = str(tmp_path / "missing_dataset")

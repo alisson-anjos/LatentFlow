@@ -17,6 +17,12 @@ OWN_ENGINE = {"trainer_engine", "platos_key"}
 PRESETS = (("vae_encoder", "vae_type", VAE_SPECS), ("vae_decoder", "vae_type", VAE_SPECS), ("text_encoder", "encoder_arch", TEXT_ENCODER_SPECS))
 
 
+def _preset_implemented(spec: dict[str, Any]) -> bool:
+    if spec["family"] in FAMILIES:
+        return True
+    return any((p := find_model_plugin(arch)) is not None and p.family in FAMILIES for arch in spec.get("compatible_with", ()))
+
+
 def missing_parts(nodes: list[GraphNode]) -> list[str]:
     types = {n.type for n in nodes}
     problems = [f"node '{t}' is not implemented" for t in sorted(types - implemented_node_types() - OWN_ENGINE)]
@@ -25,7 +31,7 @@ def missing_parts(nodes: list[GraphNode]) -> list[str]:
         for node in nodes:
             for node_type, param, table in PRESETS:
                 spec = table.get(str(node.params.get(param, ""))) if node.type == node_type else None
-                if spec and spec["family"] not in FAMILIES:
+                if spec and not _preset_implemented(spec):
                     problems.append(f"{spec['family']} {node_type.replace('_', ' ')} is not implemented")
             if node.type == "dit_model":
                 plugin = find_model_plugin(str(node.params.get("architecture", "")))

@@ -26,6 +26,12 @@ def _family(node: GraphNode, param: str) -> str:
     value = str(node.params.get(param, ""))
     spec = resolve_dit_spec(value) if param == "architecture" else PRESETS[param].get(value)
     family = spec["family"] if spec else value
+    if family not in FAMILIES and spec:
+        for arch in spec.get("compatible_with", ()):
+            arch_spec = resolve_dit_spec(arch)
+            if arch_spec and arch_spec["family"] in FAMILIES:
+                family = arch_spec["family"]
+                break
     if family not in FAMILIES:
         raise RuntimeError(f"{node.type}: '{value}' is not implemented yet. Real execution supports: {', '.join(FAMILIES)}.")
     return family
