@@ -22,7 +22,7 @@ def adapter_tensors(pairs, prefix, rank, alpha):
 
 
 def save_bundle(key, path: Path, *, text_pairs, text_rank, text_alpha, vision_key=None,
-                vision_pairs=None, vision_rank=16, vision_alpha=16):
+                vision_pairs=None, vision_rank=16, vision_alpha=16, extra_tensors=None):
     """Export existing trained tensors; this function does not train or fabricate adapters.
 
     Pair names must match the donor's module names as used by the target loader.
@@ -31,6 +31,8 @@ def save_bundle(key, path: Path, *, text_pairs, text_rank, text_alpha, vision_ke
     if vision_pairs and vision_key is None:
         raise ValueError("A vision adapter requires its calibrated vision projection.")
     tensors = {"R": key.R, "scale": key.scale, "donor_mean": key.donor_mean, "target_mean": key.target_mean}
+    if extra_tensors:
+        tensors.update(extra_tensors)
     if not text_pairs and not vision_pairs:
         raise ValueError("A Plato's Key bundle requires text or vision adapter weights.")
     metadata = dict(key.metadata)

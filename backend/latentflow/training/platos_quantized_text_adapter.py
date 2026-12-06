@@ -19,6 +19,59 @@ REFERENCE_MARKER = re.compile(r"<(Picture|Subject)\s+(\d+)>", re.IGNORECASE)
 SPEECH_QUOTE = re.compile(r'"([^"]+)"|“([^”]+)”|「([^」]+)」|«([^»]+)»')
 
 
+def _forced_qwen_encode(tokenizer, prompt: str, target_offsets, max_tokens: int):
+    """UTF-8-safe forced segmentation matching each target token span sequentially through the donor tokenizer.
+
+    Returns ``(donor_ids, last_indices, split_counts)`` where ``last_indices[j]`` is the donor token index
+    representing target token ``j`` and ``split_counts[j]`` is how many donor subwords target token ``j`` split into.
+    """
+    ids: list[int] = []
+    q_last: list[int] = []
+    split_counts: list[int] = []
+    buf = ""
+    pending = 0
+    for start, end in target_offsets:
+        seg = prompt[start:end] if end > start else ""
+        if not seg:
+            if not ids:
+                toks = tokenizer.encode(" ", add_special_tokens=False) or [0]
+                ids.extend(toks[:1])
+            q_last.append(len(ids) - 1)
+            split_counts.append(1)
+            continue
+        buf += seg
+        pending += 1
+        # Wait if buf ends on a replacement character or incomplete surrogate sequence
+        if buf.endswith("\ufffd"):
+            continue
+        toks = tokenizer.encode(buf, add_special_tokens=False)
+        if not toks:
+            toks = tokenizer.encode(" ", add_special_tokens=False) or [0]
+        if len(ids) + len(toks) > max_tokens:
+            break
+        ids.extend(toks)
+        last_idx = len(ids) - 1
+        per_split = max(1, len(toks) // pending)
+        for _ in range(pending):
+            q_last.append(last_idx)
+            split_counts.append(per_split)
+        buf = ""
+        pending = 0
+    if buf and pending and len(ids) < max_tokens:
+        toks = tokenizer.encode(buf, add_special_tokens=False) or [0]
+        toks = toks[: max(1, max_tokens - len(ids))]
+        ids.extend(toks)
+        last_idx = len(ids) - 1
+        for _ in range(pending):
+            q_last.append(last_idx)
+            split_counts.append(max(1, len(toks)))
+    if not ids:
+        ids = tokenizer.encode(prompt, add_special_tokens=False)[:max_tokens] or [0]
+        q_last = [0]
+        split_counts = [1]
+    return ids, q_last, split_counts
+
+
 def speech_token_mask(prompt, target_offsets, donor_offsets, *, device):
     """Locate covered target tokens that fall inside quoted speech spans in any language."""
     donor_end = max((end for start, end in donor_offsets if end > start), default=0)
@@ -100,13 +153,22 @@ def train_quantized_text_adapter(
         raise ValueError("Invalid reference contrastive loss weight or cosine margin.")
     if Path(key_file).resolve() == Path(output).resolve():
         raise ValueError("Text adapter export needs a separate output file.")
+    preserved_vision: dict[str, torch.Tensor] = {}
+    base_has_te_lora = False
     with safe_open(str(key_file), framework="pt", device="cpu") as handle:
         meta = handle.metadata() or {}
-        if meta.get("format") != "platos_key_v1" or meta.get("alignment") != "char_overlap_qwen":
-            raise ValueError("Expected a token-aligned linear Plato's Key.")
-        if any(name.startswith(("te_lora.", "vis_lora.")) for name in handle.keys()):
-            raise ValueError("Text refinement expects a linear key without bundled adapters.")
+        alignment = meta.get("alignment", "")
+        if meta.get("format") != "platos_key_v1" or alignment not in ("char_overlap_qwen", "forced_qwen_seg"):
+            raise ValueError("Expected a token-aligned Plato's Key (char_overlap_qwen or forced_qwen_seg).")
+        for tname in handle.keys():
+            if tname.startswith(("vis_lora.", "vision_")):
+                preserved_vision[tname] = handle.get_tensor(tname)
+            elif tname.startswith("te_lora."):
+                base_has_te_lora = True
         key = PlatosKeyResult(*(handle.get_tensor(k) for k in ("R", "scale", "donor_mean", "target_mean")), meta)
+    if base_has_te_lora and warm_start is None:
+        warm_start = key_file
+    use_forced_seg = alignment == "forced_qwen_seg"
     indices = [int(x) for x in json.loads(meta["donor_layers"])]
     if not indices or min(indices) < 0:
         raise ValueError("Use explicit nonnegative donor layer indices for quantized text refinement.")
@@ -118,11 +180,17 @@ def train_quantized_text_adapter(
         raise ValueError("This Transformers donor does not expose a transformer block list.")
     decoder, name = decoder_layers
     blocks = getattr(decoder, name)
-    names = r"self_attn\.(q_proj|k_proj|v_proj|o_proj)$"
+    names = (
+        r"(self_attn\.(q_proj|k_proj|v_proj|o_proj)"
+        r"|linear_attn\.(in_proj_qkv|in_proj_z|out_proj)"
+        r"|mlp\.shared_expert\.(gate_proj|up_proj|down_proj))$"
+    )
     usable_blocks = [
         i for i in range(min(len(blocks), max(indices)) - 1, -1, -1)
-        if any(isinstance(getattr(getattr(blocks[i], "self_attn", None), attr, None), torch.nn.Linear)
-               for attr in ("q_proj", "k_proj", "v_proj", "o_proj"))
+        if any(
+            isinstance(mod, torch.nn.Linear) and re.search(names, mname)
+            for mname, mod in blocks[i].named_modules()
+        )
     ]
     if not usable_blocks:
         raise ValueError("No compatible attention projections were found before the deepest feature tap.")
@@ -170,6 +238,36 @@ def train_quantized_text_adapter(
     fit_count = len(prompts) - validation_count
 
     def errors_at(i):
+        if use_forced_seg:
+            ids, q_last, split_counts = _forced_qwen_encode(encoder.tokenizer, prompts[i], offsets[i], max_tokens)
+            states = encoder.batch_states_grad([ids], indices)
+            hidden = torch.cat([layer[0].float() for layer in states], dim=-1)
+            if hidden.shape[-1] != projection.shape[0]:
+                raise RuntimeError("The donor states do not match the key's projection width.")
+            n_y = min(len(q_last), len(targets[i]), len(offsets[i]))
+            sel = torch.tensor(q_last[:n_y], dtype=torch.long, device=device)
+            x_aligned = hidden.index_select(0, sel)
+            expected = targets[i][:n_y].to(device).float()
+            prediction = (x_aligned - donor_mean) @ projection + target_mean
+            token_error = (prediction - expected).square().mean(dim=-1)
+            used_offsets = offsets[i][:n_y]
+            covered, markers = reference_token_masks(prompts[i], used_offsets, used_offsets, device=device)
+            split_mask = torch.tensor([c >= 2 for c in split_counts[:n_y]], dtype=torch.bool, device=device)
+            if max_target_norm and max_target_norm > 0.0:
+                non_sink = expected.norm(dim=-1) < float(max_target_norm)
+                if (covered & non_sink).any():
+                    covered = covered & non_sink
+                    markers = {k: (m & non_sink) for k, m in markers.items()}
+            if not covered.any():
+                covered = torch.ones(n_y, dtype=torch.bool, device=device)
+            speech_mask = speech_token_mask(prompts[i], used_offsets, used_offsets, device=device) & covered
+            margins = prediction.new_empty(0)
+            if contrastive_weight:
+                _, numbers = reference_token_masks(prompts[i], used_offsets, used_offsets,
+                                                   device=device, numbers_only=True)
+                margins = reference_margins(prediction, expected, numbers)
+            return token_error, covered, markers, speech_mask, split_mask & covered, margins, prediction, expected, x_aligned
+
         ids, spans = encoder.tokenize(prompts[i], max_tokens)
         states = encoder.batch_states_grad([ids], indices)
         hidden = torch.cat([layer[0].float() for layer in states], dim=-1)
@@ -191,12 +289,13 @@ def train_quantized_text_adapter(
         if not covered.any():
             raise RuntimeError("No target token remains within the donor's untruncated text.")
         speech_mask = speech_token_mask(prompts[i], offsets[i][removed:], spans, device=device) & covered
+        split_mask = torch.zeros_like(covered)
         margins = prediction.new_empty(0)
         if contrastive_weight:
             _, numbers = reference_token_masks(prompts[i], offsets[i][removed:], spans,
                                                device=device, numbers_only=True)
             margins = reference_margins(prediction, expected, numbers)
-        return token_error, covered, markers, speech_mask, margins, prediction, expected, xs[0]
+        return token_error, covered, markers, speech_mask, split_mask, margins, prediction, expected, xs[0]
 
     def measure():
         errors, reference_totals, counts = [], {}, {}
@@ -208,7 +307,7 @@ def train_quantized_text_adapter(
             for i in range(fit_count, len(prompts)):
                 if should_stop():
                     raise RuntimeError("Text adapter stopped by the user.")
-                token_error, covered, markers, speech_mask, margins, projected, expected, raw = errors_at(i)
+                token_error, covered, markers, speech_mask, _split_mask, margins, projected, expected, raw = errors_at(i)
                 errors.append(float(token_error[covered].mean()))
                 cos_tok = torch.nn.functional.cosine_similarity(projected, expected, dim=-1)
                 all_cos_sum += float(cos_tok[covered].sum())
@@ -300,12 +399,15 @@ def train_quantized_text_adapter(
             idx = pick_fit_index()
             # Keep the expanded tensors that backward needs even after the packing hooks clear live parameters.
             with torch.autograd.graph.saved_tensors_hooks(lambda tensor: tensor.detach(), lambda tensor: tensor):
-                token_error, covered, markers, speech_mask, margins, prediction, expected, _ = errors_at(idx)
+                token_error, covered, markers, speech_mask, split_mask, margins, prediction, expected, _ = errors_at(idx)
                 weights = covered.float()
                 if markers and reference_weight > 1.0:
                     weights = weights + torch.stack(list(markers.values())).any(dim=0).float() * (reference_weight - 1.0)
                 if speech_mask.any() and speech_weight > 1.0:
                     weights = weights + speech_mask.float() * (speech_weight - 1.0)
+                if split_mask.any():
+                    # Upweight tokens where the donor tokenizer splits a target token into >=2 subwords
+                    weights = weights + split_mask.float() * 1.0
                 if rl_alignment:
                     # Group-normalized per-token advantage weighting (GRPO-style focus on hardest tokens)
                     with torch.no_grad():
@@ -405,5 +507,6 @@ def train_quantized_text_adapter(
         key.metadata["text_validation_mse_linear"] = str(before)
     pairs = {f"{name}.{b_idx}.{module_name}": (module.lora_down.detach().cpu(), module.lora_up.detach().cpu())
              for b_idx, module_name, module in adapters}
-    save_bundle(key, Path(output), text_pairs=pairs, text_rank=rank, text_alpha=rank)
+    save_bundle(key, Path(output), text_pairs=pairs, text_rank=rank, text_alpha=rank,
+                extra_tensors=preserved_vision or None)
     return key.metadata

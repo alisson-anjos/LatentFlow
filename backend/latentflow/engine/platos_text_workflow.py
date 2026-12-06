@@ -12,8 +12,23 @@ from latentflow.core.database import db_insert_metric, db_update_run_progress
 from latentflow.engine.checkpoint_sync import CheckpointSyncEngine
 
 
-def load_token_targets(folder: Path):
-    """Load paired prompts, offsets and tensors with an explicit train/validation split."""
+def load_token_targets(folder: Path, *, max_prompts: int = 2048, languages: str = "all,ref2va"):
+    """Load paired prompts, offsets and tensors from a local folder or ``hf:<repo_id>`` precached target dataset."""
+    raw = str(folder)
+    if raw.startswith("hf:"):
+        from latentflow.engine.platos_key_precached import (
+            FOLDER as DEFAULT_HF_FOLDER,
+            TARGET_TOKENIZER,
+            load_selected_targets,
+            target_offsets,
+        )
+
+        repo_id = raw[3:].strip()
+        prompts, states = load_selected_targets(languages, max_prompts, repo_id, DEFAULT_HF_FOLDER)
+        offsets = target_offsets(prompts, TARGET_TOKENIZER)
+        val_n = max(4, min(64, len(prompts) // 12))
+        return prompts, states, offsets, val_n
+
     from safetensors.torch import load_file
 
     rows = json.loads((folder / "prompts.json").read_text(encoding="utf-8"))
@@ -52,7 +67,12 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
 
     if not source:
         raise RuntimeError("Connect a Donor Text Encoder for token alignment.")
-    base, folder = path("text_base_key_path"), path("text_targets_folder")
+    raw_targets = str(params.get("text_targets_folder") or "").strip()
+    if raw_targets.startswith("hf:"):
+        folder = Path(raw_targets)
+    else:
+        folder = path("text_targets_folder")
+    base = path("text_base_key_path")
     out = path("output_path").with_suffix(".safetensors")
     warm = path("text_warm_start_key", required=False)
     if warm and warm.resolve() == out.resolve():
@@ -74,8 +94,12 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
     rank = int(adapter_node.params.get("rank", 32)) if adapter_node else 32
     loop = asyncio.get_running_loop()
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-    reporter.report("loading", "Loading token alignment targets", 5, folder.name, force=True, log_line=True)
-    prompts, states, offsets, validation = await asyncio.to_thread(load_token_targets, folder)
+    max_prompts = max(16, int(params.get("max_prompts", 2048) or 2048))
+    langs = str(params.get("precached_languages", "all,ref2va") or "all,ref2va")
+    reporter.report("loading", "Loading token alignment targets", 5, str(folder), force=True, log_line=True)
+    prompts, states, offsets, validation = await asyncio.to_thread(
+        load_token_targets, folder, max_prompts=max_prompts, languages=langs
+    )
     await emit_log(session, "info", f"[PK-LoRA Text] {len(prompts)-validation} fit and {validation} held-out prompts | rank {rank}")
     reporter.report("loading", "Loading donor and validating baseline", 10, str(device), force=True, log_line=True)
 
