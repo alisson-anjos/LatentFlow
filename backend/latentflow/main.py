@@ -374,6 +374,14 @@ def get_run_detail(run_id: str) -> dict:
     detail = db_get_run_detail(run_id)
     if not detail:
         raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found.")
+    live = next((s for s in trainer.sessions.values() if s.run_id == run_id), None)
+    if live is not None:
+        if live.logs and not detail.get("logs"):
+            detail["logs"] = list(live.logs)
+        if live.samples and not detail.get("samples"):
+            detail["samples"] = list(live.samples)
+        if live.metrics and not detail.get("metrics"):
+            detail["metrics"] = list(live.metrics)
     return detail
 
 

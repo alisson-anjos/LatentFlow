@@ -96,6 +96,7 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     max_prompts = max(16, int(params.get("max_prompts", 2048) or 2048))
     langs = str(params.get("precached_languages", "all,ref2va") or "all,ref2va")
+    db_update_run_progress(session.run_id, current_step=0, max_steps=steps, loss=0.0)
     reporter.report("loading", "Loading token alignment targets", 5, str(folder), force=True, log_line=True)
     prompts, states, offsets, validation = await asyncio.to_thread(
         load_token_targets, folder, max_prompts=max_prompts, languages=langs
@@ -155,6 +156,7 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
         on_step=lambda step, loss: (reporter.clear() if step == 1 else None, send(metric(step, loss))),
         on_validation=lambda step, mse, refs: send(validation_log(step, mse, refs)),
         on_alignment=lambda step, mse, points: send(metric(step, mse, points)),
+        on_status=lambda phase, msg, pct, detail="": reporter.report(phase, msg, pct, detail, force=True, log_line=True),
     )
     await emit_log(session, "info", f"[PK-LoRA Text] Saved best validated adapter → {out}")
     await CheckpointSyncEngine(plan, session, emit_log).sync_checkpoint(out, is_final=True)

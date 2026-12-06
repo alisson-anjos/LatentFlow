@@ -130,7 +130,7 @@ def train_quantized_text_adapter(
     adapter_blocks=1, speech_weight=1.0, cosine_weight=0.0,
     rl_alignment=False, rl_temperature=1.0, reward_fn=None,
     joint_projection=False, proj_lr=0.0005, grad_accum=1, max_target_norm=0.0,
-    should_stop=lambda: False, on_alignment=None,
+    should_stop=lambda: False, on_alignment=None, on_status=None,
 ):
     """Train one or more deepest usable attention blocks, optionally jointly optimizing R and target_mean."""
     if steps < 1 or rank < 1 or lr <= 0:
@@ -174,7 +174,11 @@ def train_quantized_text_adapter(
         raise ValueError("Use explicit nonnegative donor layer indices for quantized text refinement.")
     if len(prompts) != len(targets) or len(prompts) != len(offsets) or len(prompts) < 4:
         raise ValueError("At least four prompts with target states and tokenizer offsets are required.")
+    if on_status:
+        on_status("loading", "Loading donor checkpoint & quantized hooks", 15, Path(str(source)).name)
     encoder = TransformersFeatures(source, "bf16", device, indices)
+    if on_status:
+        on_status("loading", "Donor loaded — injecting LoRA adapters", 25, f"{len(indices)} feature taps")
     decoder_layers = _decoder_layers(encoder.model)
     if decoder_layers is None:
         raise ValueError("This Transformers donor does not expose a transformer block list.")
@@ -303,10 +307,14 @@ def train_quantized_text_adapter(
         speech_err_sum, speech_cos_sum, speech_tok_count = 0.0, 0.0, 0
         all_cos_sum, all_tok_count = 0.0, 0
         scatter_raw, scatter_projected, scatter_target, scatter_labels = [], [], [], []
+        total_val = max(1, len(prompts) - fit_count)
         with torch.no_grad():
-            for i in range(fit_count, len(prompts)):
+            for v_idx, i in enumerate(range(fit_count, len(prompts)), start=1):
                 if should_stop():
                     raise RuntimeError("Text adapter stopped by the user.")
+                if on_status and (v_idx == 1 or v_idx % 8 == 0 or v_idx == total_val):
+                    on_status("validating", f"Validating token alignment ({v_idx}/{total_val})",
+                              int(25 + 15 * (v_idx / total_val)), f"{v_idx}/{total_val} prompts")
                 token_error, covered, markers, speech_mask, _split_mask, margins, projected, expected, raw = errors_at(i)
                 errors.append(float(token_error[covered].mean()))
                 cos_tok = torch.nn.functional.cosine_similarity(projected, expected, dim=-1)
