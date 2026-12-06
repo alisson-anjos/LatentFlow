@@ -7,8 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- **Qwen4-35B-A3B (W4A8) in the local Assistant**: added `"Qwen4-35B-A3B (W4A8)"` to the `Qwen3.5 / Qwen4 (Transformers)` provider (`assistant/providers/catalogue.py`, `vlm/transformers_backend.py`) — auto-downloads `Alissonerdx/TE-PK-Minimax-H3/text_encoders/qwen4_35b_a3b_w4a8_gptq.safetensors` (or accepts direct HF URLs / local `.safetensors` files), keeps weights packed in W4A8 via `quantized_weights.hold()`, and respects the `DynamicVRAM` mode (`auto`/`full`/`off`).
+## [1.0.29] - 2026-12-06
 
+- **Qwen4-35B-A3B (W4A8) in the local Assistant**: added `"Qwen4-35B-A3B (W4A8)"` to the `Qwen3.5 / Qwen4 (Transformers)` provider (`assistant/providers/catalogue.py`, `vlm/transformers_backend.py`) — auto-downloads `Alissonerdx/TE-PK-Minimax-H3/text_encoders/qwen4_35b_a3b_w4a8_gptq.safetensors` (or accepts direct HF URLs / local `.safetensors` files), keeps weights packed in W4A8 via `quantized_weights.hold()`, and respects the `DynamicVRAM` mode (`auto`/`full`/`off`).
 - **DynamicVRAM for local Assistant & VLM nodes (`auto` / `full` / `off`)**: `NativeSession` (`Qwen3-VL`) now supports automatic partial/full layer streaming via `BlockSwapper` + `stream_module()` (~0 MB idle VRAM in `full` mode), allowing larger local models and safe replies **during an active training run** with automatic CPU fallback when GPU headroom drops below 2 GiB or on OOM. Exposed in Assistant Settings (`Qwen3-VL (PyTorch)`) and the `VLM / LLM Critic` node.
 
 ## [1.0.28] - 2026-12-06
