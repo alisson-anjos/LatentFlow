@@ -734,5 +734,9 @@
   "fs.read_only": "Read-only model location",
   "fs.read_only_hint": "A model location: files can be viewed, inspected and picked, but nothing here can be changed.",
   "fs.empty_location": "Empty folder.",
-  "fp.output_in_location": "This setting is written to, and model locations are read-only: choose a place in the workspace."
+  "fp.output_in_location": "This setting is written to, and model locations are read-only: choose a place in the workspace.",
+  "backbone_sync.title": "Apply compatible models?",
+  "backbone_sync.desc": "You changed the Generative Backbone to {model}. Do you want to automatically update the compatible Text Encoder and VAE nodes in this workflow?",
+  "backbone_sync.keep": "Keep current",
+  "backbone_sync.apply": "Apply to nodes"
 }

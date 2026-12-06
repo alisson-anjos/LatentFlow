@@ -734,5 +734,9 @@
   "fs.read_only": "Ubicación de modelos de solo lectura",
   "fs.read_only_hint": "Una ubicación de modelos: los archivos se pueden ver, inspeccionar y elegir, pero aquí no se puede cambiar nada.",
   "fs.empty_location": "Carpeta vacía.",
-  "fp.output_in_location": "En este ajuste se escribe, y las ubicaciones de modelos son de solo lectura: elige un lugar en el workspace."
+  "fp.output_in_location": "En este ajuste se escribe, y las ubicaciones de modelos son de solo lectura: elige un lugar en el workspace.",
+  "backbone_sync.title": "¿Aplicar modelos compatibles?",
+  "backbone_sync.desc": "Cambiaste el Generative Backbone a {model}. ¿Quieres actualizar automáticamente los nodos de Text Encoder y VAE compatibles en este flujo?",
+  "backbone_sync.keep": "Mantener actuales",
+  "backbone_sync.apply": "Aplicar a los nodos"
 }

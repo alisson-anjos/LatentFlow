@@ -734,5 +734,9 @@
   "fs.read_only": "只读模型位置",
   "fs.read_only_hint": "模型位置：可以查看、检查和选择文件，但不能更改这里的任何内容。",
   "fs.empty_location": "空文件夹。",
-  "fp.output_in_location": "此参数会被写入，而模型位置是只读的：请在工作区中选择位置。"
+  "fp.output_in_location": "此参数会被写入，而模型位置是只读的：请在工作区中选择位置。",
+  "backbone_sync.title": "应用兼容模型？",
+  "backbone_sync.desc": "您已将 Generative Backbone 切换为 {model}。是否自动更新此工作流中兼容的 Text Encoder 和 VAE 节点？",
+  "backbone_sync.keep": "保持当前",
+  "backbone_sync.apply": "应用到节点"
 }

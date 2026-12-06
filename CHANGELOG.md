@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.27] - 2026-12-06
+
+- **Backbone model auto-sync popup**: changing the architecture in a **Generative Backbone** node prompts with a confirmation modal to automatically update compatible **Text Encoder**, **VAE Encoder**, and **VAE Decoder** nodes in the workflow.
 - **Security** (`GHSA-6w7g-969p-jqm3`, `GHSA-cm9m-v2c9-mxr6`): added strict AST allowlist & bounded exponent checks to `custom_lr_formula` in `lr_schedule.py`, and restricted `/api/dataset/{image,media,artifact}` previews to resolved paths inside `workspace/`, `datasets/`, or enabled model locations (credit: `@cjcrawford`).
 
 - **Model locations & local file map** (#6): register existing ComfyUI, A1111/Forge, SwarmUI, Hugging Face cache, or custom folders read-only in **Settings → Model locations** without copying or symlinking, with auto-matching and background download for `workspace/local_files.json`.

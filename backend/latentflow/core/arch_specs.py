@@ -182,6 +182,8 @@ DIT_SPECS: dict[str, dict[str, Any]] = {
         "expected_text_dim": 5120,
         "input_latent_shape": "[B, 24, H/16, W/16]",
         "compatible_with": ["MiniMax-H3 Image VAE (24ch)", "Qwen3-VL (Layer 50)"],
+        "recommended_vae": "MiniMax-H3 Image VAE (24ch 16x CNN/ViT)",
+        "recommended_text_encoder": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
     },
     "MiniMax-H3-Video-Ref2VA": {
         "family": "MiniMax-H3-Video",
@@ -197,6 +199,8 @@ DIT_SPECS: dict[str, dict[str, Any]] = {
         "expected_text_dim": 5120,
         "input_latent_shape": "[B, 24, T/4, H/16, W/16] + Guide Latents",
         "compatible_with": ["MiniMax-H3 Video 3D VAE (24ch)", "Qwen3-VL (Layer 50)"],
+        "recommended_vae": "MiniMax-H3 Video 3D VAE (24ch 16x4x + Audio)",
+        "recommended_text_encoder": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
     },
     "MiniMax-H3-Video-FL2VA": {
         "family": "MiniMax-H3-Video",
@@ -211,6 +215,8 @@ DIT_SPECS: dict[str, dict[str, Any]] = {
         "expected_text_dim": 5120,
         "input_latent_shape": "[B, 24, T/4, H/16, W/16] + First/Last Anchor",
         "compatible_with": ["MiniMax-H3 Video 3D VAE (24ch)", "Qwen3-VL (Layer 50)"],
+        "recommended_vae": "MiniMax-H3 Video 3D VAE (24ch 16x4x + Audio)",
+        "recommended_text_encoder": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
     },
     "FLUX.2-Klein-9B": {
         "family": "FLUX.2",
@@ -225,6 +231,8 @@ DIT_SPECS: dict[str, dict[str, Any]] = {
         "expected_text_dim": 4096,
         "input_latent_shape": "[B, 32, H/8, W/8]",
         "compatible_with": ["FLUX.2 32ch VAE", "Qwen3-8B / 4B"],
+        "recommended_vae": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "recommended_text_encoder": "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
     },
     "FLUX.2-Klein-4B": {
         "family": "FLUX.2",
@@ -239,6 +247,8 @@ DIT_SPECS: dict[str, dict[str, Any]] = {
         "expected_text_dim": 4096,
         "input_latent_shape": "[B, 32, H/8, W/8]",
         "compatible_with": ["FLUX.2 32ch VAE", "Qwen3-8B / 4B"],
+        "recommended_vae": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "recommended_text_encoder": "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
     },
     "Qwen-Image-2.1": {
         "family": "Qwen-Image-2.1",
@@ -253,6 +263,8 @@ DIT_SPECS: dict[str, dict[str, Any]] = {
         "expected_text_dim": 4096,
         "input_latent_shape": "[B, 64, H/16, W/16] (RGBA)",
         "compatible_with": ["Qwen-Image-2.1 RGBA VAE (64ch)", "Qwen3-VL-8B"],
+        "recommended_vae": "Qwen-Image-2.1 RGBA VAE (64ch 16x Alpha)",
+        "recommended_text_encoder": "Qwen3-VL-8B (36L · 4096d · Qwen-Image-2.1)",
     },
     "MOSS-Image": {
         "family": "MOSS-Image",
@@ -267,6 +279,8 @@ DIT_SPECS: dict[str, dict[str, Any]] = {
         "expected_text_dim": 4096,
         "input_latent_shape": "[B, 32, H/8, W/8]",
         "compatible_with": ["FLUX.2 32ch VAE", "Qwen3.5-9B Hybrid"],
+        "recommended_vae": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "recommended_text_encoder": "Qwen3.5-9B Hybrid (Gated-DeltaNet · 4096d · MOSS-Image)",
     },
     "LTX-2.5": {
         "family": "LTX-2.5",
@@ -280,6 +294,8 @@ DIT_SPECS: dict[str, dict[str, Any]] = {
         "expected_text_dim": 4096,
         "input_latent_shape": "[B, 128, (F-1)/8+1, H/32, W/32]",
         "compatible_with": ["LTX-2.5 Video VAE (128ch 32x8x)", "Gemma 4 12B + projection (4096d · LTX-2.5)"],
+        "recommended_vae": "LTX-2.5 Video VAE (128ch 32x8x)",
+        "recommended_text_encoder": "Gemma 4 12B + projection (4096d · LTX-2.5)",
     },
 }
 

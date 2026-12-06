@@ -271,6 +271,32 @@ function StudioCanvas() {
   const [savedWorkflowsOpen, setSavedWorkflowsOpen] = useState(false);
   const [fileManagerOpen, setFileManagerOpen] = useState(false);
   const [fileManagerInitialPath, setFileManagerInitialPath] = useState('');
+  const liveNodesRef = useRef<Node[]>([]);
+  liveNodesRef.current = nodes;
+  const archCatalogRef = useRef<{
+    dit_model?: Record<string, { recommended_vae?: string; recommended_text_encoder?: string }>;
+    vae?: Record<string, { compatible_with?: string[] }>;
+    text_encoder?: Record<string, { compatible_with?: string[] }>;
+  } | null>(null);
+  const [backboneSyncPrompt, setBackboneSyncPrompt] = useState<{
+    architecture: string;
+    updates: Array<{
+      nodeId: string;
+      nodeTitle: string;
+      paramName: 'encoder_arch' | 'vae_type';
+      fromValue: string;
+      toValue: string;
+    }>;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/architectures')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) archCatalogRef.current = data;
+      })
+      .catch(() => {});
+  }, []);
 
   const openFileManagerAt = useCallback((rawPath?: string) => {
     let rel = (rawPath || '').trim();
@@ -406,6 +432,79 @@ function StudioCanvas() {
 
   const handleParamChange = useCallback(
     (nodeId: string, paramName: string, value: unknown) => {
+      const currentNodes = liveNodesRef.current;
+      const targetNode = currentNodes.find((n) => n.id === nodeId);
+      const targetData = targetNode?.data as FlowNodeData | undefined;
+      if (
+        targetData?.spec?.type === 'dit_model' &&
+        paramName === 'architecture' &&
+        typeof value === 'string' &&
+        value &&
+        String(targetData.params?.architecture ?? '') !== value
+      ) {
+        const cat = archCatalogRef.current;
+        const ditSpec = cat?.dit_model?.[value];
+        let recVae = ditSpec?.recommended_vae || '';
+        let recTe = ditSpec?.recommended_text_encoder || '';
+        if (!recVae && cat?.vae) {
+          const low = value.toLowerCase();
+          for (const [k, v] of Object.entries(cat.vae)) {
+            if ((v.compatible_with || []).some((c) => c.toLowerCase() === low)) {
+              recVae = k;
+              break;
+            }
+          }
+        }
+        if (!recTe && cat?.text_encoder) {
+          const low = value.toLowerCase();
+          for (const [k, v] of Object.entries(cat.text_encoder)) {
+            if ((v.compatible_with || []).some((c) => c.toLowerCase() === low)) {
+              recTe = k;
+              break;
+            }
+          }
+        }
+        const updates: Array<{
+          nodeId: string;
+          nodeTitle: string;
+          paramName: 'encoder_arch' | 'vae_type';
+          fromValue: string;
+          toValue: string;
+        }> = [];
+        for (const n of currentNodes) {
+          if (n.id === nodeId) continue;
+          const d = n.data as FlowNodeData | undefined;
+          const st = d?.spec?.type;
+          if (!d || !st) continue;
+          if (st === 'text_encoder' && recTe) {
+            const cur = String(d.params?.encoder_arch ?? '');
+            if (cur !== recTe) {
+              updates.push({
+                nodeId: n.id,
+                nodeTitle: d.customTitle || d.spec.title,
+                paramName: 'encoder_arch',
+                fromValue: cur,
+                toValue: recTe,
+              });
+            }
+          } else if ((st === 'vae_encoder' || st === 'vae_decoder') && recVae) {
+            const cur = String(d.params?.vae_type ?? '');
+            if (cur !== recVae) {
+              updates.push({
+                nodeId: n.id,
+                nodeTitle: d.customTitle || d.spec.title,
+                paramName: 'vae_type',
+                fromValue: cur,
+                toValue: recVae,
+              });
+            }
+          }
+        }
+        if (updates.length > 0) {
+          setBackboneSyncPrompt({ architecture: value, updates });
+        }
+      }
+
       setNodes((nds) =>
         nds.map((n) => {
           if (n.id !== nodeId) return n;
@@ -419,6 +518,7 @@ function StudioCanvas() {
           };
         })
       );
+
       setNodeValidations((prev) => {
         if (!prev[nodeId]) return prev;
         const next = { ...prev };
@@ -428,6 +528,31 @@ function StudioCanvas() {
     },
     [setNodes]
   );
+
+  const handleConfirmBackboneSync = useCallback(() => {
+    if (!backboneSyncPrompt) return;
+    const byId = new Map(backboneSyncPrompt.updates.map((u) => [u.nodeId, u]));
+    setNodes((nds) =>
+      nds.map((n) => {
+        const upd = byId.get(n.id);
+        if (!upd) return n;
+        const d = n.data as FlowNodeData;
+        return {
+          ...n,
+          data: {
+            ...d,
+            params: { ...d.params, [upd.paramName]: upd.toValue },
+          },
+        };
+      })
+    );
+    setNodeValidations((prev) => {
+      const next = { ...prev };
+      for (const u of backboneSyncPrompt.updates) delete next[u.nodeId];
+      return next;
+    });
+    setBackboneSyncPrompt(null);
+  }, [backboneSyncPrompt, setNodes]);
 
   const handleUpdateNodeMeta = useCallback(
     (
@@ -3079,6 +3204,62 @@ function StudioCanvas() {
         onClose={() => setFileManagerOpen(false)}
         initialPath={fileManagerInitialPath}
       />
+
+      {backboneSyncPrompt && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+          onClick={() => setBackboneSyncPrompt(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-[#0e131f] border border-slate-700/80 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-800/80 bg-slate-900/60">
+              <h3 className="text-sm font-semibold text-slate-100">
+                {t('backbone_sync.title')}
+              </h3>
+              <p className="mt-1 text-xs text-slate-400">
+                {t('backbone_sync.desc', { model: backboneSyncPrompt.architecture })}
+              </p>
+            </div>
+            <div className="px-5 py-4 space-y-2.5 max-h-64 overflow-y-auto">
+              {backboneSyncPrompt.updates.map((u) => (
+                <div
+                  key={u.nodeId}
+                  className="rounded-xl bg-slate-900/70 border border-slate-800/80 px-3 py-2.5 text-xs"
+                >
+                  <div className="font-medium text-slate-200">{u.nodeTitle}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-400 line-through truncate max-w-[200px]" title={u.fromValue}>
+                      {u.fromValue || '—'}
+                    </span>
+                    <span className="text-indigo-400">→</span>
+                    <span className="text-emerald-300 font-medium truncate max-w-[240px]" title={u.toValue}>
+                      {u.toValue}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="px-5 py-3.5 border-t border-slate-800/80 bg-slate-950/50 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBackboneSyncPrompt(null)}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 transition-colors"
+              >
+                {t('backbone_sync.keep')}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmBackboneSync}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition-colors shadow-lg shadow-indigo-500/20"
+              >
+                {t('backbone_sync.apply')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <SavedWorkflowsModal
         open={savedWorkflowsOpen}
