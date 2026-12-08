@@ -120,5 +120,17 @@
   "Video Stream": "Видеопоток",
   "Visual / VLM Media (Opt.)": "Визуал / VLM (Опц.)",
   "Loss": "Лосс",
-  "Masked Loss": "Лосс по маске"
+  "Masked Loss": "Лосс по маске",
+  "Architecture": "Архитектура",
+  "Compiled Model": "Скомпилированная модель",
+  "Trained Model": "Обученная модель",
+  "Saved Checkpoint": "Сохранённый чекпоинт",
+  "Saved Weights": "Сохранённые веса",
+  "Dataset (Optional)": "Датасет (опционально)",
+  "Encoded Latents (Optional)": "Латенты (опционально)",
+  "Text Conditioning (Optional)": "Текст. кондиционинг (опционально)",
+  "Guide / Ref (Head Swap)": "Гайд / Референс",
+  "Guide / Ref (Optional)": "Гайд / Референс (опционально)",
+  "Conditioning (Optional)": "Кондиционинг (опционально)",
+  "Sampled Output": "Сэмпл"
 }

@@ -18,18 +18,26 @@ STAGES: dict[str, tuple[str, ...]] = {
     "augment": ("dataset_augment",),
     "encode_image": ("vae_encoder", "latent_cache"),
     "encode_text": ("text_encoder", "latent_cache"),
-    "load_model": ("dit_model",),
+    "load_model": ("dit_model", "arch_compile"),
     "attach_lora": ("lora_adapter", "dit_model"),
     "timestep": ("noise_scheduler",),
-    "forward": ("dit_model",),
-    "loss": ("custom_loss", "trainer_engine"),
-    "backward": ("dit_model",),
+    "forward": ("dit_model", "arch_train_scratch"),
+    "loss": ("custom_loss", "trainer_engine", "arch_train_scratch"),
+    "backward": ("dit_model", "arch_train_scratch"),
     "schedule": ("lr_scheduler",),
-    "optimize": ("optimizer", "trainer_engine"),
-    "sample": ("sample_generator", "trainer_engine"),
-    "decode": ("vae_decoder", "sample_generator"),
-    "checkpoint": ("checkpoint_sync", "trainer_engine"),
+    "optimize": ("optimizer", "trainer_engine", "arch_train_scratch"),
+    "sample": ("sample_generator", "arch_sample", "trainer_engine", "arch_train_scratch"),
+    "decode": ("vae_decoder", "sample_generator", "arch_sample"),
+    "checkpoint": ("checkpoint_sync", "trainer_engine", "arch_train_scratch"),
 }
+
+
+def resolve_stage_node(plan: CompiledPlan, stage: str) -> str | None:
+    """Resolve the active node_id for a given pipeline stage across any LatentFlow graph."""
+    by_type: dict[str, str] = {}
+    for node_id, node in plan.nodes_by_id.items():
+        by_type.setdefault(node.type, node_id)
+    return next((by_type[t] for t in STAGES.get(stage, ()) if t in by_type), None)
 
 
 class StageReporter:

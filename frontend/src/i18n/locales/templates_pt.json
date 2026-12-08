@@ -158,5 +158,25 @@
     "name": "Qwen-Image-2.1 LoRA de Personagem & Estilo (CAME + Clean-End)",
     "badge": "Personagem · Estilo",
     "desc": "Workflow pronto para LoRA de Personagem e Estilo no Qwen-Image-2.1 (T2I sem precisar de pastas guia) com FP8, CAME a 5e-5, Clean-End Likeness, Flash SDPA e Grad Checkpointing Automático."
+  },
+  "model-architect-from-scratch": {
+    "name": "Arquiteto de Modelos: Mini DiT de Imagem do Zero",
+    "badge": "Do Zero",
+    "desc": "Crie um Image DiT 100% pure-PyTorch do zero (Entrada → Pilha de Blocos → Cabeça de Saída → Compilar → Treinar do Zero) e exporte model.safetensors + config.json + model.py."
+  },
+  "model-architect-clone-mutate": {
+    "name": "Arquiteto de Modelos: Clonar e Treinar Modelo Existente",
+    "badge": "Clonar Blueprint",
+    "desc": "Clone qualquer arquitetura moderna (FLUX.2, Z-Image, MiniMax-H3, Wan 2.2, Qwen4 MoE, SDXL, VAE — ou inspecione qualquer .safetensors com zero VRAM), escale para micro/small, compile e treine do zero."
+  },
+  "model-architect-mini-video-audio-omni": {
+    "name": "Arquiteto de Modelos: Mini Omni DiT Vídeo + Áudio (Estilo H3)",
+    "badge": "Vídeo + Áudio",
+    "desc": "Monte e treine do zero um Omni DiT conjunto de Vídeo 3D + Áudio 1D estilo MiniMax-H3 com atenção compartilhada entre vídeo e áudio, sampling Euler ao vivo e export standalone."
+  },
+  "model-architect-mini-audio-dit": {
+    "name": "Arquiteto de Modelos: Mini DiT de Áudio 1D (Do Zero)",
+    "badge": "Áudio 1D",
+    "desc": "Projete e treine do zero um DiT 1D compacto de Flow Matching para áudio com RoPE 1D, Cross-Attention, sampling de espectrograma ao vivo e export standalone."
   }
 }

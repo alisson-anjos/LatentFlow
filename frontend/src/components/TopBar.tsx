@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardList,
+  Cpu,
   Download,
   FilePlus2,
   FoldVertical,
@@ -45,6 +46,8 @@ interface TopBarProps {
   onOpenIntegrations: () => void;
   onOpenSettings: () => void;
   onOpenSummary: () => void;
+  onOpenArchitect?: () => void;
+  architectSummary?: string;
   onOpenFileManager: () => void;
   onOpenSavedWorkflows: () => void;
   systemStats: LiveSystemStats | null;
@@ -82,6 +85,8 @@ export function TopBar({
   onOpenIntegrations,
   onOpenSettings,
   onOpenSummary,
+  onOpenArchitect,
+  architectSummary,
   onOpenFileManager,
   onOpenSavedWorkflows,
   systemStats,
@@ -225,6 +230,20 @@ export function TopBar({
           <ClipboardList className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           <span className="hidden xl:inline-block truncate min-w-0">{t('topbar.recipe')}</span>
         </button>
+
+        {onOpenArchitect && (
+          <button
+            onClick={onOpenArchitect}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-pink-950/60 hover:bg-pink-900/70 border border-pink-500/45 text-xs font-semibold text-pink-100 transition-all cursor-pointer min-w-0 shrink-0"
+            title={architectSummary ? `${t('arch.modal_title')} — ${architectSummary}` : t('arch.modal_title')}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <Cpu className="w-3.5 h-3.5 text-pink-400 shrink-0" />
+            <span className="hidden xl:inline-block truncate min-w-0">
+              {architectSummary || 'Architect'}
+            </span>
+          </button>
+        )}
 
         <button
           onClick={onOpenFileManager}

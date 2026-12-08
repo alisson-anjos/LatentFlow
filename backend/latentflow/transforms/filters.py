@@ -173,3 +173,95 @@ class Morphology(_Filter):
         for step in steps:
             image = image.filter(step)
         return image
+
+
+@image_op
+class DepthMap(_Filter):
+    name, title = "image_depth", "Depth Map (ControlNet)"
+    description = "Estimates a smooth structural depth map (foreground bright, background dark) for ControlNet / Guide training."
+    on_guides = False
+    params = (
+        number("contrast", "Depth Contrast", 1.35, 0.4, 3.0, 0.05),
+        number("smooth", "Smoothing", 2.0, 0.0, 8.0, 0.2),
+        choice("invert", "Direction", ("near_white", "near_black")),
+    )
+
+    def work(self, image, p, rng):
+        import torch.nn.functional as F
+
+        rgb = np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
+        gray = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+        sat = rgb.max(axis=2) - rgb.min(axis=2)
+        t = torch.from_numpy(gray)[None, None]
+        # Multi-scale local structure + vertical perspective prior (lower = closer) + saturation focus cue
+        blur_s = F.avg_pool2d(F.pad(t, (2, 2, 2, 2), mode="reflect"), 5, stride=1)
+        blur_l = F.avg_pool2d(F.pad(t, (8, 8, 8, 8), mode="reflect"), 17, stride=1)
+        detail = (t - blur_l).abs()
+        focus = F.avg_pool2d(F.pad(detail, (6, 6, 6, 6), mode="reflect"), 13, stride=1)
+        h, w = gray.shape
+        y_prior = torch.linspace(0.2, 0.85, h, dtype=torch.float32).view(1, 1, h, 1).expand(1, 1, h, w)
+        sat_t = torch.from_numpy(sat)[None, None]
+        raw = 0.42 * blur_s + 0.30 * (focus * 4.0).clamp(0, 1) + 0.18 * y_prior + 0.10 * sat_t
+        if float(p["smooth"]) > 0.1:
+            k = max(3, int(round(float(p["smooth"]) * 2)) | 1)
+            pad = k // 2
+            raw = F.avg_pool2d(F.pad(raw, (pad, pad, pad, pad), mode="reflect"), k, stride=1)
+        lo, hi = float(raw.min()), float(raw.max())
+        norm = ((raw - lo) / max(1e-5, hi - lo)).clamp(0, 1)
+        norm = ((norm - 0.5) * float(p["contrast"]) + 0.5).clamp(0, 1)
+        if p["invert"] == "near_black":
+            norm = 1.0 - norm
+        return _picture(np.repeat(norm[0, 0].numpy()[..., None], 3, axis=2))
+
+
+@image_op
+class NormalMap(_Filter):
+    name, title = "image_normal", "Normal Map (ControlNet)"
+    description = "Generates tangent-space RGB surface normals (Nx, Ny, Nz) from image/depth gradients for ControlNet geometry conditioning."
+    on_guides = False
+    params = (
+        number("strength", "Normal Strength", 2.5, 0.2, 10.0, 0.1),
+        number("smooth", "Pre-Smoothing", 1.2, 0.0, 6.0, 0.1),
+    )
+
+    def work(self, image, p, rng):
+        from latentflow.transforms.edges import sobel
+
+        gray = np.asarray(image.convert("L"), dtype=np.float32).copy() / 255.0
+        plane = torch.from_numpy(gray)[None, None]
+        _mag, gx, gy = sobel(plane, float(p["smooth"]))
+        s = float(p["strength"])
+        nx = -gx * s
+        ny = -gy * s
+        nz = torch.ones_like(nx)
+        inv = torch.rsqrt(nx * nx + ny * ny + nz * nz + 1e-6)
+        rgb = torch.cat([nx * inv * 0.5 + 0.5, ny * inv * 0.5 + 0.5, nz * inv * 0.5 + 0.5], dim=1)
+        arr = rgb[0].permute(1, 2, 0).clamp(0, 1).numpy()
+        return _picture(arr)
+
+
+@image_op
+class Lineart(_Filter):
+    name, title = "image_lineart", "Lineart / Soft Edge (ControlNet)"
+    description = "Extracts clean ink-like lineart or soft HED-style contours via Difference-of-Gaussians for ControlNet training."
+    on_guides = False
+    params = (
+        choice("style", "Style", ("lineart_white_on_black", "lineart_black_on_white", "soft_edge")),
+        number("detail", "Line Detail", 1.5, 0.3, 4.0, 0.1),
+        number("threshold", "Contrast", 1.8, 0.5, 5.0, 0.1),
+    )
+
+    def work(self, image, p, rng):
+        import torch.nn.functional as F
+
+        gray = np.asarray(image.convert("L"), dtype=np.float32).copy() / 255.0
+        t = torch.from_numpy(gray)[None, None]
+        k1 = max(3, int(round(float(p["detail"]) * 2)) | 1)
+        k2 = k1 + 4
+        b1 = F.avg_pool2d(F.pad(t, (k1 // 2,) * 4, mode="reflect"), k1, stride=1)
+        b2 = F.avg_pool2d(F.pad(t, (k2 // 2,) * 4, mode="reflect"), k2, stride=1)
+        dog = (b2 - b1).clamp(min=0.0) if p["style"] != "soft_edge" else (b2 - b1).abs()
+        out = (dog * float(p["threshold"]) * 6.0).clamp(0.0, 1.0)
+        if p["style"] == "lineart_black_on_white":
+            out = 1.0 - out
+        return _picture(np.repeat(out[0, 0].numpy()[..., None], 3, axis=2))

@@ -158,5 +158,25 @@
     "name": "Qwen-Image-2.1 LoRA Персонажа и Стиля (CAME + Clean-End)",
     "badge": "Персонаж · Стиль",
     "desc": "Готовый LoRA-пайплайн персонажа и стиля для Qwen-Image-2.1 (T2I без папок-гайдов) с FP8, CAME 5e-5, Clean-End Likeness, Flash SDPA и автоматическим Grad Checkpointing."
+  },
+  "model-architect-from-scratch": {
+    "name": "Архитектор моделей: Мини Image DiT с нуля",
+    "badge": "С нуля",
+    "desc": "Соберите и обучите Image DiT на чистом PyTorch с нуля с экспортом model.safetensors + config.json + model.py."
+  },
+  "model-architect-clone-mutate": {
+    "name": "Архитектор моделей: Клонировать и обучить модель",
+    "badge": "Клон схемы",
+    "desc": "Клонируйте современную архитектуру (FLUX.2, Z-Image, MiniMax-H3, Wan 2.2, Qwen4 MoE, SDXL, VAE или любой .safetensors), уменьшите масштаб и обучите с нуля."
+  },
+  "model-architect-mini-video-audio-omni": {
+    "name": "Архитектор моделей: Мини Omni DiT Видео + Аудио (H3)",
+    "badge": "Видео + Аудио",
+    "desc": "Соберите и обучите с нуля совместный 3D Видео + 1D Аудио Omni DiT в стиле MiniMax-H3 с живым Euler-сэмплингом."
+  },
+  "model-architect-mini-audio-dit": {
+    "name": "Архитектор моделей: Мини Аудио 1D DiT (с нуля)",
+    "badge": "Аудио 1D",
+    "desc": "Спроектируйте и обучите с нуля компактный 1D Flow-Matching Аудио DiT с RoPE 1D."
   }
 }

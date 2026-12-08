@@ -1,0 +1,606 @@
+/**
+ * Bespoke 60fps reactive canvas animations for all Image, ControlNet, Caption, Dataset,
+ * Model Tools, and Compute nodes so 100% of registered LatentFlow nodes have custom live visuals.
+ */
+
+export function drawExtraNodeArt(
+  ctx: CanvasRenderingContext2D,
+  nodeType: string,
+  w: number,
+  h: number,
+  cx: number,
+  cy: number,
+  a: number,
+  energy: number,
+  accent: string,
+): boolean {
+  switch (nodeType) {
+    // ── ControlNet Preprocessors ────────────────────────────────────────────
+    case 'image_depth': {
+      // Layered depth silhouette (near bright -> far dark) + scanning depth wave
+      for (let i = 0; i < 4; i++) {
+        const r = 34 - i * 7;
+        const shade = Math.round(70 + i * 58);
+        ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+        ctx.beginPath();
+        ctx.arc(cx - 10 + i * 5, cy + 4 - i * 2, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const sy = cy - 28 + ((Math.sin(a * 1.4) * 0.5 + 0.5) * 56);
+      ctx.strokeStyle = '#38bdf8cc';
+      ctx.lineWidth = 1.6 + energy * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(cx - 48, sy);
+      ctx.lineTo(cx + 48, sy);
+      ctx.stroke();
+      return true;
+    }
+
+    case 'image_normal': {
+      // Tangent-space RGB Normal Sphere (violet/cyan/pink) + rotating normal arrow
+      const r = 26;
+      const g = ctx.createRadialGradient(cx - 8, cy - 8, 2, cx, cy, r);
+      g.addColorStop(0, '#f472b6');
+      g.addColorStop(0.5, '#818cf8');
+      g.addColorStop(1, '#22d3ee');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      const ang = a * 1.4;
+      const nx = cx + Math.cos(ang) * 16;
+      const ny = cy + Math.sin(ang) * 16;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8 + energy * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(nx, ny);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(nx, ny, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      return true;
+    }
+
+    case 'image_edges': {
+      // Canny Edge wireframe contour + glowing tracer spark
+      ctx.strokeStyle = '#e2e8f0cc';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx - 42, cy + 20);
+      ctx.lineTo(cx - 16, cy - 18);
+      ctx.lineTo(cx + 4, cy + 6);
+      ctx.lineTo(cx + 22, cy - 14);
+      ctx.lineTo(cx + 44, cy + 20);
+      ctx.closePath();
+      ctx.stroke();
+      const p = (a * 0.7) % 1;
+      const px = cx - 42 + p * 86;
+      const py = cy + Math.sin(p * Math.PI * 4) * 16;
+      ctx.fillStyle = '#22d3ee';
+      ctx.beginPath();
+      ctx.arc(px, py, 3 + energy * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      return true;
+    }
+
+    case 'image_lineart': {
+      // Clean ink contour curve being drawn smoothly
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      const maxI = 28;
+      const lit = Math.floor(((Math.sin(a * 1.1) * 0.5 + 0.5) * 0.65 + 0.35) * maxI);
+      for (let i = 0; i <= lit; i++) {
+        const u = i / maxI;
+        const x = cx - 44 + u * 88;
+        const y = cy + Math.sin(u * Math.PI * 2.5) * 18 * Math.cos(u * 1.2);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      const uTip = lit / maxI;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(cx - 44 + uTip * 88, cy + Math.sin(uTip * Math.PI * 2.5) * 18 * Math.cos(uTip * 1.2), 3 + energy, 0, Math.PI * 2);
+      ctx.fill();
+      return true;
+    }
+
+    case 'image_morphology': {
+      // Dilate <-> Erode pulsing rounded shape
+      const grow = Math.sin(a * 1.8) * 9;
+      ctx.strokeStyle = `${accent}66`;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.strokeRect(cx - 26, cy - 18, 52, 36);
+      ctx.setLineDash([]);
+      ctx.fillStyle = `${accent}44`;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(cx - 22 - grow * 0.6, cy - 14 - grow * 0.4, 44 + grow * 1.2, 28 + grow * 0.8, 6);
+      ctx.fill();
+      ctx.stroke();
+      return true;
+    }
+
+    // ── Image · Dimension ───────────────────────────────────────────────────
+    case 'image_crop':
+    case 'image_crop_content': {
+      const inset = 6 + (Math.sin(a * 1.6) * 0.5 + 0.5) * 10;
+      ctx.strokeStyle = '#47556988';
+      ctx.strokeRect(cx - 44, cy - 26, 88, 52);
+      const x0 = cx - 44 + inset;
+      const y0 = cy - 26 + inset * 0.6;
+      const bw = 88 - inset * 2;
+      const bh = 52 - inset * 1.2;
+      ctx.fillStyle = `${accent}22`;
+      ctx.fillRect(x0, y0, bw, bh);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2 + energy * 0.6;
+      ctx.strokeRect(x0, y0, bw, bh);
+      return true;
+    }
+
+    case 'image_crop_face': {
+      // Face oval + RetinaFace bounding box & landmarks
+      ctx.strokeStyle = '#94a3b888';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 16, 21, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      const pulse = Math.sin(a * 2.2) * 2;
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 1.8 + energy * 0.6;
+      ctx.strokeRect(cx - 24 - pulse, cy - 26 - pulse, 48 + pulse * 2, 52 + pulse * 2);
+      // 5 facial landmarks (eyes, nose, mouth corners)
+      ctx.fillStyle = '#22d3ee';
+      for (const [dx, dy] of [[-6, -5], [6, -5], [0, 1], [-5, 9], [5, 9]]) {
+        ctx.beginPath();
+        ctx.arc(cx + dx, cy + dy, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return true;
+    }
+
+    case 'image_resize': {
+      const s = 0.65 + (Math.sin(a * 1.5) * 0.5 + 0.5) * 0.45;
+      ctx.strokeStyle = '#47556988';
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(cx - 42, cy - 24, 84, 48);
+      ctx.setLineDash([]);
+      ctx.fillStyle = `${accent}28`;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(cx - 42 * s, cy - 24 * s, 84 * s, 48 * s);
+      ctx.strokeRect(cx - 42 * s, cy - 24 * s, 84 * s, 48 * s);
+      return true;
+    }
+
+    case 'image_flip': {
+      const flip = Math.cos(a * 1.8);
+      ctx.strokeStyle = '#38bdf888';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 28);
+      ctx.lineTo(cx, cy + 28);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = `${accent}44`;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(cx - 32 * Math.abs(flip), cy - 18, 64 * Math.abs(flip), 36);
+      ctx.strokeRect(cx - 32 * Math.abs(flip), cy - 18, 64 * Math.abs(flip), 36);
+      return true;
+    }
+
+    case 'image_rotate': {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.sin(a * 1.2) * 0.55);
+      ctx.fillStyle = `${accent}28`;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.roundRect(-28, -18, 56, 36, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      return true;
+    }
+
+    case 'image_pad': {
+      const pad = 6 + (Math.sin(a * 1.5) * 0.5 + 0.5) * 6;
+      ctx.fillStyle = `${accent}18`;
+      ctx.strokeStyle = `${accent}aa`;
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(cx - 44, cy - 26, 88, 52);
+      ctx.strokeRect(cx - 44, cy - 26, 88, 52);
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.fillRect(cx - 44 + pad, cy - 26 + pad * 0.6, 88 - pad * 2, 52 - pad * 1.2);
+      ctx.strokeRect(cx - 44 + pad, cy - 26 + pad * 0.6, 88 - pad * 2, 52 - pad * 1.2);
+      return true;
+    }
+
+    case 'image_shift': {
+      const dx = Math.sin(a * 1.8) * 16;
+      ctx.strokeStyle = '#47556988';
+      ctx.strokeRect(cx - 44, cy - 24, 88, 48);
+      ctx.fillStyle = `${accent}33`;
+      ctx.strokeStyle = accent;
+      ctx.fillRect(cx - 24 + dx, cy - 16, 48, 32);
+      ctx.strokeRect(cx - 24 + dx, cy - 16, 48, 32);
+      return true;
+    }
+
+    case 'image_pixelate': {
+      const cols = 6;
+      const rows = 4;
+      const cell = 11;
+      const x0 = cx - (cols * cell) / 2;
+      const y0 = cy - (rows * cell) / 2;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const v = 0.25 + 0.7 * (0.5 + 0.5 * Math.sin(a * 2.2 + r * 1.3 + c * 0.9));
+          ctx.fillStyle = `rgba(56, 189, 248, ${v})`;
+          ctx.fillRect(x0 + c * cell, y0 + r * cell, cell - 1.5, cell - 1.5);
+        }
+      }
+      return true;
+    }
+
+    // ── Image · Adjust ──────────────────────────────────────────────────────
+    case 'image_brightness_contrast':
+    case 'image_auto_contrast':
+    case 'image_levels': {
+      // Animated histogram bars + tone S-curve
+      for (let i = 0; i < 12; i++) {
+        const bh = 8 + Math.abs(Math.sin(i * 0.6 + a * 1.3)) * 28;
+        ctx.fillStyle = `${accent}44`;
+        ctx.fillRect(cx - 48 + i * 8, cy + 22 - bh, 6, bh);
+      }
+      ctx.strokeStyle = '#ffffffcc';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let i = 0; i <= 20; i++) {
+        const u = i / 20;
+        const curve = 1 / (1 + Math.exp(-(u - 0.5) * (4 + Math.sin(a * 1.6) * 2.5)));
+        const x = cx - 48 + u * 96;
+        const y = cy + 22 - curve * 44;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      return true;
+    }
+
+    case 'image_hue_saturation':
+    case 'image_color_match': {
+      const colors = ['#f43f5e', '#f59e0b', '#10b981', '#22d3ee', '#818cf8', '#ec4899'];
+      for (let i = 0; i < colors.length; i++) {
+        const ang = (i / colors.length) * Math.PI * 2 + a * 0.9;
+        ctx.fillStyle = colors[i];
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(ang) * 20, cy + Math.sin(ang) * 16, 6.5 + energy * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return true;
+    }
+
+    case 'image_grayscale':
+    case 'image_invert':
+    case 'image_threshold': {
+      const wipe = (Math.sin(a * 1.4) * 0.5 + 0.5) * 84;
+      ctx.fillStyle = '#38bdf844';
+      ctx.fillRect(cx - 42, cy - 22, 84, 44);
+      ctx.fillStyle = nodeType === 'image_invert' ? '#f43f5e66' : nodeType === 'image_threshold' ? '#ffffffcc' : '#94a3b888';
+      ctx.fillRect(cx - 42, cy - 22, wipe, 44);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - 42 + wipe, cy - 26);
+      ctx.lineTo(cx - 42 + wipe, cy + 26);
+      ctx.stroke();
+      return true;
+    }
+
+    // ── Image · Filter ──────────────────────────────────────────────────────
+    case 'image_blur':
+    case 'image_sharpen':
+    case 'image_high_pass': {
+      // Animated Gaussian vs sharp impulse curve
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const spread = nodeType === 'image_blur' ? 0.28 + Math.sin(a * 1.6) * 0.08 : 0.09 + Math.sin(a * 1.6) * 0.03;
+      for (let i = 0; i <= 32; i++) {
+        const u = i / 32 - 0.5;
+        const v = Math.exp(-(u * u) / (2 * spread * spread));
+        const x = cx + u * 100;
+        const y = cy + 20 - v * 40;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      return true;
+    }
+
+    case 'image_denoise':
+    case 'image_add_noise':
+    case 'image_compression': {
+      ctx.strokeStyle = `${accent}77`;
+      ctx.strokeRect(cx - 42, cy - 24, 84, 48);
+      const count = nodeType === 'image_denoise' ? Math.round(6 + (1 - (Math.sin(a * 1.5) * 0.5 + 0.5)) * 22) : 24;
+      for (let i = 0; i < count; i++) {
+        const px = cx - 38 + ((i * 37 + Math.floor(a * 12)) % 76);
+        const py = cy - 20 + ((i * 23 + Math.floor(a * 8)) % 40);
+        ctx.fillStyle = i % 2 === 0 ? accent : '#ffffff99';
+        ctx.fillRect(px, py, nodeType === 'image_compression' ? 6 : 2.5, nodeType === 'image_compression' ? 6 : 2.5);
+      }
+      return true;
+    }
+
+    // ── Image · Channels & Compose ──────────────────────────────────────────
+    case 'image_background':
+    case 'image_chroma_key':
+    case 'image_opacity': {
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 6; c++) {
+          ctx.fillStyle = (r + c) % 2 === 0 ? '#1e293b' : '#334155';
+          ctx.fillRect(cx - 36 + c * 12, cy - 24 + r * 12, 12, 12);
+        }
+      }
+      const alpha = nodeType === 'image_opacity' ? 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(a * 1.8)) : 0.75;
+      ctx.fillStyle = nodeType === 'image_chroma_key' ? `rgba(16, 185, 129, ${alpha})` : `rgba(56, 189, 248, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.fill();
+      return true;
+    }
+
+    case 'image_extract_channel': {
+      const ch = ['#ef4444', '#22c55e', '#3b82f6'];
+      const spread = 8 + Math.sin(a * 1.6) * 5;
+      ch.forEach((col, idx) => {
+        ctx.fillStyle = `${col}44`;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(cx - 22 + (idx - 1) * spread, cy - 16 + (idx - 1) * 5, 44, 30);
+        ctx.strokeRect(cx - 22 + (idx - 1) * spread, cy - 16 + (idx - 1) * 5, 44, 30);
+      });
+      return true;
+    }
+
+    case 'image_overlay':
+    case 'images_combine': {
+      const off = 6 + (Math.sin(a * 1.6) * 0.5 + 0.5) * 14;
+      ctx.fillStyle = '#38bdf833';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.fillRect(cx - 22 - off, cy - 16, 44, 32);
+      ctx.strokeRect(cx - 22 - off, cy - 16, 44, 32);
+      ctx.fillStyle = `${accent}44`;
+      ctx.strokeStyle = accent;
+      ctx.fillRect(cx - 22 + off, cy - 16, 44, 32);
+      ctx.strokeRect(cx - 22 + off, cy - 16, 44, 32);
+      return true;
+    }
+
+    case 'image_add_text': {
+      ctx.strokeStyle = `${accent}88`;
+      ctx.strokeRect(cx - 44, cy - 24, 88, 48);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 14px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Aa', cx, cy + 5);
+      return true;
+    }
+
+    // ── Captions ────────────────────────────────────────────────────────────
+    case 'caption_affix':
+    case 'caption_clean':
+    case 'caption_combine':
+    case 'caption_filter':
+    case 'caption_replace':
+    case 'caption_shuffle':
+    case 'caption_template': {
+      const pills = [0, 1, 2, 3];
+      const active = Math.floor(a * 2.2) % pills.length;
+      pills.forEach((p) => {
+        const px = cx - 48 + (p % 2) * 50;
+        const py = cy - 16 + Math.floor(p / 2) * 20;
+        const lit = p === active;
+        ctx.fillStyle = lit ? `${accent}55` : '#1e293b';
+        ctx.strokeStyle = lit ? '#ffffff' : `${accent}88`;
+        ctx.lineWidth = lit ? 1.5 : 1;
+        ctx.beginPath();
+        ctx.roundRect(px, py, 44, 14, 5);
+        ctx.fill();
+        ctx.stroke();
+      });
+      return true;
+    }
+
+    // ── Dataset & Video Tools ───────────────────────────────────────────────
+    case 'dataset_pair': {
+      const gap = 4 + (Math.sin(a * 1.8) * 0.5 + 0.5) * 12;
+      ctx.fillStyle = '#22d3ee33';
+      ctx.strokeStyle = '#22d3ee';
+      ctx.fillRect(cx - 32 - gap, cy - 18, 30, 36);
+      ctx.strokeRect(cx - 32 - gap, cy - 18, 30, 36);
+      ctx.fillStyle = `${accent}33`;
+      ctx.strokeStyle = accent;
+      ctx.fillRect(cx + 2 + gap, cy - 18, 30, 36);
+      ctx.strokeRect(cx + 2 + gap, cy - 18, 30, 36);
+      return true;
+    }
+
+    case 'dataset_split': {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - 46, cy);
+      ctx.lineTo(cx - 6, cy);
+      ctx.lineTo(cx + 42, cy - 16);
+      ctx.moveTo(cx - 6, cy);
+      ctx.lineTo(cx + 42, cy + 16);
+      ctx.stroke();
+      const t = (a * 0.9) % 1;
+      const bx = cx - 6 + t * 48;
+      ctx.fillStyle = '#34d399';
+      ctx.beginPath();
+      ctx.arc(bx, cy - t * 16, 2.8 + energy, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(bx, cy + t * 16, 2.8 + energy, 0, Math.PI * 2);
+      ctx.fill();
+      return true;
+    }
+
+    case 'dataset_stats': {
+      const bars = [18, 34, 26, 42, 30, 22];
+      bars.forEach((bh, i) => {
+        const hh = bh * (0.7 + 0.3 * Math.sin(a * 2 + i));
+        ctx.fillStyle = i % 2 === 0 ? accent : '#38bdf8';
+        ctx.fillRect(cx - 42 + i * 15, cy + 22 - hh, 10, hh);
+      });
+      return true;
+    }
+
+    case 'sheet_merge':
+    case 'sheet_split': {
+      const gap = nodeType === 'sheet_split' ? 2 + (Math.sin(a * 1.8) * 0.5 + 0.5) * 6 : 2 + (1 - (Math.sin(a * 1.8) * 0.5 + 0.5)) * 6;
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 3; c++) {
+          ctx.fillStyle = `${accent}44`;
+          ctx.strokeStyle = accent;
+          ctx.fillRect(cx - 38 + c * (22 + gap), cy - 18 + r * (16 + gap), 20, 14);
+          ctx.strokeRect(cx - 38 + c * (22 + gap), cy - 18 + r * (16 + gap), 20, 14);
+        }
+      }
+      return true;
+    }
+
+    case 'video_trim': {
+      ctx.strokeStyle = `${accent}88`;
+      ctx.strokeRect(cx - 48, cy - 16, 96, 32);
+      const cut = 12 + (Math.sin(a * 1.5) * 0.5 + 0.5) * 16;
+      ctx.fillStyle = `${accent}44`;
+      ctx.fillRect(cx - 48 + cut, cy - 16, 96 - cut * 2, 32);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 48 + cut, cy - 22);
+      ctx.lineTo(cx - 48 + cut, cy + 22);
+      ctx.moveTo(cx + 48 - cut, cy - 22);
+      ctx.lineTo(cx + 48 - cut, cy + 22);
+      ctx.stroke();
+      return true;
+    }
+
+    case 'create_image':
+    case 'dataset_merge':
+    case 'dataset_repeat':
+    case 'dataset_sample':
+    case 'dataset_sort': {
+      for (let i = 0; i < 4; i++) {
+        const off = Math.sin(a * 1.8 + i * 0.9) * 5;
+        ctx.fillStyle = `${accent}33`;
+        ctx.strokeStyle = i === 3 ? '#ffffff' : accent;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(cx - 36 + i * 16, cy - 16 + off, 28, 32, 4);
+        ctx.fill();
+        ctx.stroke();
+      }
+      return true;
+    }
+
+    // ── Model Tools & Training / Compute ────────────────────────────────────
+    case 'lora_extract':
+    case 'lora_merge':
+    case 'lora_resize': {
+      const rankW = 8 + (Math.sin(a * 1.7) * 0.5 + 0.5) * 8;
+      ctx.fillStyle = '#38bdf833';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.fillRect(cx - 44, cy - 18, 24, 36);
+      ctx.strokeRect(cx - 44, cy - 18, 24, 36);
+      ctx.fillStyle = `${accent}55`;
+      ctx.strokeStyle = accent;
+      ctx.fillRect(cx - rankW / 2, cy - 18, rankW, 36);
+      ctx.strokeRect(cx - rankW / 2, cy - 18, rankW, 36);
+      ctx.fillStyle = '#34d39933';
+      ctx.strokeStyle = '#34d399';
+      ctx.fillRect(cx + 20, cy - 18, 24, 36);
+      ctx.strokeRect(cx + 20, cy - 18, 24, 36);
+      return true;
+    }
+
+    case 'model_quantize': {
+      // Wide FP16 bars compressing into crisp INT8/FP4 quantized cells
+      const q = Math.sin(a * 1.6) * 0.5 + 0.5;
+      for (let i = 0; i < 4; i++) {
+        const bw = 42 - q * 22;
+        ctx.fillStyle = q > 0.5 ? '#34d39966' : `${accent}55`;
+        ctx.strokeStyle = q > 0.5 ? '#34d399' : accent;
+        ctx.fillRect(cx - bw / 2, cy - 20 + i * 11, bw, 8);
+        ctx.strokeRect(cx - bw / 2, cy - 20 + i * 11, bw, 8);
+      }
+      return true;
+    }
+
+    case 'model_file':
+    case 'model_save': {
+      ctx.fillStyle = `${accent}24`;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(cx - 26, cy - 20, 52, 40, 7);
+      ctx.fill();
+      ctx.stroke();
+      const prog = (a * 0.9) % 1;
+      ctx.fillStyle = '#34d399';
+      ctx.fillRect(cx - 18, cy + 8, 36 * prog, 4);
+      return true;
+    }
+
+    case 'masked_loss': {
+      ctx.strokeStyle = '#47556988';
+      ctx.strokeRect(cx - 42, cy - 22, 84, 44);
+      ctx.fillStyle = `${accent}44`;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 16 + Math.sin(a * 2) * 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      return true;
+    }
+
+    case 'merge_signals':
+    case 'reroute': {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(cx - 48, cy - 14);
+      ctx.quadraticCurveTo(cx, cy - 14, cx + 48, cy);
+      ctx.moveTo(cx - 48, cy + 14);
+      ctx.quadraticCurveTo(cx, cy + 14, cx + 48, cy);
+      ctx.stroke();
+      const t = (a * 0.95) % 1;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx - 48 + t * 96, cy + (1 - t) * 14 * Math.sin(a * 3), 3 + energy, 0, Math.PI * 2);
+      ctx.fill();
+      return true;
+    }
+
+    default:
+      void w;
+      void h;
+      return false;
+  }
+}

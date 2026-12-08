@@ -444,7 +444,7 @@ export function NodeInspector({
     if (backbone && p.name === 'control_latent_only') return params.architecture === 'MiniMax-H3-Video-Ref2VA';
     if (backbone && (p.name === 'is_edit_training' || p.name === 'reference_phase_scale'
       || p.visible_when?.is_edit_training)) return false;
-    if (spec.type === 'sample_generator' && (p.name === 'test_prompts' || p.name === 'control_input_paths')) {
+    if ((spec.type === 'sample_generator' || spec.type === 'arch_sample') && (p.name === 'test_prompts' || p.name === 'control_input_paths')) {
       return false;
     }
     if (layoutManaged && DATASET_LAYOUT_FIELDS.includes(p.name)) return false;
@@ -644,8 +644,8 @@ export function NodeInspector({
                 {t(!hasSamplerModel ? 'sampler.inference_connect' : samplerNeedsVae ? 'sampler.inference_vae_required' : 'sampler.inference_connected')}
               </p>
             )}
-            {/* Visual Validation Samples & Multi-Ref Uploader for ValidationSampler */}
-            {spec.type === 'sample_generator' && (() => {
+            {/* Visual Validation Samples & Multi-Ref Uploader for ValidationSampler & ArchSample */}
+            {(spec.type === 'sample_generator' || spec.type === 'arch_sample') && (() => {
               type ValSample = { prompt: string; refs: string[] };
               const parseInitial = (): ValSample[] => {
                 if (Array.isArray(params.validation_samples) && params.validation_samples.length > 0) {

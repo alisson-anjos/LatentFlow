@@ -43,6 +43,7 @@ export interface NodeSpec {
     | 'AI Loop'
     | 'Encoders'
     | 'Models'
+    | 'Model Architect'
     | 'Model Tools'
     | 'Compute'
     | 'Training'
@@ -200,6 +201,7 @@ export interface SamplePreview {
   preview_kind?: 'predicted_x0' | null;
   noisy_image?: string | null;
   input_image?: string | null;
+  ref_images?: string[] | null;
   target_image?: string | null;
   loss?: number | null;
   timestep?: number | null;

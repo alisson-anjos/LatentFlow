@@ -143,7 +143,10 @@ function InteractiveMetricChart({
     let cumSec = 0;
     const t0 = metrics[0]?.created_at ?? null;
     let ema: number | null = null;
+    let emaNum = 0;
+    let emaDen = 0;
     const alpha = Math.max(0.01, 1 - smoothing);
+    const decay = 1 - alpha;
     return metrics.map((m, idx) => {
       if (t0 && typeof m.created_at === 'number' && m.created_at >= t0) {
         cumSec = m.created_at - t0;
@@ -152,7 +155,10 @@ function InteractiveMetricChart({
       }
       const raw = getMetricValue(m, series);
       if (raw !== null) {
-        ema = ema === null ? raw : alpha * raw + (1 - alpha) * ema;
+        // TensorBoard / Adam bias-corrected EMA so a noisy first point never biases the left side of the curve
+        emaNum = decay * emaNum + alpha * raw;
+        emaDen = decay * emaDen + alpha;
+        ema = emaDen > 0 ? emaNum / emaDen : raw;
       }
       return {
         idx,
@@ -171,12 +177,45 @@ function InteractiveMetricChart({
     return sub.length >= 2 ? sub : enriched;
   }, [enriched, zoomRange]);
 
-  // Downsample for fast SVG rendering while keeping full precision in zoom windows
+  // Stable step-aligned bucket downsampling (zero flicker / zero index-shift aliasing on live updates!)
   const plotted = useMemo(() => {
-    const maxPts = 420;
+    const maxPts = 320;
     if (sliced.length <= maxPts) return sliced;
-    const stride = Math.ceil(sliced.length / maxPts);
-    return sliced.filter((_, i) => i === 0 || i === sliced.length - 1 || i % stride === 0);
+    const firstStep = sliced[0].m.step;
+    const lastStep = sliced[sliced.length - 1].m.step;
+    const rawBucket = Math.max(1, (lastStep - firstStep) / maxPts);
+    // Snap bucket width to power of 2 (1, 2, 4, 8, 16, 32, ...) so existing buckets stay rock-solid as steps arrive
+    const bucketWidth = Math.pow(2, Math.max(0, Math.ceil(Math.log2(rawBucket))));
+    const out: typeof sliced = [];
+    let curKey = -1;
+    let sumRaw = 0;
+    let cntRaw = 0;
+    let lastInBucket = sliced[0];
+    for (let i = 0; i < sliced.length; i++) {
+      const pt = sliced[i];
+      const key = Math.floor(pt.m.step / bucketWidth);
+      if (curKey !== -1 && key !== curKey) {
+        out.push({
+          ...lastInBucket,
+          raw: cntRaw > 0 ? sumRaw / cntRaw : lastInBucket.raw,
+        });
+        sumRaw = 0;
+        cntRaw = 0;
+      }
+      curKey = key;
+      if (pt.raw !== null) {
+        sumRaw += pt.raw;
+        cntRaw += 1;
+      }
+      lastInBucket = pt;
+    }
+    if (curKey !== -1) {
+      out.push({
+        ...lastInBucket,
+        raw: cntRaw > 0 ? sumRaw / cntRaw : lastInBucket.raw,
+      });
+    }
+    return out;
   }, [sliced]);
 
   const validPoints = plotted.filter((p) => p.raw !== null);
@@ -199,6 +238,7 @@ function InteractiveMetricChart({
 
   const transformY = (v: number) => (logScale ? Math.log10(Math.max(v, 1e-7)) : v);
 
+  // Compute Y bounds from stable downsampled series with gentle padding so axis never twitches
   const valsForBounds = validPoints
     .map((p) => (showRaw ? (p.raw as number) : (p.ema ?? (p.raw as number))))
     .map(transformY)
@@ -1688,11 +1728,25 @@ export function TelemetryDock({
                           className="shrink-0 flex flex-col items-center gap-1 bg-slate-900/90 hover:bg-slate-800/90 p-1 rounded-lg border border-slate-800 hover:border-indigo-400/70 transition-colors cursor-pointer"
                           title={`Click to inspect Input → Output & Prompt at step ${s.step}`}
                         >
-                          <img
-                            src={s.image}
-                            alt={`Step ${s.step}`}
-                            className="w-24 h-24 object-cover rounded-md"
-                          />
+                          <div className="relative">
+                            <img
+                              src={s.image}
+                              alt={`Step ${s.step}`}
+                              className="w-24 h-24 object-cover rounded-md"
+                            />
+                            {s.ref_images && s.ref_images.length > 0 && (
+                              <div className="absolute bottom-1 left-1 flex items-center gap-0.5 bg-black/65 p-0.5 rounded-md backdrop-blur-xs">
+                                {s.ref_images.slice(0, 3).map((refUrl, rIdx) => (
+                                  <img
+                                    key={rIdx}
+                                    src={refUrl}
+                                    alt={`Ref ${rIdx + 1}`}
+                                    className="w-5 h-5 object-cover rounded-xs border border-sky-400/70"
+                                  />
+                                ))}
+                              </div>
+                            )}
+                          </div>
                           <span className="text-[9px] font-mono text-slate-400 max-w-[96px] truncate">
                             {isPredictedX0(s) ? `x₀ · #${s.step}` : s.prompt || `step ${s.step}`}
                             {typeof s.loss === 'number' ? ` · ${s.loss.toFixed(3)}` : s.input_image ? ' · I/O' : ''}
@@ -2046,9 +2100,14 @@ export function TelemetryDock({
 
               <div className="flex-1 min-h-0 p-4 flex flex-col gap-3 bg-slate-950 overflow-hidden">
                 {(() => {
+                  const refs = cur.ref_images && cur.ref_images.length > 0
+                    ? cur.ref_images
+                    : cur.input_image
+                      ? [cur.input_image]
+                      : [];
                   const cols =
                     1 +
-                    (cur.input_image ? 1 : 0) +
+                    refs.length +
                     (cur.noisy_image ? 1 : 0) +
                     (cur.target_image ? 1 : 0);
                   const gridCls =
@@ -2061,20 +2120,20 @@ export function TelemetryDock({
                           : 'grid-cols-1';
                   return (
                     <div className={`flex-1 min-h-0 grid gap-3 ${gridCls}`}>
-                      {cur.input_image && (
-                        <div className="h-full min-h-0 flex flex-col items-center gap-1.5 bg-slate-900/70 p-2 rounded-xl border border-slate-800 overflow-hidden">
+                      {refs.map((refSrc, rIdx) => (
+                        <div key={rIdx} className="h-full min-h-0 flex flex-col items-center gap-1.5 bg-slate-900/70 p-2 rounded-xl border border-sky-500/35 overflow-hidden">
                           <span className="text-[10px] font-mono uppercase tracking-wider text-sky-300 shrink-0">
-                            Input / Guide
+                            {refs.length === 1 ? 'Input / Guide' : `Ref #${rIdx + 1}${rIdx === 0 ? ' (Guide)' : ''}`}
                           </span>
                           <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
                             <img
-                              src={cur.input_image}
-                              alt="Sample Input"
+                              src={refSrc}
+                              alt={`Ref ${rIdx + 1}`}
                               className="max-h-full max-w-full object-contain rounded-lg"
                             />
                           </div>
                         </div>
-                      )}
+                      ))}
                       {cur.noisy_image && (
                         <div className="h-full min-h-0 flex flex-col items-center gap-1.5 bg-slate-900/70 p-2 rounded-xl border border-rose-500/35 overflow-hidden">
                           <span className="text-[10px] font-mono uppercase tracking-wider text-rose-300 shrink-0">

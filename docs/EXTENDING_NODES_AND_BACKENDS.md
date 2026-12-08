@@ -76,3 +76,15 @@ LatentFlow **never shells out to external trainers** (`ai-toolkit`, `musubi-tune
 1. Add a numbered JSON file to `templates/` (e.g. `14_my_workflow.json`).
 2. Note: Template files use ReactFlow camelCase edges (`sourceHandle`, `targetHandle`), which the frontend converts to snake_case (`source_handle`, `target_handle`) when calling `/api/train/start`.
 3. Validate with `cd backend && .venv/bin/pytest -q`.
+
+---
+
+## 5. Mandatory Unified Training, Telemetry & Validation Contract
+Every new training feature, graph trainer node (e.g., `arch_train_scratch`), or sampler node (e.g., `arch_sample`) **must integrate with LatentFlow's existing shared systems** instead of creating isolated UI or logging paths:
+
+- **Unified Telemetry (`step_metrics`):** Emit `step`, `max_steps`, `loss`, `grad_norm`, `lr`, `psnr`, `vram_mb`, `step_ms`, `block_grads` (per-block gradient norms for the **Blocks** tab), `gpu_state()`, `loss_breakdown`, `sample_name`, `sample_path`, and `per_node`. Graph executors emit via `ctx.emit(...)`, which `execution/live.py` (`LiveGraph.event`) automatically persists to `session.metrics` and SQLite.
+- **Unified Validation Samples & Live Node Pulse (`sample_preview` + `node_pulse`):** Emit `image`, `input_image`, `ref_images` (all reference images used to generate the sample), `prompt`, `loss`, `sample_name`, and `sample_path` so the Telemetry Dock **Validation Samples** strip and side-by-side **Lightbox** work identically across all training modes; emit `node_pulse` when switching stages (`Train` → `Sampler` → `VAE Decoder` → `Train`) so the canvas always highlights the exact active node.
+- **Unified Multi-Ref Sampler UI:** Reuse `NodeInspector.tsx`'s `validation_samples` (`test_prompts` + `control_input_paths` + `/api/validation/upload-ref` + File Manager picker) for any node that generates validation samples from prompts and/or 1+ reference images.
+- **Unified Optimizers & Multi-GPU:** Use `latentflow.engine.optimizers.build_optimizer(...)` (`AdamW`, `AdamW8bit`, `Muon`, `CAME`, `Lion8bit`, `Adafactor`, `Prodigy`, `Automagic2/3/4`) and support `single` / `block_parallel` / `data_parallel`.
+- **Unified Workspace Paths:** Resolve relative output paths against `ctx.workspace.parent` (project root `workspace/`), matching `training/config.py`, so outputs never land inside `backend/workspace/`.
+- **Strict Zero `diffusers`/`peft`:** Keep all model and training code 100% pure PyTorch under `backend/latentflow/` and verify with `pytest tests/test_no_external_model_libraries.py`.

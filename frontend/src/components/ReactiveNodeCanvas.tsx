@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { drawExtraNodeArt } from './ReactiveNodeExtraArt';
 
 interface ReactiveNodeCanvasProps {
   nodeType: string;
@@ -1229,7 +1230,234 @@ export function ReactiveNodeCanvas({
           break;
         }
 
+        case 'arch_clone': {
+          // Clone Existing Architecture: Source Blueprint -> Laser Copy Beam -> Cloned Blueprint
+          const lx = cx - 44;
+          const rx = cx + 44;
+          ctx.strokeStyle = '#38bdf888';
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(lx - 20, cy - 22, 40, 44);
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 1.6 + energy * 0.8;
+          ctx.strokeRect(rx - 20, cy - 22, 40, 44);
+          for (let r = 0; r < 3; r++) {
+            const ry = cy - 13 + r * 13;
+            ctx.fillStyle = '#38bdf866';
+            ctx.fillRect(lx - 13, ry - 3, 26, 6);
+            ctx.fillStyle = `${accent}aa`;
+            ctx.fillRect(rx - 13, ry - 3, 26, 6);
+            const prog = (a * 0.9 + r * 0.33) % 1;
+            const px = lx + 20 + prog * (rx - lx - 40);
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(px, ry, 2.3 + energy * 1.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+
+        case 'arch_input_stem': {
+          // Architecture Input Stem: 2D Patch Grid slicing into Token Stream + Guide Stream
+          const gx = cx - 54;
+          const gy = cy - 20;
+          for (let r = 0; r < 3; r++) {
+            for (let c = 0; c < 3; c++) {
+              const pulse = 0.28 + 0.65 * (0.5 + 0.5 * Math.sin(a * 2.4 + r * 1.1 + c * 0.8));
+              ctx.fillStyle = `rgba(34, 211, 238, ${pulse})`;
+              ctx.fillRect(gx + c * 13, gy + r * 13, 10, 10);
+            }
+          }
+          // Flowing patch tokens -> right
+          for (let i = 0; i < 4; i++) {
+            const prog = (a * 0.85 + i * 0.25) % 1;
+            const tx = cx - 8 + prog * 68;
+            const ty = cy - 12 + (i % 2) * 24 + Math.sin(a * 3 + i) * 3;
+            ctx.fillStyle = i % 2 === 0 ? '#22d3ee' : accent;
+            ctx.beginPath();
+            ctx.roundRect(tx - 5, ty - 4, 10, 8, 2);
+            ctx.fill();
+          }
+          break;
+        }
+
+        case 'arch_block_stack': {
+          // Architecture Block Stack: Stacked Transformer/MMDiT/MoE Layers + Residual Highway Arc
+          const layers = 4;
+          for (let i = 0; i < layers; i++) {
+            const ly = cy - 24 + i * 14;
+            const active = Math.floor(a * 2.2) % layers === i;
+            ctx.fillStyle = active ? `${accent}55` : `${accent}22`;
+            ctx.strokeStyle = active ? '#ffffff' : `${accent}aa`;
+            ctx.lineWidth = active ? 1.6 : 1.0;
+            ctx.beginPath();
+            ctx.roundRect(cx - 46, ly, 92, 10, 4);
+            ctx.fill();
+            ctx.stroke();
+            // Micro attention cells inside active layer
+            for (let c = 0; c < 6; c++) {
+              const alpha = active ? 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(a * 5 + c)) : 0.2;
+              ctx.fillStyle = `rgba(56, 189, 248, ${alpha})`;
+              ctx.fillRect(cx - 38 + c * 13, ly + 2.5, 9, 5);
+            }
+          }
+          // Glowing residual skip arc on the right
+          ctx.strokeStyle = '#22d3ee99';
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(cx + 48, cy - 20);
+          ctx.quadraticCurveTo(cx + 68, cy, cx + 48, cy + 22);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const rt = (a * 0.9) % 1;
+          const rpx = (1 - rt) * (1 - rt) * (cx + 48) + 2 * (1 - rt) * rt * (cx + 68) + rt * rt * (cx + 48);
+          const rpy = (1 - rt) * (1 - rt) * (cy - 20) + 2 * (1 - rt) * rt * cy + rt * rt * (cy + 22);
+          ctx.fillStyle = '#22d3ee';
+          ctx.beginPath();
+          ctx.arc(rpx, rpy, 2.6 + energy, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+
+        case 'arch_output_head': {
+          // Architecture Output Head: Token Vectors folding back into crisp Unpatchified Output Grid
+          for (let i = 0; i < 4; i++) {
+            const prog = (a * 0.85 + i * 0.25) % 1;
+            const tx = cx - 64 + prog * 56;
+            const ty = cy - 14 + (i % 3) * 14;
+            ctx.fillStyle = accent;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          const ox = cx + 8;
+          const oy = cy - 22;
+          ctx.strokeStyle = '#34d399';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(ox, oy, 46, 44);
+          for (let r = 0; r < 3; r++) {
+            for (let c = 0; c < 3; c++) {
+              const v = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(a * 2.1 - r * 0.9 + c * 1.2));
+              ctx.fillStyle = `rgba(52, 211, 153, ${v})`;
+              ctx.fillRect(ox + 5 + c * 13, oy + 4 + r * 13, 10, 10);
+            }
+          }
+          break;
+        }
+
+        case 'arch_compile': {
+          // Compile & Inspect Model: Neural Microchip Core with Rotating Orbitals & Circuit Pins
+          ctx.strokeStyle = `${accent}aa`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(cx - 22, cy - 22, 44, 44, 8);
+          ctx.fillStyle = `${accent}24`;
+          ctx.fill();
+          ctx.stroke();
+          // Circuit pins
+          for (let i = -1; i <= 1; i++) {
+            const off = i * 11;
+            ctx.strokeStyle = '#38bdf888';
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.moveTo(cx - 34, cy + off);
+            ctx.lineTo(cx - 22, cy + off);
+            ctx.moveTo(cx + 22, cy + off);
+            ctx.lineTo(cx + 34, cy + off);
+            ctx.stroke();
+          }
+          // Orbiting tensor ring
+          ctx.strokeStyle = '#22d3ee88';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 38, 16, a * 0.5, 0, Math.PI * 2);
+          ctx.stroke();
+          const ang = a * 2.2;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(cx + Math.cos(ang) * 12, cy + Math.sin(ang) * 12, 3 + energy, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+
+        case 'arch_train_scratch': {
+          // Train Model From Scratch: Live Descending Loss Wave + Forward (Cyan) & Backward (Amber) Pulses
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cx - 64, cy - 26, 128, 52);
+          // Descending loss curve
+          ctx.strokeStyle = '#34d399';
+          ctx.lineWidth = 2 + energy * 0.6;
+          ctx.beginPath();
+          for (let i = 0; i <= 32; i++) {
+            const u = i / 32;
+            const x = cx - 58 + u * 116;
+            const y = cy + 20 - (Math.exp(-u * 2.3) * 36 + Math.sin(u * 14 - a * 3.0) * 3.5);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          // Forward cyan spark & Backward amber gradient spark
+          const fProg = (a * 0.85) % 1;
+          const bProg = 1 - ((a * 0.85 + 0.5) % 1);
+          const fx = cx - 58 + fProg * 116;
+          const fy = cy + 20 - Math.exp(-fProg * 2.3) * 36;
+          const bx = cx - 58 + bProg * 116;
+          const by = cy + 20 - Math.exp(-bProg * 2.3) * 36;
+          ctx.fillStyle = '#22d3ee';
+          ctx.beginPath();
+          ctx.arc(fx, fy, 3.2 + energy * 1.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath();
+          ctx.arc(bx, by, 3.2 + energy * 1.2, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+
+        case 'arch_sample': {
+          // Sample From Scratch Model: Euler ODE Denoising Cloud -> Sharp Geometric Crystal
+          ctx.strokeStyle = `${accent}aa`;
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(cx - 34, cy - 28, 68, 56);
+          const clarity = 0.5 + 0.5 * Math.sin(a * 1.05);
+          for (let i = 0; i < 18; i++) {
+            const ang = (i / 18) * Math.PI * 2 + a * 0.3;
+            const jitter = (1 - clarity) * 18;
+            const px = cx + Math.cos(ang) * 19 + Math.sin(i * 6 + a * 4.5) * jitter;
+            const py = cy + Math.sin(ang) * 17 + Math.cos(i * 5 + a * 3.5) * jitter;
+            ctx.fillStyle = clarity > 0.65 ? '#34d399' : accent;
+            ctx.beginPath();
+            ctx.arc(px, py, 2.2 + energy * 0.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+
+        case 'arch_export': {
+          // Export Standalone Model: Tensor Shards streaming into Sealed Package Box
+          const bx = cx + 18;
+          ctx.fillStyle = '#10b98128';
+          ctx.strokeStyle = '#34d399';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(bx - 18, cy - 20, 36, 40, 6);
+          ctx.fill();
+          ctx.stroke();
+          for (let i = 0; i < 3; i++) {
+            const prog = (a * 0.8 + i * 0.33) % 1;
+            const sx = cx - 54 + prog * 54;
+            const sy = cy - 12 + i * 12;
+            ctx.fillStyle = i === 1 ? '#34d399' : accent;
+            ctx.fillRect(sx - 5, sy - 3, 10, 6);
+          }
+          break;
+        }
+
         default: {
+          if (drawExtraNodeArt(ctx, nodeType, w, h, cx, cy, a, energy, accent)) {
+            break;
+          }
           // Future custom plugin nodes: Clean 3D Wireframe Diamond
           const pts = [[0, -24, 0], [22, 0, 0], [0, 24, 0], [-22, 0, 0], [0, 0, 22], [0, 0, -22]].map(([x, y, z]) => {
             const p = rotXY(x, y, z, 0.35, a * 0.9);

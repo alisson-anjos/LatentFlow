@@ -108,3 +108,24 @@ docker build -t latentflow:latest .
   `tests/test_execution.py` fails if a node has neither an executor nor an entry in its `PENDING` list.
 - **Add a new Model Architecture**: see "Adding things" above. In short: tensor contract in `core/arch_specs.py`, plugin in `models/plugin_registry.py`, native PyTorch in `models/<family>/`, a backend in `training/backends/` listed in `FAMILIES`, a template in `templates/` (validated by the tests), and a parity check plus a real run recorded in `docs/NATIVE_MODELS.md`.
 - **Add an assistant tool**: a `Tool` in the matching module of `assistant/tools/`; mark it `action=True` if it changes anything and give it a `check` so a call that cannot work never reaches the person.
+
+---
+
+## 6. Mandatory Unified Training, Telemetry, Validation & Output Contract
+**NEVER build isolated training loops, custom telemetry formats, or bespoke UI panels when LatentFlow already has shared infrastructure.** Any new training mode, trainer node (like `arch_train_scratch`), or sampling node (like `arch_sample`) **MUST reuse and emit the exact same platform contracts** so the entire Studio works identically across LoRA, Full Fine-Tuning, RL, Plato's Key, and From-Scratch Model Architect:
+
+1. **Live Telemetry (`step_metrics`) & SQLite Persistence:**
+   - Emit `{"type": "step_metrics", ...}` via `ctx.emit(...)` (for graph executors — `execution/live.py:LiveGraph.event()` automatically persists to `session.metrics`, `db_insert_metric`, and `db_update_run_progress`) or `trainer.py:_report_step`.
+   - Include: `step`, `max_steps`, `loss`, `grad_norm`, `lr`, `psnr`, `vram_mb`, `step_ms`, `block_grads` (per-block L2 gradient norms for the **Blocks** heatmap), `gpu_state()` (`gpu_temp`, `gpu_power`, `gpu_util`), `loss_breakdown`, `sample_name`, `sample_path`, and `per_node`.
+2. **Validation Samples, Live Node Pulse & Multi-Ref Previews (`sample_preview` + `node_pulse`):**
+   - Emit `{"type": "sample_preview", "step", "image", "input_image", "ref_images", "loss", "prompt", "sample_name", "sample_path"}` so periodic & on-demand previews appear automatically in the Telemetry Dock **Validation Samples** gallery and side-by-side **Lightbox** (showing all reference inputs alongside the generated output).
+   - Emit `{"type": "node_pulse", "node_id": ...}` as execution transitions across stages (e.g. `Train` → `Sampler` during Euler sampling → `VAE Decoder` during RGB decode → back to `Train`) so the canvas always animates the exact active node.
+   - Reuse the existing **Validation Samples + Multi-Ref Uploader / File Manager Picker** in `frontend/src/components/NodeInspector.tsx` (`validation_samples`, `test_prompts`, `control_input_paths`) rather than inventing new text fields.
+3. **Optimizers & Multi-GPU:**
+   - Always delegate optimizer creation to `latentflow.engine.optimizers.build_optimizer(...)` so `AdamW`, `AdamW8bit`, `Muon`, `CAME`, `Lion8bit`, `Adafactor`, `Prodigy`, and `Automagic2/3/4` work everywhere.
+   - Expose Multi-GPU strategies (`single`, `block_parallel`, `data_parallel`) consistently.
+4. **Output Paths & Caching:**
+   - Always resolve relative output paths against `ctx.workspace.parent` (project root `workspace/`), NEVER against `cwd` (`backend/`), matching `training/config.py`.
+   - Reuse disk caching (`workspace/cache/`) for expensive pre-encoding (VAE latents, guides, text embeddings).
+5. **Zero External Model Libraries:**
+   - NEVER import `diffusers` or `peft` inside `backend/latentflow/`. Always verify with `pytest tests/test_no_external_model_libraries.py`.

@@ -61,7 +61,7 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 | :--- | :--- |
 | Graph editor, 35 templates, saved workflows (`.json` export), Engine Console auto-scroll, 5 full UI languages (`EN/PT/ES/ZH/RU`) | Working |
 | Datasets: local folder, zip, Hugging Face, drag and drop; single image / video / text nodes + Workspace File Manager | Working |
-| 94 nodes, including image operations, dataset and caption operations, video trim ([reference](docs/NODES.md)) | Working |
+| 102 nodes, including Model Architect, image operations, dataset and caption operations, video trim ([reference](docs/NODES.md)) | Working |
 | Multi-GPU training (`pytorch_block_parallel` & `pytorch_data_parallel`) across native pure-PyTorch models | Verified on 2× NVIDIA A40 for 6 families ([Multi-GPU guide](docs/MULTI_GPU.md)) |
 | LoRA / DoRA, block-targeted `target_blocks`, and reference-image edit training: FLUX.2 Klein base 4B and 9B | Working, [verified](docs/NATIVE_MODELS.md) |
 | Qwen-Image 2.1 LoRA (T2I Character/Style & Multi-Ref RGBA Edit) | Working, [verified](docs/NATIVE_MODELS.md) |
@@ -76,12 +76,13 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 | LTX-2.5 LoRA, text to video with audio | Working, [verified](docs/NATIVE_MODELS.md); video samples not implemented |
 | Z-Image / Z-Image-Turbo LoRA (6B single-stream DiT + Qwen3-4B + FLUX.1 16ch VAE) | Working (template 34), unit-tested ([details](docs/NATIVE_MODELS.md#z-image--z-image-turbo)) |
 | Ideogram 4 LoRA (12B 34L single-stream DiT + 13-layer Qwen3-VL-8B + FLUX.2 32ch VAE) | Working (template 35), unit-tested ([details](docs/NATIVE_MODELS.md#ideogram-4)) |
+| **Model Architect** (Modular From-Scratch Builder, Clone Existing Architectures, Live Visualizer & Comparator, Omni Video+Audio DiT, Audio 1D, Euler Sampling & Standalone Export) | Working (templates 36–39), unit-tested ([guide](docs/MODEL_ARCHITECT.md)) |
 | Reinforcement learning (Flow-GRPO) with a vision language model as reward judge, local or OpenAI | Working in short runs (template 02) |
 | In-app assistant (OpenAI, Claude, Ollama, LM Studio, local Qwen3-VL / Qwen3.5 / **Qwen4-35B-A3B W4A8** with DynamicVRAM) | Working; tested with OpenAI + local unit tests |
 | Plato's Key calibration between Qwen3 / Qwen3-VL encoders | Experimental |
 | Google Drive datasets | Not implemented |
 
-**Documentation:** [docs/INDEX.md](docs/INDEX.md) · [Multi-GPU Guide](docs/MULTI_GPU.md) · [Node reference](docs/NODES.md) · [Native models](docs/NATIVE_MODELS.md) · [Preparing data](docs/DATASETS.md) · [Assistant](docs/ASSISTANT.md) · [custom_modules/](custom_modules/README.md) · [MCP Server](docs/MCP_SERVER.md) · [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](ROADMAP.md)
+**Documentation:** [docs/INDEX.md](docs/INDEX.md) · [Model Architect](docs/MODEL_ARCHITECT.md) · [Multi-GPU Guide](docs/MULTI_GPU.md) · [Node reference](docs/NODES.md) · [Native models](docs/NATIVE_MODELS.md) · [Preparing data](docs/DATASETS.md) · [Assistant](docs/ASSISTANT.md) · [custom_modules/](custom_modules/README.md) · [MCP Server](docs/MCP_SERVER.md) · [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](ROADMAP.md)
 
 ---
 

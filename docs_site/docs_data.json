@@ -1,7 +1,7 @@
 {
-  "version": "1.0.26",
-  "node_count": 94,
-  "template_count": 32,
+  "version": "1.0.27",
+  "node_count": 105,
+  "template_count": 39,
   "nodes": [
     {
       "type": "rl_objective",
@@ -238,6 +238,26 @@
             ]
           },
           "description": "int8 needs about half the GPU memory, for example when a judge shares the card with the model being trained."
+        },
+        {
+          "name": "dynamic_vram",
+          "label": "DynamicVRAM Offload",
+          "kind": "select",
+          "default": "auto",
+          "options": [
+            "auto",
+            "full",
+            "off"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "provider": [
+              "local_native"
+            ]
+          },
+          "description": "auto keeps as many layers on GPU as fit with 2 GB headroom and streams the rest; full streams every layer 1-by-1 (~0 MB idle VRAM, ideal for Flow-GRPO or large VLMs); off keeps the whole model on GPU."
         },
         {
           "name": "endpoint_url",
@@ -3586,8 +3606,10 @@
           "default": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
           "options": [
             "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
+            "Qwen3-VL-8B (13-Layer · 53248d · Ideogram-4)",
             "Qwen3-VL-8B (36L · 4096d · Qwen-Image-2.1)",
             "Qwen3.5-9B Hybrid (Gated-DeltaNet · 4096d · MOSS-Image)",
+            "Qwen3-4B (Layer -2 · 2560d · Z-Image)",
             "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
             "Dual CLIP-L + T5-XXL (768d+4096d · FLUX.1)",
             "Gemma 4 12B + projection (4096d · LTX-2.5)",
@@ -3595,10 +3617,12 @@
           ],
           "option_help": {
             "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)": "For MiniMax-H3-Image, MiniMax-H3-Video-Ref2VA, MiniMax-H3-Video-FL2VA: Qwen3-VL (extract Layer 50, supports VLM ref images), 5120 wide, up to 512 tokens. Reads reference pictures too.",
+            "Qwen3-VL-8B (13-Layer · 53248d · Ideogram-4)": "For Ideogram-4: 13 Qwen3-VL-8B Layers (0,3,6,...,35 concat -> 53248d), 4096 wide, up to 512 tokens.",
             "Qwen3-VL-8B (36L · 4096d · Qwen-Image-2.1)": "For Qwen-Image-2.1: 36 VLM Layers (Text + up to 10 control images), 4096 wide, up to 1024 tokens. Reads reference pictures too.",
             "Qwen3.5-9B Hybrid (Gated-DeltaNet · 4096d · MOSS-Image)": "For MOSS-Image: Qwen3.5-9B Gated-DeltaNet Hybrid (JSON layout + long text), 4096 wide, up to 1024 tokens.",
+            "Qwen3-4B (Layer -2 · 2560d · Z-Image)": "For Z-Image-Turbo, Z-Image: 36L Qwen3-4B (extract Layer -2), 2560 wide, up to 512 tokens.",
             "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)": "For FLUX.2-Klein-9B, FLUX.2-Klein-4B: Layers 9, 18, 27 concat, 4096 wide, up to 512 tokens.",
-            "Dual CLIP-L + T5-XXL (768d+4096d · FLUX.1)": "For FLUX.1-dev, FLUX.1-schnell: CLIP-L (12L) + T5-XXL (24L), 4096 wide, up to 512 tokens. No LatentFlow model of this family trains yet.",
+            "Dual CLIP-L + T5-XXL (768d+4096d · FLUX.1)": "For FLUX.1-dev, FLUX.1-schnell, Z-Image-Turbo, Z-Image: CLIP-L (12L) + T5-XXL (24L), 4096 wide, up to 512 tokens. No LatentFlow model of this family trains yet.",
             "Gemma 4 12B + projection (4096d · LTX-2.5)": "For LTX-2.5: Gemma 4 12B with the LTX-2.5 projection, 4096 wide, up to 1024 tokens.",
             "UMT5-XXL (24L · 4096d · Wan)": "For Wan2.1, Wan2.2: 24 Multilingual T5 Layers, 4096 wide, up to 512 tokens. No LatentFlow model of this family trains yet."
           },
@@ -3799,14 +3823,16 @@
             "pk_lora",
             "pk_lora_vision",
             "vision_adapter",
-            "pk_lora_token"
+            "pk_lora_token",
+            "spanflow_v2"
           ],
           "option_help": {
             "linear": "A single linear map (ridge or Procrustes): no training, tiny file.",
             "pk_lora": "Linear map plus a trained LoRA on the donor's text layers. Experimental: check the held-out error in the log, it must be lower than the linear key's.",
             "pk_lora_vision": "pk_lora plus a vision projection and a LoRA on the vision tower, for reference pictures.",
             "vision_adapter": "A linear text key plus a vision projection and vision tower LoRA. Connect both vision encoders, even when text states are pre-computed.",
-            "pk_lora_token": "Token reference alignment with a frozen linear text key and a trained text LoRA. Requires paired target states and a Transformers donor."
+            "pk_lora_token": "Token reference alignment with a frozen linear text key and a trained text LoRA. Requires paired target states and a Transformers donor.",
+            "spanflow_v2": "Plato's Key v2 Span-Flow Transformer: purified per-channel standardized Ridge + span-position cross-tokenizer resampling + 2-block residual Conv1d/Self-Attention SwiGLU (~3-5 min, zero donor LoRAs)."
           },
           "min": null,
           "max": null,
@@ -3908,6 +3934,242 @@
             ]
           },
           "description": null
+        },
+        {
+          "name": "text_adapter_blocks",
+          "label": "Text Adapter Blocks",
+          "kind": "integer",
+          "default": 1,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 16.0,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": "Number of deepest full-attention blocks to adapt with LoRA (e.g. 4-6 covers all tapped layers for multilingual speech)."
+        },
+        {
+          "name": "text_speech_weight",
+          "label": "Speech Quote Weight",
+          "kind": "number",
+          "default": 1.0,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 20.0,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": "Extra loss weight on quoted speech spans (\"...\", “...”, 「...」, «...») across all languages."
+        },
+        {
+          "name": "text_cosine_weight",
+          "label": "Token Cosine Loss Weight",
+          "kind": "number",
+          "default": 0.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 20.0,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": "Per-token cosine alignment loss weight to preserve phonetic direction."
+        },
+        {
+          "name": "text_rl_alignment",
+          "label": "RL Advantage Alignment (GRPO)",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": "Enable reward-guided hard-example sampling and group-normalized token advantage weighting."
+        },
+        {
+          "name": "text_rl_temperature",
+          "label": "RL Sampling Temperature",
+          "kind": "number",
+          "default": 1.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.05,
+          "max": 10.0,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": "Lower temperature focuses more aggressively on the hardest prompts/languages."
+        },
+        {
+          "name": "max_target_norm",
+          "label": "Max Target Norm (Sink Filter)",
+          "kind": "number",
+          "default": 0.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 100000.0,
+          "visible_when": null,
+          "description": "Exclude extreme attention-sink target tokens above this L2 norm from Ridge & adapter loss (0 = disabled; use 1000 for H3/Qwen3-VL-32B)."
+        },
+        {
+          "name": "text_joint_projection",
+          "label": "Jointly Train Projection (R + Mean)",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": "Unfreeze and jointly optimize the linear projection R and target_mean alongside the LoRA blocks (ridge_joint_lora)."
+        },
+        {
+          "name": "text_proj_lr",
+          "label": "Projection Learning Rate",
+          "kind": "number",
+          "default": 0.0005,
+          "options": null,
+          "option_help": null,
+          "min": 1e-06,
+          "max": 0.1,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": "Learning rate for R and target_mean when Jointly Train Projection is enabled."
+        },
+        {
+          "name": "text_grad_accum",
+          "label": "Gradient Accumulation Steps",
+          "kind": "integer",
+          "default": 1,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 64.0,
+          "visible_when": {
+            "export_variant": [
+              "pk_lora_token"
+            ]
+          },
+          "description": "Number of prompts accumulated per optimizer update (e.g. 8 stabilizes multilingual joint LoRA + R training)."
+        },
+        {
+          "name": "spanflow_steps",
+          "label": "Span-Flow Steps",
+          "kind": "integer",
+          "default": 3000,
+          "options": null,
+          "option_help": null,
+          "min": 100.0,
+          "max": 50000.0,
+          "visible_when": {
+            "export_variant": [
+              "spanflow_v2"
+            ]
+          },
+          "description": "Training steps for the 2-block Span-Flow v2.1 Transformer (Conv1d k=3/5 + Bidirectional Self-Attention + SwiGLU)."
+        },
+        {
+          "name": "spanflow_batch_size",
+          "label": "Span-Flow Batch Size",
+          "kind": "integer",
+          "default": 32,
+          "options": null,
+          "option_help": null,
+          "min": 4.0,
+          "max": 256.0,
+          "visible_when": {
+            "export_variant": [
+              "spanflow_v2"
+            ]
+          },
+          "description": "Prompts per batch for Span-Flow Transformer training (zero donor backprop, runs in ~3-5 min)."
+        },
+        {
+          "name": "spanflow_hidden",
+          "label": "Span-Flow Hidden Width",
+          "kind": "integer",
+          "default": 2048,
+          "options": null,
+          "option_help": null,
+          "min": 256.0,
+          "max": 4096.0,
+          "visible_when": {
+            "export_variant": [
+              "spanflow_v2"
+            ]
+          },
+          "description": "Bottleneck width of the residual Span-Flow Transformer."
+        },
+        {
+          "name": "spanflow_heads",
+          "label": "Span-Flow Attention Heads",
+          "kind": "integer",
+          "default": 16,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 32.0,
+          "visible_when": {
+            "export_variant": [
+              "spanflow_v2"
+            ]
+          },
+          "description": "Number of attention heads in the bidirectional self-attention block."
+        },
+        {
+          "name": "spanflow_lr",
+          "label": "Span-Flow Learning Rate",
+          "kind": "number",
+          "default": 0.0005,
+          "options": null,
+          "option_help": null,
+          "min": 1e-05,
+          "max": 0.01,
+          "visible_when": {
+            "export_variant": [
+              "spanflow_v2"
+            ]
+          },
+          "description": "Peak AdamW learning rate with cosine decay for Span-Flow Transformer."
+        },
+        {
+          "name": "spanflow_vision_key_path",
+          "label": "Optional Vision Key to Bundle",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "export_variant": [
+              "spanflow_v2"
+            ]
+          },
+          "description": "Optional existing vision Plato's Key (.safetensors) whose vis_lora & vision_proj tensors are bundled into the exported Span-Flow v2 key."
         },
         {
           "name": "vision_base_key_path",
@@ -4246,9 +4508,9 @@
           "option_help": {
             "MiniMax-H3 Image VAE (24ch 16x CNN/ViT)": "For MiniMax-H3-Image: 24 latent channels, 16× smaller in space, 1× (Image) in time.",
             "MiniMax-H3 Video 3D VAE (24ch 16x4x + Audio)": "For MiniMax-H3-Video-Ref2VA, MiniMax-H3-Video-FL2VA: 24 latent channels, 16× smaller in space, 4× (Video + Stereo Audio) in time.",
-            "FLUX.2 32ch VAE (32ch 8x Patch-128)": "For MOSS-Image, FLUX.2-Klein-9B, FLUX.2-Klein-4B, MOSS-Image: 32 latent channels, 8× (16× patchified) smaller in space, 1× (Image) in time.",
+            "FLUX.2 32ch VAE (32ch 8x Patch-128)": "For MOSS-Image, FLUX.2-Klein-9B, FLUX.2-Klein-4B, Ideogram-4: 32 latent channels, 8× (16× patchified) smaller in space, 1× (Image) in time.",
             "Qwen-Image-2.1 RGBA VAE (64ch 16x Alpha)": "For Qwen-Image-2.1: 64 latent channels, 16× smaller in space, 1× (RGBA Native Alpha) in time.",
-            "FLUX.1 16ch VAE (16ch 8x KL)": "For FLUX.1-dev, FLUX.1-schnell: 16 latent channels, 8× smaller in space, 1× (Image) in time. No LatentFlow model of this family trains yet.",
+            "FLUX.1 16ch VAE (16ch 8x KL)": "For FLUX.1-dev, FLUX.1-schnell, Z-Image-Turbo, Z-Image: 16 latent channels, 8× smaller in space, 1× (Image) in time. No LatentFlow model of this family trains yet.",
             "LTX-2.5 Video VAE (128ch 32x8x)": "For LTX-2.5: 128 latent channels, 32× smaller in space, 8× (Video) in time.",
             "Wan 3D Causal VAE (16ch 8x4x Video)": "For Wan2.1, Wan2.2: 16 latent channels, 8× smaller in space, 4× (Video) in time. No LatentFlow model of this family trains yet.",
             "SDXL 4ch VAE (4ch 8x KL-f8)": "For SDXL, SD1.5: 4 latent channels, 8× smaller in space, 1× (Image) in time. No LatentFlow model of this family trains yet."
@@ -4358,9 +4620,9 @@
           "option_help": {
             "MiniMax-H3 Image VAE (24ch 16x CNN/ViT)": "For MiniMax-H3-Image: 24 latent channels, 16× smaller in space, 1× (Image) in time.",
             "MiniMax-H3 Video 3D VAE (24ch 16x4x + Audio)": "For MiniMax-H3-Video-Ref2VA, MiniMax-H3-Video-FL2VA: 24 latent channels, 16× smaller in space, 4× (Video + Stereo Audio) in time.",
-            "FLUX.2 32ch VAE (32ch 8x Patch-128)": "For MOSS-Image, FLUX.2-Klein-9B, FLUX.2-Klein-4B, MOSS-Image: 32 latent channels, 8× (16× patchified) smaller in space, 1× (Image) in time.",
+            "FLUX.2 32ch VAE (32ch 8x Patch-128)": "For MOSS-Image, FLUX.2-Klein-9B, FLUX.2-Klein-4B, Ideogram-4: 32 latent channels, 8× (16× patchified) smaller in space, 1× (Image) in time.",
             "Qwen-Image-2.1 RGBA VAE (64ch 16x Alpha)": "For Qwen-Image-2.1: 64 latent channels, 16× smaller in space, 1× (RGBA Native Alpha) in time.",
-            "FLUX.1 16ch VAE (16ch 8x KL)": "For FLUX.1-dev, FLUX.1-schnell: 16 latent channels, 8× smaller in space, 1× (Image) in time. No LatentFlow model of this family trains yet.",
+            "FLUX.1 16ch VAE (16ch 8x KL)": "For FLUX.1-dev, FLUX.1-schnell, Z-Image-Turbo, Z-Image: 16 latent channels, 8× smaller in space, 1× (Image) in time. No LatentFlow model of this family trains yet.",
             "LTX-2.5 Video VAE (128ch 32x8x)": "For LTX-2.5: 128 latent channels, 32× smaller in space, 8× (Video) in time.",
             "Wan 3D Causal VAE (16ch 8x4x Video)": "For Wan2.1, Wan2.2: 16 latent channels, 8× smaller in space, 4× (Video) in time. No LatentFlow model of this family trains yet.",
             "SDXL 4ch VAE (4ch 8x KL-f8)": "For SDXL, SD1.5: 4 latent channels, 8× smaller in space, 1× (Image) in time. No LatentFlow model of this family trains yet."
@@ -7520,6 +7782,110 @@
       ]
     },
     {
+      "type": "image_depth",
+      "title": "Depth Map (ControlNet)",
+      "category": "Image · Filter",
+      "accent": "#a78bfa",
+      "description": "Estimates a smooth structural depth map (foreground bright, background dark) for ControlNet / Guide training.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "required": false,
+          "color": "#a78bfa"
+        },
+        {
+          "id": "guide",
+          "label": "Guide Media",
+          "port_type": "GUIDE_BATCH",
+          "required": false,
+          "color": "#f472b6"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "color": "#a78bfa"
+        },
+        {
+          "id": "guide",
+          "label": "Guide Media",
+          "port_type": "GUIDE_BATCH",
+          "color": "#f472b6"
+        }
+      ],
+      "params": [
+        {
+          "name": "contrast",
+          "label": "Depth Contrast",
+          "kind": "number",
+          "default": 1.35,
+          "options": null,
+          "option_help": null,
+          "min": 0.4,
+          "max": 3.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "smooth",
+          "label": "Smoothing",
+          "kind": "number",
+          "default": 2.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 8.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "invert",
+          "label": "Direction",
+          "kind": "select",
+          "default": "near_white",
+          "options": [
+            "near_white",
+            "near_black"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "apply_to_guides",
+          "label": "Also apply to guide pictures",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        }
+      ]
+    },
+    {
       "type": "image_morphology",
       "title": "Dilate / Erode",
       "category": "Image · Filter",
@@ -7835,6 +8201,200 @@
       ]
     },
     {
+      "type": "image_lineart",
+      "title": "Lineart / Soft Edge (ControlNet)",
+      "category": "Image · Filter",
+      "accent": "#a78bfa",
+      "description": "Extracts clean ink-like lineart or soft HED-style contours via Difference-of-Gaussians for ControlNet training.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "required": false,
+          "color": "#a78bfa"
+        },
+        {
+          "id": "guide",
+          "label": "Guide Media",
+          "port_type": "GUIDE_BATCH",
+          "required": false,
+          "color": "#f472b6"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "color": "#a78bfa"
+        },
+        {
+          "id": "guide",
+          "label": "Guide Media",
+          "port_type": "GUIDE_BATCH",
+          "color": "#f472b6"
+        }
+      ],
+      "params": [
+        {
+          "name": "style",
+          "label": "Style",
+          "kind": "select",
+          "default": "lineart_white_on_black",
+          "options": [
+            "lineart_white_on_black",
+            "lineart_black_on_white",
+            "soft_edge"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "detail",
+          "label": "Line Detail",
+          "kind": "number",
+          "default": 1.5,
+          "options": null,
+          "option_help": null,
+          "min": 0.3,
+          "max": 4.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "threshold",
+          "label": "Contrast",
+          "kind": "number",
+          "default": 1.8,
+          "options": null,
+          "option_help": null,
+          "min": 0.5,
+          "max": 5.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "apply_to_guides",
+          "label": "Also apply to guide pictures",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        }
+      ]
+    },
+    {
+      "type": "image_normal",
+      "title": "Normal Map (ControlNet)",
+      "category": "Image · Filter",
+      "accent": "#a78bfa",
+      "description": "Generates tangent-space RGB surface normals (Nx, Ny, Nz) from image/depth gradients for ControlNet geometry conditioning.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "required": false,
+          "color": "#a78bfa"
+        },
+        {
+          "id": "guide",
+          "label": "Guide Media",
+          "port_type": "GUIDE_BATCH",
+          "required": false,
+          "color": "#f472b6"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "color": "#a78bfa"
+        },
+        {
+          "id": "guide",
+          "label": "Guide Media",
+          "port_type": "GUIDE_BATCH",
+          "color": "#f472b6"
+        }
+      ],
+      "params": [
+        {
+          "name": "strength",
+          "label": "Normal Strength",
+          "kind": "number",
+          "default": 2.5,
+          "options": null,
+          "option_help": null,
+          "min": 0.2,
+          "max": 10.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "smooth",
+          "label": "Pre-Smoothing",
+          "kind": "number",
+          "default": 1.2,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 6.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "apply_to_guides",
+          "label": "Also apply to guide pictures",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        }
+      ]
+    },
+    {
       "type": "image_sharpen",
       "title": "Sharpen",
       "category": "Image · Filter",
@@ -7938,6 +8498,1472 @@
           "max": null,
           "visible_when": null,
           "description": "Also change the guide / control pictures of edit pairs (off: only the target pictures change)."
+        }
+      ]
+    },
+    {
+      "type": "arch_block_stack",
+      "title": "Architecture Block Stack",
+      "category": "Model Architect",
+      "accent": "#ec4899",
+      "description": "Append or replace a repeatable stack of N modular blocks (DiT, MMDiT Dual-Stream, Causal Decoder, Hybrid Linear+Full Attn, or UNet ResBlock) with swappable Attention (MHA/GQA/Linear/CrossAttn), FFN (SwiGLU/GeGLU/MLP/Sparse MoE), Norm (RMSNorm/LayerNorm + QK-Norm), and AdaLN-Zero modulation.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "arch",
+          "label": "Architecture",
+          "port_type": "ARCHITECTURE",
+          "required": true,
+          "color": "#ec4899"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "arch",
+          "label": "Architecture",
+          "port_type": "ARCHITECTURE",
+          "color": "#ec4899"
+        }
+      ],
+      "params": [
+        {
+          "name": "stack_mode",
+          "label": "Stack Mode",
+          "kind": "select",
+          "default": "append",
+          "options": [
+            "append",
+            "replace_all"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Append a new stage (e.g. Dual-Stream -> Single-Stream) or replace cloned stacks."
+        },
+        {
+          "name": "stack_name",
+          "label": "Stage Name",
+          "kind": "string",
+          "default": "main_blocks",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "block_type",
+          "label": "Block Type",
+          "kind": "select",
+          "default": "dit_block",
+          "options": [
+            "dit_block",
+            "mmdit_block",
+            "decoder_block",
+            "hybrid_block",
+            "unet_resblock"
+          ],
+          "option_help": {
+            "dit_block": "Standard single-stream DiT block with AdaLN-Zero and optional cross-attention.",
+            "mmdit_block": "Dual-stream joint Image+Text attention block (FLUX / SD3 style).",
+            "decoder_block": "Causal pre-norm Transformer block for autoregressive LLMs.",
+            "hybrid_block": "Alternates fast O(N) Linear Attention with Full GQA Attention every N layers (Qwen4 style).",
+            "unet_resblock": "Residual Conv2D + GroupNorm + timestep modulation block."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Macro-block architecture repeated N times in this stage."
+        },
+        {
+          "name": "num_layers",
+          "label": "Num Layers (Repeat N×)",
+          "kind": "integer",
+          "default": 8,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 128.0,
+          "visible_when": null,
+          "description": "Number of repeated blocks in this stage."
+        },
+        {
+          "name": "hidden_size",
+          "label": "Hidden Size (0=inherit)",
+          "kind": "integer",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 8192.0,
+          "visible_when": null,
+          "description": "Stage hidden width; leave 0 to inherit automatically (changing width inserts a learned projection bridge)."
+        },
+        {
+          "name": "num_heads",
+          "label": "Attention Heads",
+          "kind": "integer",
+          "default": 8,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 128.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "num_kv_heads",
+          "label": "KV Heads (GQA)",
+          "kind": "integer",
+          "default": 8,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 128.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "attention_type",
+          "label": "Attention",
+          "kind": "select",
+          "default": "mha",
+          "options": [
+            "mha",
+            "gqa",
+            "linear_attn",
+            "cross_attn",
+            "none"
+          ],
+          "option_help": {
+            "mha": "Multi-Head Attention (PyTorch SDPA). Full capacity; best default for Image/Video DiT.",
+            "gqa": "Grouped-Query Attention (fewer KV heads). Cuts KV-cache VRAM 4-8x; standard in Qwen3/Qwen4/Llama LLMs.",
+            "linear_attn": "Gated O(N) Linear Attention. Scales linearly to very long sequences; used in Qwen4 hybrid layers.",
+            "cross_attn": "Self-Attention + dedicated Text/Reference Cross-Attention. Great when conditioning on external embeddings or reference images.",
+            "none": "No attention (pure convolutional / MLP stage)."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Attention kernel used inside each block."
+        },
+        {
+          "name": "ffn_type",
+          "label": "FFN / MoE",
+          "kind": "select",
+          "default": "swiglu",
+          "options": [
+            "swiglu",
+            "geglu",
+            "mlp",
+            "moe"
+          ],
+          "option_help": {
+            "swiglu": "SiLU-gated MLP (standard in FLUX, Z-Image, Qwen, Llama).",
+            "geglu": "GELU-gated MLP (used in Wan and Gemma).",
+            "mlp": "Classic 2-layer GELU MLP.",
+            "moe": "Sparse Top-K Mixture-of-Experts with router + optional always-active shared expert."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Feed-forward network variant; 'moe' enables real Sparse Top-K Mixture-of-Experts."
+        },
+        {
+          "name": "mlp_ratio",
+          "label": "MLP Ratio",
+          "kind": "number",
+          "default": 4.0,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 8.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "num_experts",
+          "label": "MoE Experts",
+          "kind": "integer",
+          "default": 8,
+          "options": null,
+          "option_help": null,
+          "min": 2.0,
+          "max": 128.0,
+          "visible_when": {
+            "ffn_type": [
+              "moe"
+            ]
+          },
+          "description": null
+        },
+        {
+          "name": "top_k",
+          "label": "MoE Top-K",
+          "kind": "integer",
+          "default": 2,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 8.0,
+          "visible_when": {
+            "ffn_type": [
+              "moe"
+            ]
+          },
+          "description": null
+        },
+        {
+          "name": "shared_expert",
+          "label": "MoE Shared Expert",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "ffn_type": [
+              "moe"
+            ]
+          },
+          "description": null
+        },
+        {
+          "name": "norm_type",
+          "label": "Norm",
+          "kind": "select",
+          "default": "rmsnorm",
+          "options": [
+            "rmsnorm",
+            "layernorm"
+          ],
+          "option_help": {
+            "rmsnorm": "Root-Mean-Square Norm (faster, no mean-centering). Modern standard in FLUX, Z-Image, Qwen, Llama.",
+            "layernorm": "Classic LayerNorm (mean + variance centering)."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "qk_norm",
+          "label": "QK-Norm",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Applies RMSNorm/LayerNorm to Q and K before attention; strongly recommended to prevent bf16 loss spikes."
+        },
+        {
+          "name": "modulation",
+          "label": "Modulation",
+          "kind": "select",
+          "default": "adaln_zero",
+          "options": [
+            "adaln_zero",
+            "cross_attn",
+            "none"
+          ],
+          "option_help": {
+            "adaln_zero": "Adaptive LayerNorm with zero-initialized gates from timestep. Essential for stable from-scratch DiT/Flow-Matching training.",
+            "cross_attn": "Injects conditioning via Cross-Attention without AdaLN.",
+            "none": "No timestep modulation (use for LLMs, VAEs, or plain blocks)."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "How timestep/conditioning modulates each block (AdaLN-Zero is standard for DiT/Flow Matching)."
+        },
+        {
+          "name": "hybrid_full_every",
+          "label": "Full-Attn Every N Layers",
+          "kind": "integer",
+          "default": 4,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 16.0,
+          "visible_when": {
+            "block_type": [
+              "hybrid_block"
+            ]
+          },
+          "description": null
+        },
+        {
+          "name": "frozen",
+          "label": "Freeze Weights (Model Surgery)",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "zero_init_residual",
+          "label": "Zero-Init Output (ControlNet / Adapter)",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        }
+      ]
+    },
+    {
+      "type": "arch_input_stem",
+      "title": "Architecture Input Stem",
+      "category": "Model Architect",
+      "accent": "#ec4899",
+      "description": "Start a brand-new neural architecture from scratch: define modality (Image DiT, Video DiT, LLM, UNet, VAE), input stem (PatchEmbed 2D/3D, TokenEmbed, Conv2D), hidden width, and positional encoding (RoPE 1D/2D/3D).",
+      "implemented": true,
+      "inputs": [],
+      "outputs": [
+        {
+          "id": "arch",
+          "label": "Architecture",
+          "port_type": "ARCHITECTURE",
+          "color": "#ec4899"
+        }
+      ],
+      "params": [
+        {
+          "name": "name",
+          "label": "Model Name",
+          "kind": "string",
+          "default": "MyScratchModel",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Name of your custom model (saved in config.json and model.safetensors metadata)."
+        },
+        {
+          "name": "modality",
+          "label": "Modality",
+          "kind": "select",
+          "default": "image_dit",
+          "options": [
+            "image_dit",
+            "video_dit",
+            "audio_dit",
+            "omni_av_dit",
+            "llm",
+            "unet",
+            "vae"
+          ],
+          "option_help": {
+            "image_dit": "2D latent Diffusion / Flow-Matching Transformer (FLUX / Z-Image / DiT style).",
+            "video_dit": "3D spatio-temporal Video Diffusion Transformer (Wan 2.2 / H3 Video style).",
+            "audio_dit": "1D sequence Audio Flow-Matching Transformer for speech/music latents.",
+            "omni_av_dit": "Joint 3D Video + 1D Audio Omni Transformer (MiniMax-H3 style) with shared attention across both modalities.",
+            "llm": "Causal autoregressive Transformer decoder (Qwen3 / Qwen4 MoE / Llama style).",
+            "unet": "2D Residual Conv2D backbone with timestep conditioning.",
+            "vae": "2D Convolutional Autoencoder / Latent Upscaler trained with L1+MSE reconstruction."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Core model type: Image DiT, Video 3D DiT, Audio 1D DiT, Omni Audio+Video DiT (H3-style), Causal LLM, UNet 2D, or Conv2D VAE."
+        },
+        {
+          "name": "stem_type",
+          "label": "Input Stem",
+          "kind": "select",
+          "default": "patch_embed_2d",
+          "options": [
+            "patch_embed_2d",
+            "patch_embed_3d",
+            "patch_embed_1d",
+            "token_embed",
+            "conv_in_2d"
+          ],
+          "option_help": {
+            "patch_embed_2d": "Conv2D patchify for 2D images or VAE latents (FLUX, Z-Image, DiT).",
+            "patch_embed_3d": "Conv3D spatio-temporal patchify for video latents (Wan 2.2, MiniMax-H3).",
+            "patch_embed_1d": "Conv1D temporal patchify for 1D audio latents.",
+            "token_embed": "Vocabulary lookup table for causal LLMs (Qwen3, Qwen4).",
+            "conv_in_2d": "3x3 Conv2D input layer for UNet and Conv2D VAE/Upscalers."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "How raw/latent inputs are converted into hidden representations."
+        },
+        {
+          "name": "hidden_size",
+          "label": "Hidden Size",
+          "kind": "integer",
+          "default": 512,
+          "options": null,
+          "option_help": null,
+          "min": 64.0,
+          "max": 8192.0,
+          "visible_when": null,
+          "description": "Primary transformer/feature channel width (multiple of 64 recommended)."
+        },
+        {
+          "name": "in_channels",
+          "label": "Input Channels",
+          "kind": "integer",
+          "default": 16,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 256.0,
+          "visible_when": null,
+          "description": "Target latent/image channel count (e.g. 16 for FLUX/Wan latents, 24 for H3, 3 for raw RGB)."
+        },
+        {
+          "name": "guide_channels",
+          "label": "Guide / Ref Channels (Head Swap / Edit)",
+          "kind": "integer",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 256.0,
+          "visible_when": null,
+          "description": "Extra clean conditioning channels concatenated at input (e.g. 16 for Head Swap / Image Edit)."
+        },
+        {
+          "name": "patch_size",
+          "label": "Spatial Patch Size",
+          "kind": "integer",
+          "default": 2,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 16.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "temporal_patch_size",
+          "label": "Temporal Patch Size",
+          "kind": "integer",
+          "default": 1,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 8.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "audio_channels",
+          "label": "Audio Channels (Omni AV / Audio)",
+          "kind": "integer",
+          "default": 16,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 256.0,
+          "visible_when": {
+            "modality": [
+              "audio_dit",
+              "omni_av_dit"
+            ]
+          },
+          "description": null
+        },
+        {
+          "name": "audio_patch_size",
+          "label": "Audio Patch Size",
+          "kind": "integer",
+          "default": 2,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 16.0,
+          "visible_when": {
+            "modality": [
+              "audio_dit",
+              "omni_av_dit"
+            ]
+          },
+          "description": null
+        },
+        {
+          "name": "sample_audio_len",
+          "label": "Audio Latent Length",
+          "kind": "integer",
+          "default": 64,
+          "options": null,
+          "option_help": null,
+          "min": 8.0,
+          "max": 1024.0,
+          "visible_when": {
+            "modality": [
+              "audio_dit",
+              "omni_av_dit"
+            ]
+          },
+          "description": null
+        },
+        {
+          "name": "vocab_size",
+          "label": "Vocab Size (LLM)",
+          "kind": "integer",
+          "default": 32768,
+          "options": null,
+          "option_help": null,
+          "min": 256.0,
+          "max": 262144.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "cond_dim",
+          "label": "Conditioning Dim (0=uncond)",
+          "kind": "integer",
+          "default": 512,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 8192.0,
+          "visible_when": null,
+          "description": "Dimension of text/semantic conditioning tokens (0 for unconditional models)."
+        },
+        {
+          "name": "pos_encoding",
+          "label": "Positional Encoding",
+          "kind": "select",
+          "default": "rope_2d",
+          "options": [
+            "rope_2d",
+            "rope_3d",
+            "rope_1d",
+            "sinusoidal",
+            "learned",
+            "none"
+          ],
+          "option_help": {
+            "rope_2d": "True 2D Axial RoPE (separate H and W axes). Best for all 2D image DiT / MMDiT models; generalizes across resolutions (256->512->1024).",
+            "rope_3d": "True 3D Spatio-Temporal RoPE (T, H, W axes). Best for Video DiT and Omni Video+Audio models.",
+            "rope_1d": "1D Rotary Position Embedding. Best for LLMs and 1D Audio DiT sequences.",
+            "sinusoidal": "Fixed sinusoidal positions. Simple fallback for small experiments.",
+            "learned": "Learned positional table. Fixed resolution only.",
+            "none": "No positional encoding (use for pure Conv2D UNet / VAE)."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Positional encoding strategy injected into attention layers."
+        },
+        {
+          "name": "sample_height",
+          "label": "Latent Height",
+          "kind": "integer",
+          "default": 32,
+          "options": null,
+          "option_help": null,
+          "min": 8.0,
+          "max": 256.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "sample_width",
+          "label": "Latent Width",
+          "kind": "integer",
+          "default": 32,
+          "options": null,
+          "option_help": null,
+          "min": 8.0,
+          "max": 256.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "sample_frames",
+          "label": "Latent Frames (Video)",
+          "kind": "integer",
+          "default": 1,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 64.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "frozen",
+          "label": "Freeze Weights (Model Surgery)",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        }
+      ]
+    },
+    {
+      "type": "arch_output_head",
+      "title": "Architecture Output Head",
+      "category": "Model Architect",
+      "accent": "#ec4899",
+      "description": "Attach the output projection head (Unpatchify 2D/3D, LM Head, Conv2D Out) and training objective (Flow Matching, V-Prediction, Epsilon, Next-Token CE, Reconstruction L1+MSE).",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "arch",
+          "label": "Architecture",
+          "port_type": "ARCHITECTURE",
+          "required": true,
+          "color": "#ec4899"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "arch",
+          "label": "Architecture",
+          "port_type": "ARCHITECTURE",
+          "color": "#ec4899"
+        }
+      ],
+      "params": [
+        {
+          "name": "head_type",
+          "label": "Output Head",
+          "kind": "select",
+          "default": "unpatchify_2d",
+          "options": [
+            "unpatchify_2d",
+            "unpatchify_3d",
+            "unpatchify_1d",
+            "lm_head",
+            "conv_out_2d"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Final projection mapping hidden states back to image/video/audio latents or vocabulary logits."
+        },
+        {
+          "name": "out_channels",
+          "label": "Output Channels",
+          "kind": "integer",
+          "default": 16,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 256.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "audio_channels",
+          "label": "Audio Channels (Omni AV)",
+          "kind": "integer",
+          "default": 16,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 256.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "patch_size",
+          "label": "Spatial Patch Size",
+          "kind": "integer",
+          "default": 2,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 16.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "temporal_patch_size",
+          "label": "Temporal Patch Size",
+          "kind": "integer",
+          "default": 1,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 8.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "audio_patch_size",
+          "label": "Audio Patch Size",
+          "kind": "integer",
+          "default": 2,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 16.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "vocab_size",
+          "label": "Vocab Size (LM Head)",
+          "kind": "integer",
+          "default": 32768,
+          "options": null,
+          "option_help": null,
+          "min": 256.0,
+          "max": 262144.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "objective",
+          "label": "Training Objective",
+          "kind": "select",
+          "default": "flow_matching",
+          "options": [
+            "flow_matching",
+            "v_prediction",
+            "epsilon",
+            "next_token_ce",
+            "reconstruction_l1_mse"
+          ],
+          "option_help": {
+            "flow_matching": "Rectified Flow velocity prediction (noise - x0); best default for modern image/video/audio DiTs.",
+            "v_prediction": "Cosine v-prediction diffusion objective.",
+            "epsilon": "Classic DDPM noise prediction objective.",
+            "next_token_ce": "Autoregressive next-token cross-entropy loss for LLMs.",
+            "reconstruction_l1_mse": "L1 + MSE reconstruction loss for VAEs and latent upscalers."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Training loss objective paired with this head."
+        },
+        {
+          "name": "frozen",
+          "label": "Freeze Weights (Model Surgery)",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        }
+      ]
+    },
+    {
+      "type": "arch_clone",
+      "title": "Clone Existing Architecture",
+      "category": "Model Architect",
+      "accent": "#ec4899",
+      "description": "Clone a real modern model architecture (FLUX, Z-Image, MiniMax-H3, Wan 2.2, Qwen4 MoE, Qwen3, SDXL, VAE) or infer one from any local .safetensors file, optionally scaled down (nano/micro/small/medium/full) so you can mutate its blocks and train from scratch on a single GPU.",
+      "implemented": true,
+      "inputs": [],
+      "outputs": [
+        {
+          "id": "arch",
+          "label": "Architecture",
+          "port_type": "ARCHITECTURE",
+          "color": "#ec4899"
+        }
+      ],
+      "params": [
+        {
+          "name": "source_mode",
+          "label": "Clone Source",
+          "kind": "select",
+          "default": "built_in_preset",
+          "options": [
+            "built_in_preset",
+            "safetensors_file"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Clone a built-in architecture template or inspect any .safetensors checkpoint header (zero VRAM)."
+        },
+        {
+          "name": "preset",
+          "label": "Architecture Preset",
+          "kind": "select",
+          "default": "FLUX.2 / FLUX.1 (MMDiT Dual + Single Stream)",
+          "options": [
+            "FLUX.2 / FLUX.1 (MMDiT Dual + Single Stream)",
+            "MiniMax-H3-Image (33B 50L 24ch DiT)",
+            "MOSS-Image (5.1B 42L 32ch Single-Stream DiT)",
+            "Ideogram 4 (12B 34L 32ch Single-Stream DiT)",
+            "Qwen-Image-2.1 (7B 32L 64ch RGBA MMDiT)",
+            "Z-Image / Lumina2 (Single-Stream DiT)",
+            "MiniMax-H3 Omni (3D Video + 1D Audio Joint DiT)",
+            "MiniMax-H3 (3D Video DiT)",
+            "LTX-2.5 (22B 3D Video + Audio Omni DiT)",
+            "Wan 2.2 (3D Video DiT + CrossAttn)",
+            "Head-Swap / Edit DiT (Guide+Target 2D DiT)",
+            "Mini Audio DiT (1D Flow-Matching Audio)",
+            "Qwen4-35B-A3B (Hybrid Linear+Full Attn MoE LLM)",
+            "Qwen3 (GQA Dense LLM)",
+            "SDXL (Residual UNet 2D)",
+            "KL-VAE / Latent Upscaler (Conv2D Autoencoder)"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "source_mode": [
+              "built_in_preset"
+            ]
+          },
+          "description": "Reference model family to clone into an editable Architecture Blueprint."
+        },
+        {
+          "name": "safetensors_path",
+          "label": "Checkpoint (.safetensors)",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "source_mode": [
+              "safetensors_file"
+            ]
+          },
+          "description": "Path to any .safetensors file; LatentFlow inspects tensor shapes in the header without loading weights to VRAM."
+        },
+        {
+          "name": "scale",
+          "label": "Scale Preset",
+          "kind": "select",
+          "default": "micro (~25M)",
+          "options": [
+            "full",
+            "medium (~300M)",
+            "small (~100M)",
+            "micro (~25M)",
+            "nano (~5M)"
+          ],
+          "option_help": {
+            "full": "Exact original layer count and hidden width of the reference architecture.",
+            "medium (~300M)": "Balanced ~300M-class scale ideal for serious single-GPU RTX 5090 / 4090 from-scratch runs.",
+            "small (~100M)": "Fast ~100M-class scale great for domain-specific models (e.g., Head Swap, style micro-DiT).",
+            "micro (~25M)": "Very fast ~25M scale for rapid architecture experiments and ablations.",
+            "nano (~5M)": "Tiny ~5M scale for instant sanity checks and CPU/low-VRAM prototyping."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Scale width & depth down for single-GPU from-scratch experiments, or keep 'full'."
+        },
+        {
+          "name": "name",
+          "label": "Custom Model Name",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Optional custom name for the cloned architecture and exported files."
+        }
+      ]
+    },
+    {
+      "type": "arch_compile",
+      "title": "Compile & Inspect Model",
+      "category": "Model Architect",
+      "accent": "#ec4899",
+      "description": "Compile an Architecture Blueprint into a real pure-PyTorch nn.Module, inspect exact parameter count, shape trace, and VRAM estimate, and optionally warm-start matching tensors from an existing .safetensors file.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "arch",
+          "label": "Architecture",
+          "port_type": "ARCHITECTURE",
+          "required": true,
+          "color": "#ec4899"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "model",
+          "label": "Compiled Model",
+          "port_type": "MODEL",
+          "color": "#fb923c"
+        },
+        {
+          "id": "arch",
+          "label": "Architecture",
+          "port_type": "ARCHITECTURE",
+          "color": "#ec4899"
+        }
+      ],
+      "params": [
+        {
+          "name": "warm_start_path",
+          "label": "Optional Warm-Start (.safetensors)",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Optional .safetensors checkpoint to copy any shape-matching tensors from before training."
+        }
+      ]
+    },
+    {
+      "type": "arch_export",
+      "title": "Export Standalone Model",
+      "category": "Model Architect",
+      "accent": "#ec4899",
+      "description": "Export a compiled or trained Model Architect model to a standalone folder containing model.safetensors, config.json, and a clean pure-PyTorch model.py loader.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Compiled Model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "file",
+          "label": "Saved Weights",
+          "port_type": "MODEL_FILE",
+          "color": "#14b8a6"
+        }
+      ],
+      "params": [
+        {
+          "name": "output_dir",
+          "label": "Export Folder",
+          "kind": "string",
+          "default": "./workspace/models/exported_arch",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Destination folder for model.safetensors, config.json, and standalone model.py."
+        },
+        {
+          "name": "dtype",
+          "label": "Save Dtype",
+          "kind": "select",
+          "default": "bf16",
+          "options": [
+            "bf16",
+            "fp16",
+            "fp32"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Weight storage precision in model.safetensors."
+        }
+      ]
+    },
+    {
+      "type": "arch_sample",
+      "title": "Sample From Scratch Model",
+      "category": "Model Architect",
+      "accent": "#ec4899",
+      "description": "Run pure-PyTorch Euler ODE sampling (or autoregressive decoding for LLMs) on any compiled or trained Model Architect model and render live previews (image, video frame strip, audio spectrogram, or Omni AV) into the Gallery.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "conditioning",
+          "label": "Conditioning (Optional)",
+          "port_type": "CONDITIONING",
+          "required": false,
+          "color": "#c084fc"
+        },
+        {
+          "id": "guide",
+          "label": "Guide / Ref (Optional)",
+          "port_type": "TENSOR",
+          "required": false,
+          "color": "#60a5fa"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "latent",
+          "label": "Sampled Latent",
+          "port_type": "LATENT",
+          "color": "#818cf8"
+        },
+        {
+          "id": "prediction",
+          "label": "Sampled Output",
+          "port_type": "PREDICTION",
+          "color": "#34d399"
+        }
+      ],
+      "params": [
+        {
+          "name": "steps",
+          "label": "Sampling Steps",
+          "kind": "integer",
+          "default": 25,
+          "options": null,
+          "option_help": null,
+          "min": 2.0,
+          "max": 100.0,
+          "visible_when": null,
+          "description": "Number of Euler ODE denoising steps (or autoregressive tokens for LLMs)."
+        },
+        {
+          "name": "cfg_scale",
+          "label": "CFG Scale",
+          "kind": "number",
+          "default": 3.5,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 12.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "seed",
+          "label": "Seed",
+          "kind": "integer",
+          "default": 42,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 2147483647.0,
+          "visible_when": null,
+          "description": "Random seed for reproducible sampling."
+        },
+        {
+          "name": "output_size_mode",
+          "label": "Output Size Mode",
+          "kind": "select",
+          "default": "match_ref_1",
+          "options": [
+            "match_ref_1",
+            "match_ref_2",
+            "model_default",
+            "custom"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "sample_width",
+          "label": "Custom Width (px)",
+          "kind": "integer",
+          "default": 1024,
+          "options": null,
+          "option_help": null,
+          "min": 256.0,
+          "max": 2048.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "sample_height",
+          "label": "Custom Height (px)",
+          "kind": "integer",
+          "default": 1024,
+          "options": null,
+          "option_help": null,
+          "min": 256.0,
+          "max": 2048.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "test_prompts",
+          "label": "Validation Prompts (1 per line)",
+          "kind": "code",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "control_input_paths",
+          "label": "Guide / Reference Images (1 line per sample, separate multiple refs with |)",
+          "kind": "code",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "output_path",
+          "label": "Save Preview PNG",
+          "kind": "string",
+          "default": "./workspace/samples/architect_sample.png",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Where to save the rendered preview PNG."
+        }
+      ]
+    },
+    {
+      "type": "arch_train_scratch",
+      "title": "Train Model From Scratch",
+      "category": "Model Architect",
+      "accent": "#ec4899",
+      "description": "Train any compiled Model Architect network 100% from scratch in pure PyTorch (AdamW + Cosine LR + AMP + Gradient Checkpointing) using a connected Dataset or synthetic sanity batches, and export model.safetensors + config.json + standalone model.py.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Compiled Model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "dataset",
+          "label": "Dataset (Optional)",
+          "port_type": "DATASET",
+          "required": false,
+          "color": "#38bdf8"
+        },
+        {
+          "id": "latent",
+          "label": "Encoded Latents (Optional)",
+          "port_type": "LATENT",
+          "required": false,
+          "color": "#818cf8"
+        },
+        {
+          "id": "conditioning",
+          "label": "Text Conditioning (Optional)",
+          "port_type": "CONDITIONING",
+          "required": false,
+          "color": "#c084fc"
+        },
+        {
+          "id": "guide",
+          "label": "Guide / Ref (Optional)",
+          "port_type": "TENSOR",
+          "required": false,
+          "color": "#60a5fa"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "model",
+          "label": "Trained Model",
+          "port_type": "MODEL",
+          "color": "#fb923c"
+        },
+        {
+          "id": "file",
+          "label": "Saved Checkpoint",
+          "port_type": "MODEL_FILE",
+          "color": "#14b8a6"
+        }
+      ],
+      "params": [
+        {
+          "name": "steps",
+          "label": "Training Steps",
+          "kind": "integer",
+          "default": 50,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 500000.0,
+          "visible_when": null,
+          "description": "Total optimizer steps to run from scratch."
+        },
+        {
+          "name": "batch_size",
+          "label": "Batch Size",
+          "kind": "integer",
+          "default": 2,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 128.0,
+          "visible_when": null,
+          "description": "Samples per step."
+        },
+        {
+          "name": "optimizer_type",
+          "label": "Optimizer",
+          "kind": "select",
+          "default": "AdamW",
+          "options": [
+            "AdamW",
+            "AdamW8bit",
+            "Muon",
+            "CAME",
+            "Lion8bit",
+            "Adafactor",
+            "Prodigy",
+            "Automagic2",
+            "Automagic3",
+            "Automagic4"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Choose AdamW, Muon (Newton-Schulz, faster from-scratch convergence), CAME (~50% less VRAM), Lion8bit, Adafactor, Prodigy, or Automagic."
+        },
+        {
+          "name": "lr",
+          "label": "Learning Rate",
+          "kind": "number",
+          "default": 0.0003,
+          "options": null,
+          "option_help": null,
+          "min": 1e-06,
+          "max": 0.1,
+          "visible_when": null,
+          "description": "Peak AdamW learning rate (cosine decay with warmup)."
+        },
+        {
+          "name": "weight_decay",
+          "label": "Weight Decay",
+          "kind": "number",
+          "default": 0.01,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 0.5,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "distributed_strategy",
+          "label": "Multi-GPU Strategy",
+          "kind": "select",
+          "default": "single",
+          "options": [
+            "single",
+            "block_parallel",
+            "data_parallel"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "single: 1 GPU; block_parallel: splits transformer blocks across cuda:0..N-1 to fit larger models; data_parallel: parallelizes batches across GPUs."
+        },
+        {
+          "name": "num_gpus",
+          "label": "Num GPUs",
+          "kind": "integer",
+          "default": 1,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 8.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "precision",
+          "label": "Precision",
+          "kind": "select",
+          "default": "bf16",
+          "options": [
+            "bf16",
+            "fp16",
+            "fp32"
+          ],
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Training precision (bf16 recommended on RTX 30/40/50 series)."
+        },
+        {
+          "name": "grad_checkpointing",
+          "label": "Gradient Checkpointing",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Recomputes block activations during backward to cut VRAM by ~60%."
+        },
+        {
+          "name": "ema_decay",
+          "label": "EMA Decay (0=off)",
+          "kind": "number",
+          "default": 0.995,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 0.9999,
+          "visible_when": null,
+          "description": "Exponential Moving Average decay for weights (0.995 recommended; produces much sharper samples from scratch, 0 disables EMA)."
+        },
+        {
+          "name": "cond_dropout",
+          "label": "CFG Cond Dropout",
+          "kind": "number",
+          "default": 0.1,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 0.5,
+          "visible_when": null,
+          "description": "Probability of dropping conditioning/guide during training to enable Classifier-Free Guidance (0.10 recommended)."
+        },
+        {
+          "name": "cfg_scale",
+          "label": "Sample CFG Scale",
+          "kind": "number",
+          "default": 3.5,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 12.0,
+          "visible_when": null,
+          "description": "Classifier-Free Guidance scale during sampling (3.0-5.0 gives sharper details and stronger adherence; 1.0 disables CFG)."
+        },
+        {
+          "name": "log_every",
+          "label": "Log Loss Every N Steps",
+          "kind": "integer",
+          "default": 10,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 1000.0,
+          "visible_when": null,
+          "description": "Write a training loss line to the Console every N steps (set to 1 for every step, 10-25 for long runs)."
+        },
+        {
+          "name": "sample_every",
+          "label": "Sample Preview Every N Steps (0=off)",
+          "kind": "integer",
+          "default": 50,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10000.0,
+          "visible_when": null,
+          "description": "Generate a live Euler sample preview PNG every N steps (auto-decodes to crisp RGB when a FLUX.1 VAE is connected)."
+        },
+        {
+          "name": "sample_steps",
+          "label": "Euler Sample Steps",
+          "kind": "integer",
+          "default": 20,
+          "options": null,
+          "option_help": null,
+          "min": 2.0,
+          "max": 100.0,
+          "visible_when": null,
+          "description": "Number of Euler ODE steps used for each preview sample."
+        },
+        {
+          "name": "save_every",
+          "label": "Save Checkpoint Every N Steps (0=end only)",
+          "kind": "integer",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 50000.0,
+          "visible_when": null,
+          "description": "Save intermediate EMA checkpoints every N steps during long runs (0 saves only at the end)."
+        },
+        {
+          "name": "keep_last_checkpoints",
+          "label": "Keep Last N Checkpoints (0=keep all)",
+          "kind": "integer",
+          "default": 3,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 100.0,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "save_optimizer_state",
+          "label": "Save Optimizer & EMA State (Optional Exact Resume)",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "resume_from",
+          "label": "Resume From Training State (.pt)",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": null
+        },
+        {
+          "name": "output_dir",
+          "label": "Output Folder",
+          "kind": "string",
+          "default": "./workspace/models/scratch_model",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Folder where model.safetensors, config.json, model.py, and sample previews are saved."
         }
       ]
     },
@@ -8493,7 +10519,10 @@
             "FLUX.2-Klein-4B",
             "Qwen-Image-2.1",
             "MOSS-Image",
-            "LTX-2.5"
+            "LTX-2.5",
+            "Z-Image-Turbo",
+            "Z-Image",
+            "Ideogram-4"
           ],
           "option_help": {
             "MiniMax-H3-Image": "MiniMax-H3 picture model (MoE): text to image and multi reference edits.",
@@ -8503,7 +10532,10 @@
             "FLUX.2-Klein-4B": "FLUX.2 Klein base 4B: light and fast; trains on 6 to 12 GB cards with the low memory templates.",
             "Qwen-Image-2.1": "Qwen-Image 2.1: strong text rendering, RGBA and reference edits.",
             "MOSS-Image": "MOSS-Image: Qwen3.5 text encoder, good typography.",
-            "LTX-2.5": "LTX-2.5 text to video with audio. Gated."
+            "LTX-2.5": "LTX-2.5 text to video with audio. Gated.",
+            "Z-Image-Turbo": "Z-Image Turbo (6B): fast 8-step single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
+            "Z-Image": "Z-Image Base (6B): un-distilled single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
+            "Ideogram-4": "Ideogram 4 (12B): 34-block single-stream DiT with 13-layer Qwen3-VL-8B conditioning and FLUX.2 32ch VAE."
           },
           "min": null,
           "max": null,
@@ -12940,6 +14972,198 @@
       ],
       "runnable": true,
       "needs": []
+    },
+    {
+      "file": "33_platos_key_spanflow_v2.json",
+      "number": "33",
+      "id": "platos_key_spanflow_v2",
+      "name": "Plato's Key v2 — Span-Flow Transformer (Any Donor -> H3)",
+      "badge": "Span-Flow v2",
+      "modality": "text",
+      "family": "Plato's Key",
+      "tags": [
+        "Plato's Key",
+        "Span-Flow v2",
+        "Text Encoder",
+        "Multilingual Speech",
+        "MiniMax-H3"
+      ],
+      "vram": "Extracts donor features once (bf16/W4A8), then trains Span-Flow Transformer in ~4 GB VRAM in 3-5 minutes.",
+      "description": "Train a Plato's Key v2 Span-Flow Transformer connector from any donor LLM/VLM (e.g. Qwen4-35B-A3B W4A8, Gemma 4, Qwen 3.5) to MiniMax-H3 using pre-computed multilingual teacher targets (25 languages + Ref2VA). Combines Purified Per-Channel Standardized Ridge (sink-filtered at norm < 1000), Span-Position-Aware cross-tokenizer resampling (rel_start, rel_end, span_ratio — zero stuttering), and a 2-block residual Conv1d + Bidirectional Self-Attention SwiGLU connector (~3-5 min training, zero donor LoRAs, <2 ms inference in ComfyUI-H3-Text-Encoders v0.11.0+).",
+      "node_count": 4,
+      "node_types": [
+        "dataset_loader",
+        "metrics_monitor",
+        "platos_key",
+        "text_encoder"
+      ],
+      "runnable": true,
+      "needs": [
+        "downloading both text encoders (tens of GB)"
+      ]
+    },
+    {
+      "file": "34_z_image_turbo_lora.json",
+      "number": "34",
+      "id": "z_image_turbo_lora",
+      "name": "Z-Image Turbo LoRA (6B DiT + Qwen3-4B + FLUX.1 16ch VAE)",
+      "badge": "Z-Image · Turbo",
+      "modality": "image",
+      "family": "Z-Image",
+      "tags": [],
+      "vram": "12-16 GB (BF16)",
+      "description": "Fast 6B Single-Stream DiT with Qwen3-4B text encoder, 16ch KL VAE, and Flow Matching (shift=3.0)",
+      "node_count": 9,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "latent_cache",
+        "lora_adapter",
+        "optimizer",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
+    },
+    {
+      "file": "35_ideogram4_lora.json",
+      "number": "35",
+      "id": "ideogram4_lora",
+      "name": "Ideogram 4 LoRA (12B DiT + Qwen3-VL-8B + FLUX.2 32ch VAE)",
+      "badge": "Ideogram · 4",
+      "modality": "image",
+      "family": "Ideogram-4",
+      "tags": [],
+      "vram": "16-24 GB (BF16 / Block Swap)",
+      "description": "34L Single-Stream DiT with 13-layer Qwen3-VL-8B conditioning, FLUX.2 32ch VAE, and resolution-aware Flow Matching",
+      "node_count": 9,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "latent_cache",
+        "lora_adapter",
+        "optimizer",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
+    },
+    {
+      "file": "36_model_architect_from_scratch.json",
+      "number": "36",
+      "id": "model-architect-from-scratch",
+      "name": "Model Architect: From-Scratch Modular DiT",
+      "badge": "From Scratch",
+      "modality": "image",
+      "family": "Model Architect",
+      "tags": [
+        "Model Architect",
+        "From Scratch",
+        "DiT",
+        "Flow Matching"
+      ],
+      "vram": "2-12 GB (scales with depth & width)",
+      "description": "Design a 100% pure-PyTorch Image DiT from scratch (Input Stem -> Modular Block Stack -> Output Head -> Compile & Inspect -> Train From Scratch) and export model.safetensors + config.json + model.py.",
+      "node_count": 5,
+      "node_types": [
+        "arch_block_stack",
+        "arch_compile",
+        "arch_input_stem",
+        "arch_output_head",
+        "arch_train_scratch"
+      ],
+      "runnable": true,
+      "needs": []
+    },
+    {
+      "file": "37_model_architect_clone_mutate.json",
+      "number": "37",
+      "id": "model-architect-clone-mutate",
+      "name": "Model Architect: Clone & Train Existing Model",
+      "badge": "Clone Blueprint",
+      "modality": "image",
+      "family": "Model Architect",
+      "tags": [
+        "Model Architect",
+        "Clone",
+        "From Scratch",
+        "FLUX",
+        "Qwen4 MoE"
+      ],
+      "vram": "2-16 GB (nano / micro / small / medium / full)",
+      "description": "Clone any modern architecture (FLUX.2, Z-Image, MiniMax-H3, Wan 2.2, Qwen4 Hybrid MoE, SDXL, VAE — or inspect any .safetensors checkpoint header with zero VRAM), scale down to micro/small, compile, and train from scratch.",
+      "node_count": 3,
+      "node_types": [
+        "arch_clone",
+        "arch_compile",
+        "arch_train_scratch"
+      ],
+      "runnable": true,
+      "needs": []
+    },
+    {
+      "file": "38_model_architect_mini_video_audio_omni.json",
+      "number": "38",
+      "id": "model-architect-mini-video-audio-omni",
+      "name": "Model Architect: Mini Video + Audio Omni DiT (H3-Style)",
+      "badge": "Video + Audio",
+      "modality": "video",
+      "family": "Model Architect",
+      "tags": [
+        "Model Architect",
+        "Video + Audio",
+        "Omni DiT",
+        "MiniMax-H3",
+        "From Scratch"
+      ],
+      "vram": "4-16 GB",
+      "description": "Build and train a MiniMax-H3-style joint 3D Video + 1D Audio Omni DiT from scratch with shared attention across video and audio streams, live Euler sampling, and standalone export.",
+      "node_count": 6,
+      "node_types": [
+        "arch_block_stack",
+        "arch_compile",
+        "arch_input_stem",
+        "arch_output_head",
+        "arch_sample",
+        "arch_train_scratch"
+      ],
+      "runnable": true,
+      "needs": []
+    },
+    {
+      "file": "39_model_architect_mini_audio_dit.json",
+      "number": "39",
+      "id": "model-architect-mini-audio-dit",
+      "name": "Model Architect: Mini Audio 1D DiT (From Scratch)",
+      "badge": "Audio 1D",
+      "modality": "image",
+      "family": "Model Architect",
+      "tags": [
+        "Model Architect",
+        "Audio",
+        "1D DiT",
+        "Flow Matching",
+        "From Scratch"
+      ],
+      "vram": "2-8 GB",
+      "description": "Design and train a compact 1D Flow-Matching Audio DiT from scratch with RoPE 1D, Cross-Attention conditioning, live spectrogram sampling, and standalone export.",
+      "node_count": 6,
+      "node_types": [
+        "arch_block_stack",
+        "arch_compile",
+        "arch_input_stem",
+        "arch_output_head",
+        "arch_sample",
+        "arch_train_scratch"
+      ],
+      "runnable": true,
+      "needs": []
     }
   ],
   "models": [
@@ -13077,6 +15301,49 @@
       "templates": [
         "05"
       ]
+    },
+    {
+      "name": "Z-Image-Turbo",
+      "family": "Z-Image",
+      "modality": "image",
+      "params": "6B Single-Stream DiT (Turbo)",
+      "latent_channels": 16,
+      "text_dim": 2560,
+      "spatial": "16×",
+      "temporal": "1× (Image)",
+      "trains": true,
+      "summary": "Z-Image Turbo (6B): fast 8-step single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
+      "templates": [
+        "34"
+      ]
+    },
+    {
+      "name": "Z-Image",
+      "family": "Z-Image",
+      "modality": "image",
+      "params": "6B Single-Stream DiT (Base)",
+      "latent_channels": 16,
+      "text_dim": 2560,
+      "spatial": "16×",
+      "temporal": "1× (Image)",
+      "trains": true,
+      "summary": "Z-Image Base (6B): un-distilled single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
+      "templates": []
+    },
+    {
+      "name": "Ideogram-4",
+      "family": "Ideogram-4",
+      "modality": "image",
+      "params": "12B Single-Stream DiT",
+      "latent_channels": 32,
+      "text_dim": 4096,
+      "spatial": "16×",
+      "temporal": "1× (Image)",
+      "trains": true,
+      "summary": "Ideogram 4 (12B): 34-block single-stream DiT with 13-layer Qwen3-VL-8B conditioning and FLUX.2 32ch VAE.",
+      "templates": [
+        "35"
+      ]
     }
   ],
   "mcp_tools": [
@@ -13094,7 +15361,7 @@
     },
     {
       "name": "latentflow_list_templates",
-      "description": "List all built-in validated workflow templates (MiniMax-H3, FLUX.2, Qwen-Image-2.1, MOSS, LTX-2.5, Plato's Key, Dataset Forge)."
+      "description": "List all built-in validated workflow templates (MiniMax-H3, FLUX.2, Qwen-Image-2.1, MOSS, LTX-2.5, Z-Image, Ideogram 4, Plato's Key, Dataset Forge)."
     },
     {
       "name": "latentflow_list_datasets",

@@ -1,5 +1,6 @@
 from latentflow.execution.nodes import (  # noqa: F401
     adapters,
+    architect,
     compute,
     config,
     data_sinks,

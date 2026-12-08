@@ -691,6 +691,7 @@ class TrainingManager:
         live = LiveGraph(session, self.broadcast,
                          on_count=lambda done, total: db_update_run_progress(session.run_id, current_step=done, max_steps=total))
         ctx = ExecutionContext(plan=plan, workspace=WORKSPACE_ROOT, log=log, should_stop=session.stop_event.is_set,
+                               should_save_now=session.save_now_event.is_set, clear_save_now=session.save_now_event.clear,
                                on_progress=live.progress, on_event=live.event,
                                reuse=self._graph_reuse, reuse_scope=session.tab_id)
         started = time.perf_counter()
@@ -701,7 +702,8 @@ class TrainingManager:
             "step_ms": round((time.perf_counter() - started) * 1000.0, 1),
             "per_node": {node_id: result.snapshot() for node_id, result in results.items()},
         }
-        session.metrics.append(step_ev)
+        if not session.metrics:
+            session.metrics.append(step_ev)
         await self.broadcast(step_ev)
         shown = next((r for r in reversed(list(results.values())) if r.preview), None)
         if shown:

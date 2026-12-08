@@ -158,5 +158,25 @@
     "name": "Qwen-Image-2.1 角色与风格 LoRA（CAME + Clean-End）",
     "badge": "角色 · 风格",
     "desc": "Qwen-Image-2.1 开箱即用角色与风格 LoRA 工作流（纯文生图无需参考图文件夹），结合 FP8、CAME 5e-5、Clean-End 采样、Flash SDPA 与自动梯度检查点。"
+  },
+  "model-architect-from-scratch": {
+    "name": "模型架构师：从零构建迷你图像 DiT",
+    "badge": "从零构建",
+    "desc": "100% 纯 PyTorch 从零设计并训练图像 DiT，导出 model.safetensors、config.json 与 model.py。"
+  },
+  "model-architect-clone-mutate": {
+    "name": "模型架构师：克隆并从零训练现有架构",
+    "badge": "克隆蓝图",
+    "desc": "克隆主流架构（FLUX.2、Z-Image、MiniMax-H3、Wan 2.2、Qwen4 MoE、SDXL、VAE 或任意 .safetensors），缩放至 micro/small 并从零训练。"
+  },
+  "model-architect-mini-video-audio-omni": {
+    "name": "模型架构师：迷你音视频 Omni DiT（H3 风格）",
+    "badge": "音视频",
+    "desc": "从零构建并训练 MiniMax-H3 风格的 3D 视频 + 1D 音频联合注意力 Omni DiT，支持在线 Euler 采样。"
+  },
+  "model-architect-mini-audio-dit": {
+    "name": "模型架构师：迷你音频 1D DiT（从零训练）",
+    "badge": "音频 1D",
+    "desc": "从零设计并训练基于 RoPE 1D 与 Flow Matching 的紧凑音频 1D DiT 模型。"
   }
 }

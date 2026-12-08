@@ -15,6 +15,7 @@ class PortType(str, Enum):
     LATENT = "LATENT"                # Encoded VAE latent tensor
     CONDITIONING = "CONDITIONING"    # Encoded text embeddings
     MODEL = "MODEL"                  # Backbone DiT / Unified MoE
+    ARCHITECTURE = "ARCHITECTURE"    # Modular from-scratch architecture blueprint
     LORA = "LORA"                    # Trainable adapter weights
     PREDICTION = "PREDICTION"        # Model velocity / noise / x0 prediction
     REWARD = "REWARD"                # VLM / LLM scalar reward signal for RL
@@ -38,6 +39,7 @@ PORT_COLORS: dict[PortType, str] = {
     PortType.CONDITIONING: "#c084fc",  # purple
     PortType.MODEL_FILE: "#14b8a6",
     PortType.MODEL: "#fb923c",         # orange
+    PortType.ARCHITECTURE: "#ec4899",  # pink-500 blueprint
     PortType.LORA: "#facc15",          # yellow
     PortType.PREDICTION: "#34d399",    # emerald
     PortType.REWARD: "#f43f5e",        # rose
@@ -96,7 +98,7 @@ class NodeSpec(BaseModel):
     type: str
     title: str
     category: Literal["Data", "Image · Dimension", "Image · Adjust", "Image · Filter", "Image · Channels",
-                      "Image · Compose", "Dataset", "Captions", "AI Loop", "Encoders", "Models", "Model Tools", "Compute", "Training", "Observability"]
+                      "Image · Compose", "Dataset", "Captions", "AI Loop", "Encoders", "Models", "Model Architect", "Model Tools", "Compute", "Training", "Observability"]
     icon: str
     accent: str
     description: str

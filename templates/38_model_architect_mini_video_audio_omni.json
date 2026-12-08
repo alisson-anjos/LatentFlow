@@ -1,0 +1,113 @@
+{
+  "id": "model-architect-mini-video-audio-omni",
+  "name": "Model Architect: Mini Video + Audio Omni DiT (H3-Style)",
+  "badge": "Video + Audio",
+  "model_family": "Model Architect",
+  "vram": "4-16 GB",
+  "tags": [
+    "Model Architect",
+    "Video + Audio",
+    "Omni DiT",
+    "MiniMax-H3",
+    "From Scratch"
+  ],
+  "description": "Build and train a MiniMax-H3-style joint 3D Video + 1D Audio Omni DiT from scratch with shared attention across video and audio streams, live Euler sampling, and standalone export.",
+  "modality": "video",
+  "nodes": [
+    {
+      "id": "omni_stem",
+      "type": "arch_input_stem",
+      "position": { "x": 40, "y": 170 },
+      "params": {
+        "name": "MiniOmniAV_DiT",
+        "modality": "omni_av_dit",
+        "stem_type": "patch_embed_3d",
+        "hidden_size": 384,
+        "in_channels": 16,
+        "guide_channels": 0,
+        "patch_size": 2,
+        "temporal_patch_size": 1,
+        "audio_channels": 16,
+        "audio_patch_size": 2,
+        "sample_audio_len": 64,
+        "cond_dim": 384,
+        "pos_encoding": "rope_3d",
+        "sample_frames": 4,
+        "sample_height": 16,
+        "sample_width": 16
+      }
+    },
+    {
+      "id": "omni_blocks",
+      "type": "arch_block_stack",
+      "position": { "x": 390, "y": 150 },
+      "params": {
+        "stack_mode": "append",
+        "stack_name": "omni_av_blocks",
+        "block_type": "dit_block",
+        "num_layers": 8,
+        "hidden_size": 0,
+        "num_heads": 6,
+        "num_kv_heads": 6,
+        "attention_type": "cross_attn",
+        "ffn_type": "swiglu",
+        "mlp_ratio": 4.0,
+        "norm_type": "rmsnorm",
+        "qk_norm": true,
+        "modulation": "adaln_zero"
+      }
+    },
+    {
+      "id": "omni_head",
+      "type": "arch_output_head",
+      "position": { "x": 750, "y": 170 },
+      "params": {
+        "head_type": "unpatchify_3d",
+        "out_channels": 16,
+        "audio_channels": 16,
+        "patch_size": 2,
+        "temporal_patch_size": 1,
+        "audio_patch_size": 2,
+        "objective": "flow_matching"
+      }
+    },
+    {
+      "id": "omni_comp",
+      "type": "arch_compile",
+      "position": { "x": 1100, "y": 170 },
+      "params": { "warm_start_path": "" }
+    },
+    {
+      "id": "omni_train",
+      "type": "arch_train_scratch",
+      "position": { "x": 1440, "y": 150 },
+      "params": {
+        "steps": 40,
+        "batch_size": 2,
+        "lr": 0.0003,
+        "precision": "bf16",
+        "grad_checkpointing": true,
+        "sample_every": 20,
+        "sample_steps": 10,
+        "output_dir": "./workspace/models/mini_omni_av_dit"
+      }
+    },
+    {
+      "id": "omni_sample",
+      "type": "arch_sample",
+      "position": { "x": 1800, "y": 170 },
+      "params": {
+        "steps": 12,
+        "seed": 42,
+        "output_path": "./workspace/samples/mini_omni_av_sample.png"
+      }
+    }
+  ],
+  "edges": [
+    { "id": "eo_1", "source": "omni_stem", "sourceHandle": "arch", "target": "omni_blocks", "targetHandle": "arch" },
+    { "id": "eo_2", "source": "omni_blocks", "sourceHandle": "arch", "target": "omni_head", "targetHandle": "arch" },
+    { "id": "eo_3", "source": "omni_head", "sourceHandle": "arch", "target": "omni_comp", "targetHandle": "arch" },
+    { "id": "eo_4", "source": "omni_comp", "sourceHandle": "model", "target": "omni_train", "targetHandle": "model" },
+    { "id": "eo_5", "source": "omni_train", "sourceHandle": "model", "target": "omni_sample", "targetHandle": "model" }
+  ]
+}

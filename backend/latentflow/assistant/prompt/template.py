@@ -8,7 +8,7 @@ from typing import Any
 
 from latentflow.assistant.prompt.catalogue import catalogue
 
-SECTIONS = ("role", "expertise", "working", "workflows", "errors", "experiments", "research", "safety", "style")
+SECTIONS = ("role", "expertise", "architect", "working", "workflows", "errors", "experiments", "research", "safety", "style")
 _FOLDER = Path(__file__).parent / "sections"
 
 

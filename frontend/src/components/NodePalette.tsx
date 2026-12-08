@@ -16,6 +16,7 @@ const CATEGORY_ORDER: NodeSpec['category'][] = [
   'AI Loop',
   'Encoders',
   'Models',
+  'Model Architect',
   'Model Tools',
   'Compute',
   'Training',

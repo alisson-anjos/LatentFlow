@@ -1,0 +1,104 @@
+{
+  "id": "model-architect-mini-audio-dit",
+  "name": "Model Architect: Mini Audio 1D DiT (From Scratch)",
+  "badge": "Audio 1D",
+  "model_family": "Model Architect",
+  "vram": "2-8 GB",
+  "tags": [
+    "Model Architect",
+    "Audio",
+    "1D DiT",
+    "Flow Matching",
+    "From Scratch"
+  ],
+  "description": "Design and train a compact 1D Flow-Matching Audio DiT from scratch with RoPE 1D, Cross-Attention conditioning, live spectrogram sampling, and standalone export.",
+  "modality": "image",
+  "nodes": [
+    {
+      "id": "aud_stem",
+      "type": "arch_input_stem",
+      "position": { "x": 40, "y": 170 },
+      "params": {
+        "name": "MiniAudio1D_DiT",
+        "modality": "audio_dit",
+        "stem_type": "patch_embed_1d",
+        "hidden_size": 384,
+        "in_channels": 16,
+        "audio_channels": 16,
+        "audio_patch_size": 2,
+        "sample_audio_len": 128,
+        "cond_dim": 384,
+        "pos_encoding": "rope_1d"
+      }
+    },
+    {
+      "id": "aud_blocks",
+      "type": "arch_block_stack",
+      "position": { "x": 390, "y": 150 },
+      "params": {
+        "stack_mode": "append",
+        "stack_name": "audio_layers",
+        "block_type": "dit_block",
+        "num_layers": 8,
+        "hidden_size": 0,
+        "num_heads": 6,
+        "num_kv_heads": 6,
+        "attention_type": "cross_attn",
+        "ffn_type": "swiglu",
+        "mlp_ratio": 4.0,
+        "norm_type": "rmsnorm",
+        "qk_norm": true,
+        "modulation": "adaln_zero"
+      }
+    },
+    {
+      "id": "aud_head",
+      "type": "arch_output_head",
+      "position": { "x": 750, "y": 170 },
+      "params": {
+        "head_type": "unpatchify_1d",
+        "out_channels": 16,
+        "audio_patch_size": 2,
+        "objective": "flow_matching"
+      }
+    },
+    {
+      "id": "aud_comp",
+      "type": "arch_compile",
+      "position": { "x": 1100, "y": 170 },
+      "params": { "warm_start_path": "" }
+    },
+    {
+      "id": "aud_train",
+      "type": "arch_train_scratch",
+      "position": { "x": 1440, "y": 150 },
+      "params": {
+        "steps": 40,
+        "batch_size": 4,
+        "lr": 0.0003,
+        "precision": "bf16",
+        "grad_checkpointing": false,
+        "sample_every": 20,
+        "sample_steps": 12,
+        "output_dir": "./workspace/models/mini_audio_1d_dit"
+      }
+    },
+    {
+      "id": "aud_sample",
+      "type": "arch_sample",
+      "position": { "x": 1800, "y": 170 },
+      "params": {
+        "steps": 12,
+        "seed": 42,
+        "output_path": "./workspace/samples/mini_audio_1d_sample.png"
+      }
+    }
+  ],
+  "edges": [
+    { "id": "eaud_1", "source": "aud_stem", "sourceHandle": "arch", "target": "aud_blocks", "targetHandle": "arch" },
+    { "id": "eaud_2", "source": "aud_blocks", "sourceHandle": "arch", "target": "aud_head", "targetHandle": "arch" },
+    { "id": "eaud_3", "source": "aud_head", "sourceHandle": "arch", "target": "aud_comp", "targetHandle": "arch" },
+    { "id": "eaud_4", "source": "aud_comp", "sourceHandle": "model", "target": "aud_train", "targetHandle": "model" },
+    { "id": "eaud_5", "source": "aud_train", "sourceHandle": "model", "target": "aud_sample", "targetHandle": "model" }
+  ]
+}

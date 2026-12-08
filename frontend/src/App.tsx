@@ -32,6 +32,7 @@ import { NoteNode } from './components/NoteNode';
 import type { DbInfo, PendingQueueItem, PersistedRunItem } from './components/QueuePopover';
 import { SavedWorkflowsModal, type SavedWorkflowItem } from './components/SavedWorkflowsModal';
 import { SettingsModal } from './components/SettingsModal';
+import { ArchitectVisualizerModal, type InspectedArchitecture } from './components/ArchitectVisualizerModal';
 import { TabBar } from './components/TabBar';
 import { TelemetryDock } from './components/TelemetryDock';
 import { TemplateGallery } from './components/TemplateGallery';
@@ -267,6 +268,46 @@ function StudioCanvas() {
   const [allCollapsed, setAllCollapsed] = useState(false);
   const { settings, updateSettings, resetSettings } = useStudioSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [architectModalOpen, setArchitectModalOpen] = useState(false);
+  const [liveArchitectures, setLiveArchitectures] = useState<InspectedArchitecture[]>([]);
+
+  useEffect(() => {
+    const hasArch = nodes.some((n) => typeof (n.data as { spec?: { type?: string } })?.spec?.type === 'string' && ((n.data as { spec?: { type?: string } }).spec!.type!).startsWith('arch_'));
+    if (!hasArch) {
+      setLiveArchitectures([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const payload = {
+        nodes: nodes.map((n) => ({
+          id: n.id,
+          type: (n.data as { spec?: { type?: string } })?.spec?.type || n.type,
+          params: (n.data as { params?: Record<string, unknown> })?.params || {},
+          bypassed: Boolean((n.data as { bypassed?: boolean })?.bypassed),
+        })),
+        edges: edges.map((e) => ({
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          source_handle: e.sourceHandle || '',
+          target_handle: e.targetHandle || '',
+        })),
+      };
+      fetch('/api/architect/inspect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d?.architectures)) {
+            setLiveArchitectures(d.architectures);
+          }
+        })
+        .catch(() => {});
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [nodes, edges]);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [savedWorkflowsOpen, setSavedWorkflowsOpen] = useState(false);
   const [fileManagerOpen, setFileManagerOpen] = useState(false);
@@ -1603,7 +1644,16 @@ function StudioCanvas() {
                   ...cur,
                   isRunning: cur.isRunning,
                   phaseProgress: null,
-                  metrics: msg.no_loss ? cur.metrics : [...cur.metrics.slice(-200), stepMsg],
+                  metrics: msg.no_loss
+                    ? cur.metrics
+                    : (() => {
+                        const prev = cur.metrics.length >= 5000 ? cur.metrics.slice(-4999) : cur.metrics.slice();
+                        if (prev.length > 0 && prev[prev.length - 1].per_node) {
+                          prev[prev.length - 1] = { ...prev[prev.length - 1], per_node: undefined };
+                        }
+                        prev.push(stepMsg);
+                        return prev;
+                      })(),
                   // progress reports (no loss) carry only the working nodes: keep what the others show
                   perNodeMetrics: stepMsg.per_node
                     ? msg.no_loss
@@ -1629,6 +1679,7 @@ function StudioCanvas() {
                       preview_kind: msg.preview_kind ?? null,
                       noisy_image: msg.noisy_image ?? null,
                       input_image: msg.input_image ?? null,
+                      ref_images: Array.isArray(msg.ref_images) ? msg.ref_images : null,
                       target_image: msg.target_image ?? null,
                       loss: typeof msg.loss === 'number' ? msg.loss : null,
                       timestep: typeof msg.timestep === 'number' ? msg.timestep : null,
@@ -2621,6 +2672,12 @@ function StudioCanvas() {
         onOpenIntegrations={() => { setIntegrationsTab(undefined); setIntegrationsOpen(true); }}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenSummary={() => setSummaryOpen(true)}
+        onOpenArchitect={liveArchitectures.length > 0 ? () => setArchitectModalOpen(true) : undefined}
+        architectSummary={
+          liveArchitectures.length > 0
+            ? `${liveArchitectures[0].summary.total_params_m}M · ${liveArchitectures[0].summary.total_layers}L`
+            : undefined
+        }
         onOpenFileManager={() => openFileManagerAt('')}
         onOpenSavedWorkflows={() => setSavedWorkflowsOpen(true)}
         systemStats={systemStats}
@@ -3155,6 +3212,194 @@ function StudioCanvas() {
         initialTab={integrationsTab}
         open={integrationsOpen}
         onClose={() => setIntegrationsOpen(false)}
+      />
+
+      <ArchitectVisualizerModal
+        open={architectModalOpen}
+        onClose={() => setArchitectModalOpen(false)}
+        architectures={liveArchitectures}
+        onExpandToCanvas={(arch, warmStartPath) => {
+          const bp = arch.blueprint;
+          const uid = Date.now().toString(36);
+          const mkSpec = (type: string) => specsByType[type];
+          const newNodes: Node<FlowNodeData>[] = [];
+          const newEdges: Edge[] = [];
+          const baseX = 120;
+          const baseY = 480;
+          const dx = 310;
+          const freezePretrained = Boolean(warmStartPath);
+
+          const pushNode = (id: string, type: string, x: number, y: number, paramsOverride: Record<string, unknown>) => {
+            const spec = mkSpec(type);
+            if (!spec) return false;
+            const defaults: Record<string, unknown> = {};
+            for (const p of spec.params) defaults[p.name] = p.default;
+            newNodes.push({
+              id,
+              type: 'latentNode',
+              position: { x, y },
+              data: { spec, params: { ...defaults, ...paramsOverride } },
+            });
+            return true;
+          };
+
+          const stemId = `surg_stem_${uid}`;
+          pushNode(stemId, 'arch_input_stem', baseX, baseY, {
+            name: `${bp.name}_Custom`,
+            modality: bp.modality,
+            stem_type: bp.stem.stem_type,
+            in_channels: bp.stem.in_channels,
+            guide_channels: bp.stem.guide_channels ?? 0,
+            hidden_size: bp.stem.hidden_size,
+            cond_dim: bp.stem.cond_dim,
+            pos_encoding: bp.stem.pos_encoding,
+            frozen: freezePretrained,
+          });
+
+          let prevId = stemId;
+          let col = 1;
+          for (let i = 0; i < bp.stacks.length; i++) {
+            const st = bp.stacks[i];
+            const stId = `surg_stack_${i}_${uid}`;
+            if (
+              pushNode(stId, 'arch_block_stack', baseX + col * dx, baseY, {
+                stack_name: st.name,
+                block_type: st.block_type,
+                num_layers: st.num_layers,
+                hidden_size: st.hidden_size,
+                num_heads: st.num_heads,
+                num_kv_heads: st.num_kv_heads,
+                attention_type: st.attention_type,
+                ffn_type: st.ffn_type,
+                num_experts: st.num_experts,
+                top_k: st.top_k,
+                shared_expert: st.shared_expert,
+                norm_type: st.norm_type,
+                qk_norm: st.qk_norm,
+                modulation: st.modulation,
+                frozen: freezePretrained,
+                zero_init_residual: false,
+              })
+            ) {
+              newEdges.push({
+                id: `e_${prevId}_${stId}`,
+                source: prevId,
+                sourceHandle: 'arch',
+                target: stId,
+                targetHandle: 'arch',
+              });
+              prevId = stId;
+              col++;
+            }
+          }
+
+          const headId = `surg_head_${uid}`;
+          if (
+            pushNode(headId, 'arch_output_head', baseX + col * dx, baseY, {
+              head_type: bp.head.head_type,
+              out_channels: bp.head.out_channels,
+              objective: bp.head.objective,
+              frozen: freezePretrained,
+            })
+          ) {
+            newEdges.push({
+              id: `e_${prevId}_${headId}`,
+              source: prevId,
+              sourceHandle: 'arch',
+              target: headId,
+              targetHandle: 'arch',
+            });
+            prevId = headId;
+            col++;
+          }
+
+          const compId = `surg_compile_${uid}`;
+          if (
+            pushNode(compId, 'arch_compile', baseX + col * dx, baseY, {
+              warm_start_path: warmStartPath || '',
+            })
+          ) {
+            newEdges.push({
+              id: `e_${prevId}_${compId}`,
+              source: prevId,
+              sourceHandle: 'arch',
+              target: compId,
+              targetHandle: 'arch',
+            });
+            col++;
+          }
+
+          // Auto-wire a ready-to-train Data + Train + Sample pipeline so the user just picks a dataset folder & clicks Train!
+          const hasDataset = nodes.some((n) => (n.data as FlowNodeData | undefined)?.spec?.type === 'dataset_loader');
+          const hasTrainer = nodes.some((n) => (n.data as FlowNodeData | undefined)?.spec?.type === 'arch_train_scratch');
+          if (!hasTrainer) {
+            const trainId = `surg_train_${uid}`;
+            const sampId = `surg_samp_${uid}`;
+            const isVisual = bp.modality === 'image_dit' || bp.modality === 'video_dit' || bp.modality === 'unet' || bp.modality === 'vae';
+            if (
+              pushNode(trainId, 'arch_train_scratch', baseX + col * dx, baseY, {
+                steps: 5000,
+                batch_size: 2,
+                optimizer_type: 'Muon',
+                sample_every: 500,
+                save_every: 2500,
+                output_dir: `./workspace/models/${bp.name}_custom`,
+              })
+            ) {
+              newEdges.push({
+                id: `e_${compId}_${trainId}`,
+                source: compId,
+                sourceHandle: 'model',
+                target: trainId,
+                targetHandle: 'model',
+              });
+              if (!hasDataset) {
+                const dsId = `surg_ds_${uid}`;
+                pushNode(dsId, 'dataset_loader', baseX, baseY - 260, {});
+                if (isVisual) {
+                  const encId = `surg_vae_enc_${uid}`;
+                  if (pushNode(encId, 'vae_encoder', baseX + dx, baseY - 260, {})) {
+                    newEdges.push(
+                      { id: `e_${dsId}_${encId}_m`, source: dsId, sourceHandle: 'media', target: encId, targetHandle: 'media' },
+                      { id: `e_${dsId}_${encId}_g`, source: dsId, sourceHandle: 'guide', target: encId, targetHandle: 'guide' },
+                      { id: `e_${encId}_${trainId}_l`, source: encId, sourceHandle: 'latent', target: trainId, targetHandle: 'latent' },
+                    );
+                  }
+                } else {
+                  newEdges.push({ id: `e_${dsId}_${trainId}_d`, source: dsId, sourceHandle: 'media', target: trainId, targetHandle: 'dataset' });
+                }
+              }
+              if (pushNode(sampId, 'arch_sample', baseX + (col + 1) * dx, baseY, {})) {
+                newEdges.push({
+                  id: `e_${trainId}_${sampId}`,
+                  source: trainId,
+                  sourceHandle: 'model',
+                  target: sampId,
+                  targetHandle: 'model',
+                });
+                if (isVisual) {
+                  const decId = `surg_vae_dec_${uid}`;
+                  if (pushNode(decId, 'vae_decoder', baseX + (col + 2) * dx, baseY, {})) {
+                    newEdges.push({
+                      id: `e_${sampId}_${decId}`,
+                      source: sampId,
+                      sourceHandle: 'latent',
+                      target: decId,
+                      targetHandle: 'latent',
+                    });
+                  }
+                }
+              }
+            }
+          }
+
+          setNodes((prev) => [...prev, ...newNodes]);
+          setEdges((prev) => [...prev, ...newEdges]);
+          setBanner({
+            kind: 'ok',
+            text: `Expanded ${bp.name} into ${newNodes.length} ready-to-train Model Surgery nodes${freezePretrained ? ' (pretrained layers frozen)' : ''}!`,
+          });
+        }}
       />
 
       {!isPhone && <Assistant tabId={activeTabId} tabName={assistantTabName} />}

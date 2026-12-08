@@ -374,5 +374,49 @@
   "masked_loss": {
     "title": "遮罩损失",
     "desc": "只在数据集遮罩为白色的区域训练：潜变量每个像素的损失按遮罩加权，因此背景、衣服或水印不会被学习。遮罩来自数据集加载器（损失遮罩：遮罩文件夹或 Alpha 通道）。"
+  },
+  "arch_clone": {
+    "title": "克隆现有架构",
+    "desc": "克隆主流架构（FLUX、Z-Image、MiniMax-H3 音视频、Wan 2.2、Qwen4 MoE、Qwen3、SDXL、VAE）或零显存读取任意 .safetensors 头部生成可编辑蓝图。"
+  },
+  "arch_input_stem": {
+    "title": "架构输入层 (Input Stem)",
+    "desc": "从零开始定义模态（图像/视频/音频/音视频 DiT、LLM、UNet、VAE）、输入形式、隐藏维度、引导通道与位置编码（RoPE）。"
+  },
+  "arch_block_stack": {
+    "title": "模块化堆叠块 (Block Stack)",
+    "desc": "追加或替换 N 层可重复模块（DiT、MMDiT 双流、Decoder、混合线性注意力、UNet），自由切换 Attention、FFN/MoE、QK-Norm 与 AdaLN-Zero。"
+  },
+  "arch_output_head": {
+    "title": "输出头 (Output Head)",
+    "desc": "连接输出投影（Unpatchify 2D/3D/1D、LM Head、Conv2D）及训练目标（Flow Matching、V-Pred、Epsilon、交叉熵、重建损失）。"
+  },
+  "arch_compile": {
+    "title": "编译并检查模型",
+    "desc": "将蓝图编译为纯 PyTorch nn.Module，计算精确参数量与显存估算，支持从现有 .safetensors 热启动。"
+  },
+  "arch_train_scratch": {
+    "title": "从零训练模型",
+    "desc": "纯 PyTorch 从零训练（AdamW + 余弦学习率 + bf16 + 梯度检查点），支持真实数据集/Latent 或合成数据、在线 Euler 采样与独立导出。"
+  },
+  "arch_sample": {
+    "title": "模型采样预览",
+    "desc": "运行纯 PyTorch Euler ODE 采样（或 LLM 自回归解码），输出图像/视频条/音频频谱图预览。"
+  },
+  "arch_export": {
+    "title": "导出独立模型",
+    "desc": "导出包含 model.safetensors、config.json 与纯 PyTorch model.py 的独立目录。"
+  },
+  "image_depth": {
+    "title": "深度图 (ControlNet)",
+    "desc": "估计平滑的结构深度图（前景亮、背景暗），用于 ControlNet / Guide 条件训练。"
+  },
+  "image_normal": {
+    "title": "法线贴图 (ControlNet)",
+    "desc": "从图像梯度生成切线空间 RGB 表面法线 (Nx, Ny, Nz)，用于 ControlNet 几何条件控制。"
+  },
+  "image_lineart": {
+    "title": "线稿 / 柔边 (ControlNet)",
+    "desc": "通过高斯差分提取干净的线稿或柔和轮廓 (HED)，用于 ControlNet 训练。"
   }
 }

@@ -1,0 +1,54 @@
+{
+  "id": "model-architect-clone-mutate",
+  "name": "Model Architect: Clone & Train Existing Model",
+  "badge": "Clone Blueprint",
+  "model_family": "Model Architect",
+  "vram": "2-16 GB (nano / micro / small / medium / full)",
+  "tags": [
+    "Model Architect",
+    "Clone",
+    "From Scratch",
+    "FLUX",
+    "Qwen4 MoE"
+  ],
+  "description": "Clone any modern architecture (FLUX.2, Z-Image, MiniMax-H3, Wan 2.2, Qwen4 Hybrid MoE, SDXL, VAE — or inspect any .safetensors checkpoint header with zero VRAM), scale down to micro/small, compile, and train from scratch.",
+  "modality": "image",
+  "nodes": [
+    {
+      "id": "clone_1",
+      "type": "arch_clone",
+      "position": { "x": 60, "y": 180 },
+      "params": {
+        "source_mode": "built_in_preset",
+        "preset": "FLUX.2 / FLUX.1 (MMDiT Dual + Single Stream)",
+        "scale": "micro (~25M)",
+        "name": "MiniFlux_FromScratch"
+      }
+    },
+    {
+      "id": "compile_1",
+      "type": "arch_compile",
+      "position": { "x": 440, "y": 180 },
+      "params": {
+        "warm_start_path": ""
+      }
+    },
+    {
+      "id": "train_1",
+      "type": "arch_train_scratch",
+      "position": { "x": 820, "y": 180 },
+      "params": {
+        "steps": 50,
+        "batch_size": 2,
+        "lr": 0.0003,
+        "precision": "bf16",
+        "grad_checkpointing": true,
+        "output_dir": "./workspace/models/mini_flux_scratch"
+      }
+    }
+  ],
+  "edges": [
+    { "id": "ec_1", "source": "clone_1", "sourceHandle": "arch", "target": "compile_1", "targetHandle": "arch" },
+    { "id": "ec_2", "source": "compile_1", "sourceHandle": "model", "target": "train_1", "targetHandle": "model" }
+  ]
+}

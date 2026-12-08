@@ -1,0 +1,92 @@
+{
+  "id": "model-architect-from-scratch",
+  "name": "Model Architect: From-Scratch Modular DiT",
+  "badge": "From Scratch",
+  "model_family": "Model Architect",
+  "vram": "2-12 GB (scales with depth & width)",
+  "tags": [
+    "Model Architect",
+    "From Scratch",
+    "DiT",
+    "Flow Matching"
+  ],
+  "description": "Design a 100% pure-PyTorch Image DiT from scratch (Input Stem -> Modular Block Stack -> Output Head -> Compile & Inspect -> Train From Scratch) and export model.safetensors + config.json + model.py.",
+  "modality": "image",
+  "nodes": [
+    {
+      "id": "arch_stem",
+      "type": "arch_input_stem",
+      "position": { "x": 40, "y": 180 },
+      "params": {
+        "name": "MiniScratchDiT",
+        "modality": "image_dit",
+        "stem_type": "patch_embed_2d",
+        "hidden_size": 384,
+        "in_channels": 16,
+        "patch_size": 2,
+        "cond_dim": 384,
+        "pos_encoding": "rope_2d",
+        "sample_height": 32,
+        "sample_width": 32
+      }
+    },
+    {
+      "id": "arch_blocks",
+      "type": "arch_block_stack",
+      "position": { "x": 380, "y": 150 },
+      "params": {
+        "stack_mode": "append",
+        "stack_name": "dit_blocks",
+        "block_type": "dit_block",
+        "num_layers": 8,
+        "hidden_size": 0,
+        "num_heads": 6,
+        "num_kv_heads": 6,
+        "attention_type": "mha",
+        "ffn_type": "swiglu",
+        "mlp_ratio": 4.0,
+        "norm_type": "rmsnorm",
+        "qk_norm": true,
+        "modulation": "adaln_zero"
+      }
+    },
+    {
+      "id": "arch_head",
+      "type": "arch_output_head",
+      "position": { "x": 740, "y": 180 },
+      "params": {
+        "head_type": "unpatchify_2d",
+        "out_channels": 16,
+        "patch_size": 2,
+        "objective": "flow_matching"
+      }
+    },
+    {
+      "id": "arch_comp",
+      "type": "arch_compile",
+      "position": { "x": 1080, "y": 180 },
+      "params": {
+        "warm_start_path": ""
+      }
+    },
+    {
+      "id": "arch_train",
+      "type": "arch_train_scratch",
+      "position": { "x": 1420, "y": 180 },
+      "params": {
+        "steps": 50,
+        "batch_size": 2,
+        "lr": 0.0003,
+        "precision": "bf16",
+        "grad_checkpointing": true,
+        "output_dir": "./workspace/models/mini_scratch_dit"
+      }
+    }
+  ],
+  "edges": [
+    { "id": "ea_1", "source": "arch_stem", "sourceHandle": "arch", "target": "arch_blocks", "targetHandle": "arch" },
+    { "id": "ea_2", "source": "arch_blocks", "sourceHandle": "arch", "target": "arch_head", "targetHandle": "arch" },
+    { "id": "ea_3", "source": "arch_head", "sourceHandle": "arch", "target": "arch_comp", "targetHandle": "arch" },
+    { "id": "ea_4", "source": "arch_comp", "sourceHandle": "model", "target": "arch_train", "targetHandle": "model" }
+  ]
+}

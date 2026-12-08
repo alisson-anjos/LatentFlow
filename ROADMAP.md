@@ -10,6 +10,7 @@
 - [x] Perceptual, face and mixed losses; quantization, DynamicVRAM async CUDA-stream block swapping (`stream_module`), and Automagic optimizers
 - [x] Native Qwen3-VL captioning and curation
 - [x] Per node training history, step samples in the loss chart
+- [x] **Model Architect (From-Scratch Visual Builder):** 8 modular pure-PyTorch nodes (`arch_clone`, `arch_input_stem`, `arch_block_stack`, `arch_output_head`, `arch_compile`, `arch_train_scratch`, `arch_sample`, `arch_export`), 11 cloneable modern architectures + zero-VRAM `.safetensors` header inference, Omni Video+Audio DiT, Live Visualizer + Coach + Side-by-Side Comparator, and 4 base templates (36–39)
 
 ## Next, to make every shipped workflow functional
 - [x] Qwen-Image 2.1 reference edit sampling reviewed on photographs

@@ -120,5 +120,17 @@
   "Video Stream": "Fluxo de Vídeo",
   "Visual / VLM Media (Opt.)": "Mídia Visual / VLM (Opc.)",
   "Loss": "Loss",
-  "Masked Loss": "Loss com Máscara"
+  "Masked Loss": "Loss com Máscara",
+  "Architecture": "Arquitetura",
+  "Compiled Model": "Modelo Compilado",
+  "Trained Model": "Modelo Treinado",
+  "Saved Checkpoint": "Checkpoint Salvo",
+  "Saved Weights": "Pesos Salvos",
+  "Dataset (Optional)": "Dataset (Opcional)",
+  "Encoded Latents (Optional)": "Latents Codificados (Opcional)",
+  "Text Conditioning (Optional)": "Condicionamento de Texto (Opcional)",
+  "Guide / Ref (Head Swap)": "Guia / Referência (Edição)",
+  "Guide / Ref (Optional)": "Guia / Referência (Opcional)",
+  "Conditioning (Optional)": "Condicionamento (Opcional)",
+  "Sampled Output": "Amostra Gerada"
 }

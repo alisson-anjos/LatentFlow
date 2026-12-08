@@ -79,16 +79,86 @@ async def _encode_each(node: GraphNode, ctx: ExecutionContext, family: str, item
 
 @executor("vae_encoder")
 async def vae_encoder(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    from safetensors.torch import load_file, save_file
+
     family = _family(node, "vae_type")
     items = stream(inputs.get("media"))
     if not items:
         raise RuntimeError("vae_encoder: connect a media stream.")
-    encoded = await _encode_each(node, ctx, family, _bucketed(items), lambda b: b.load_vae(),
-                                 lambda b, item: {"latent": b.encode_image(item.render()[0])})
+    guide_items = stream(inputs.get("guide"))
+    guide_by_stem = {g.path.stem: g for g in guide_items} if guide_items else {}
+    use_cache = bool(node.params.get("cache_latents", True))
+    cache_dir = ctx.workspace / "cache" / "vae_latents"
+    if use_cache:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    vae_key = f"{family}|{node.params.get('vae_type', '')}|{node.params.get('vae_repo_or_path', '')}|{ctx.reuse_scope or ''}"
+
+    def _cache_path(item: Item) -> Path:
+        g_item = guide_by_stem.get(item.path.stem)
+        g_sigs = [str(Path(gp).resolve()) for gp in (item.guides or ())]
+        if g_item is not None and str(g_item.path.resolve()) not in g_sigs:
+            g_sigs.insert(0, str(g_item.path.resolve()))
+        sig = f"{vae_key}|v2_multiref|{item.path.resolve()}|{item.path.stat().st_mtime_ns}|{item.bucket}|{'|'.join(g_sigs)}"
+        return cache_dir / f"{item.path.stem}_{hashlib.sha1(sig.encode()).hexdigest()[:12]}.safetensors"
+
+    bucketed_items = _bucketed(items)
+    cached_map: dict[int, Encoded] = {}
+    missing_indices: list[int] = []
+    if use_cache:
+        for idx, it in enumerate(bucketed_items[:MAX_ITEMS]):
+            cp = _cache_path(it)
+            if cp.is_file():
+                try:
+                    cached_map[idx] = Encoded(it, dict(load_file(str(cp))))
+                    continue
+                except Exception:
+                    pass
+            missing_indices.append(idx)
+    else:
+        missing_indices = list(range(len(bucketed_items[:MAX_ITEMS])))
+
+    if missing_indices:
+        missing_items = [bucketed_items[i] for i in missing_indices]
+
+        def _encode_item(b: Any, item: Item) -> dict[str, Any]:
+            from PIL import Image
+
+            out_t: dict[str, Any] = {"latent": b.encode_image(item.render()[0])}
+            g_item = guide_by_stem.get(item.path.stem)
+            if g_item is not None:
+                out_t["guide_latent"] = b.encode_image(g_item.render()[0])
+            elif item.guides:
+                with Image.open(item.guides[0]) as gim:
+                    im = gim.convert("RGB")
+                    if item.bucket:
+                        im = im.resize(item.bucket)
+                    out_t["guide_latent"] = b.encode_image(im)
+            # ALWAYS encode additional references (e.g. reference_body = item.guides[1]) even when `guide` port is wired!
+            if item.guides and len(item.guides) > 1:
+                with Image.open(item.guides[1]) as rim:
+                    im2 = rim.convert("RGB")
+                    if item.bucket:
+                        im2 = im2.resize(item.bucket)
+                    out_t["ref_latent"] = b.encode_image(im2)
+            if use_cache:
+                try:
+                    save_file({k: v.detach().cpu().contiguous() for k, v in out_t.items()}, str(_cache_path(item)))
+                except Exception:
+                    pass
+            return out_t
+
+        fresh = await _encode_each(node, ctx, family, missing_items, lambda b: b.load_vae(), _encode_item)
+        for idx, enc in zip(missing_indices, fresh):
+            cached_map[idx] = enc
+
+    encoded = [cached_map[i] for i in range(len(bucketed_items[:MAX_ITEMS])) if i in cached_map]
     if not encoded:
         return NodeResult(values={"latent": []}, label="Latent", value="0 items")
     latent = encoded[0].tensors["latent"]
-    shape = str(list(latent.shape))
+    has_guide = "guide_latent" in encoded[0].tensors
+    hits = len(bucketed_items[:MAX_ITEMS]) - len(missing_indices)
+    cache_note = f" ({hits} cached)" if hits > 0 else ""
+    shape = str(list(latent.shape)) + (" + guide" if has_guide else "") + cache_note
     return NodeResult(values={"latent": encoded}, label="Latent", value=shape,
                       details={"kind": "tensor", "shape": f"{len(encoded)} × {shape}",
                                "stats": f"mean={latent.float().mean():+.3f} std={latent.float().std():.3f}"})

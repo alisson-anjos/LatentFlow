@@ -17,6 +17,7 @@
 - **[DATASETS.md](./DATASETS.md)** — Preparing training data: tasks (T2I, edit, T2V, FL2V, R2V, V2V, A2V), folder layouts, captions, resuming, and skipping targets during training.
 - **[ASSISTANT.md](./ASSISTANT.md)** — The in-app assistant: setup, tools, approvals, external MCP servers.
 - **[NATIVE_MODELS.md](./NATIVE_MODELS.md)** — Native PyTorch model implementations, weight sources, LoRA format and verification status.
+- **[MODEL_ARCHITECT.md](./MODEL_ARCHITECT.md)** — Modular pure-PyTorch **Model Architect** (from-scratch Image/Video/Audio/Omni AV DiT, LLM MoE, UNet, VAE, Clone Existing Architecture + `.safetensors` header inference, Live Visualizer & Coach, Side-by-Side Comparator, Euler Sampling & Standalone Export).
 - **[NODES.md](./NODES.md)** — Every node with its ports, generated from the registry (`scripts/build_node_reference.py`).
 - **[MCP_SERVER.md](./MCP_SERVER.md)** — Standalone MCP Server (`python -m latentflow.mcp_server`) allowing any AI tool (Claude Code, Cursor, Antigravity, Windsurf) to build workflows, push them LIVE to the browser UI, upload refs, run trainings, and inspect telemetry.
 
@@ -30,6 +31,7 @@
 | **HTTP & WebSocket API** | [`main.py`](../backend/latentflow/main.py) | FastAPI app, pre-flight validation, auth, `/api/train/*`, `/api/queue/*`, `/api/runs/*`, `/api/dataset/image` (WebP ≤768px), `/api/dataset/artifact`, `/api/validation/upload-ref`, `/ws/telemetry` |
 | **Assistant** | [`assistant/`](../backend/latentflow/assistant/) (`mcp/`, `providers/`, `tools/`, `conversation/`), [`api/assistant.py`](../backend/latentflow/api/assistant.py) | Modular MCP client (HF MCP + HTTP/stdio), providers, tools, prompt, conversation loop with approvals |
 | **Model tools** | [`engine/model_tools/`](../backend/latentflow/engine/model_tools/) | Quantize, extract, merge and resize LoRAs |
+| **Model Architect** | [`architect/`](../backend/latentflow/architect/) (`blueprint.py`, `modules.py`, `presets.py`, `trainer.py`, `codegen.py`, `graph_inspect.py`) | Pure-PyTorch modular from-scratch model compiler (DiT/MMDiT/Omni AV/Audio 1D/MoE LLM/UNet/VAE), 11 cloneable presets + `.safetensors` header inference, Euler ODE sampling, live `/api/architect/inspect` & `/api/architect/presets`, standalone export |
 | **SQLite Persistence** | [`core/database.py`](../backend/latentflow/core/database.py) | WAL-mode SQLite: `runs` (graph, metrics, samples, target, per-node, logs), `run_metrics` (with `sample_name`, `sample_path`, `gpu_temp`, `gpu_power`, `block_grads_json`), `workspaces`, `app_config` |
 | **Graph Compiler** | [`core/compiler.py`](../backend/latentflow/core/compiler.py), [`core/node_validator.py`](../backend/latentflow/core/node_validator.py) | Topological sort, port type checking, **blocking** direct VAE/TextEncoder/DiT tensor mismatch validation (bypassed cleanly by `TensorAdapterNode`), local path resolution |
 | **Architecture Contracts** | [`core/arch_specs.py`](../backend/latentflow/core/arch_specs.py) | Canonical tensor specs + fuzzy alias resolvers for all 6 target model families |

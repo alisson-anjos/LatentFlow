@@ -374,5 +374,49 @@
   "masked_loss": {
     "title": "Loss con Máscara",
     "desc": "Entrena solo donde las máscaras del dataset son blancas: la loss de cada píxel del latente se pondera con su máscara, así el fondo, la ropa o las marcas de agua no se aprenden. Las máscaras vienen del Cargador de Dataset (Máscara de Loss: carpeta de máscaras o canal alfa)."
+  },
+  "arch_clone": {
+    "title": "Clonar Arquitectura Existente",
+    "desc": "Clona una arquitectura moderna (FLUX, Z-Image, MiniMax-H3 Omni AV, Wan 2.2, Qwen4 MoE, Qwen3, SDXL, VAE) o infiere desde cualquier archivo .safetensors (cero VRAM), escalable para entrenar desde cero."
+  },
+  "arch_input_stem": {
+    "title": "Entrada de Arquitectura (Stem)",
+    "desc": "Inicia una arquitectura nueva desde cero: elige modalidad (Image DiT, Video 3D, Audio 1D, Omni Video+Audio, LLM, UNet, VAE), stem, ancho oculto y codificación posicional (RoPE)."
+  },
+  "arch_block_stack": {
+    "title": "Pila de Bloques (Block Stack)",
+    "desc": "Añade o reemplaza una pila repetible de N bloques modulares (DiT, MMDiT, Decoder, Híbrido, UNet) con Attention, FFN/MoE, Norm + QK-Norm y AdaLN-Zero."
+  },
+  "arch_output_head": {
+    "title": "Cabeza de Salida (Output Head)",
+    "desc": "Conecta la proyección final (Unpatchify 2D/3D/1D, LM Head, Conv2D) y el objetivo de entrenamiento (Flow Matching, V-Pred, Epsilon, CE, Reconstrucción)."
+  },
+  "arch_compile": {
+    "title": "Compilar e Inspeccionar Modelo",
+    "desc": "Compila el blueprint en un nn.Module pure-PyTorch real, muestra parámetros exactos y VRAM estimada, con warm-start opcional desde .safetensors."
+  },
+  "arch_train_scratch": {
+    "title": "Entrenar Modelo Desde Cero",
+    "desc": "Entrena cualquier modelo modular desde cero en PyTorch puro con Dataset, Latents reales o lotes sintéticos, muestreo Euler en vivo y exportación standalone."
+  },
+  "arch_sample": {
+    "title": "Generar Muestra del Modelo",
+    "desc": "Ejecuta muestreo Euler ODE pure-PyTorch y genera vistas previas PNG (imagen, tira de video, espectrograma de audio o Omni AV)."
+  },
+  "arch_export": {
+    "title": "Exportar Modelo Standalone",
+    "desc": "Exporta model.safetensors, config.json y model.py independiente en PyTorch puro."
+  },
+  "image_depth": {
+    "title": "Mapa de Profundidad (ControlNet)",
+    "desc": "Estima un mapa de profundidad estructural suave (primer plano claro, fondo oscuro) para entrenamiento ControlNet / Guide."
+  },
+  "image_normal": {
+    "title": "Mapa de Normales (ControlNet)",
+    "desc": "Genera normales de superficie RGB en espacio tangente (Nx, Ny, Nz) a partir de gradientes para condicionamiento ControlNet."
+  },
+  "image_lineart": {
+    "title": "Lineart / Borde Suave (ControlNet)",
+    "desc": "Extrae contornos limpios tipo tinta o bordes suaves (HED) mediante Diferencia de Gaussianas para ControlNet."
   }
 }

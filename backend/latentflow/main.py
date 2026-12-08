@@ -201,6 +201,42 @@ discover_and_load_custom_modules()
 app.include_router(create_custom_modules_router())
 
 
+@app.get("/api/architect/presets")
+def architect_presets(scale: str = "full") -> list[dict]:
+    from latentflow.architect.graph_inspect import list_preset_summaries
+
+    return list_preset_summaries(scale=scale)
+
+
+@app.post("/api/architect/inspect")
+def architect_inspect(payload: dict) -> dict:
+    from latentflow.architect.graph_inspect import resolve_graph_blueprints
+
+    nodes = payload.get("nodes") or []
+    edges = payload.get("edges") or []
+    return {"architectures": resolve_graph_blueprints(nodes, edges)}
+
+
+@app.post("/api/architect/inspect-file")
+def architect_inspect_file(payload: dict) -> dict:
+    """Zero-VRAM header inspection of ANY local .safetensors file for the Side-by-Side Comparator."""
+    from latentflow.architect.blueprint import inspect_blueprint
+    from latentflow.architect.presets import infer_blueprint_from_safetensors
+
+    raw = str(payload.get("path") or "").strip()
+    scale = str(payload.get("scale") or "full")
+    if not raw:
+        raise HTTPException(status_code=400, detail="Provide a path to a .safetensors file.")
+    p = Path(raw)
+    if not p.is_absolute():
+        cand = WORKSPACE_DIR / raw
+        p = cand if cand.is_file() else (REPO_ROOT / raw)
+    if not p.is_file():
+        raise HTTPException(status_code=404, detail=f"File not found: {raw}")
+    bp = infer_blueprint_from_safetensors(p, scale=scale)
+    return {"preset": p.name, "path": str(p), "scale": scale, "blueprint": bp.model_dump(), "summary": inspect_blueprint(bp)}
+
+
 @app.get("/api/templates")
 def list_templates() -> list[dict]:
     items = []
@@ -374,7 +410,7 @@ def get_run_detail(run_id: str) -> dict:
     detail = db_get_run_detail(run_id)
     if not detail:
         raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found.")
-    live = next((s for s in trainer.sessions.values() if s.run_id == run_id), None)
+    live = next((s for s in trainer._sessions.values() if s.run_id == run_id), None)
     if live is not None:
         if live.logs and not detail.get("logs"):
             detail["logs"] = list(live.logs)

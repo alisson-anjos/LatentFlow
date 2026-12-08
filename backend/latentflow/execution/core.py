@@ -77,6 +77,8 @@ class ExecutionContext:
     workspace: Path
     log: Callable[[str, str], Awaitable[None]]
     should_stop: Callable[[], bool] = lambda: False
+    should_save_now: Callable[[], bool] = lambda: False
+    clear_save_now: Callable[[], None] = lambda: None
     on_progress: Callable[[str, int, int, str | None], Awaitable[None]] | None = None
     on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None
     reuse: GraphReuse | None = None

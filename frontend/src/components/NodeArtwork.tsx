@@ -390,7 +390,82 @@ export function NodeArtwork({ type, accent, active = false, size = 36 }: NodeArt
         </g>
       )}
 
-      {!['optimizer', 'dit_model', 'vlm_critic', 'rl_objective', 'dataset_loader', 'dataset_augment', 'dataset_filter', 'latent_cache', 'custom_loss', 'gpu_device', 'perceptual_loss', 'facial_pose_loss', 'loss_mixer', 'bucket_planner', 'vae_decoder', 'sample_generator', 'trigger_alert', 'noise_scheduler', 'data_preview', 'image_metrics', 'lora_adapter', 'lr_scheduler', 'metrics_monitor', 'reroute', 'save_to_disk', 'tensor_adapter', 'text_encoder', 'trainer_engine', 'vae_encoder', 'video_frame_extractor', 'load_image', 'load_video', 'load_text'].includes(type) && (
+      {type === 'arch_clone' && (
+        <g>
+          {/* Mirror Blueprint Clone */}
+          <rect x="7" y="9" width="13" height="16" rx="2.5" stroke={accent} strokeWidth="1.6" strokeDasharray="3 2" fill={`${accent}14`} />
+          <rect x="19" y="15" width="14" height="16" rx="2.5" stroke="#ffffff" strokeWidth="1.7" fill={`${accent}30`} className="animate-pulse" style={{ animationDuration: active ? '1.1s' : '3.2s' }} />
+          <path d="M16 14 L22 14 L22 11 L27 16 L22 21 L22 18 L16 18 Z" fill={accent} />
+        </g>
+      )}
+
+      {type === 'arch_input_stem' && (
+        <g>
+          {/* Patchify Grid -> Token Vector */}
+          <rect x="7" y="10" width="6" height="6" rx="1.2" fill={`${accent}50`} stroke={accent} strokeWidth="1.2" className="animate-pulse" style={{ animationDuration: '2.6s' }} />
+          <rect x="14.5" y="10" width="6" height="6" rx="1.2" fill={`${accent}30`} stroke={accent} strokeWidth="1.2" />
+          <rect x="7" y="17.5" width="6" height="6" rx="1.2" fill={`${accent}30`} stroke={accent} strokeWidth="1.2" />
+          <rect x="14.5" y="17.5" width="6" height="6" rx="1.2" fill={`${accent}65`} stroke={accent} strokeWidth="1.2" className="animate-pulse" style={{ animationDuration: active ? '0.9s' : '2.2s' }} />
+          <path d="M23 17 H28 M26 14 L29 17 L26 20" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="30" y="11" width="3.5" height="18" rx="1.5" fill={accent} />
+        </g>
+      )}
+
+      {type === 'arch_block_stack' && (
+        <g>
+          {/* Repeatable Transformer / MoE Layer Stack */}
+          <polygon points="20,7 32,12 20,17 8,12" stroke={accent} strokeWidth="1.6" fill={`${accent}42`} className="animate-pulse" style={{ animationDuration: active ? '0.9s' : '2.4s' }} />
+          <polygon points="20,15 32,20 20,25 8,20" stroke="#ffffff" strokeWidth="1.5" fill={`${accent}28`} className="animate-pulse" style={{ animationDuration: active ? '1.1s' : '3.0s' }} />
+          <polygon points="20,23 32,28 20,33 8,28" stroke={accent} strokeWidth="1.6" fill={`${accent}18`} />
+        </g>
+      )}
+
+      {type === 'arch_output_head' && (
+        <g>
+          {/* Unpatchify / Projection Target Head */}
+          <circle cx="20" cy="20" r="10" stroke={accent} strokeWidth="1.7" fill={`${accent}16`} />
+          <circle cx="20" cy="20" r="5.5" stroke="#ffffff" strokeWidth="1.5" strokeDasharray="3 2" className="animate-spin" style={{ animationDuration: active ? '2s' : '9s', transformOrigin: '20px 20px' }} />
+          <circle cx="20" cy="20" r="2.2" fill={accent} className={active ? 'animate-ping' : 'animate-pulse'} />
+        </g>
+      )}
+
+      {type === 'arch_compile' && (
+        <g>
+          {/* Neural Circuit Compiler Chip */}
+          <rect x="11" y="11" width="18" height="18" rx="3" stroke={accent} strokeWidth="1.8" fill={`${accent}26`} />
+          <circle cx="16" cy="16" r="1.8" fill="#ffffff" className="animate-pulse" style={{ animationDuration: '2s' }} />
+          <circle cx="24" cy="16" r="1.8" fill="#ffffff" className="animate-pulse" style={{ animationDuration: '2.5s' }} />
+          <circle cx="20" cy="24" r="2" fill={accent} className="animate-pulse" style={{ animationDuration: active ? '0.8s' : '1.8s' }} />
+          <path d="M16 16 L20 24 L24 16 M16 16 H24" stroke={accent} strokeWidth="1.2" />
+          <path d="M15 7V11M25 7V11M15 29V33M25 29V33M7 15H11M7 25H11M29 15H33M29 25H33" stroke={accent} strokeWidth="1.4" strokeLinecap="round" />
+        </g>
+      )}
+
+      {type === 'arch_train_scratch' && (
+        <g>
+          {/* From-Scratch Training Flame + Loss Curve */}
+          <path d="M20 8 C24 13 28 16 28 22 C28 27 24.5 31 20 31 C15.5 31 12 27 12 22 C12 18 14.5 15 16 13 C16 16 18 17 18.5 17 C17.5 14 18.5 10.5 20 8 Z" stroke={accent} strokeWidth="1.7" fill={`${accent}32`} className="animate-pulse" style={{ animationDuration: active ? '0.8s' : '2.2s' }} />
+          <path d="M15 24 L18.5 21 L21.5 23 L25 18" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      )}
+
+      {type === 'arch_sample' && (
+        <g>
+          {/* Euler Denoising Sparkles + Wave */}
+          <path d="M20 8 L22.2 15.8 L30 18 L22.2 20.2 L20 28 L17.8 20.2 L10 18 L17.8 15.8 Z" stroke={accent} strokeWidth="1.5" fill={`${accent}35`} className="animate-spin" style={{ animationDuration: active ? '2.2s' : '10s', transformOrigin: '20px 18px' }} />
+          <path d="M9 30 Q14 26 20 30 T31 30" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+        </g>
+      )}
+
+      {type === 'arch_export' && (
+        <g>
+          {/* Standalone Package Export */}
+          <rect x="8" y="21" width="24" height="11" rx="2.5" stroke={accent} strokeWidth="1.7" fill={`${accent}22`} />
+          <path d="M20 8 V22 M15 17 L20 22 L25 17" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="animate-bounce" style={{ animationDuration: active ? '0.9s' : '2.8s' }} />
+        </g>
+      )}
+
+      {!['optimizer', 'dit_model', 'vlm_critic', 'rl_objective', 'dataset_loader', 'dataset_augment', 'dataset_filter', 'latent_cache', 'custom_loss', 'gpu_device', 'perceptual_loss', 'facial_pose_loss', 'loss_mixer', 'bucket_planner', 'vae_decoder', 'sample_generator', 'trigger_alert', 'noise_scheduler', 'data_preview', 'image_metrics', 'lora_adapter', 'lr_scheduler', 'metrics_monitor', 'reroute', 'save_to_disk', 'tensor_adapter', 'text_encoder', 'trainer_engine', 'vae_encoder', 'video_frame_extractor', 'load_image', 'load_video', 'load_text', 'arch_clone', 'arch_input_stem', 'arch_block_stack', 'arch_output_head', 'arch_compile', 'arch_train_scratch', 'arch_sample', 'arch_export'].includes(type) && (
         <g>
           <circle cx="20" cy="20" r="8" stroke={accent} strokeWidth="1.8" strokeDasharray={active ? '4 2' : undefined} />
           <circle cx="20" cy="20" r="3" fill={accent} />

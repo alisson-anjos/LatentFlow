@@ -120,5 +120,17 @@
   "Video Stream": "视频流",
   "Visual / VLM Media (Opt.)": "视觉 / VLM 媒体（可选）",
   "Loss": "损失",
-  "Masked Loss": "遮罩损失"
+  "Masked Loss": "遮罩损失",
+  "Architecture": "模型架构",
+  "Compiled Model": "已编译模型",
+  "Trained Model": "已训练模型",
+  "Saved Checkpoint": "已保存检查点",
+  "Saved Weights": "已保存权重",
+  "Dataset (Optional)": "数据集（可选）",
+  "Encoded Latents (Optional)": "编码潜变量（可选）",
+  "Text Conditioning (Optional)": "文本条件（可选）",
+  "Guide / Ref (Head Swap)": "引导 / 参考图",
+  "Guide / Ref (Optional)": "引导 / 参考（可选）",
+  "Conditioning (Optional)": "条件输入（可选）",
+  "Sampled Output": "采样输出"
 }

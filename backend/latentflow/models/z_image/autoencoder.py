@@ -61,7 +61,7 @@ class _Decoder16(nn.Module):
         for level, ch in enumerate(reversed(WIDTHS)):
             stage = nn.Module()
             stage.block = nn.ModuleList([ResnetBlock(prev, ch), ResnetBlock(ch, ch), ResnetBlock(ch, ch)])
-            if level > 0:
+            if level < len(WIDTHS) - 1:
                 stage.upsample = Upsample(ch)
             self.up.insert(0, stage)
             prev = ch

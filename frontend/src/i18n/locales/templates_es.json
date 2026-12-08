@@ -158,5 +158,25 @@
     "name": "Qwen-Image-2.1 LoRA de Personaje y Estilo (CAME + Clean-End)",
     "badge": "Personaje · Estilo",
     "desc": "Flujo listo para LoRA de Personaje y Estilo en Qwen-Image-2.1 (T2I sin carpetas guía requeridas) con FP8, CAME a 5e-5, Clean-End Likeness, Flash SDPA y Grad Checkpointing Automático."
+  },
+  "model-architect-from-scratch": {
+    "name": "Arquitecto de Modelos: Mini DiT de Imagen Desde Cero",
+    "badge": "Desde Cero",
+    "desc": "Diseña un Image DiT 100% pure-PyTorch desde cero y exporta model.safetensors + config.json + model.py."
+  },
+  "model-architect-clone-mutate": {
+    "name": "Arquitecto de Modelos: Clonar y Entrenar Modelo Existente",
+    "badge": "Clonar Blueprint",
+    "desc": "Clona cualquier arquitectura moderna (FLUX.2, Z-Image, MiniMax-H3, Wan 2.2, Qwen4 MoE, SDXL, VAE o cualquier .safetensors), escala a micro/small y entrena desde cero."
+  },
+  "model-architect-mini-video-audio-omni": {
+    "name": "Arquitecto de Modelos: Mini Omni DiT Video + Audio (Estilo H3)",
+    "badge": "Video + Audio",
+    "desc": "Construye y entrena desde cero un Omni DiT conjunto de Video 3D + Audio 1D estilo MiniMax-H3 con atención compartida y muestreo Euler."
+  },
+  "model-architect-mini-audio-dit": {
+    "name": "Arquitecto de Modelos: Mini DiT de Audio 1D (Desde Cero)",
+    "badge": "Audio 1D",
+    "desc": "Diseña y entrena desde cero un DiT 1D de Flow Matching para audio con RoPE 1D y muestreo de espectrograma."
   }
 }

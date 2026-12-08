@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Model Architect (Modular From-Scratch Model Builder)** (`backend/latentflow/architect/`, `nodes/architect.py`, `execution/nodes/architect.py`, `docs/MODEL_ARCHITECT.md`):
+  - **8 pure-PyTorch nodes** (zero `diffusers`/`peft`): `arch_clone` (*Clone Existing Architecture* — 11 modern presets + zero-VRAM `.safetensors` header inference + scale presets `nano`/`micro`/`small`/`medium`/`full`), `arch_input_stem`, `arch_block_stack`, `arch_output_head`, `arch_compile`, `arch_train_scratch`, `arch_sample`, and `arch_export`.
+  - **Supported architectures:** Image DiT, Video 3D DiT, Audio 1D DiT, **Omni Audio+Video Joint DiT (MiniMax-H3 style)**, Causal Dense/Hybrid Linear+Full **Sparse Top-K MoE LLM**, Residual UNet 2D, and Conv2D VAE; supports `guide_channels` for Edit/Control/Swap conditioning, `QK-Norm`, `AdaLN-Zero`, `MMDiT Dual-Stream`, and real **Euler ODE sampling**.
+  - **Live Visualizer, Architecture Coach & Side-by-Side Comparator** (`ArchitectVisualizerModal.tsx`, `POST /api/architect/inspect`, `GET /api/architect/presets`): real-time interactive diagram with clickable "How It Works" learning cards, live VRAM/QK-Norm/MoE Coach tips, side-by-side comparison against reference models, custom animated SVGs for all 8 nodes (`NodeArtwork.tsx`), AI Assistant knowledge (`assistant/prompt/sections/architect.md`), and full **5-language i18n** (`en`, `pt`, `es`, `ru`, `zh`).
+  - **4 starter templates**: `36_model_architect_from_scratch.json`, `37_model_architect_clone_mutate.json`, `38_model_architect_mini_video_audio_omni.json`, and `39_model_architect_mini_audio_dit.json`.
+
 ## [1.0.29] - 2026-12-06
 
 - **Qwen4-35B-A3B (W4A8) in the local Assistant**: added `"Qwen4-35B-A3B (W4A8)"` to the `Qwen3.5 / Qwen4 (Transformers)` provider (`assistant/providers/catalogue.py`, `vlm/transformers_backend.py`) — auto-downloads `Alissonerdx/TE-PK-Minimax-H3/text_encoders/qwen4_35b_a3b_w4a8_gptq.safetensors` (or accepts direct HF URLs / local `.safetensors` files), keeps weights packed in W4A8 via `quantized_weights.hold()`, and respects the `DynamicVRAM` mode (`auto`/`full`/`off`).
