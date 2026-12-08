@@ -413,7 +413,7 @@ async def run_platos_key_calibration(
     variant = str(pk_params.get("export_variant", "linear"))
     text_adapter = variant in ("pk_lora", "pk_lora_vision")
     vision_adapter = variant in ("vision_adapter", "pk_lora_vision")
-    if variant not in ("linear", "pk_lora", "pk_lora_vision", "vision_adapter", "pk_lora_token", "spanflow_v2"):
+    if variant not in ("linear", "pk_lora", "pk_lora_vision", "vision_adapter", "pk_lora_token", "spanflow_v2", "spatial_grounding_sam3"):
         raise RuntimeError(f"Unsupported Plato's Key variant: {variant}")
     if text_adapter and (pk_params.get("feature_backend", "auto") not in ("native", "auto")
                                   or pk_params.get("alignment_mode", "auto") != "sentence"):
@@ -443,6 +443,11 @@ async def run_platos_key_calibration(
 
     donor_repo = _local_or_repo(str((donor_node.params if donor_node else {}).get("model_repo_or_path", "")).strip())
     target_repo = _local_or_repo(str((target_node.params if target_node else {}).get("model_repo_or_path", "")).strip())
+    if variant == "spatial_grounding_sam3":
+        from latentflow.engine.platos_supersam_workflow import run_supersam_v82_workflow
+
+        reporter = LivePhaseReporter(asyncio.get_running_loop(), session, broadcast, emit_log)
+        return await run_supersam_v82_workflow(session, plan, pk_node, broadcast, emit_log, reporter)
     if variant == "pk_lora_token":
         from latentflow.engine.platos_text_workflow import run_token_text_workflow
 
