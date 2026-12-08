@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.30] - 2026-12-08
+
 - **SAM 3.1 Multiplex & Molmo-3 4B Plato's Key Bridge** (`backend/latentflow/models/sam3_text.py`, `training/platos_quantized_text_adapter.py`, `engine/platos_text_workflow.py`, `arch_specs.py`):
   - Added pure-PyTorch **SAM 3.1 Multiplex (`VETextEncoder`, layer 25 · 256d resizer)** encoder (zero `transformers`/`diffusers`/`peft`, bit-exact `cos = 1.000000`) and official `Molmo-3 4B (Layer 28 · 2560d · VLM)` + `SAM 3.1 Multiplex` presets.
   - Upgraded `pk_lora_token` refinement with **dense MLP LoRA (`mlp.gate_proj/up_proj/down_proj`)**, explicit **CLIP/SAM3 trailing `EOS` supervision + L2-norm calibration** (`eos_cos` / `norm_err` telemetry), native cross-lingual `"donor_text ||| target_en"` pairing, warmup + cosine LR decay, and dual pooled/EOS MoCo-queue **InfoNCE** match-maximization with held-out `top1_match` checkpoint gating.
