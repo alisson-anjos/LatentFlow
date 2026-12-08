@@ -81,38 +81,30 @@ class Molmo3InstanceBridge(nn.Module):
 
     def __init__(self, donor_dim: int = 2560, sam_dim: int = 256, mid_dim: int = 256):
         super().__init__()
-        self.ref_proj = nn.Sequential(nn.LayerNorm(donor_dim), nn.Linear(donor_dim, mid_dim))
-        self.tgt_proj = nn.Sequential(nn.LayerNorm(donor_dim), nn.Linear(donor_dim, mid_dim))
-        self.prompt_proj = nn.Sequential(nn.LayerNorm(donor_dim), nn.Linear(donor_dim, mid_dim))
-        self.cross_attn = nn.MultiheadAttention(mid_dim, num_heads=4, batch_first=True)
-        self.spatial_conv = nn.Sequential(
-            nn.Conv2d(mid_dim + 1, 128, kernel_size=3, padding=1),
-            nn.GroupNorm(8, 128),
+        self.tgt_proj = nn.Sequential(nn.LayerNorm(donor_dim), nn.Linear(donor_dim, mid_dim), nn.GELU())
+        self.ref_proj = nn.Sequential(nn.LayerNorm(donor_dim), nn.Linear(donor_dim, mid_dim), nn.GELU())
+        self.prompt_proj = nn.Sequential(nn.LayerNorm(donor_dim), nn.Linear(donor_dim, mid_dim), nn.GELU())
+        self.spatial_net = nn.Sequential(
+            nn.Conv2d(mid_dim * 2 + 1, mid_dim, kernel_size=3, padding=1),
+            nn.GroupNorm(8, mid_dim),
             nn.GELU(),
-            nn.Conv2d(128, 64, kernel_size=3, padding=1),
-            nn.GroupNorm(8, 64),
+            nn.Conv2d(mid_dim, mid_dim // 2, kernel_size=3, padding=1),
+            nn.GroupNorm(8, mid_dim // 2),
             nn.GELU(),
-            nn.Conv2d(64, 1, kernel_size=1),
+            nn.Conv2d(mid_dim // 2, 1, kernel_size=1),
         )
         self.box_token_head = nn.Sequential(
-            nn.Linear(sam_dim + mid_dim + 4, 256),
-            nn.LayerNorm(256),
+            nn.Linear(sam_dim * 2 + mid_dim * 2, sam_dim * 2),
+            nn.LayerNorm(sam_dim * 2),
             nn.GELU(),
-            nn.Linear(256, sam_dim),
+            nn.Linear(sam_dim * 2, sam_dim),
         )
         self.cls_token_head = nn.Sequential(
-            nn.Linear(sam_dim + mid_dim + 4, 256),
-            nn.LayerNorm(256),
+            nn.Linear(sam_dim * 2 + mid_dim * 2, sam_dim * 2),
+            nn.LayerNorm(sam_dim * 2),
             nn.GELU(),
-            nn.Linear(256, sam_dim),
+            nn.Linear(sam_dim * 2, sam_dim),
         )
-        gy, gx = torch.meshgrid(
-            torch.linspace(0.5 / 14.0, 1.0 - 0.5 / 14.0, 14),
-            torch.linspace(0.5 / 14.0, 1.0 - 0.5 / 14.0, 14),
-            indexing="ij",
-        )
-        self.register_buffer("grid_x", gx.reshape(1, 196))
-        self.register_buffer("grid_y", gy.reshape(1, 196))
 
     def forward(
         self,
@@ -123,38 +115,25 @@ class Molmo3InstanceBridge(nn.Module):
         sam_pos_emb: torch.Tensor,
         sam_hw: tuple[int, int],
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        r = self.ref_proj(h_ref.float()).unsqueeze(0)
-        t = self.tgt_proj(h_tgt.float()).unsqueeze(0)
-        p = self.prompt_proj(h_prompt.float().mean(dim=0, keepdim=True))
-
-        r_norm = F.normalize(r, dim=-1)
-        t_norm = F.normalize(t, dim=-1)
-        sim_max = torch.bmm(t_norm, r_norm.transpose(1, 2)).max(dim=-1).values
-
-        attn_out, _ = self.cross_attn(query=t, key=r, value=r)
-        fused = (t + attn_out).transpose(1, 2).reshape(1, -1, 14, 14)
-        sim_map = sim_max.reshape(1, 1, 14, 14)
-        attn_logits_14 = self.spatial_conv(torch.cat([fused, sim_map], dim=1))
-
-        w_14 = attn_logits_14.reshape(1, 196).sigmoid()
-        w_norm = w_14 / w_14.sum(dim=-1, keepdim=True).clamp(min=1e-4)
-        cx = (w_norm * self.grid_x).sum(dim=-1)
-        cy = (w_norm * self.grid_y).sum(dim=-1)
-        vx = (w_norm * (self.grid_x - cx.unsqueeze(-1)).pow(2)).sum(dim=-1).clamp(min=1e-4).sqrt() * 2.5
-        vy = (w_norm * (self.grid_y - cy.unsqueeze(-1)).pow(2)).sum(dim=-1).clamp(min=1e-4).sqrt() * 2.5
-        geom_stats = torch.stack([cx, cy, vx.clamp(max=1.0), vy.clamp(max=1.0)], dim=-1)
-
         H, W = sam_hw
-        vis = (sam_img_feat[:, 0, :].float() + sam_pos_emb[:, 0, :].float()).transpose(0, 1).reshape(1, -1, H, W)
-        w_hw = F.interpolate(attn_logits_14.sigmoid(), size=(H, W), mode="bilinear", align_corners=False)
-        w_hw_norm = w_hw / w_hw.sum(dim=(-2, -1), keepdim=True).clamp(min=1e-4)
-        vis_pool = (vis * w_hw_norm).sum(dim=(-2, -1))
-
-        feat_in = torch.cat([vis_pool, p, geom_stats], dim=-1)
-        box_tok = self.box_token_head(feat_in).unsqueeze(0)
-        cls_tok = self.cls_token_head(feat_in).unsqueeze(0)
-        pred_geo_feats = torch.cat([box_tok, cls_tok], dim=0)
-        return pred_geo_feats, attn_logits_14
+        t_feat = self.tgt_proj(h_tgt.float())
+        r_feat = self.ref_proj(h_ref.float())
+        p_feat = self.prompt_proj(h_prompt.float()).mean(0)
+        sim_map = (F.normalize(t_feat, dim=-1) @ F.normalize(r_feat, dim=-1).T).max(dim=-1).values
+        r_global = r_feat.mean(dim=0) + p_feat
+        t_2d = t_feat.transpose(0, 1).view(1, -1, 14, 14)
+        r_2d = r_global.view(1, -1, 1, 1).expand(1, -1, 14, 14)
+        sim_2d = sim_map.view(1, 1, 14, 14)
+        attn_logits_14 = self.spatial_net(torch.cat([t_2d, r_2d, sim_2d], dim=1))
+        attn_w_14 = F.softmax(attn_logits_14.flatten(2), dim=-1)
+        attn_hw = F.interpolate(attn_logits_14, size=(H, W), mode="bilinear", align_corners=False)
+        attn_w_hw = F.softmax(attn_hw.flatten(2), dim=-1).squeeze(0)
+        pooled_sam_f = (attn_w_hw @ sam_img_feat[:, 0, :].float()).squeeze(0)
+        pooled_sam_p = (attn_w_hw @ sam_pos_emb[:, 0, :].float()).squeeze(0)
+        pooled_molmo = (attn_w_14.squeeze(0) @ t_feat).squeeze(0)
+        fused = torch.cat([pooled_sam_f, pooled_sam_p, pooled_molmo, r_global], dim=-1)
+        pred_geo = torch.stack([self.box_token_head(fused), self.cls_token_head(fused)], dim=0).unsqueeze(1)
+        return pred_geo, attn_logits_14
 
 
 def dice_loss(logits: torch.Tensor, target: torch.Tensor, eps: float = 1e-5) -> torch.Tensor:
