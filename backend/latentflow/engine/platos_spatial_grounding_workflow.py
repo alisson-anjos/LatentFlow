@@ -46,8 +46,8 @@ async def run_spatial_grounding_workflow(
     out_path = _resolve(str(params.get("output_path") or "./workspace/platos_keys/spatial_grounding_sam3.safetensors"), "output_path")
 
     steps = max(20, int(params.get("text_adapter_steps") or 800))
-    lr_bridge = float(params.get("text_proj_lr") or 1.2e-4)
-    lr_lora = float(params.get("text_adapter_lr") or 1.5e-5)
+    lr_bridge = float(params.get("text_proj_lr") if params.get("text_proj_lr") is not None else 1.2e-4)
+    lr_lora = float(params.get("text_adapter_lr") if params.get("text_adapter_lr") is not None else 1.5e-5)
     adapter_blocks = max(1, int(params.get("text_adapter_blocks") or 8))
     grad_accum = max(1, int(params.get("text_grad_accum") or 4))
     validate_every = max(10, int(params.get("text_validate_every") or 50))

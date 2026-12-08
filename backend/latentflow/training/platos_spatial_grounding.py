@@ -683,15 +683,28 @@ def train_spatial_grounding_bridge(
     )
     proj_init = proj.detach().clone()
     t_mean_init = t_mean.detach().clone()
-
-    optimizer = torch.optim.AdamW(
-        [
-            {"params": list(bridge.parameters()) + list(layer_fusion.parameters()), "lr": lr_bridge, "weight_decay": 0.01},
-            {"params": lora_params, "lr": lr_lora, "weight_decay": 0.01},
-            {"params": [proj, t_mean], "lr": 5e-6, "weight_decay": 0.0},
-        ]
-    )
-    all_trainable = list(bridge.parameters()) + list(layer_fusion.parameters()) + list(lora_params) + [proj, t_mean]
+    freeze_translator = lr_lora <= 0.0
+    if freeze_translator:
+        for p in lora_params:
+            p.requires_grad_(False)
+        proj.requires_grad_(False)
+        t_mean.requires_grad_(False)
+        layer_fusion.lang_logits.requires_grad_(False)
+        layer_fusion.lang_mix.requires_grad_(False)
+        fusion_trainable = [p for p in layer_fusion.parameters() if p.requires_grad]
+        optimizer = torch.optim.AdamW(
+            [{"params": list(bridge.parameters()) + fusion_trainable, "lr": lr_bridge, "weight_decay": 0.01}]
+        )
+        all_trainable = list(bridge.parameters()) + fusion_trainable
+    else:
+        optimizer = torch.optim.AdamW(
+            [
+                {"params": list(bridge.parameters()) + list(layer_fusion.parameters()), "lr": lr_bridge, "weight_decay": 0.01},
+                {"params": lora_params, "lr": lr_lora, "weight_decay": 0.01},
+                {"params": [proj, t_mean], "lr": 5e-6, "weight_decay": 0.0},
+            ]
+        )
+        all_trainable = list(bridge.parameters()) + list(layer_fusion.parameters()) + list(lora_params) + [proj, t_mean]
     warmup = max(12, steps // 15)
 
     def lr_lambda(s: int) -> float:
@@ -816,31 +829,72 @@ def train_spatial_grounding_bridge(
                 gt_mask_full = None
 
         tgt_molmo_img = tgt_img.filter(ImageFilter.GaussianBlur(radius=rng.uniform(1.0, 2.6))) if (augment and rng.random() < 0.25) else tgt_img
-        h_ref, h_tgt, h_prompt_sp, h_prompt_lang = extract_ref_and_tgt_multilayer(
-            molmo_model, blocks, molmo_proc, ref_img, tgt_molmo_img, prompt_text, active_layers, layer_fusion, device
-        )
+        if freeze_translator:
+            # Molmo-3 + LoRA are frozen -> run backbone under no_grad for 2x speed, lower VRAM, and zero language drift!
+            with torch.no_grad():
+                tok = molmo_proc.tokenizer
+                prompt_str = " " + prompt_text.strip()
+                n_p = max(1, len(tok.encode(prompt_str, add_special_tokens=False)))
+                eos_id = getattr(tok, "eos_token_id", 151645)
+                messages = [{"role": "user", "content": [{"type": "image"}, {"type": "image"}, {"type": "text", "text": prompt_str}]}]
+                text = molmo_proc.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
+                inputs = molmo_proc(images=[ref_img, tgt_molmo_img], text=text, return_tensors="pt")
+                inputs = {k: (v.to(device) if torch.is_tensor(v) else v) for k, v in inputs.items()}
+                input_ids = inputs["input_ids"][0]
+                low_pos = (input_ids == LOW_RES_TOKEN_ID).nonzero(as_tuple=False).squeeze(-1)
+                eos_pos = (input_ids == eos_id).nonzero(as_tuple=False)
+                eos_idx = int(eos_pos[-1].item()) if eos_pos.numel() > 0 else int(input_ids.shape[0] - 1)
+                p_start = max(0, eos_idx - n_p)
+                captured_raw: dict[int, torch.Tensor] = {}
+                handles = []
+                for l_idx in active_layers:
+                    def _mk(lk: int):
+                        def _hk(_m, _i, o):
+                            captured_raw[lk] = o[0] if isinstance(o, tuple) else o
+                        return _hk
+                    handles.append(blocks[l_idx - 1].register_forward_hook(_mk(l_idx)))
+                try:
+                    molmo_model(**inputs, use_cache=False)
+                finally:
+                    for hh in handles:
+                        hh.remove()
+                ref_raw = [captured_raw[l][0].float().index_select(0, low_pos[:196]).detach() for l in active_layers]
+                tgt_raw = [captured_raw[l][0].float().index_select(0, low_pos[196:392]).detach() for l in active_layers]
+                pr_raw = [captured_raw[l][0].float()[p_start : eos_idx + 1].detach() for l in active_layers]
+            h_ref = layer_fusion.fuse_spatial(ref_raw)
+            h_tgt = layer_fusion.fuse_spatial(tgt_raw)
+            h_prompt_sp = layer_fusion.fuse_spatial(pr_raw)
+            h_prompt_lang = layer_fusion.fuse_lang(pr_raw)
+        else:
+            h_ref, h_tgt, h_prompt_sp, h_prompt_lang = extract_ref_and_tgt_multilayer(
+                molmo_model, blocks, molmo_proc, ref_img, tgt_molmo_img, prompt_text, active_layers, layer_fusion, device
+            )
         pred_geo_feats, attn_logits_14 = bridge(h_ref, h_tgt, h_prompt_sp, sam_img_feat, sam_pos_emb, sam_hw)
 
-        # Only supervise Ref-Only language alignment on non-person objects so tiny accessories are not pulled into "person".
-        use_ref_only_lang = (not is_absent) and (en_c != "person") and augment and (rng.random() < 0.25)
-        h_lang_in = h_ref.mean(dim=0, keepdim=True) if use_ref_only_lang else h_prompt_lang
-        y_lang = (h_lang_in - d_mean) @ proj + t_mean
-        seq_lang = torch.cat([sam3_bos, y_lang], dim=0).unsqueeze(1).to(dtype=ndtype)
-        s_lang_bb = dict(bb_gpu)
-        s_lang_bb["language_features"] = seq_lang
-        s_lang_bb["language_mask"] = torch.zeros((1, seq_lang.shape[0]), dtype=torch.bool, device=device)
-        s_lang_bb["language_embeds"] = seq_lang
-        s_lang_out = sam3_model.forward_grounding(
-            backbone_out=s_lang_bb,
-            find_input=sam3_proc.find_stage,
-            geometric_prompt=sam3_model._get_dummy_prompt(),
-            find_target=None,
-        )
-        loss_lang = F.mse_loss(s_lang_out["pred_logits"].float(), c_logits)
-        if c_pres is not None and "presence_logit_dec" in s_lang_out:
-            loss_lang = loss_lang + 0.5 * F.mse_loss(s_lang_out["presence_logit_dec"].float(), c_pres)
-        # Anchor Plato's Key R & t_mean to preserve base multilingual & compositional zero-shot skills.
-        loss_anchor = 0.5 * F.mse_loss(proj.float(), proj_init) + 0.5 * F.mse_loss(t_mean.float(), t_mean_init)
+        # Only compute language loss & anchor when translator (LoRA / R) is trainable.
+        with torch.no_grad() if freeze_translator else torch.enable_grad():
+            use_ref_only_lang = (not freeze_translator) and (not is_absent) and (en_c != "person") and augment and (rng.random() < 0.25)
+            h_lang_in = h_ref.mean(dim=0, keepdim=True) if use_ref_only_lang else h_prompt_lang
+            y_lang = (h_lang_in - d_mean) @ proj + t_mean
+            seq_lang = torch.cat([sam3_bos, y_lang], dim=0).unsqueeze(1).to(dtype=ndtype)
+            s_lang_bb = dict(bb_gpu)
+            s_lang_bb["language_features"] = seq_lang
+            s_lang_bb["language_mask"] = torch.zeros((1, seq_lang.shape[0]), dtype=torch.bool, device=device)
+            s_lang_bb["language_embeds"] = seq_lang
+            s_lang_out = sam3_model.forward_grounding(
+                backbone_out=s_lang_bb,
+                find_input=sam3_proc.find_stage,
+                geometric_prompt=sam3_model._get_dummy_prompt(),
+                find_target=None,
+            )
+            if freeze_translator:
+                loss_lang = torch.tensor(0.0, device=device)
+                loss_anchor = torch.tensor(0.0, device=device)
+            else:
+                loss_lang = F.mse_loss(s_lang_out["pred_logits"].float(), c_logits)
+                if c_pres is not None and "presence_logit_dec" in s_lang_out:
+                    loss_lang = loss_lang + 0.5 * F.mse_loss(s_lang_out["presence_logit_dec"].float(), c_pres)
+                loss_anchor = 0.5 * F.mse_loss(proj.float(), proj_init) + 0.5 * F.mse_loss(t_mean.float(), t_mean_init)
 
         if is_absent:
             probs_14 = attn_logits_14.sigmoid()
