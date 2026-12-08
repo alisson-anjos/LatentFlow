@@ -1,5 +1,5 @@
 {
-  "version": "1.0.27",
+  "version": "1.0.30",
   "node_count": 105,
   "template_count": 39,
   "nodes": [
@@ -3613,7 +3613,9 @@
             "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
             "Dual CLIP-L + T5-XXL (768d+4096d · FLUX.1)",
             "Gemma 4 12B + projection (4096d · LTX-2.5)",
-            "UMT5-XXL (24L · 4096d · Wan)"
+            "UMT5-XXL (24L · 4096d · Wan)",
+            "Molmo-3 4B (Layer 28 · 2560d · VLM)",
+            "SAM 3.1 Multiplex (Layer 25 · 256d Resizer)"
           ],
           "option_help": {
             "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)": "For MiniMax-H3-Image, MiniMax-H3-Video-Ref2VA, MiniMax-H3-Video-FL2VA: Qwen3-VL (extract Layer 50, supports VLM ref images), 5120 wide, up to 512 tokens. Reads reference pictures too.",
@@ -3624,7 +3626,9 @@
             "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)": "For FLUX.2-Klein-9B, FLUX.2-Klein-4B: Layers 9, 18, 27 concat, 4096 wide, up to 512 tokens.",
             "Dual CLIP-L + T5-XXL (768d+4096d · FLUX.1)": "For FLUX.1-dev, FLUX.1-schnell, Z-Image-Turbo, Z-Image: CLIP-L (12L) + T5-XXL (24L), 4096 wide, up to 512 tokens. No LatentFlow model of this family trains yet.",
             "Gemma 4 12B + projection (4096d · LTX-2.5)": "For LTX-2.5: Gemma 4 12B with the LTX-2.5 projection, 4096 wide, up to 1024 tokens.",
-            "UMT5-XXL (24L · 4096d · Wan)": "For Wan2.1, Wan2.2: 24 Multilingual T5 Layers, 4096 wide, up to 512 tokens. No LatentFlow model of this family trains yet."
+            "UMT5-XXL (24L · 4096d · Wan)": "For Wan2.1, Wan2.2: 24 Multilingual T5 Layers, 4096 wide, up to 512 tokens. No LatentFlow model of this family trains yet.",
+            "Molmo-3 4B (Layer 28 · 2560d · VLM)": "For SAM 3.1 Multiplex, Z-Image: 36L Qwen3-4B + SigLIP 2 (extract Layer 28), 2560 wide, up to 512 tokens. Reads reference pictures too. No LatentFlow model of this family trains yet.",
+            "SAM 3.1 Multiplex (Layer 25 · 256d Resizer)": "For SAM 3.1 Multiplex: 24L OpenCLIP + Linear Resizer (1024d → 256d), 256 wide, up to 32 tokens. No LatentFlow model of this family trains yet."
           },
           "min": null,
           "max": null,
@@ -3824,7 +3828,8 @@
             "pk_lora_vision",
             "vision_adapter",
             "pk_lora_token",
-            "spanflow_v2"
+            "spanflow_v2",
+            "spatial_grounding_sam3"
           ],
           "option_help": {
             "linear": "A single linear map (ridge or Procrustes): no training, tiny file.",
@@ -3837,7 +3842,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "Linear projection, native text LoRA, or a bundle with a visual projection and vision tower LoRA."
+          "description": "Linear projection, native text LoRA, visual projection, or Spatial Grounding + Ref-ID Instance Bridge for SAM 3 / SAM 3.1."
         },
         {
           "name": "text_base_key_path",
