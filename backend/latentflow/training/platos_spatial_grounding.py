@@ -311,7 +311,14 @@ def load_donor_vlm_with_key(
         raise RuntimeError("Could not locate transformer blocks on donor VLM.")
 
     n_blocks = len(blocks)
-    block_ids = list(range(max(0, n_blocks - adapter_blocks), n_blocks))
+    top_layer = min(n_blocks, max(layers))
+    # Preserve exact LoRA block indices from the warm-start key when present; otherwise target the blocks leading into top_layer.
+    saved_block_ids = sorted({
+        int(m.group(1))
+        for k in lora_tensors.keys()
+        if (m := re.match(rf"^te_lora\.{re.escape(attr_name)}\.(\d+)\.", k)) is not None
+    })
+    block_ids = saved_block_ids if saved_block_ids else list(range(max(0, top_layer - adapter_blocks), top_layer))
     alpha = float(meta.get("lora_alpha", rank))
     adapters: list[tuple[str, _TrainableLoRALinear]] = []
     lora_params: list[nn.Parameter] = []
