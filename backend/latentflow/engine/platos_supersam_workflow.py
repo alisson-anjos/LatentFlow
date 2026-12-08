@@ -39,7 +39,8 @@ CONCEPTS_7LANG: dict[str, list[str]] = {
     "hat": ["hat", "chapéu", "boné", "sombrero", "chapeau", "帽子"],
     "jacket": ["jacket", "jaqueta", "chaqueta", "veste", "Jacke", "ジャケット", "夹克"],
     "shoes": ["shoes", "sapatos", "tênis", "zapatos", "chaussures", "靴", "鞋子"],
-    "watch": ["watch", "relógio", "reloj", "montre", "腕時計", "手表"],
+    "watch": ["watch", "relógio", "pulseira", "reloj", "montre", "腕時計", "手表"],
+    "wristband": ["wristband", "pulseira", "bracelet", "pulsera", "リストバンド", "手环"],
     "car": ["car", "carro", "coche", "voiture", "Auto", "車", "汽车"],
     "chair": ["chair", "cadeira", "silla", "chaise", "椅子"],
     "phone": ["phone", "celular", "telefone", "teléfono", "スマホ", "手机"],
@@ -49,7 +50,10 @@ CONCEPTS_7LANG: dict[str, list[str]] = {
     "jar": ["jar", "pote", "frasco", "garrafa", "瓶", "罐子"],
 }
 
+SMALL_ACCESSORY_CONCEPTS = ["watch", "glasses", "sunglasses", "hat", "phone", "bag", "shoes"]
+
 HELD_OUT_VIDEOS = {
+    "030.mp4",
     "15.mp4",
     "17.mp4",
     "shots_14.mp4",
@@ -153,10 +157,12 @@ def _build_v82_dataset(
     extra_dir.mkdir(parents=True, exist_ok=True)
 
     domain_sources = [
-        ("actor_dark", Path("/mnt/d/Datasets/Clips/search/videos/actor scene"), "person", 35),
-        ("dance_crowd", Path("/mnt/d/Datasets/Clips/search/videos/full body dance"), "person", 35),
-        ("solo_dance", Path("/mnt/d/Datasets/Clips/search/videos/solo dance video"), "person", 25),
-        ("anime_2d", Path("/mnt/d/Datasets/anim400k_video_clips"), "person", 35),
+        ("actor_dark", Path("/mnt/d/Datasets/Clips/search/videos/actor scene"), "person", 50),
+        ("dance_crowd", Path("/mnt/d/Datasets/Clips/search/videos/full body dance"), "person", 50),
+        ("solo_dance", Path("/mnt/d/Datasets/Clips/search/videos/solo dance video"), "person", 35),
+        ("full_body", Path("/mnt/d/Datasets/Clips/search/videos/full body"), "person", 45),
+        ("anime_2d", Path("/mnt/d/Datasets/anim400k_video_clips"), "person", 50),
+        ("4k_selected", Path("/mnt/d/Datasets/4k/selecteds"), "person", 30),
     ]
 
     mined_extra = 0
@@ -223,6 +229,41 @@ def _build_v82_dataset(
             )
             mined_extra += 1
 
+            # Also mine small accessories (watch, glasses, hat, phone, bag, shoes) from real-world human frames!
+            if dom_name in ("actor_dark", "full_body", "4k_selected") and (vi % 2 == 0):
+                acc_c = rng.choice(SMALL_ACCESSORY_CONCEPTS)
+                with torch.inference_mode():
+                    st_ar = sam3_proc.set_image(im_ref)
+                    st_ar = sam3_proc.set_text_prompt(acc_c, st_ar)
+                    b_ar, s_ar = st_ar.get("boxes"), st_ar.get("scores")
+                    if b_ar is not None and len(b_ar) > 0 and float(s_ar.max().item()) >= 0.45:
+                        bra = b_ar[int(s_ar.argmax().item())].float().cpu().tolist()
+                        ax0, ay0, ax1, ay1 = [int(max(0, v)) for v in bra]
+                        ax1, ay1 = min(rw, ax1), min(rh, ay1)
+                        if (ax1 - ax0) >= 16 and (ay1 - ay0) >= 16:
+                            st_at = sam3_proc.set_image(im_tgt)
+                            st_at = sam3_proc.set_text_prompt(acc_c, st_at)
+                            b_at, s_at = st_at.get("boxes"), st_at.get("scores")
+                            if b_at is not None and len(b_at) > 0 and float(s_at.max().item()) >= 0.40:
+                                bta = b_at[int(s_at.argmax().item())].float().cpu().tolist()
+                                acx = ((bta[0] + bta[2]) * 0.5) / max(1, tw)
+                                acy = ((bta[1] + bta[3]) * 0.5) / max(1, th)
+                                abw = (bta[2] - bta[0]) / max(1, tw)
+                                abh = (bta[3] - bta[1]) / max(1, th)
+                                positives.append(
+                                    {
+                                        "ref_image": str(f0),
+                                        "crop_box": [ax0, ay0, ax1, ay1],
+                                        "target_image": str(tgt_path),
+                                        "gt_box_cxcywh": [acx, acy, abw, abh],
+                                        "en_concept": acc_c,
+                                        "variants": CONCEPTS_7LANG[acc_c],
+                                        "is_absent": False,
+                                        "domain": f"small_acc_{acc_c}",
+                                    }
+                                )
+                                mined_extra += 1
+
     on_status("loading", f"Mined +{mined_extra} hard-domain positives; building absence hard negatives...", 10, f"total_pos={len(positives)}")
 
     # 3) Construct Hard Negatives of Absence (~38% of positives -> ~30% of final dataset)
@@ -231,7 +272,7 @@ def _build_v82_dataset(
     negatives: list[dict[str, Any]] = []
 
     # 3a) Same-category Person A (ref) vs Person B/C/D (target from DIFFERENT video/image, dark/actor scenes heavily weighted!)
-    n_person_neg = min(170, len(person_pos))
+    n_person_neg = min(240, len(person_pos))
     for _ in range(n_person_neg):
         a = rng.choice(person_pos)
         b = rng.choice(person_pos)
@@ -252,7 +293,7 @@ def _build_v82_dataset(
         )
 
     # 3b) Same-category or cross-object Object A (ref) vs Object B (target without A)
-    n_obj_neg = min(90, len(object_pos))
+    n_obj_neg = min(140, len(object_pos))
     for _ in range(n_obj_neg):
         a = rng.choice(object_pos)
         b = rng.choice(object_pos)
@@ -330,7 +371,7 @@ def _train_supersam_v82_sync(
     on_status("loading", "Loading SAM 3.1 Multiplex teacher...", 2, str(device))
     sam3_model, sam3_proc = load_sam3(device)
 
-    cache_dir = Path("/home/alissonerdx/LatentFlow/workspace/datasets/molmo3_sam31_v82_universal_absence")
+    cache_dir = Path("/mnt/c/Models/supersam_v82_dataset")
     pairs = _build_v82_dataset(sam3_model, sam3_proc, device, cache_dir, on_status)
 
     rng = random.Random(2026082)
@@ -505,8 +546,10 @@ def _train_supersam_v82_sync(
         )
         pred_geo_feats, attn_logits_14 = bridge(h_ref, h_tgt, h_prompt, sam_img_feat, sam_pos_emb, sam_hw)
 
-        # Multilingual language_features anchor (prevent any drift on 7 languages!)
-        y_lang = (h_prompt - d_mean) @ proj + t_mean
+        # Multilingual language_features anchor + 25% Pure Ref-Only (h_ref.mean) supervision!
+        use_ref_only_lang = (not is_absent) and augment and (rng.random() < 0.25)
+        h_lang_in = h_ref.mean(dim=0, keepdim=True) if use_ref_only_lang else h_prompt
+        y_lang = (h_lang_in - d_mean) @ proj + t_mean
         seq_lang = torch.cat([sam3_bos, y_lang], dim=0).unsqueeze(1).to(dtype=ndtype)
         S = seq_lang.shape[0]
         s_lang_bb = dict(bb_gpu)
