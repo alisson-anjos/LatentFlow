@@ -749,32 +749,60 @@ def train_spatial_grounding_bridge(
                 best_q = int(keep[(0.20 * s_probs[keep] + 0.80 * l28_f1).argmax()].item())
                 pred_m = (s_masks[best_q] > 0.5).float()
                 mask_iou = float(((pred_m * gt_mask_full).sum() / (pred_m + gt_mask_full).clamp(max=1.0).sum().clamp(min=1.0)).item())
-        return total_loss, {"is_absent": False, "mask_iou": mask_iou, "heat_iou": heat_iou, "heat_peak": float(heat_t.max().item())}
+        return total_loss, {
+            "is_absent": False,
+            "mask_iou": mask_iou,
+            "heat_iou": heat_iou,
+            "heat_peak": float(heat_t.max().item()),
+            "donor_vec": h_prompt.detach().float().mean(dim=0).cpu(),
+            "pred_vec": y_lang.detach().float().mean(dim=0).cpu(),
+            "target_vec": en_clip_cache[en_c]["valid_states"][1:].float().mean(dim=0).cpu()
+            if en_clip_cache[en_c]["valid_states"].shape[0] > 1
+            else en_clip_cache[en_c]["valid_states"][0].float().cpu(),
+            "label": prompt_text,
+        }
 
-    def run_validation() -> dict[str, float]:
+    def run_validation() -> tuple[dict[str, float], list[dict[str, Any]]]:
+        from latentflow.engine.platos_key_engine import _compute_2d_alignment_scatter
+
         bridge.eval()
         pos_ious, pos_heats, neg_peaks, neg_fps = [], [], [], []
+        xd_list, pred_list, xt_list, labels = [], [], [], []
         with torch.no_grad():
             for sp in val_pos:
-                _, info = run_sample(sp, sp["variants"][0], augment=False)
+                pr = sp["variants"][0]
+                _, info = run_sample(sp, pr, augment=False)
                 pos_ious.append(info["mask_iou"])
                 pos_heats.append(info["heat_iou"])
+                xd_list.append(info["donor_vec"])
+                pred_list.append(info["pred_vec"])
+                xt_list.append(info["target_vec"])
+                labels.append(info["label"])
             for sn in val_neg:
                 _, info = run_sample(sn, sn["variants"][0], augment=False)
                 neg_peaks.append(info["heat_peak"])
                 neg_fps.append(1.0 if info["heat_peak"] >= 0.45 else 0.0)
         bridge.train()
+        align_pts: list[dict[str, Any]] = []
+        if len(xd_list) >= 3:
+            align_pts = _compute_2d_alignment_scatter(
+                torch.stack(xd_list, dim=0),
+                torch.stack(pred_list, dim=0),
+                torch.stack(xt_list, dim=0),
+                labels,
+            )
         pos_iou = float(sum(pos_ious) / max(1, len(pos_ious)))
         pos_heat = float(sum(pos_heats) / max(1, len(pos_heats)))
         neg_peak = float(sum(neg_peaks) / max(1, len(neg_peaks))) if neg_peaks else 0.0
         neg_fp = float(sum(neg_fps) / max(1, len(neg_fps))) if neg_fps else 0.0
-        return {
+        metrics = {
             "pos_mask_iou": pos_iou,
             "pos_heat_iou": pos_heat,
             "neg_max_peak": neg_peak,
             "neg_fp_rate": neg_fp,
             "composite_score": pos_iou - 0.50 * neg_fp - 0.15 * neg_peak,
         }
+        return metrics, align_pts
 
     def save_checkpoint(vm: dict[str, float], step_idx: int) -> None:
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -806,8 +834,8 @@ def train_spatial_grounding_bridge(
         save_file(tensors, str(out_path), metadata=meta)
 
     on_status("loading", "Running baseline validation...", 24.0, "step 0")
-    base_val = run_validation()
-    on_val(0, base_val)
+    base_val, base_align = run_validation()
+    on_val(0, base_val, base_align)
     best_score = base_val["composite_score"]
     best_metrics = dict(base_val)
     save_checkpoint(base_val, 0)
@@ -835,8 +863,8 @@ def train_spatial_grounding_bridge(
         on_step(step, step_loss_val, ema_loss, float(optimizer.param_groups[0]["lr"]), grad_norm, step_ms)
 
         if step % validate_every == 0 or step == steps:
-            vm = run_validation()
-            on_val(step, vm)
+            vm, align_pts = run_validation()
+            on_val(step, vm, align_pts)
             if vm["composite_score"] > best_score:
                 best_score = vm["composite_score"]
                 best_metrics = dict(vm)

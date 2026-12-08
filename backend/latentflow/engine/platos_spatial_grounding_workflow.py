@@ -93,7 +93,36 @@ async def run_spatial_grounding_workflow(
                 f"[Spatial Grounding SAM3] Step {step}/{steps} | loss={loss:.4f} (ema={ema:.4f}) | lr={lr:.2e} | {step_ms:.0f}ms",
             )
 
-    async def _emit_val(step: int, vm: dict[str, float]):
+    async def _emit_val(step: int, vm: dict[str, float], align_points: list[dict] | None = None):
+        if align_points:
+            ev = {
+                "type": "step_metrics",
+                "tab_id": session.tab_id,
+                "run_id": session.run_id,
+                "step": step,
+                "max_steps": steps,
+                "loss": round(1.0 - vm["pos_mask_iou"], 5),
+                "lr": lr_bridge,
+                "grad_norm": 0.0,
+                "step_ms": 0.0,
+                "alignment_points": align_points,
+                "per_node": {
+                    node.id: {
+                        "primary_label": "Val Pos IoU",
+                        "primary_value": f"{vm['pos_mask_iou']*100:.1f}%",
+                        "chart_key": "loss",
+                        "chart_value": round(1.0 - vm["pos_mask_iou"], 5),
+                        "details": {
+                            "pos_mask_iou": f"{vm['pos_mask_iou']*100:.1f}%",
+                            "neg_max_peak": f"{vm['neg_max_peak']:.3f}",
+                            "neg_fp_rate": f"{vm['neg_fp_rate']*100:.1f}%",
+                        },
+                    }
+                },
+            }
+            session.metrics.append(ev)
+            db_insert_metric(session.run_id, step=step, loss=round(1.0 - vm["pos_mask_iou"], 5), lr=lr_bridge, alignment_points=align_points)
+            await broadcast(ev)
         await emit_log(
             session,
             "info",
@@ -127,7 +156,7 @@ async def run_spatial_grounding_workflow(
         device=device,
         should_stop=session.stop_event.is_set,
         on_step=lambda s, l, ema, lr, gn, ms: (reporter.clear() if s == 1 else None, send(_emit_step(s, l, ema, lr, gn, ms))),
-        on_val=lambda s, vm: send(_emit_val(s, vm)),
+        on_val=lambda s, vm, ap=None: send(_emit_val(s, vm, ap)),
         on_status=lambda phase, msg, pct, detail="": reporter.report(phase, msg, pct, detail, force=True, log_line=True),
     )
 
