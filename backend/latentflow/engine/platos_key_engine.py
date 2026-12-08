@@ -444,10 +444,10 @@ async def run_platos_key_calibration(
     donor_repo = _local_or_repo(str((donor_node.params if donor_node else {}).get("model_repo_or_path", "")).strip())
     target_repo = _local_or_repo(str((target_node.params if target_node else {}).get("model_repo_or_path", "")).strip())
     if variant == "spatial_grounding_sam3":
-        from latentflow.engine.platos_supersam_workflow import run_supersam_v82_workflow
+        from latentflow.engine.platos_spatial_grounding_workflow import run_spatial_grounding_workflow
 
         reporter = LivePhaseReporter(asyncio.get_running_loop(), session, broadcast, emit_log)
-        return await run_supersam_v82_workflow(session, plan, pk_node, broadcast, emit_log, reporter)
+        return await run_spatial_grounding_workflow(session, plan, pk_node, donor_repo, target_repo, broadcast, emit_log, reporter)
     if variant == "pk_lora_token":
         from latentflow.engine.platos_text_workflow import run_token_text_workflow
 

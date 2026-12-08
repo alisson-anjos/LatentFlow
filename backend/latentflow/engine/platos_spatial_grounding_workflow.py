@@ -1,0 +1,141 @@
+"""LatentFlow Studio workflow runner for Spatial Grounding + Ref-ID Instance Bridge (SAM 3 / SAM 3.1)."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import torch
+
+from latentflow.core.database import db_insert_metric, db_update_run_progress
+from latentflow.engine.checkpoint_sync import CheckpointSyncEngine
+from latentflow.training.platos_spatial_grounding import train_spatial_grounding_bridge
+
+
+async def run_spatial_grounding_workflow(
+    session,
+    plan,
+    node,
+    donor_repo: str,
+    target_repo: str,
+    broadcast,
+    emit_log,
+    reporter,
+) -> bool:
+    root = Path(__file__).resolve().parents[3]
+    params = node.params
+
+    def _resolve(raw_val: str, name: str) -> Path:
+        raw = (raw_val or "").strip()
+        if not raw:
+            raise RuntimeError(f"Configure {name} on the workflow nodes.")
+        p = Path(raw).expanduser()
+        return p if p.is_absolute() else (root / p)
+
+    if not donor_repo:
+        raise RuntimeError("Connect a Donor VLM Encoder (e.g. Molmo-3 4B) to the Plato's Key Calibrator.")
+    if not target_repo:
+        raise RuntimeError("Connect a Target Segmentation Encoder (SAM 3.1 checkpoint) to the Plato's Key Calibrator.")
+
+    ds_node = next((n for n in plan.nodes_by_id.values() if n.type == "dataset_loader"), None)
+    ds_raw = str((ds_node.params if ds_node else {}).get("source_uri") or "").strip()
+    dataset_source = _resolve(ds_raw, "Dataset Loader source_uri")
+
+    sam3_ckpt = _resolve(target_repo, "Target Encoder model_repo_or_path")
+    base_key = _resolve(str(params.get("text_base_key_path") or ""), "text_base_key_path")
+    out_path = _resolve(str(params.get("output_path") or "./workspace/platos_keys/spatial_grounding_sam3.safetensors"), "output_path")
+
+    steps = max(20, int(params.get("text_adapter_steps") or 800))
+    lr_bridge = float(params.get("text_proj_lr") or 1.2e-4)
+    lr_lora = float(params.get("text_adapter_lr") or 1.5e-5)
+    adapter_blocks = max(1, int(params.get("text_adapter_blocks") or 8))
+    grad_accum = max(1, int(params.get("text_grad_accum") or 4))
+    validate_every = max(10, int(params.get("text_validate_every") or 50))
+    max_pairs = max(32, int(params.get("max_prompts") or 1000))
+    lora_node = next((n for n in plan.nodes_by_id.values() if n.type == "lora_adapter"), None)
+    rank = int((lora_node.params if lora_node else {}).get("rank", 32))
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    loop = asyncio.get_running_loop()
+
+    def send(coro):
+        asyncio.run_coroutine_threadsafe(coro, loop).result()
+
+    async def _emit_step(step: int, loss: float, ema: float, lr: float, grad_norm: float, step_ms: float):
+        event = {
+            "type": "step_metrics",
+            "tab_id": session.tab_id,
+            "run_id": session.run_id,
+            "step": step,
+            "max_steps": steps,
+            "loss": loss,
+            "lr": lr,
+            "grad_norm": grad_norm,
+            "step_ms": step_ms,
+            "per_node": {
+                node.id: {
+                    "primary_label": "Spatial Grounding Loss",
+                    "primary_value": f"{ema:.4f}",
+                    "chart_key": "loss",
+                    "chart_value": loss,
+                    "details": {"ema_loss": round(ema, 4), "step_ms": round(step_ms, 1)},
+                }
+            },
+        }
+        session.metrics.append(event)
+        db_insert_metric(session.run_id, step=step, loss=loss, lr=lr, grad_norm=grad_norm, step_ms=step_ms)
+        db_update_run_progress(session.run_id, current_step=step, max_steps=steps, loss=loss)
+        await broadcast(event)
+        if step == 1 or step % 10 == 0:
+            await emit_log(
+                session,
+                "info",
+                f"[Spatial Grounding SAM3] Step {step}/{steps} | loss={loss:.4f} (ema={ema:.4f}) | lr={lr:.2e} | {step_ms:.0f}ms",
+            )
+
+    async def _emit_val(step: int, vm: dict[str, float]):
+        await emit_log(
+            session,
+            "info",
+            f"[Spatial Grounding SAM3 VAL step {step}/{steps}] "
+            f"pos_mask_IoU={vm['pos_mask_iou']*100:.1f}% | pos_heat_IoU={vm['pos_heat_iou']*100:.1f}% | "
+            f"neg_max_peak={vm['neg_max_peak']:.3f} | neg_FP_rate={vm['neg_fp_rate']*100:.1f}% | "
+            f"score={vm['composite_score']:.4f}",
+        )
+
+    await emit_log(
+        session,
+        "info",
+        f"[Spatial Grounding SAM3] Training ({steps} steps, grad_accum={grad_accum}, dataset={dataset_source.name}) → {out_path.name}",
+    )
+
+    best = await asyncio.to_thread(
+        train_spatial_grounding_bridge,
+        donor_model_path=donor_repo,
+        sam3_checkpoint=sam3_ckpt,
+        base_key_path=base_key,
+        dataset_source=dataset_source,
+        out_path=out_path,
+        steps=steps,
+        lr_bridge=lr_bridge,
+        lr_lora=lr_lora,
+        adapter_blocks=adapter_blocks,
+        rank=rank,
+        grad_accum=grad_accum,
+        validate_every=validate_every,
+        max_pairs=max_pairs,
+        device=device,
+        should_stop=session.stop_event.is_set,
+        on_step=lambda s, l, ema, lr, gn, ms: (reporter.clear() if s == 1 else None, send(_emit_step(s, l, ema, lr, gn, ms))),
+        on_val=lambda s, vm: send(_emit_val(s, vm)),
+        on_status=lambda phase, msg, pct, detail="": reporter.report(phase, msg, pct, detail, force=True, log_line=True),
+    )
+
+    await emit_log(
+        session,
+        "info",
+        f"[Spatial Grounding SAM3] DONE! Saved → {out_path} | "
+        f"pos_mask_IoU={best['pos_mask_iou']*100:.1f}% | neg_max_peak={best['neg_max_peak']:.3f} | neg_FP={best['neg_fp_rate']*100:.1f}%",
+    )
+    await CheckpointSyncEngine(plan, session, emit_log).sync_checkpoint(out_path, is_final=True)
+    return True
