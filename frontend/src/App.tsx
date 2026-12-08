@@ -1643,7 +1643,7 @@ function StudioCanvas() {
                 [tid]: {
                   ...cur,
                   isRunning: cur.isRunning,
-                  phaseProgress: null,
+                  phaseProgress: msg.no_loss ? cur.phaseProgress : null,
                   metrics: msg.no_loss
                     ? cur.metrics
                     : (() => {

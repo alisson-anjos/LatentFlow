@@ -174,6 +174,24 @@ TEXT_ENCODER_SPECS: dict[str, dict[str, Any]] = {
         "output_shape": "[B, 512, 4096]",
         "compatible_with": ["Wan2.1", "Wan2.2"],
     },
+    "Molmo-3 4B (Layer 28 · 2560d · VLM)": {
+        "family": "Molmo-3",
+        "hidden_dim": 2560,
+        "layers": "36L Qwen3-4B + SigLIP 2 (extract Layer 28)",
+        "max_tokens": 512,
+        "supports_vision_refs": True,
+        "output_shape": "[B, seq, 2560]",
+        "compatible_with": ["SAM 3.1 Multiplex", "Z-Image"],
+    },
+    "SAM 3.1 Multiplex (Layer 25 · 256d Resizer)": {
+        "family": "SAM 3.1",
+        "hidden_dim": 256,
+        "layers": "24L OpenCLIP + Linear Resizer (1024d → 256d)",
+        "max_tokens": 32,
+        "supports_vision_refs": False,
+        "output_shape": "[B, 32, 256]",
+        "compatible_with": ["SAM 3.1 Multiplex"],
+    },
 }
 
 TEXT_ENCODER_ALIASES: dict[str, str] = {

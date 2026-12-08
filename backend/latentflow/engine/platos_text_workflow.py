@@ -50,6 +50,49 @@ def load_token_targets(folder: Path, *, max_prompts: int = 2048, languages: str 
     return prompts, states, offsets, len(groups["validation"])
 
 
+def _extract_live_token_targets(plan, params, *, max_prompts: int, device: torch.device):
+    """Extract token-level target states + character offsets directly from a connected target_encoder (e.g. SAM 3.1)."""
+    from latentflow.engine.platos_key_engine import (
+        _extract_hidden_states,
+        _local_or_repo,
+        _parse_layers,
+        load_calibration_prompts,
+    )
+
+    pk_node = next((n for n in plan.nodes_by_id.values() if n.type == "platos_key"), None)
+    target_node = None
+    if pk_node is not None:
+        for e in plan.edges:
+            if e.target == pk_node.id and e.target_handle == "target_encoder":
+                target_node = plan.nodes_by_id.get(e.source)
+                break
+    if target_node is None:
+        raise RuntimeError("Configure text_targets_folder or connect a Target LLM / VLM encoder for token alignment.")
+
+    ds_node = next((n for n in plan.nodes_by_id.values() if n.type == "dataset_loader"), None)
+    prompts, _ = load_calibration_prompts(ds_node.params if ds_node else {}, max_prompts=max_prompts)
+    target_prompts = [p.split(" ||| ", 1)[1].strip() if " ||| " in p else p for p in prompts]
+    target_repo = _local_or_repo(str(target_node.params.get("model_repo_or_path") or "").strip())
+    target_layers = _parse_layers(str(target_node.params.get("layer_indices") or "-1"))
+    max_len = int(target_node.params.get("max_tokens") or 32)
+    precision = str(target_node.params.get("quantization") or "bf16")
+    offsets_out: list = []
+    states, _ = _extract_hidden_states(
+        target_repo,
+        target_prompts,
+        target_layers,
+        align_mode="token",
+        device=str(device),
+        max_length=max_len,
+        precision=precision,
+        batch_size=64,
+        feature_backend="auto",
+        offsets_out=offsets_out,
+    )
+    val_n = max(16, min(256, len(prompts) // 10))
+    return prompts, states, offsets_out, val_n
+
+
 async def run_token_text_workflow(session, plan, node, source, adapter_node, broadcast, emit_log, reporter):
     from latentflow.training.platos_quantized_text_adapter import train_quantized_text_adapter
 
@@ -70,8 +113,10 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
     raw_targets = str(params.get("text_targets_folder") or "").strip()
     if raw_targets.startswith("hf:"):
         folder = Path(raw_targets)
-    else:
+    elif raw_targets:
         folder = path("text_targets_folder")
+    else:
+        folder = None
     base = path("text_base_key_path")
     out = path("output_path").with_suffix(".safetensors")
     warm = path("text_warm_start_key", required=False)
@@ -97,10 +142,16 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
     max_prompts = max(16, int(params.get("max_prompts", 2048) or 2048))
     langs = str(params.get("precached_languages", "all,ref2va") or "all,ref2va")
     db_update_run_progress(session.run_id, current_step=0, max_steps=steps, loss=0.0)
-    reporter.report("loading", "Loading token alignment targets", 5, str(folder), force=True, log_line=True)
-    prompts, states, offsets, validation = await asyncio.to_thread(
-        load_token_targets, folder, max_prompts=max_prompts, languages=langs
-    )
+    if folder is not None:
+        reporter.report("loading", "Loading token alignment targets", 5, str(folder), force=True, log_line=True)
+        prompts, states, offsets, validation = await asyncio.to_thread(
+            load_token_targets, folder, max_prompts=max_prompts, languages=langs
+        )
+    else:
+        reporter.report("loading", "Extracting live token targets from target encoder", 5, "live", force=True, log_line=True)
+        prompts, states, offsets, validation = await asyncio.to_thread(
+            _extract_live_token_targets, plan, params, max_prompts=max_prompts, device=device
+        )
     await emit_log(session, "info", f"[PK-LoRA Text] {len(prompts)-validation} fit and {validation} held-out prompts | rank {rank}")
     reporter.report("loading", "Loading donor and validating baseline", 10, str(device), force=True, log_line=True)
 
@@ -125,6 +176,9 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
         parts = [f"MSE={mse:.5f}"]
         if "cosine" in references:
             parts.append(f"cos={references['cosine']['mean']:.4f}")
+        if "match" in references:
+            m = references["match"]
+            parts.append(f"top1_match={m['top1']:.1%} ({m['matched']}/{m['total']})")
         if "speech" in references:
             sp = references["speech"]
             parts.append(f"speech_MSE={sp['mse']:.5f} (cos={sp['cosine']:.4f}, {sp['tokens']} toks)")

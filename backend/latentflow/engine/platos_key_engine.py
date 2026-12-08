@@ -186,8 +186,8 @@ def evaluate_key(key: PlatosKeyResult, x_donor: torch.Tensor, x_target: torch.Te
     return {"cosine_sim": cos, "r2": r2, "mse": mse, "scale": scale}
 
 
-def _scatter_plane(reference: torch.Tensor, *others: torch.Tensor) -> list[torch.Tensor]:
-    """Rows as points in [-1, 1]² on the two main directions of ``reference``.
+def _scatter_plane(reference: torch.Tensor, *others: torch.Tensor, dims: int = 3) -> list[torch.Tensor]:
+    """Rows as points in [-1, 1]^dims on the top principal directions of ``reference``.
 
     Encoder states have a few channels hundreds of times larger than the rest. Projected as they are, those
     decide the first direction alone and the points fall on a line, so each channel is first measured in its own
@@ -197,10 +197,14 @@ def _scatter_plane(reference: torch.Tensor, *others: torch.Tensor) -> list[torch
     spread = spread.clamp(min=float(spread.median()) * 0.1 + 1e-6)
     scaled = [(x - mean) / spread for x in (reference, *others)]
     _, _, directions = torch.linalg.svd(scaled[0], full_matrices=False)
-    flat = [x @ directions[:2].T for x in scaled]
+    k = min(dims, int(directions.shape[0]))
+    flat = [x @ directions[:k].T for x in scaled]
     # the scale comes from the reference alone, so the targets stay put while the other points move
     extent = torch.quantile(flat[0].abs(), 0.95, dim=0).clamp(min=1e-6)
-    return [(x / extent * 0.82).clamp(-0.97, 0.97) for x in flat]
+    out = [(x / extent * 0.82).clamp(-0.97, 0.97) for x in flat]
+    if k < dims:
+        out = [torch.nn.functional.pad(x, (0, dims - k)) for x in out]
+    return out
 
 
 def _compute_2d_alignment_scatter(
@@ -210,7 +214,7 @@ def _compute_2d_alignment_scatter(
     labels: Sequence[str],
     max_points: int = 160,
 ) -> List[Dict[str, Any]]:
-    """Project Target, Donor-Before, and Donor-After onto a shared 2D PCA plane for live UI visualization."""
+    """Project Target, Donor-Before, and Donor-After onto a shared 3D PCA space for live UI visualization."""
     n = min(max_points, int(xt.shape[0]), int(xd_proj.shape[0]), int(xd_raw.shape[0]))
     if n < 2:
         return []
@@ -218,28 +222,39 @@ def _compute_2d_alignment_scatter(
     xp_s = xd_proj[:n].detach().float().cpu()
     xb_s = xd_raw[:n].detach().float().cpu()
 
-    # Target and aligned donor share one plane; the donor before alignment has its own
-    t2, p2 = _scatter_plane(xt_s, xp_s)
-    (b2,) = _scatter_plane(xb_s)
+    # Target and aligned donor share one 3D PCA frame; the donor before alignment has its own
+    t3, p3 = _scatter_plane(xt_s, xp_s, dims=3)
+    (b3,) = _scatter_plane(xb_s, dims=3)
 
     cos_vals = torch.nn.functional.cosine_similarity(xp_s, xt_s, dim=-1).tolist()
+    xp_n = torch.nn.functional.normalize(xp_s, dim=-1)
+    xt_n = torch.nn.functional.normalize(xt_s, dim=-1)
+    top1_hits = ((xp_n @ xt_n.T).argmax(dim=-1) == torch.arange(n)).tolist()
 
     points: List[Dict[str, Any]] = []
     for i in range(n):
         raw_lbl = labels[i % len(labels)] if labels else f"tok_{i}"
-        # Pick a clean short 1-2 word token label
-        words = [w.strip(".,!?;:\"'()") for w in raw_lbl.split() if len(w.strip(".,!?;:\"'()")) > 2]
-        short_lbl = words[min(1, len(words) - 1)][:14] if words else f"tok_{i}"
+        if " ||| " in raw_lbl:
+            left, right = [s.strip() for s in raw_lbl.split(" ||| ", 1)]
+            short_lbl = f"{left[:10]}→{right[:10]}"
+        else:
+            # Pick a clean short 1-2 word token label
+            words = [w.strip(".,!?;:\"'()|") for w in raw_lbl.split() if len(w.strip(".,!?;:\"'()|")) > 2]
+            short_lbl = words[min(1, len(words) - 1)][:14] if words else raw_lbl[:14] or f"tok_{i}"
         points.append(
             {
                 "label": short_lbl,
-                "tx": round(float(t2[i, 0].item()), 4),
-                "ty": round(float(t2[i, 1].item()), 4),
-                "bx": round(float(b2[i, 0].item()), 4),
-                "by": round(float(b2[i, 1].item()), 4),
-                "dx": round(float(p2[i, 0].item()), 4),
-                "dy": round(float(p2[i, 1].item()), 4),
+                "tx": round(float(t3[i, 0].item()), 4),
+                "ty": round(float(t3[i, 1].item()), 4),
+                "tz": round(float(t3[i, 2].item()), 4),
+                "bx": round(float(b3[i, 0].item()), 4),
+                "by": round(float(b3[i, 1].item()), 4),
+                "bz": round(float(b3[i, 2].item()), 4),
+                "dx": round(float(p3[i, 0].item()), 4),
+                "dy": round(float(p3[i, 1].item()), 4),
+                "dz": round(float(p3[i, 2].item()), 4),
                 "cos": round(float(cos_vals[i]), 4),
+                "top1": bool(top1_hits[i]),
             }
         )
     return points
@@ -296,7 +311,11 @@ def resolve_feature_backend(source: str) -> str:
     from latentflow.models.qwen_text.encoder import SUPPORTED
 
     folder = Path(source).expanduser()
-    if folder.is_file() and folder.suffix == ".safetensors":  # one quantized file: judged by the model it came from
+    if folder.is_file() and folder.suffix == ".safetensors":  # one quantized file or SAM 3.1 checkpoint
+        from latentflow.models.sam3_text import is_sam3_checkpoint
+
+        if is_sam3_checkpoint(folder):
+            return "sam3"
         from latentflow.engine.model_tools.single_file import _header
 
         base = (_header(folder)[0].get("__metadata__") or {}).get("base_model")
@@ -330,7 +349,10 @@ def _extract_hidden_states(
     """Per prompt pooled, per token or per word hidden states of a Qwen text encoder (native PyTorch)."""
     if feature_backend == "auto":
         feature_backend = resolve_feature_backend(repo_or_path)
-    if feature_backend == "transformers":
+    if feature_backend == "sam3":
+        from latentflow.models.sam3_text import Sam3TextFeatures
+        encoder = Sam3TextFeatures(repo_or_path, precision, torch.device(device))
+    elif feature_backend == "transformers":
         from latentflow.vlm.features import TransformersFeatures
         encoder = TransformersFeatures(repo_or_path, precision, torch.device(device), layer_indices)
     elif feature_backend == "native":
@@ -570,8 +592,6 @@ async def run_platos_key_calibration(
     if not precached:
         donor_backend = await asyncio.to_thread(resolve_feature_backend, donor_repo) if backend_choice == "auto" and donor_repo else backend_choice
         target_backend = await asyncio.to_thread(resolve_feature_backend, target_repo) if backend_choice == "auto" and target_repo else backend_choice
-    if text_adapter and "transformers" in (donor_backend, target_backend):
-        raise RuntimeError("PK-LoRA training needs native encoders (Qwen3 / Qwen3-VL); use the Linear key variant for other models.")
     if donor_repo and target_repo and not precached:
         await emit_log(session, "info", f"[Plato's Key] Encoder backends: donor={donor_backend}, target={target_backend}")
         try:
@@ -825,7 +845,11 @@ async def run_platos_key_calibration(
 
         if not used_real_hf or len(prompts) != n_total:
             raise RuntimeError("PK-LoRA needs real, sentence-aligned encoder features for every prompt.")
-        encoder = await asyncio.to_thread(load_text_features, donor_repo, precision(donor_node), torch.device(device))
+        if donor_backend == "transformers":
+            from latentflow.vlm.features import TransformersFeatures
+            encoder = await asyncio.to_thread(TransformersFeatures, donor_repo, precision(donor_node), torch.device(device), donor_layers)
+        else:
+            encoder = await asyncio.to_thread(load_text_features, donor_repo, precision(donor_node), torch.device(device))
         try:
             held_out = (prompts[n_fit:], xt_val, donor_layers, key_res, max_tokens(donor_node))
             before = await asyncio.to_thread(text_error, encoder, *held_out) if prompts[n_fit:] else None

@@ -371,6 +371,8 @@
   "align.donor_cosine": "Donor · cor = similaridade",
   "align.target": "Target · referência fixa",
   "align.matched": "Contorno · donor coincide com target",
+  "align.top1_hint": "Top-1 Match no espaço real (high-D): o vetor projetado do Donor é mais próximo do alvo certo do que de qualquer outro conceito",
+  "align.pca3d_hint": "Sobreposição estrita no cubo PCA 3D (distância euclidiana 3D < 0.09)",
   "ctx.add_node_search": "Adicionar nó (digite para buscar)...",
   "ctx.add_note": "+ Adicionar Nota Markdown Aqui",
   "ctx.expand_all": "Expandir Todos os Nós",

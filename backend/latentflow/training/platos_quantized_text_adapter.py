@@ -19,23 +19,74 @@ REFERENCE_MARKER = re.compile(r"<(Picture|Subject)\s+(\d+)>", re.IGNORECASE)
 SPEECH_QUOTE = re.compile(r'"([^"]+)"|“([^”]+)”|「([^」]+)」|«([^»]+)»')
 
 
+def _eos_token_id(tokenizer) -> int:
+    eid = getattr(tokenizer, "eos_token_id", None)
+    if isinstance(eid, int) and eid >= 0:
+        return eid
+    toks = tokenizer.encode(".", add_special_tokens=False)
+    return toks[0] if toks else 0
+
+
 def _forced_qwen_encode(tokenizer, prompt: str, target_offsets, max_tokens: int):
     """UTF-8-safe forced segmentation matching each target token span sequentially through the donor tokenizer.
 
-    Returns ``(donor_ids, last_indices, split_counts)`` where ``last_indices[j]`` is the donor token index
-    representing target token ``j`` and ``split_counts[j]`` is how many donor subwords target token ``j`` split into.
+    Supports cross-lingual pairs formatted as ``"donor_text ||| target_text"`` and dedicated trailing EOS
+    alignment when the target ends with a ``(0, 0)`` special EOS token (e.g. CLIP / SAM 3.1).
     """
+    has_trailing_eos = (
+        len(target_offsets) >= 3
+        and target_offsets[-1][0] == 0
+        and target_offsets[-1][1] == 0
+    )
+    space_tok = tokenizer.encode(" ", add_special_tokens=False) or [0]
+    eos_id = _eos_token_id(tokenizer)
+
+    if " ||| " in prompt:
+        donor_text = prompt.split(" ||| ", 1)[0].strip()
+        d_toks = tokenizer.encode(donor_text, add_special_tokens=False)[: max(1, max_tokens - 2)]
+        if not d_toks:
+            d_toks = space_tok[:1]
+        ids = space_tok[:1] + d_toks + ([eos_id] if has_trailing_eos else [])
+        n_d = len(d_toks)
+        content_positions = [idx for idx, (s, e) in enumerate(target_offsets) if e > s]
+        n_c = max(1, len(content_positions))
+        q_last: list[int] = []
+        split_counts: list[int] = []
+        c_rank = 0
+        for idx, (s, e) in enumerate(target_offsets):
+            if idx == 0 and s == 0 and e == 0:
+                q_last.append(0)
+                split_counts.append(1)
+            elif has_trailing_eos and idx == len(target_offsets) - 1:
+                q_last.append(len(ids) - 1)
+                split_counts.append(1)
+            elif e > s:
+                mapped = 1 + min(n_d - 1, int((c_rank + 1) * n_d / n_c) - 1)
+                mapped = max(1, mapped)
+                q_last.append(mapped)
+                split_counts.append(max(1, n_d // n_c))
+                c_rank += 1
+            else:
+                q_last.append(max(0, len(ids) - 1))
+                split_counts.append(1)
+        return ids, q_last, split_counts
+
     ids: list[int] = []
-    q_last: list[int] = []
-    split_counts: list[int] = []
+    q_last = []
+    split_counts = []
     buf = ""
     pending = 0
-    for start, end in target_offsets:
+    n_off = len(target_offsets)
+    for j, (start, end) in enumerate(target_offsets):
         seg = prompt[start:end] if end > start else ""
         if not seg:
+            if has_trailing_eos and j == n_off - 1 and len(ids) < max_tokens:
+                ids.append(eos_id)
+                q_last.append(len(ids) - 1)
+                split_counts.append(1)
+                continue
             if not ids:
-                toks = tokenizer.encode(" ", add_special_tokens=False) or [0]
-                ids.extend(toks[:1])
+                ids.extend(space_tok[:1])
             q_last.append(len(ids) - 1)
             split_counts.append(1)
             continue
@@ -46,8 +97,9 @@ def _forced_qwen_encode(tokenizer, prompt: str, target_offsets, max_tokens: int)
             continue
         toks = tokenizer.encode(buf, add_special_tokens=False)
         if not toks:
-            toks = tokenizer.encode(" ", add_special_tokens=False) or [0]
-        if len(ids) + len(toks) > max_tokens:
+            toks = space_tok[:1]
+        reserve = 1 if has_trailing_eos else 0
+        if len(ids) + len(toks) > max_tokens - reserve:
             break
         ids.extend(toks)
         last_idx = len(ids) - 1
@@ -58,7 +110,7 @@ def _forced_qwen_encode(tokenizer, prompt: str, target_offsets, max_tokens: int)
         buf = ""
         pending = 0
     if buf and pending and len(ids) < max_tokens:
-        toks = tokenizer.encode(buf, add_special_tokens=False) or [0]
+        toks = tokenizer.encode(buf, add_special_tokens=False) or space_tok[:1]
         toks = toks[: max(1, max_tokens - len(ids))]
         ids.extend(toks)
         last_idx = len(ids) - 1
@@ -157,9 +209,9 @@ def train_quantized_text_adapter(
     base_has_te_lora = False
     with safe_open(str(key_file), framework="pt", device="cpu") as handle:
         meta = handle.metadata() or {}
-        alignment = meta.get("alignment", "")
-        if meta.get("format") != "platos_key_v1" or alignment not in ("char_overlap_qwen", "forced_qwen_seg"):
-            raise ValueError("Expected a token-aligned Plato's Key (char_overlap_qwen or forced_qwen_seg).")
+        alignment = meta.get("alignment") or meta.get("alignment_mode") or ""
+        if meta.get("format") != "platos_key_v1" or alignment not in ("char_overlap_qwen", "forced_qwen_seg", "sentence"):
+            raise ValueError("Expected a Plato's Key v1 (char_overlap_qwen, forced_qwen_seg, or sentence).")
         for tname in handle.keys():
             if tname.startswith(("vis_lora.", "vision_")):
                 preserved_vision[tname] = handle.get_tensor(tname)
@@ -168,7 +220,7 @@ def train_quantized_text_adapter(
         key = PlatosKeyResult(*(handle.get_tensor(k) for k in ("R", "scale", "donor_mean", "target_mean")), meta)
     if base_has_te_lora and warm_start is None:
         warm_start = key_file
-    use_forced_seg = alignment == "forced_qwen_seg"
+    use_forced_seg = alignment in ("forced_qwen_seg", "sentence")
     indices = [int(x) for x in json.loads(meta["donor_layers"])]
     if not indices or min(indices) < 0:
         raise ValueError("Use explicit nonnegative donor layer indices for quantized text refinement.")
@@ -235,6 +287,15 @@ def train_quantized_text_adapter(
         target_mean = key.target_mean.float().to(device)
         all_trainable = list(parameters)
         optimizer = torch.optim.AdamW(parameters, lr=lr)
+    # Cosine LR schedule with short warmup (smooth convergence without late-stage oscillation)
+    warmup = max(1, min(50, steps // 20))
+    def _lr_lambda(cur_step: int) -> float:
+        if cur_step < warmup:
+            return float(cur_step + 1) / float(warmup)
+        progress = float(cur_step - warmup) / float(max(1, steps - warmup))
+        import math
+        return 0.05 + 0.95 * 0.5 * (1.0 + math.cos(math.pi * min(1.0, progress)))
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, _lr_lambda)
     rng = random.Random(42)
     validation_count = validation_count or max(2, min(24, len(prompts) // 5))
     if not 1 <= validation_count < len(prompts):
@@ -255,8 +316,16 @@ def train_quantized_text_adapter(
             prediction = (x_aligned - donor_mean) @ projection + target_mean
             token_error = (prediction - expected).square().mean(dim=-1)
             used_offsets = offsets[i][:n_y]
-            covered, markers = reference_token_masks(prompts[i], used_offsets, used_offsets, device=device)
+            ref_prompt = prompts[i].split(" ||| ", 1)[1].strip() if " ||| " in prompts[i] else prompts[i]
+            covered, markers = reference_token_masks(ref_prompt, used_offsets, used_offsets, device=device)
+            # Explicitly supervise trailing CLIP/SAM3 EOS token (offset (0, 0) at final position)
+            if n_y >= 3 and used_offsets[-1] == (0, 0):
+                covered = covered.clone()
+                covered[-1] = True
             split_mask = torch.tensor([c >= 2 for c in split_counts[:n_y]], dtype=torch.bool, device=device)
+            if n_y >= 3 and used_offsets[-1] == (0, 0):
+                split_mask = split_mask.clone()
+                split_mask[-1] = True  # Give EOS 2x weight to stabilize SAM3 presence_head
             if max_target_norm and max_target_norm > 0.0:
                 non_sink = expected.norm(dim=-1) < float(max_target_norm)
                 if (covered & non_sink).any():
@@ -264,10 +333,10 @@ def train_quantized_text_adapter(
                     markers = {k: (m & non_sink) for k, m in markers.items()}
             if not covered.any():
                 covered = torch.ones(n_y, dtype=torch.bool, device=device)
-            speech_mask = speech_token_mask(prompts[i], used_offsets, used_offsets, device=device) & covered
+            speech_mask = speech_token_mask(ref_prompt, used_offsets, used_offsets, device=device) & covered
             margins = prediction.new_empty(0)
             if contrastive_weight:
-                _, numbers = reference_token_masks(prompts[i], used_offsets, used_offsets,
+                _, numbers = reference_token_masks(ref_prompt, used_offsets, used_offsets,
                                                    device=device, numbers_only=True)
                 margins = reference_margins(prediction, expected, numbers)
             return token_error, covered, markers, speech_mask, split_mask & covered, margins, prediction, expected, x_aligned
@@ -333,6 +402,15 @@ def train_quantized_text_adapter(
                         scatter_projected.append(projected[mask].mean(dim=0).float().cpu())
                         scatter_target.append(expected[mask].mean(dim=0).float().cpu())
                         scatter_labels.append(label)
+                if not markers and on_alignment and covered.any() and len(scatter_labels) < 160:
+                    scatter_raw.append(raw[covered].mean(dim=0).float().cpu())
+                    scatter_projected.append(projected[covered].mean(dim=0).float().cpu())
+                    scatter_target.append(expected[covered].mean(dim=0).float().cpu())
+                    lbl = prompts[i].strip()
+                    if " ||| " in lbl:
+                        a, b = [s.strip() for s in lbl.split(" ||| ", 1)]
+                        lbl = f"{a[:12]}→{b[:12]}"
+                    scatter_labels.append(lbl[:24])
         references = {label: {"mse": reference_totals[label] / n, "tokens": n}
                       for label, n in counts.items() if n}
         if speech_tok_count > 0:
@@ -343,6 +421,14 @@ def train_quantized_text_adapter(
             }
         if all_tok_count > 0:
             references["cosine"] = {"mean": all_cos_sum / all_tok_count, "tokens": all_tok_count}
+        if len(scatter_projected) >= 4:
+            p_mat = torch.nn.functional.normalize(torch.stack(scatter_projected), dim=-1)
+            t_mat = torch.nn.functional.normalize(torch.stack(scatter_target), dim=-1)
+            sim = p_mat @ t_mat.T
+            nn_idx = sim.argmax(dim=-1)
+            n_val_m = int(sim.shape[0])
+            n_top1 = int((nn_idx == torch.arange(n_val_m)).sum().item())
+            references["match"] = {"top1": n_top1 / max(1, n_val_m), "matched": n_top1, "total": n_val_m}
         if contrastive_weight:
             if not margin_values:
                 raise RuntimeError("Contrastive validation needs prompts containing different reference numbers.")
@@ -396,7 +482,11 @@ def train_quantized_text_adapter(
     best = None
     best_reference_score = reference_score(references_before)
     best_mse = before
+    best_match_score = (-references_before.get("match", {}).get("top1", 0.0), before)
     completed = 0
+    # Compact queue of recent normalized target vectors for InfoNCE match-maximization (MoCo-style, <64 KB VRAM)
+    target_queue: list[torch.Tensor] = []
+    queue_cap = 64
     for step in range(1, steps + 1):
         if should_stop():
             raise RuntimeError("Text adapter stopped by the user.")
@@ -436,6 +526,22 @@ def train_quantized_text_adapter(
                 if cosine_weight > 0.0:
                     cos_loss = (1.0 - torch.nn.functional.cosine_similarity(prediction, expected, dim=-1))
                     loss = loss + cosine_weight * ((cos_loss * weights).sum() / weights.sum())
+                    # In-batch / queue InfoNCE loss to directly maximize Top-1 Match separation
+                    p_vec = torch.nn.functional.normalize((prediction * weights.unsqueeze(-1)).sum(dim=0) / weights.sum(), dim=-1)
+                    t_vec = torch.nn.functional.normalize((expected * weights.unsqueeze(-1)).sum(dim=0) / weights.sum(), dim=-1)
+                    if len(target_queue) >= 8:
+                        neg_bank = torch.stack(target_queue, dim=0).to(device)
+                        bank = torch.cat([t_vec.detach().unsqueeze(0), neg_bank], dim=0)  # [1 + Q, D]
+                        logits = (p_vec.unsqueeze(0) @ bank.T) / 0.15
+                        # Ignore near-identical targets in queue (cos > 0.98) so duplicates don't fight
+                        dup_mask = (t_vec.detach().unsqueeze(0) @ neg_bank.T).squeeze(0) > 0.98
+                        if dup_mask.any():
+                            logits[0, 1:][dup_mask] = -1e4
+                        infonce = torch.nn.functional.cross_entropy(logits, torch.zeros(1, dtype=torch.long, device=device))
+                        loss = loss + 0.04 * infonce
+                    target_queue.append(t_vec.detach().cpu())
+                    if len(target_queue) > queue_cap:
+                        target_queue.pop(0)
                 if margins.numel():
                     loss = loss + contrastive_weight * (contrastive_margin - margins).relu().mean()
                 micro_loss = loss / accum
@@ -447,6 +553,7 @@ def train_quantized_text_adapter(
             raise RuntimeError("The packed donor did not propagate a gradient to the text adapter.")
         torch.nn.utils.clip_grad_norm_(all_trainable, 1.0, error_if_nonfinite=True)
         optimizer.step()
+        scheduler.step()
         completed = step
         on_step(step, step_loss)
         if validate_every and (step % validate_every == 0 or step == steps):
@@ -471,7 +578,15 @@ def train_quantized_text_adapter(
                 improved = speech_score < best_reference_score
                 score = speech_score
             else:
-                improved = mse < best_mse
+                # Prefer higher Top-1 Match rate when MSE is also improving or within 3% of best
+                match_top1 = references.get("match", {}).get("top1", 0.0)
+                cur_match_score = (-match_top1, mse)
+                improved = (
+                    (cur_match_score < best_match_score and mse <= best_mse * 1.03)
+                    or mse < best_mse * 0.98
+                )
+                if improved:
+                    best_match_score = min(best_match_score, cur_match_score)
             if improved:
                 best_reference_score = score
                 best_mse = mse

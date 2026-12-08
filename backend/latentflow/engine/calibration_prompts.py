@@ -13,7 +13,7 @@ from typing import Any, Iterable
 from latentflow.core.hf_auth import hf_token
 from latentflow.models.common.downloads import fetch_file
 
-COLUMNS = ("prompt", "text", "caption", "instruction", "content")
+COLUMNS = ("prompt", "text", "caption", "instruction", "content", "label", "expression", "query")
 PROMPT_EXTENSIONS = {".txt", ".json", ".jsonl", ".parquet"}
 _ROOT = Path(__file__).resolve().parents[3]
 

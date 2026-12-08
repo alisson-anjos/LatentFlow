@@ -154,11 +154,15 @@ export interface AlignmentPoint {
   label: string;
   tx: number;
   ty: number;
+  tz?: number;
   bx: number;
   by: number;
+  bz?: number;
   dx: number;
   dy: number;
+  dz?: number;
   cos: number;
+  top1?: boolean;
 }
 
 export interface StepSampleMedia {

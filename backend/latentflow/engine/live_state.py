@@ -22,7 +22,8 @@ class LiveState:
         elif kind == "node_pulse":
             self.node = event.get("node_id")
         elif kind == "step_metrics":
-            self.phase = None
+            if not event.get("no_loss"):
+                self.phase = None
             if event.get("per_node"):  # progress reports carry only the working nodes
                 self.cards = {**self.cards, **event["per_node"]} if event.get("no_loss") else dict(event["per_node"])
         elif kind in _FINISHED:

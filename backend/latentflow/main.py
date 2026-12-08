@@ -421,6 +421,57 @@ def get_run_detail(run_id: str) -> dict:
     return detail
 
 
+@app.post("/api/alignment/export-video")
+async def export_alignment_video(payload: dict) -> Response:
+    import asyncio
+    from latentflow.engine.alignment_video import render_alignment_video_mp4
+
+    frames = payload.get("frames") or []
+    run_id = str(payload.get("run_id") or "").strip()
+    if run_id:
+        detail = db_get_run_detail(run_id)
+        if detail and detail.get("metrics"):
+            db_frames = [
+                {"step": m["step"], "alignment_points": m["alignment_points"]}
+                for m in detail["metrics"]
+                if m.get("alignment_points")
+            ]
+            if len(db_frames) > len(frames):
+                frames = db_frames
+    if not isinstance(frames, list) or not frames:
+        raise HTTPException(status_code=400, detail="Provide at least one alignment frame.")
+    by_cosine = bool(payload.get("by_cosine", False))
+    show_labels = bool(payload.get("show_labels", True))
+    show_trails = bool(payload.get("show_trails", True))
+    show_lines = bool(payload.get("show_lines", True))
+    auto_orbit = bool(payload.get("auto_orbit", True))
+    query = str(payload.get("query", "") or "")
+    camera_yaw = float(payload.get("camera_yaw", 0.58))
+    camera_pitch = float(payload.get("camera_pitch", 0.36))
+    camera_zoom = float(payload.get("camera_zoom", 1.0))
+    try:
+        mp4_bytes = await asyncio.to_thread(
+            render_alignment_video_mp4,
+            frames,
+            by_cosine=by_cosine,
+            show_labels=show_labels,
+            show_trails=show_trails,
+            show_lines=show_lines,
+            auto_orbit=auto_orbit,
+            query=query,
+            camera_yaw=camera_yaw,
+            camera_pitch=camera_pitch,
+            camera_zoom=camera_zoom,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to render alignment video: {exc}") from exc
+    return Response(
+        content=mp4_bytes,
+        media_type="video/mp4",
+        headers={"Content-Disposition": 'attachment; filename="alignment_3d_hd.mp4"'},
+    )
+
+
 @app.get("/api/runs/{run_id}/sample-exclusions")
 def get_sample_exclusions(run_id: str) -> dict:
     scope = db_get_run_artifact_scope(run_id)

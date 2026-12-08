@@ -371,6 +371,8 @@
   "align.donor_cosine": "Donor · colour = similarity",
   "align.target": "Target · fixed reference",
   "align.matched": "Ring · donor matches target",
+  "align.top1_hint": "High-D Top-1 Match: projected Donor vector is closer to its true Target than to any other concept",
+  "align.pca3d_hint": "Strict 3D PCA cube overlap (3D Euclidean distance < 0.09)",
   "ctx.add_node_search": "Add node (type to search)...",
   "ctx.add_note": "+ Add Markdown Note Here",
   "ctx.expand_all": "Expand All Nodes",

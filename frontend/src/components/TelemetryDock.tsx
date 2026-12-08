@@ -486,7 +486,7 @@ function InteractiveMetricChart({
               )}
             </span>
             {series !== 'grad_norm' && (
-              <span className="text-amber-300/90">grad {shownPt.m.grad_norm.toFixed(3)}</span>
+              <span className="text-amber-300/90">grad {(shownPt.m.grad_norm ?? 0).toFixed(3)}</span>
             )}
             {series !== 'step_ms' && (
               <span className="text-slate-400">{Math.round(shownPt.m.step_ms)}ms</span>
@@ -1069,7 +1069,7 @@ export function TelemetryDock({
         '### LatentFlow Diagnostic & Issue Report',
         `- **Version**: ${String(healthInfo.version || 'unknown')}`,
         `- **Engine**: ${backendEngine || 'idle'}`,
-        `- **Progress**: ${latest ? `Step ${latest.step}/${latest.max_steps} (${progress}%) | Loss ${latest.loss.toFixed(5)} | Grad ${latest.grad_norm.toFixed(4)}` : 'Not started'}`,
+        `- **Progress**: ${latest ? `Step ${latest.step}/${latest.max_steps} (${progress}%) | Loss ${(latest.loss ?? 0).toFixed(5)} | Grad ${(latest.grad_norm ?? 0).toFixed(4)}` : 'Not started'}`,
         `- **Run Peaks**: Peak VRAM \`${peakVram} MB\` | Avg Step \`${avgStepMs.toFixed(1)} ms\`${peakTemp > 0 ? ` | Peak Temp \`${Math.round(peakTemp)}°C\`` : ''}${peakPower > 0 ? ` | Peak Power \`${Math.round(peakPower)}W\`` : ''}`,
         `- **Host RAM / CPU**: RAM ${sysInfo.ram_used_gb ?? '?'}/${sysInfo.ram_total_gb ?? '?'} GB | CPU ${sysInfo.cpu_percent ?? '?'}%`,
         gpuLines,
@@ -1359,14 +1359,18 @@ export function TelemetryDock({
                   </span>
                 )}
                 <span>
-                  Loss <strong className="text-teal-300">{latest.loss.toFixed(5)}</strong>
+                  Loss <strong className="text-teal-300">{(latest.loss ?? 0).toFixed(5)}</strong>
                 </span>
-                <span className="hidden sm:inline">
-                  PSNR <strong className="text-sky-300">{latest.psnr.toFixed(1)} dB</strong>
-                </span>
-                <span className="hidden md:inline">
-                  Grad <strong className="text-amber-300">{latest.grad_norm.toFixed(3)}</strong>
-                </span>
+                {typeof latest.psnr === 'number' && (
+                  <span className="hidden sm:inline">
+                    PSNR <strong className="text-sky-300">{latest.psnr.toFixed(1)} dB</strong>
+                  </span>
+                )}
+                {typeof latest.grad_norm === 'number' && (
+                  <span className="hidden md:inline">
+                    Grad <strong className="text-amber-300">{latest.grad_norm.toFixed(3)}</strong>
+                  </span>
+                )}
                 {typeof latest.gpu_temp === 'number' && (
                   <span className="hidden lg:inline text-rose-300">{Math.round(latest.gpu_temp)}°C</span>
                 )}
@@ -1523,7 +1527,7 @@ export function TelemetryDock({
                 {series === 'blocks' ? (
                   <BlockActivityHeatmap metrics={metrics} compact={true} />
                 ) : series === 'align' ? (
-                  <AlignmentPlot metrics={metrics} compact={true} />
+                  <AlignmentPlot metrics={metrics} compact={true} runId={activeRunId} />
                 ) : (
                   <InteractiveMetricChart
                     metrics={metrics}
@@ -2008,7 +2012,7 @@ export function TelemetryDock({
               {series === 'blocks' ? (
                 <BlockActivityHeatmap metrics={metrics} compact={false} />
               ) : series === 'align' ? (
-                <AlignmentPlot metrics={metrics} compact={false} />
+                <AlignmentPlot metrics={metrics} compact={false} runId={activeRunId} />
               ) : (
                 <InteractiveMetricChart
                   metrics={metrics}
@@ -2054,7 +2058,7 @@ export function TelemetryDock({
                   <strong className="text-emerald-300 shrink-0">Sample Timeline · Step #{cur.step}</strong>
                   {typeof cur.loss === 'number' && (
                     <span className="shrink-0 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/35 text-[10px] text-rose-200">
-                      loss {cur.loss.toFixed(5)}
+                      loss {(cur.loss ?? 0).toFixed(5)}
                     </span>
                   )}
                   {typeof cur.timestep === 'number' && (

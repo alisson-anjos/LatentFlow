@@ -116,7 +116,8 @@ interface Props {
  */
 export function DatasetLayout({ params, onChange, pickFolder, showingFields, onToggleFields, family, upload, calibration }: Props) {
   const { t } = useI18n();
-  const source = String(params.source_type ?? 'local_folder');
+  const rawSource = String(params.source_type ?? 'local_folder');
+  const source = rawSource === 'local' || rawSource === 'local_file' || rawSource === 'disk' ? 'local_folder' : rawSource;
   const target = String(params.source_uri ?? '');
   const mode = String(params.guide_mode ?? 'none');
   const refs = useMemo(
