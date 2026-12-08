@@ -8,8 +8,28 @@ from pathlib import Path
 from typing import Any, Callable
 
 import torch
+import numpy as np
 from PIL import Image
-import torchvision.transforms.functional as TF
+
+try:
+    import torchvision.transforms.functional as TF
+except ImportError:
+    class _TFFallback:
+        @staticmethod
+        def to_pil_image(t: torch.Tensor) -> Image.Image:
+            arr = (t.detach().float().cpu().clamp(0, 1) * 255.0).round().to(torch.uint8)
+            if arr.ndim == 3:
+                arr = arr.permute(1, 2, 0)
+            return Image.fromarray(arr.numpy())
+
+        @staticmethod
+        def to_tensor(im: Image.Image) -> torch.Tensor:
+            arr = np.array(im, dtype=np.float32) / 255.0
+            if arr.ndim == 2:
+                arr = arr[:, :, None]
+            return torch.from_numpy(arr).permute(2, 0, 1).contiguous()
+
+    TF = _TFFallback()
 
 from .codegen import export_standalone_model
 from .modules import CompiledArchitecture

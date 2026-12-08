@@ -179,6 +179,9 @@ async def run_token_text_workflow(session, plan, node, source, adapter_node, bro
         if "match" in references:
             m = references["match"]
             parts.append(f"top1_match={m['top1']:.1%} ({m['matched']}/{m['total']})")
+        if "eos" in references:
+            e = references["eos"]
+            parts.append(f"eos_cos={e['cosine']:.4f} (norm_err={e['norm_err']:.3f})")
         if "speech" in references:
             sp = references["speech"]
             parts.append(f"speech_MSE={sp['mse']:.5f} (cos={sp['cosine']:.4f}, {sp['tokens']} toks)")

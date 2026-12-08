@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **SAM 3.1 Multiplex & Molmo-3 4B Plato's Key Bridge** (`backend/latentflow/models/sam3_text.py`, `training/platos_quantized_text_adapter.py`, `engine/platos_text_workflow.py`, `arch_specs.py`):
+  - Added pure-PyTorch **SAM 3.1 Multiplex (`VETextEncoder`, layer 25 · 256d resizer)** encoder (zero `transformers`/`diffusers`/`peft`, bit-exact `cos = 1.000000`) and official `Molmo-3 4B (Layer 28 · 2560d · VLM)` + `SAM 3.1 Multiplex` presets.
+  - Upgraded `pk_lora_token` refinement with **dense MLP LoRA (`mlp.gate_proj/up_proj/down_proj`)**, explicit **CLIP/SAM3 trailing `EOS` supervision + L2-norm calibration** (`eos_cos` / `norm_err` telemetry), native cross-lingual `"donor_text ||| target_en"` pairing, warmup + cosine LR decay, and dual pooled/EOS MoCo-queue **InfoNCE** match-maximization with held-out `top1_match` checkpoint gating.
+- **Interactive 3D PCA Align Canvas & Offline HD 60fps MP4 Export** (`frontend/src/components/AlignmentPlot.tsx`, `backend/latentflow/engine/alignment_video.py`, `POST /api/alignment/export-video`):
+  - Upgraded Align visualization to an interactive 60fps 3D PCA canvas (`PC1/PC2/PC3` orbit/zoom, motion trails, `Donor → Target` directional arrows, `Top-1` and `3D` match counters with EN/PT tooltips) and added backend `ffmpeg` H.264 `1280×720` 60fps MP4 export pulling full DB step history via `run_id`.
+- **UI & CI Fixes**:
+  - Fixed `DatasetLayout.tsx` `This machine` selection for `source_type: "local"`, guarded `TelemetryDock.tsx` against optional `psnr` metrics, and added a pure-PyTorch/PIL fallback for `torchvision` in `backend/latentflow/architect/trainer.py` so CPU-only GitHub Pages docs builds (`scripts/build_docs_site.py`) succeed without `torchvision`.
+
 - **Model Architect (Modular From-Scratch Model Builder)** (`backend/latentflow/architect/`, `nodes/architect.py`, `execution/nodes/architect.py`, `docs/MODEL_ARCHITECT.md`):
   - **8 pure-PyTorch nodes** (zero `diffusers`/`peft`): `arch_clone` (*Clone Existing Architecture* — 11 modern presets + zero-VRAM `.safetensors` header inference + scale presets `nano`/`micro`/`small`/`medium`/`full`), `arch_input_stem`, `arch_block_stack`, `arch_output_head`, `arch_compile`, `arch_train_scratch`, `arch_sample`, and `arch_export`.
   - **Supported architectures:** Image DiT, Video 3D DiT, Audio 1D DiT, **Omni Audio+Video Joint DiT (MiniMax-H3 style)**, Causal Dense/Hybrid Linear+Full **Sparse Top-K MoE LLM**, Residual UNet 2D, and Conv2D VAE; supports `guide_channels` for Edit/Control/Swap conditioning, `QK-Norm`, `AdaLN-Zero`, `MMDiT Dual-Stream`, and real **Euler ODE sampling**.

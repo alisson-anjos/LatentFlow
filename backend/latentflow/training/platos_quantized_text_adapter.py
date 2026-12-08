@@ -239,6 +239,7 @@ def train_quantized_text_adapter(
     names = (
         r"(self_attn\.(q_proj|k_proj|v_proj|o_proj)"
         r"|linear_attn\.(in_proj_qkv|in_proj_z|out_proj)"
+        r"|mlp\.(gate_proj|up_proj|down_proj)"
         r"|mlp\.shared_expert\.(gate_proj|up_proj|down_proj))$"
     )
     usable_blocks = [
@@ -319,13 +320,13 @@ def train_quantized_text_adapter(
             ref_prompt = prompts[i].split(" ||| ", 1)[1].strip() if " ||| " in prompts[i] else prompts[i]
             covered, markers = reference_token_masks(ref_prompt, used_offsets, used_offsets, device=device)
             # Explicitly supervise trailing CLIP/SAM3 EOS token (offset (0, 0) at final position)
-            if n_y >= 3 and used_offsets[-1] == (0, 0):
+            has_eos = n_y >= 3 and used_offsets[-1] == (0, 0)
+            eos_mask = torch.zeros(n_y, dtype=torch.bool, device=device)
+            if has_eos:
                 covered = covered.clone()
                 covered[-1] = True
+                eos_mask[-1] = True
             split_mask = torch.tensor([c >= 2 for c in split_counts[:n_y]], dtype=torch.bool, device=device)
-            if n_y >= 3 and used_offsets[-1] == (0, 0):
-                split_mask = split_mask.clone()
-                split_mask[-1] = True  # Give EOS 2x weight to stabilize SAM3 presence_head
             if max_target_norm and max_target_norm > 0.0:
                 non_sink = expected.norm(dim=-1) < float(max_target_norm)
                 if (covered & non_sink).any():
@@ -339,7 +340,7 @@ def train_quantized_text_adapter(
                 _, numbers = reference_token_masks(ref_prompt, used_offsets, used_offsets,
                                                    device=device, numbers_only=True)
                 margins = reference_margins(prediction, expected, numbers)
-            return token_error, covered, markers, speech_mask, split_mask & covered, margins, prediction, expected, x_aligned
+            return token_error, covered, markers, speech_mask, split_mask & covered, eos_mask & covered, margins, prediction, expected, x_aligned
 
         ids, spans = encoder.tokenize(prompts[i], max_tokens)
         states = encoder.batch_states_grad([ids], indices)
@@ -363,18 +364,20 @@ def train_quantized_text_adapter(
             raise RuntimeError("No target token remains within the donor's untruncated text.")
         speech_mask = speech_token_mask(prompts[i], offsets[i][removed:], spans, device=device) & covered
         split_mask = torch.zeros_like(covered)
+        eos_mask = torch.zeros_like(covered)
         margins = prediction.new_empty(0)
         if contrastive_weight:
             _, numbers = reference_token_masks(prompts[i], offsets[i][removed:], spans,
                                                device=device, numbers_only=True)
             margins = reference_margins(prediction, expected, numbers)
-        return token_error, covered, markers, speech_mask, split_mask, margins, prediction, expected, xs[0]
+        return token_error, covered, markers, speech_mask, split_mask, eos_mask, margins, prediction, expected, xs[0]
 
     def measure():
         errors, reference_totals, counts = [], {}, {}
         margin_values = []
         speech_err_sum, speech_cos_sum, speech_tok_count = 0.0, 0.0, 0
         all_cos_sum, all_tok_count = 0.0, 0
+        eos_cos_sum, eos_norm_err_sum, eos_count = 0.0, 0.0, 0
         scatter_raw, scatter_projected, scatter_target, scatter_labels = [], [], [], []
         total_val = max(1, len(prompts) - fit_count)
         with torch.no_grad():
@@ -384,11 +387,15 @@ def train_quantized_text_adapter(
                 if on_status and (v_idx == 1 or v_idx % 8 == 0 or v_idx == total_val):
                     on_status("validating", f"Validating token alignment ({v_idx}/{total_val})",
                               int(25 + 15 * (v_idx / total_val)), f"{v_idx}/{total_val} prompts")
-                token_error, covered, markers, speech_mask, _split_mask, margins, projected, expected, raw = errors_at(i)
+                token_error, covered, markers, speech_mask, _split_mask, eos_mask, margins, projected, expected, raw = errors_at(i)
                 errors.append(float(token_error[covered].mean()))
                 cos_tok = torch.nn.functional.cosine_similarity(projected, expected, dim=-1)
                 all_cos_sum += float(cos_tok[covered].sum())
                 all_tok_count += int(covered.sum())
+                if eos_mask.any():
+                    eos_cos_sum += float(cos_tok[eos_mask].mean())
+                    eos_norm_err_sum += float((projected[eos_mask][0].norm() - expected[eos_mask][0].norm()).abs())
+                    eos_count += 1
                 if speech_mask.any():
                     speech_err_sum += float(token_error[speech_mask].sum())
                     speech_cos_sum += float(cos_tok[speech_mask].sum())
@@ -421,6 +428,12 @@ def train_quantized_text_adapter(
             }
         if all_tok_count > 0:
             references["cosine"] = {"mean": all_cos_sum / all_tok_count, "tokens": all_tok_count}
+        if eos_count > 0:
+            references["eos"] = {
+                "cosine": eos_cos_sum / eos_count,
+                "norm_err": eos_norm_err_sum / eos_count,
+                "tokens": eos_count,
+            }
         if len(scatter_projected) >= 4:
             p_mat = torch.nn.functional.normalize(torch.stack(scatter_projected), dim=-1)
             t_mat = torch.nn.functional.normalize(torch.stack(scatter_target), dim=-1)
@@ -484,8 +497,9 @@ def train_quantized_text_adapter(
     best_mse = before
     best_match_score = (-references_before.get("match", {}).get("top1", 0.0), before)
     completed = 0
-    # Compact queue of recent normalized target vectors for InfoNCE match-maximization (MoCo-style, <64 KB VRAM)
+    # Compact queues of recent normalized target vectors for InfoNCE match-maximization (MoCo-style, <128 KB VRAM)
     target_queue: list[torch.Tensor] = []
+    eos_queue: list[torch.Tensor] = []
     queue_cap = 64
     for step in range(1, steps + 1):
         if should_stop():
@@ -497,7 +511,7 @@ def train_quantized_text_adapter(
             idx = pick_fit_index()
             # Keep the expanded tensors that backward needs even after the packing hooks clear live parameters.
             with torch.autograd.graph.saved_tensors_hooks(lambda tensor: tensor.detach(), lambda tensor: tensor):
-                token_error, covered, markers, speech_mask, split_mask, margins, prediction, expected, _ = errors_at(idx)
+                token_error, covered, markers, speech_mask, split_mask, eos_mask, margins, prediction, expected, _ = errors_at(idx)
                 weights = covered.float()
                 if markers and reference_weight > 1.0:
                     weights = weights + torch.stack(list(markers.values())).any(dim=0).float() * (reference_weight - 1.0)
@@ -506,6 +520,9 @@ def train_quantized_text_adapter(
                 if split_mask.any():
                     # Upweight tokens where the donor tokenizer splits a target token into >=2 subwords
                     weights = weights + split_mask.float() * 1.0
+                if eos_mask.any():
+                    # Give trailing CLIP/SAM3 EOS token 2.5x weight so presence_head fires sharply without drowning content tokens
+                    weights = weights + eos_mask.float() * 1.5
                 if rl_alignment:
                     # Group-normalized per-token advantage weighting (GRPO-style focus on hardest tokens)
                     with torch.no_grad():
@@ -542,6 +559,27 @@ def train_quantized_text_adapter(
                     target_queue.append(t_vec.detach().cpu())
                     if len(target_queue) > queue_cap:
                         target_queue.pop(0)
+                if eos_mask.any():
+                    pred_eos = prediction[eos_mask][0]
+                    targ_eos = expected[eos_mask][0]
+                    # Gentle EOS L2-norm matching for SAM 3.1 presence_head calibration (scaled to match mean-dim MSE)
+                    loss = loss + 0.02 * (pred_eos.norm() - targ_eos.norm()).square()
+                    if cosine_weight > 0.0:
+                        p_eos = torch.nn.functional.normalize(pred_eos, dim=-1)
+                        t_eos = torch.nn.functional.normalize(targ_eos, dim=-1)
+                        if len(eos_queue) >= 8:
+                            neg_eos = torch.stack(eos_queue, dim=0).to(device)
+                            ebank = torch.cat([t_eos.detach().unsqueeze(0), neg_eos], dim=0)
+                            elogits = (p_eos.unsqueeze(0) @ ebank.T) / 0.15
+                            edup = (t_eos.detach().unsqueeze(0) @ neg_eos.T).squeeze(0) > 0.98
+                            if edup.any():
+                                elogits[0, 1:][edup] = -1e4
+                            loss = loss + 0.04 * torch.nn.functional.cross_entropy(
+                                elogits, torch.zeros(1, dtype=torch.long, device=device)
+                            )
+                        eos_queue.append(t_eos.detach().cpu())
+                        if len(eos_queue) > queue_cap:
+                            eos_queue.pop(0)
                 if margins.numel():
                     loss = loss + contrastive_weight * (contrastive_margin - margins).relu().mean()
                 micro_loss = loss / accum
@@ -562,7 +600,7 @@ def train_quantized_text_adapter(
             if on_alignment:
                 on_alignment(step, mse, points)
             score = reference_score(references)
-            has_ref_keys = any(k not in ("speech", "cosine") for k in references_before)
+            has_ref_keys = any(k not in ("speech", "cosine", "match", "eos") for k in references_before)
             if contrastive_weight > 0.0 and has_ref_keys:
                 improved = (
                     references.keys() == references_before.keys()
