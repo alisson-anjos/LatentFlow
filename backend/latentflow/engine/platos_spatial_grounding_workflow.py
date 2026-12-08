@@ -54,6 +54,20 @@ async def run_spatial_grounding_workflow(
     max_pairs = max(32, int(params.get("max_prompts") or 1000))
     lora_node = next((n for n in plan.nodes_by_id.values() if n.type == "lora_adapter"), None)
     rank = int((lora_node.params if lora_node else {}).get("rank", 32))
+
+    # Parse donor_layers from connected donor_encoder node (e.g. "16,22,28" -> [16, 22, 28])
+    donor_node = None
+    for edge in plan.edges:
+        if edge.target == node.id and edge.target_handle == "donor_encoder":
+            donor_node = plan.nodes_by_id.get(edge.source)
+            break
+    raw_layers = str((donor_node.params if donor_node else {}).get("layer_indices") or "").strip()
+    donor_layers: list[int] | None = None
+    if raw_layers:
+        parsed = [int(x.strip()) for x in raw_layers.replace(";", ",").split(",") if x.strip().lstrip("-").isdigit()]
+        if parsed:
+            donor_layers = sorted(set(parsed))
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     loop = asyncio.get_running_loop()
@@ -132,10 +146,11 @@ async def run_spatial_grounding_workflow(
             f"score={vm['composite_score']:.4f}",
         )
 
+    layers_label = ",".join(f"L{x}" for x in donor_layers) if donor_layers else "meta-default"
     await emit_log(
         session,
         "info",
-        f"[Spatial Grounding SAM3] Training ({steps} steps, grad_accum={grad_accum}, dataset={dataset_source.name}) → {out_path.name}",
+        f"[Spatial Grounding SAM3] Training ({steps} steps, grad_accum={grad_accum}, layers={layers_label}, dataset={dataset_source.name}) → {out_path.name}",
     )
 
     best = await asyncio.to_thread(
@@ -153,6 +168,7 @@ async def run_spatial_grounding_workflow(
         grad_accum=grad_accum,
         validate_every=validate_every,
         max_pairs=max_pairs,
+        donor_layers=donor_layers,
         device=device,
         should_stop=session.stop_event.is_set,
         on_step=lambda s, l, ema, lr, gn, ms: (reporter.clear() if s == 1 else None, send(_emit_step(s, l, ema, lr, gn, ms))),

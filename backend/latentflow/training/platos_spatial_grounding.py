@@ -138,6 +138,47 @@ class Molmo3InstanceBridge(nn.Module):
         return pred_geo, attn_logits_14
 
 
+class MultiLayerFusion(nn.Module):
+    """Learnable scale-matched multi-layer fusion over donor VLM hidden states (e.g. L16 + L22 + L28).
+
+    Uses separate gates for spatial grounding (Molmo3InstanceBridge) vs language/concept projection
+    (Plato's Key R) so warm-starting from a single-layer key starts at zero language drift while
+    immediately unlocking mid-layer spatial sharpness and fine-grained visual identity.
+    """
+
+    def __init__(self, num_layers: int, hidden_dim: int):
+        super().__init__()
+        self.num_layers = num_layers
+        self.hidden_dim = hidden_dim
+        self.layer_norms = nn.ModuleList([nn.LayerNorm(hidden_dim, elementwise_affine=True) for _ in range(num_layers)])
+        self.spatial_logits = nn.Parameter(torch.linspace(-0.5, 0.5, num_layers))
+        self.spatial_mix = nn.Parameter(torch.tensor(-1.1))  # sigmoid(-1.1) ~= 0.25 initial multi-layer spatial blend
+        init_lang = torch.full((num_layers,), -4.0)
+        init_lang[-1] = 4.0
+        self.lang_logits = nn.Parameter(init_lang)
+        self.lang_mix = nn.Parameter(torch.tensor(0.0))  # tanh(0.0) = 0.0 exact top-layer warm-start
+
+    def fuse_spatial(self, states: list[torch.Tensor]) -> torch.Tensor:
+        if len(states) == 1:
+            return states[0]
+        top = states[-1]
+        w = torch.softmax(self.spatial_logits, dim=0)
+        top_rms = top.pow(2).mean(dim=-1, keepdim=True).sqrt().clamp(min=1e-5)
+        blended = sum(w[i] * self.layer_norms[i](states[i]) for i in range(len(states)))
+        alpha = torch.sigmoid(self.spatial_mix)
+        return (1.0 - alpha) * top + alpha * (blended * top_rms)
+
+    def fuse_lang(self, states: list[torch.Tensor]) -> torch.Tensor:
+        if len(states) == 1:
+            return states[0]
+        top = states[-1]
+        w = torch.softmax(self.lang_logits, dim=0)
+        top_rms = top.pow(2).mean(dim=-1, keepdim=True).sqrt().clamp(min=1e-5)
+        blended = sum(w[i] * self.layer_norms[i](states[i]) for i in range(len(states)))
+        alpha = torch.tanh(self.lang_mix)
+        return top + alpha * (blended * top_rms)
+
+
 def dice_loss(logits: torch.Tensor, target: torch.Tensor, eps: float = 1e-5) -> torch.Tensor:
     probs = logits.sigmoid()
     inter = (probs * target).sum(dim=(-2, -1))
@@ -232,6 +273,7 @@ def load_donor_vlm_with_key(
     device: torch.device,
     adapter_blocks: int = 8,
     rank: int = 32,
+    donor_layers: list[int] | None = None,
 ):
     from transformers import AutoModelForImageTextToText, AutoProcessor
 
@@ -243,9 +285,12 @@ def load_donor_vlm_with_key(
         target_mean = f.get_tensor("target_mean").float().to(device)
         lora_tensors = {k: f.get_tensor(k) for k in f.keys() if k.startswith("te_lora.")}
         bridge_sd = {k[len("instance_bridge."):]: f.get_tensor(k) for k in f.keys() if k.startswith("instance_bridge.")}
+        fusion_sd = {k[len("layer_fusion."):]: f.get_tensor(k) for k in f.keys() if k.startswith("layer_fusion.")}
 
-    layers = [int(x) for x in json.loads(meta.get("donor_layers", "[28]"))]
-    target_layer = max(layers)
+    if donor_layers:
+        layers = sorted(set(int(x) for x in donor_layers))
+    else:
+        layers = sorted(set(int(x) for x in json.loads(meta.get("donor_layers", "[28]"))))
     proj = nn.Parameter((R * scale_val).to(device))
     t_mean = nn.Parameter(target_mean.clone())
 
@@ -293,19 +338,24 @@ def load_donor_vlm_with_key(
     if bridge_sd:
         bridge.load_state_dict(bridge_sd, strict=True)
 
-    return molmo_model, molmo_proc, blocks, target_layer, adapters, lora_params, proj, donor_mean, t_mean, bridge, scale_val, meta
+    layer_fusion = MultiLayerFusion(num_layers=len(layers), hidden_dim=int(proj.shape[0])).to(device)
+    if fusion_sd and len(layers) == int(fusion_sd.get("spatial_logits", torch.empty(0)).shape[0]):
+        layer_fusion.load_state_dict(fusion_sd, strict=True)
+
+    return molmo_model, molmo_proc, blocks, layers, adapters, lora_params, proj, donor_mean, t_mean, bridge, layer_fusion, scale_val, meta
 
 
-def extract_ref_and_tgt_l28(
+def extract_ref_and_tgt_multilayer(
     molmo_model,
     blocks,
     molmo_proc,
     ref_img: Image.Image,
     tgt_img: Image.Image,
     prompt_text: str,
-    target_layer: int,
+    donor_layers: list[int],
+    layer_fusion: MultiLayerFusion,
     device: torch.device,
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     tok = molmo_proc.tokenizer
     prompt_str = " " + prompt_text.strip()
     n_p = max(1, len(tok.encode(prompt_str, add_special_tokens=False)))
@@ -320,22 +370,36 @@ def extract_ref_and_tgt_l28(
     eos_pos = (input_ids == eos_id).nonzero(as_tuple=False)
     eos_idx = int(eos_pos[-1].item()) if eos_pos.numel() > 0 else int(input_ids.shape[0] - 1)
 
-    captured = {}
+    captured: dict[int, torch.Tensor] = {}
+    handles = []
 
-    def _hook(_mod, _inp, out):
-        captured["h"] = out[0] if isinstance(out, tuple) else out
+    for l_idx in donor_layers:
+        def _make_hook(layer_key: int):
+            def _hook(_mod, _inp, out):
+                captured[layer_key] = out[0] if isinstance(out, tuple) else out
+            return _hook
 
-    handle = blocks[target_layer - 1].register_forward_hook(_hook)
+        handles.append(blocks[l_idx - 1].register_forward_hook(_make_hook(l_idx)))
+
     try:
         molmo_model(**inputs, use_cache=False)
     finally:
-        handle.remove()
+        for h in handles:
+            h.remove()
 
-    h_all = captured["h"][0].float()
-    h_ref = h_all.index_select(0, low_pos[:196])
-    h_tgt = h_all.index_select(0, low_pos[196:392])
-    h_prompt = h_all[max(0, eos_idx - n_p) : eos_idx + 1]
-    return h_ref, h_tgt, h_prompt
+    ref_states, tgt_states, prompt_states = [], [], []
+    p_start = max(0, eos_idx - n_p)
+    for l_idx in donor_layers:
+        h_all = captured[l_idx][0].float()
+        ref_states.append(h_all.index_select(0, low_pos[:196]))
+        tgt_states.append(h_all.index_select(0, low_pos[196:392]))
+        prompt_states.append(h_all[p_start : eos_idx + 1])
+
+    h_ref_sp = layer_fusion.fuse_spatial(ref_states)
+    h_tgt_sp = layer_fusion.fuse_spatial(tgt_states)
+    h_prompt_sp = layer_fusion.fuse_spatial(prompt_states)
+    h_prompt_lang = layer_fusion.fuse_lang(prompt_states)
+    return h_ref_sp, h_tgt_sp, h_prompt_sp, h_prompt_lang
 
 
 def sam3_forward_with_geo_feats(sam3_model, backbone_out: dict, find_input, pred_geo_feats: torch.Tensor):
@@ -543,6 +607,7 @@ def train_spatial_grounding_bridge(
     grad_accum: int = 4,
     validate_every: int = 50,
     max_pairs: int = 1000,
+    donor_layers: list[int] | None = None,
     device: torch.device,
     should_stop: Callable[[], bool],
     on_step: Callable[[int, float, float, float, float, float], None],
@@ -576,18 +641,27 @@ def train_spatial_grounding_bridge(
         ndtype = vis_txt["language_features"].dtype
 
     on_status("loading", f"Loading donor VLM & warm-starting {base_key_path.name}...", 20.0, f"blocks={adapter_blocks} r={rank}")
-    molmo_model, molmo_proc, blocks, target_layer, adapters, lora_params, proj, d_mean, t_mean, bridge, scale_val, base_meta = (
-        load_donor_vlm_with_key(donor_model_path, base_key_path, device, adapter_blocks=adapter_blocks, rank=rank)
+    molmo_model, molmo_proc, blocks, active_layers, adapters, lora_params, proj, d_mean, t_mean, bridge, layer_fusion, scale_val, base_meta = (
+        load_donor_vlm_with_key(
+            donor_model_path,
+            base_key_path,
+            device,
+            adapter_blocks=adapter_blocks,
+            rank=rank,
+            donor_layers=donor_layers,
+        )
     )
+    proj_init = proj.detach().clone()
+    t_mean_init = t_mean.detach().clone()
 
     optimizer = torch.optim.AdamW(
         [
-            {"params": list(bridge.parameters()), "lr": lr_bridge, "weight_decay": 0.01},
+            {"params": list(bridge.parameters()) + list(layer_fusion.parameters()), "lr": lr_bridge, "weight_decay": 0.01},
             {"params": lora_params, "lr": lr_lora, "weight_decay": 0.01},
-            {"params": [proj, t_mean], "lr": 1e-5, "weight_decay": 0.0},
+            {"params": [proj, t_mean], "lr": 5e-6, "weight_decay": 0.0},
         ]
     )
-    all_trainable = list(bridge.parameters()) + list(lora_params) + [proj, t_mean]
+    all_trainable = list(bridge.parameters()) + list(layer_fusion.parameters()) + list(lora_params) + [proj, t_mean]
     warmup = max(12, steps // 15)
 
     def lr_lambda(s: int) -> float:
@@ -712,13 +786,14 @@ def train_spatial_grounding_bridge(
                 gt_mask_full = None
 
         tgt_molmo_img = tgt_img.filter(ImageFilter.GaussianBlur(radius=rng.uniform(1.0, 2.6))) if (augment and rng.random() < 0.25) else tgt_img
-        h_ref, h_tgt, h_prompt = extract_ref_and_tgt_l28(
-            molmo_model, blocks, molmo_proc, ref_img, tgt_molmo_img, prompt_text, target_layer, device
+        h_ref, h_tgt, h_prompt_sp, h_prompt_lang = extract_ref_and_tgt_multilayer(
+            molmo_model, blocks, molmo_proc, ref_img, tgt_molmo_img, prompt_text, active_layers, layer_fusion, device
         )
-        pred_geo_feats, attn_logits_14 = bridge(h_ref, h_tgt, h_prompt, sam_img_feat, sam_pos_emb, sam_hw)
+        pred_geo_feats, attn_logits_14 = bridge(h_ref, h_tgt, h_prompt_sp, sam_img_feat, sam_pos_emb, sam_hw)
 
-        use_ref_only_lang = (not is_absent) and augment and (rng.random() < 0.25)
-        h_lang_in = h_ref.mean(dim=0, keepdim=True) if use_ref_only_lang else h_prompt
+        # Only supervise Ref-Only language alignment on non-person objects so tiny accessories are not pulled into "person".
+        use_ref_only_lang = (not is_absent) and (en_c != "person") and augment and (rng.random() < 0.25)
+        h_lang_in = h_ref.mean(dim=0, keepdim=True) if use_ref_only_lang else h_prompt_lang
         y_lang = (h_lang_in - d_mean) @ proj + t_mean
         seq_lang = torch.cat([sam3_bos, y_lang], dim=0).unsqueeze(1).to(dtype=ndtype)
         s_lang_bb = dict(bb_gpu)
@@ -734,14 +809,17 @@ def train_spatial_grounding_bridge(
         loss_lang = F.mse_loss(s_lang_out["pred_logits"].float(), c_logits)
         if c_pres is not None and "presence_logit_dec" in s_lang_out:
             loss_lang = loss_lang + 0.5 * F.mse_loss(s_lang_out["presence_logit_dec"].float(), c_pres)
+        # Anchor Plato's Key R & t_mean to preserve base multilingual & compositional zero-shot skills.
+        loss_anchor = 0.5 * F.mse_loss(proj.float(), proj_init) + 0.5 * F.mse_loss(t_mean.float(), t_mean_init)
 
         if is_absent:
             probs_14 = attn_logits_14.sigmoid()
             total_loss = (
-                1.8 * F.binary_cross_entropy_with_logits(attn_logits_14, gt_mask_14)
-                + 2.5 * probs_14.max()
-                + 1.5 * probs_14.flatten().topk(4).values.mean()
-                + 0.20 * loss_lang
+                2.0 * F.binary_cross_entropy_with_logits(attn_logits_14, gt_mask_14)
+                + 3.0 * probs_14.max()
+                + 1.8 * probs_14.flatten().topk(4).values.mean()
+                + 0.15 * loss_lang
+                + loss_anchor
             )
             return total_loss, {"is_absent": True, "heat_peak": float(probs_14.max().item())}
 
@@ -749,7 +827,8 @@ def train_spatial_grounding_bridge(
             1.5 * F.binary_cross_entropy_with_logits(attn_logits_14, gt_mask_14)
             + 1.5 * dice_loss(attn_logits_14, gt_mask_14)
             + 0.4 * F.mse_loss(pred_geo_feats.float(), target_geo_feats)
-            + 0.30 * loss_lang
+            + 0.25 * loss_lang
+            + loss_anchor
         )
         with torch.no_grad():
             heat_t = attn_logits_14[0, 0].sigmoid()
@@ -776,7 +855,7 @@ def train_spatial_grounding_bridge(
             "mask_iou": mask_iou,
             "heat_iou": heat_iou,
             "heat_peak": float(heat_t.max().item()),
-            "donor_vec": h_prompt.detach().float().mean(dim=0).cpu(),
+            "donor_vec": h_prompt_lang.detach().float().mean(dim=0).cpu(),
             "pred_vec": y_lang.detach().float().mean(dim=0).cpu(),
             "target_vec": en_clip_cache[en_c]["valid_states"][1:].float().mean(dim=0).cpu()
             if en_clip_cache[en_c]["valid_states"].shape[0] > 1
@@ -788,6 +867,7 @@ def train_spatial_grounding_bridge(
         from latentflow.engine.platos_key_engine import _compute_2d_alignment_scatter
 
         bridge.eval()
+        layer_fusion.eval()
         pos_ious, pos_heats, neg_peaks, neg_fps = [], [], [], []
         xd_list, pred_list, xt_list, labels = [], [], [], []
         with torch.no_grad():
@@ -805,6 +885,7 @@ def train_spatial_grounding_bridge(
                 neg_peaks.append(info["heat_peak"])
                 neg_fps.append(1.0 if info["heat_peak"] >= 0.45 else 0.0)
         bridge.train()
+        layer_fusion.train()
         gc.collect()
         if device.type == "cuda":
             torch.cuda.empty_cache()
@@ -842,10 +923,15 @@ def train_spatial_grounding_bridge(
             tensors[f"te_lora.{name}.lora_B"] = mod.lora_up.detach().float().cpu()
         for k, v in bridge.state_dict().items():
             tensors[f"instance_bridge.{k}"] = v.detach().float().cpu()
+        if len(active_layers) > 1:
+            for k, v in layer_fusion.state_dict().items():
+                tensors[f"layer_fusion.{k}"] = v.detach().float().cpu()
         meta = dict(base_meta)
         meta.update(
             {
                 "variant": "spatial_grounding_sam3",
+                "donor_layers": json.dumps(active_layers),
+                "has_multi_layer_fusion": "true" if len(active_layers) > 1 else "false",
                 "best_step": str(step_idx),
                 "val_pos_mask_iou": f"{vm['pos_mask_iou']:.4f}",
                 "val_pos_heat_iou": f"{vm['pos_heat_iou']:.4f}",
@@ -866,6 +952,7 @@ def train_spatial_grounding_bridge(
     save_checkpoint(base_val, 0)
 
     bridge.train()
+    layer_fusion.train()
     optimizer.zero_grad(set_to_none=True)
     ema_loss = None
 
