@@ -21,7 +21,7 @@ from typing import Any
 
 import torch
 import torch.nn.functional as F
-from PIL import Image
+from PIL import Image, ImageFilter
 from safetensors import safe_open
 from safetensors.torch import save_file
 
@@ -540,9 +540,15 @@ def _train_supersam_v82_sync(
                 gt_mask_14 = torch.zeros((1, 1, 14, 14), dtype=torch.float32, device=device)
                 gt_mask_full = None
 
+        # Fast-video Motion Blur augmentation (25% of training steps on target image seen by Molmo-3,
+        # while keeping sharp SAM 3.1 GT mask so L28 + InstanceBridge stays locked during fast motion!)
+        tgt_molmo_img = tgt_img
+        if augment and (rng.random() < 0.25):
+            tgt_molmo_img = tgt_img.filter(ImageFilter.GaussianBlur(radius=rng.uniform(1.0, 2.6)))
+
         # Single forward pass through Molmo-3 4B L28
         h_ref, h_tgt, h_prompt = extract_ref_and_tgt_l28(
-            molmo_model, blocks, molmo_proc, ref_img, tgt_img, prompt_text, target_layer, device
+            molmo_model, blocks, molmo_proc, ref_img, tgt_molmo_img, prompt_text, target_layer, device
         )
         pred_geo_feats, attn_logits_14 = bridge(h_ref, h_tgt, h_prompt, sam_img_feat, sam_pos_emb, sam_hw)
 
