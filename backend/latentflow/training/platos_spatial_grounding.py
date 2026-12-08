@@ -626,7 +626,37 @@ def train_spatial_grounding_bridge(
 
     val_pos_n = min(32, max(4, len(pos_all) // 10))
     val_neg_n = min(24, max(4, len(neg_all) // 10)) if neg_all else 0
-    val_pos, train_pos = pos_all[:val_pos_n], pos_all[val_pos_n:]
+
+    # Stratified validation split (round-robin across concepts) so rare classes & Align scatter are balanced.
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    for item in pos_all:
+        buckets.setdefault(str(item.get("en_concept", "person")), []).append(item)
+    concept_keys = sorted(buckets.keys())
+    val_pos: list[dict[str, Any]] = []
+    val_ids: set[int] = set()
+    # Keep at least 1 sample in train for singleton concepts; pull up to 2-3 per concept into val.
+    cursor = {k: 0 for k in concept_keys}
+    while len(val_pos) < val_pos_n:
+        progressed = False
+        for k in concept_keys:
+            if len(val_pos) >= val_pos_n:
+                break
+            b = buckets[k]
+            # Leave at least 1 item for train if possible
+            limit = len(b) - 1 if len(b) > 1 else 0
+            if cursor[k] < limit:
+                sample_item = b[cursor[k]]
+                cursor[k] += 1
+                val_pos.append(sample_item)
+                val_ids.add(id(sample_item))
+                progressed = True
+        if not progressed:
+            break
+    train_pos = [p for p in pos_all if id(p) not in val_ids]
+    train_pos_by_concept: dict[str, list[dict[str, Any]]] = {}
+    for p in train_pos:
+        train_pos_by_concept.setdefault(str(p.get("en_concept", "person")), []).append(p)
+    train_concepts = sorted(train_pos_by_concept.keys())
     val_neg, train_neg = neg_all[:val_neg_n], neg_all[val_neg_n:]
 
     with torch.no_grad():
@@ -871,15 +901,16 @@ def train_spatial_grounding_bridge(
         pos_ious, pos_heats, neg_peaks, neg_fps = [], [], [], []
         xd_list, pred_list, xt_list, labels = [], [], [], []
         with torch.no_grad():
-            for sp in val_pos:
-                pr = sp["variants"][0]
+            for v_idx, sp in enumerate(val_pos):
+                variants = sp.get("variants") or [sp.get("en_concept", "person")]
+                pr = variants[v_idx % len(variants)]
                 _, info = run_sample(sp, pr, augment=False)
                 pos_ious.append(info["mask_iou"])
                 pos_heats.append(info["heat_iou"])
                 xd_list.append(info["donor_vec"])
                 pred_list.append(info["pred_vec"])
                 xt_list.append(info["target_vec"])
-                labels.append(info["label"])
+                labels.append(f"{sp.get('en_concept', 'obj')} · {pr}" if pr != sp.get("en_concept") else pr)
             for sn in val_neg:
                 _, info = run_sample(sn, sn["variants"][0], augment=False)
                 neg_peaks.append(info["heat_peak"])
@@ -962,7 +993,13 @@ def train_spatial_grounding_bridge(
         t0 = time.perf_counter()
         step_loss_val = 0.0
         for _ in range(grad_accum):
-            sample = rng.choice(train_neg) if (train_neg and rng.random() < 0.35) else rng.choice(train_pos)
+            if train_neg and rng.random() < 0.35:
+                sample = rng.choice(train_neg)
+            elif train_concepts and rng.random() < 0.65:
+                # Class-balanced positive sampling prevents dominant classes (e.g. person) from drowning out rare objects.
+                sample = rng.choice(train_pos_by_concept[rng.choice(train_concepts)])
+            else:
+                sample = rng.choice(train_pos)
             loss, _ = run_sample(sample, rng.choice(sample["variants"]), augment=True)
             (loss / float(grad_accum)).backward()
             step_loss_val += float(loss.item()) / float(grad_accum)
