@@ -6,6 +6,8 @@ Works on any user-supplied folder of videos/images or pre-built pairs JSON via L
 
 from __future__ import annotations
 
+from collections import OrderedDict
+import gc
 import json
 import math
 import os
@@ -595,40 +597,60 @@ def train_spatial_grounding_bridge(
         return 0.08 + 0.92 * 0.5 * (1.0 + math.cos(math.pi * min(1.0, p)))
 
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
-    img_backbone_cache: dict[str, dict] = {}
-    img_pil_cache: dict[str, Image.Image] = {}
+    # Bounded LRU caches keep host RAM flat (~3-4 GB) even on 1000+ unique images.
+    max_backbone_cache = 24
+    max_pil_cache = 128
+    img_backbone_cache: OrderedDict[str, dict] = OrderedDict()
+    img_pil_cache: OrderedDict[str, Image.Image] = OrderedDict()
+
+    def _to_cpu_compact(v):
+        if torch.is_tensor(v):
+            return v.detach().cpu()
+        if isinstance(v, list):
+            return [_to_cpu_compact(x) for x in v]
+        if isinstance(v, tuple):
+            return tuple(_to_cpu_compact(x) for x in v)
+        if isinstance(v, dict):
+            return {dk: _to_cpu_compact(dv) for dk, dv in v.items()}
+        return v
+
+    def _to_device_clone(v):
+        if torch.is_tensor(v):
+            return v.to(device=device).clone()
+        if isinstance(v, list):
+            return [_to_device_clone(x) for x in v]
+        if isinstance(v, tuple):
+            return tuple(_to_device_clone(x) for x in v)
+        if isinstance(v, dict):
+            return {dk: _to_device_clone(dv) for dk, dv in v.items()}
+        return v
 
     def get_target_img_and_bb(img_path: str):
-        if img_path not in img_pil_cache:
+        if img_path in img_pil_cache:
+            img_pil_cache.move_to_end(img_path)
+        else:
             im = Image.open(img_path).convert("RGB")
             if max(im.size) > 640:
                 sc = 640.0 / max(im.size)
                 im = im.resize((int(im.width * sc), int(im.height * sc)), Image.LANCZOS)
             img_pil_cache[img_path] = im
-        if img_path not in img_backbone_cache:
+            while len(img_pil_cache) > max_pil_cache:
+                img_pil_cache.popitem(last=False)
+
+        if img_path in img_backbone_cache:
+            img_backbone_cache.move_to_end(img_path)
+        else:
             with torch.inference_mode():
                 st = sam3_proc.set_image(img_pil_cache[img_path])
                 img_backbone_cache[img_path] = {
-                    k: (
-                        v.detach().cpu()
-                        if torch.is_tensor(v)
-                        else [x.detach().cpu() if torch.is_tensor(x) else x for x in v]
-                        if isinstance(v, list)
-                        else v
-                    )
+                    k: _to_cpu_compact(v)
                     for k, v in st["backbone_out"].items()
                     if not k.startswith("language_")
                 }
-        bb_gpu = {
-            k: (
-                v.to(device).clone()
-                if torch.is_tensor(v)
-                else [x.to(device).clone() if torch.is_tensor(x) else x for x in v]
-                if isinstance(v, list)
-                else v
-            )
-            for k, v in img_backbone_cache[img_path].items()
-        }
+            while len(img_backbone_cache) > max_backbone_cache:
+                img_backbone_cache.popitem(last=False)
+
+        bb_gpu = {k: _to_device_clone(v) for k, v in img_backbone_cache[img_path].items()}
         return img_pil_cache[img_path], bb_gpu
 
     def run_sample(sample: dict[str, Any], prompt_text: str, augment: bool = True):
@@ -783,6 +805,9 @@ def train_spatial_grounding_bridge(
                 neg_peaks.append(info["heat_peak"])
                 neg_fps.append(1.0 if info["heat_peak"] >= 0.45 else 0.0)
         bridge.train()
+        gc.collect()
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
         align_pts: list[dict[str, Any]] = []
         if len(xd_list) >= 3:
             align_pts = _compute_2d_alignment_scatter(
