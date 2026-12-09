@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.31] - 2026-12-09
+
+- **Portable `spatial_grounding_sam3` Plato's Key Trainer & Multi-Layer Fusion** (`backend/latentflow/training/platos_spatial_grounding.py`, `engine/platos_spatial_grounding_workflow.py`):
+  - Added portable `spatial_grounding_sam3` training workflow with `Molmo3InstanceBridge`, absence hard negatives, fast-video motion blur augmentation, bounded LRU backbone/PIL caches (eliminating host RAM growth), live 2D PCA Align validation, class-balanced positive sampling, and stratified multilingual validation.
+  - Added learnable **`MultiLayerFusion`** (`L16 + L22 + L28` with separate spatial/language gates), **Frozen Translator mode (`lr_lora = 0`)** for zero-drift bridge training, and fixed LoRA `block_ids` targeting to preserve warm-start blocks leading into the top donor layer (`blocks.20..27`).
+- **SuperSAM v12 Open-World `28×28` SAM-Guided Multilingual Scripts** (`scripts/build_v12_dataset.py`, `scripts/train_supersam_v12_pod.py`):
+  - Added streaming RefCOCO+/RefCOCOg/RefCOCO dataset builder with batched multilingual translation (`PT / ES / ZH / JA`) and decoupled dual-branch `28×28` SAM-guided spatial bridge trainer.
+
 ## [1.0.30] - 2026-12-08
 
 - **SAM 3.1 Multiplex & Molmo-3 4B Plato's Key Bridge** (`backend/latentflow/models/sam3_text.py`, `training/platos_quantized_text_adapter.py`, `engine/platos_text_workflow.py`, `arch_specs.py`):
