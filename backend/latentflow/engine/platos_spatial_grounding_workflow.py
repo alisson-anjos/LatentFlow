@@ -37,23 +37,60 @@ async def run_spatial_grounding_workflow(
     if not target_repo:
         raise RuntimeError("Connect a Target Segmentation Encoder (SAM 3.1 checkpoint) to the Plato's Key Calibrator.")
 
+    ow_ds_node = next((n for n in plan.nodes_by_id.values() if n.type == "openworld_grounding_dataset"), None)
     ds_node = next((n for n in plan.nodes_by_id.values() if n.type == "dataset_loader"), None)
-    ds_raw = str((ds_node.params if ds_node else {}).get("source_uri") or "").strip()
-    dataset_source = _resolve(ds_raw, "Dataset Loader source_uri")
 
+    arch = str(params.get("spatial_architecture") or "v12_openworld_28x28").strip()
     sam3_ckpt = _resolve(target_repo, "Target Encoder model_repo_or_path")
-    base_key = _resolve(str(params.get("text_base_key_path") or ""), "text_base_key_path")
-    out_path = _resolve(str(params.get("output_path") or "./workspace/platos_keys/spatial_grounding_sam3.safetensors"), "output_path")
+    base_key_raw = str(params.get("spatial_base_key_path") or params.get("text_base_key_path") or "").strip()
+    base_key = _resolve(base_key_raw, "spatial_base_key_path") if base_key_raw else None
+    out_path = _resolve(
+        str(params.get("output_path") or "./workspace/platos_keys/spatial_grounding_sam3_v12.safetensors"),
+        "output_path",
+    )
 
-    steps = max(20, int(params.get("text_adapter_steps") or 800))
-    lr_bridge = float(params.get("text_proj_lr") if params.get("text_proj_lr") is not None else 1.2e-4)
+    if arch == "v12_openworld_28x28":
+        steps = max(10, int(params.get("spatial_steps") or params.get("text_adapter_steps") or 3200))
+        lr_bridge = float(params.get("spatial_lr") if params.get("spatial_lr") is not None else 1.5e-4)
+        grad_accum = max(1, int(params.get("spatial_grad_accum") or 4))
+        validate_every = max(10, int(params.get("spatial_validate_every") or 100))
+    else:
+        steps = max(20, int(params.get("text_adapter_steps") or params.get("spatial_steps") or 800))
+        lr_bridge = float(params.get("text_proj_lr") if params.get("text_proj_lr") is not None else 1.2e-4)
+        grad_accum = max(1, int(params.get("text_grad_accum") or 4))
+        validate_every = max(10, int(params.get("text_validate_every") or 50))
     lr_lora = float(params.get("text_adapter_lr") if params.get("text_adapter_lr") is not None else 1.5e-5)
     adapter_blocks = max(1, int(params.get("text_adapter_blocks") or 8))
-    grad_accum = max(1, int(params.get("text_grad_accum") or 4))
-    validate_every = max(10, int(params.get("text_validate_every") or 50))
     max_pairs = max(32, int(params.get("max_prompts") or 1000))
     lora_node = next((n for n in plan.nodes_by_id.values() if n.type == "lora_adapter"), None)
     rank = int((lora_node.params if lora_node else {}).get("rank", 32))
+
+    # Resolve dataset source from OpenWorldGroundingDatasetNode or DatasetLoaderNode
+    ow_languages: list[str] | None = None
+    ow_max_samples = 0
+    if ow_ds_node is not None:
+        ow_mode = str(ow_ds_node.params.get("source_mode") or "hf_parquet").strip()
+        ow_languages = [x.strip().lower() for x in str(ow_ds_node.params.get("languages") or "en,pt,es,zh,ja").split(",") if x.strip()]
+        ow_max_samples = int(ow_ds_node.params.get("max_samples") or 0)
+        if ow_mode == "build_refcoco":
+            from latentflow.training.platos_spatial_v12 import build_openworld_grounding_dataset
+
+            build_out = _resolve(str(ow_ds_node.params.get("output_dir") or "./workspace/datasets/openworld_v12"), "output_dir")
+            translate_n = int(ow_ds_node.params.get("translate_count") or 0)
+            dataset_source: Path | str = await asyncio.to_thread(
+                build_openworld_grounding_dataset, build_out, donor_repo, translate_n
+            )
+        else:
+            raw_ow = str(ow_ds_node.params.get("dataset_repo_or_path") or "").strip()
+            if not raw_ow:
+                raise RuntimeError("Configure dataset_repo_or_path on the Open-World Grounding Dataset node.")
+            dataset_source = _resolve(raw_ow, "dataset_repo_or_path") if ow_mode == "local_json" else raw_ow
+    else:
+        ds_raw = str((ds_node.params if ds_node else {}).get("source_uri") or "").strip()
+        if arch == "v12_openworld_28x28" and ds_raw and "/" in ds_raw and not Path(ds_raw).expanduser().exists():
+            dataset_source = ds_raw
+        else:
+            dataset_source = _resolve(ds_raw, "Dataset Loader source_uri")
 
     # Parse donor_layers from connected donor_encoder node (e.g. "16,22,28" -> [16, 22, 28])
     donor_node = None
@@ -147,40 +184,82 @@ async def run_spatial_grounding_workflow(
         )
 
     layers_label = ",".join(f"L{x}" for x in donor_layers) if donor_layers else "meta-default"
+    ds_label = dataset_source.name if isinstance(dataset_source, Path) else str(dataset_source)
     await emit_log(
         session,
         "info",
-        f"[Spatial Grounding SAM3] Training ({steps} steps, grad_accum={grad_accum}, layers={layers_label}, dataset={dataset_source.name}) → {out_path.name}",
+        f"[Spatial Grounding SAM3] Training arch={arch} ({steps} steps, grad_accum={grad_accum}, layers={layers_label}, dataset={ds_label}) → {out_path.name}",
     )
 
-    best = await asyncio.to_thread(
-        train_spatial_grounding_bridge,
-        donor_model_path=donor_repo,
-        sam3_checkpoint=sam3_ckpt,
-        base_key_path=base_key,
-        dataset_source=dataset_source,
-        out_path=out_path,
-        steps=steps,
-        lr_bridge=lr_bridge,
-        lr_lora=lr_lora,
-        adapter_blocks=adapter_blocks,
-        rank=rank,
-        grad_accum=grad_accum,
-        validate_every=validate_every,
-        max_pairs=max_pairs,
-        donor_layers=donor_layers,
-        device=device,
-        should_stop=session.stop_event.is_set,
-        on_step=lambda s, l, ema, lr, gn, ms: (reporter.clear() if s == 1 else None, send(_emit_step(s, l, ema, lr, gn, ms))),
-        on_val=lambda s, vm, ap=None: send(_emit_val(s, vm, ap)),
-        on_status=lambda phase, msg, pct, detail="": reporter.report(phase, msg, pct, detail, force=True, log_line=True),
-    )
+    if arch == "v12_openworld_28x28":
+        from latentflow.training.platos_spatial_v12 import train_spatial_grounding_v12
 
-    await emit_log(
-        session,
-        "info",
-        f"[Spatial Grounding SAM3] DONE! Saved → {out_path} | "
-        f"pos_mask_IoU={best['pos_mask_iou']*100:.1f}% | neg_max_peak={best['neg_max_peak']:.3f} | neg_FP={best['neg_fp_rate']*100:.1f}%",
-    )
+        sam_refiner_res = int(params.get("spatial_sam_refiner_res") or 28)
+        freeze_ref = bool(params.get("spatial_freeze_ref_branch", True))
+        causal_dual = bool(params.get("spatial_causal_dual_readout", True))
+        neg_prob = float(params.get("spatial_neg_prob") if params.get("spatial_neg_prob") is not None else 0.20)
+        ml_prob = float(params.get("spatial_multilingual_prob") if params.get("spatial_multilingual_prob") is not None else 0.35)
+
+        best = await asyncio.to_thread(
+            train_spatial_grounding_v12,
+            donor_model_path=donor_repo,
+            sam3_checkpoint=sam3_ckpt,
+            base_key_path=base_key,
+            dataset_source=dataset_source,
+            out_path=out_path,
+            steps=steps,
+            lr_bridge=lr_bridge,
+            grad_accum=grad_accum,
+            validate_every=validate_every,
+            max_samples=ow_max_samples,
+            donor_layers=donor_layers,
+            freeze_ref_branch=freeze_ref,
+            causal_dual_readout=causal_dual,
+            sam_refiner_res=sam_refiner_res,
+            neg_prob=neg_prob,
+            multilingual_prob=ml_prob,
+            languages=ow_languages,
+            device=device,
+            should_stop=session.stop_event.is_set,
+            on_step=lambda s, l, ema, lr, gn, ms: (reporter.clear() if s == 1 else None, send(_emit_step(s, l, ema, lr, gn, ms))),
+            on_val=lambda s, vm, ap=None: send(_emit_val(s, vm, ap)),
+            on_status=lambda phase, msg, pct, detail="": reporter.report(phase, msg, pct, detail, force=True, log_line=True),
+        )
+        await emit_log(
+            session,
+            "info",
+            f"[Spatial Grounding SAM3 v12] DONE! Saved → {out_path} | best_score={best['best_score']:.4f}",
+        )
+    else:
+        if base_key is None:
+            raise RuntimeError("Configure spatial_base_key_path (or text_base_key_path) for v92_ref_14x14 training.")
+        best = await asyncio.to_thread(
+            train_spatial_grounding_bridge,
+            donor_model_path=donor_repo,
+            sam3_checkpoint=sam3_ckpt,
+            base_key_path=base_key,
+            dataset_source=dataset_source,
+            out_path=out_path,
+            steps=steps,
+            lr_bridge=lr_bridge,
+            lr_lora=lr_lora,
+            adapter_blocks=adapter_blocks,
+            rank=rank,
+            grad_accum=grad_accum,
+            validate_every=validate_every,
+            max_pairs=max_pairs,
+            donor_layers=donor_layers,
+            device=device,
+            should_stop=session.stop_event.is_set,
+            on_step=lambda s, l, ema, lr, gn, ms: (reporter.clear() if s == 1 else None, send(_emit_step(s, l, ema, lr, gn, ms))),
+            on_val=lambda s, vm, ap=None: send(_emit_val(s, vm, ap)),
+            on_status=lambda phase, msg, pct, detail="": reporter.report(phase, msg, pct, detail, force=True, log_line=True),
+        )
+        await emit_log(
+            session,
+            "info",
+            f"[Spatial Grounding SAM3] DONE! Saved → {out_path} | "
+            f"pos_mask_IoU={best['pos_mask_iou']*100:.1f}% | neg_max_peak={best['neg_max_peak']:.3f} | neg_FP={best['neg_fp_rate']*100:.1f}%",
+        )
     await CheckpointSyncEngine(plan, session, emit_log).sync_checkpoint(out_path, is_final=True)
     return True

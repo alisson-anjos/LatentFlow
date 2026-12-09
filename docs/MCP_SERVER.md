@@ -74,6 +74,7 @@ Just point `LATENTFLOW_URL` to your pod proxy URL and set `LATENTFLOW_PASSWORD`:
 | `latentflow_write_text_file` | Create or edit a text/caption/JSON/YAML/config file inside the workspace (max 2 MB) |
 | `latentflow_list_custom_modules` | List all installed ComfyUI-style custom modules (nodes, templates, locales, and assets) |
 | `latentflow_convert_model` | Quantize or convert a model in one call (Model File → Quantize / Convert Model → Save Model in a new tab, run at once): W8A8…W3A8, W4A4, W4A16, int8, nvfp4, fp8, bf16, fp16; round to nearest or GPTQ |
+| `latentflow_train_supersam_v12` | Build (and optionally start) the modular 4-node SuperSAM v12 Open-World 28×28 SAM-Guided Spatial Grounding graph (Donor VLM + SAM 3.1 + Open-World Grounding Dataset → Plato's Key Calibrator `v12_openworld_28x28`) in its own tab |
 | `latentflow_inspect_model_file` | Tensors, shapes, dtypes, quantization formats and metadata of a workspace model file |
 | `latentflow_list_model_cache` / `latentflow_list_cached_weights` | Hugging Face repositories in the download cache, and the weight files Model File can use |
 | `latentflow_get_hardware` / `latentflow_get_system_live` | Detected GPUs, CUDA, CPU and RAM; live GPU/CPU/RAM/disk telemetry |

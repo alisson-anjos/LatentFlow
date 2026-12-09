@@ -7,6 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.32] - 2026-12-09
+
+- **Modular SuperSAM v12 Open-World `28×28` SAM-Guided Nodes, Template & MCP Tool**:
+  - Added modular `backend/latentflow/training/platos_spatial_v12.py` with `UnifiedMolmo3BridgeV12` (decoupled Ref-Only vs Open-World Text-Only heads + zero-initialized SAM-guided `28×28` residual refiner + causal dual-readout `add_generation_prompt=True`), `load_openworld_grounding_dataset()` (Hugging Face Parquet / local JSON), and `train_spatial_grounding_v12()`.
+  - Added **`OpenWorldGroundingDatasetNode`** (`openworld_grounding_dataset`, category `Dataset`) with standalone executor in `execution/nodes/data_sources.py` and dedicated `spatial_*` settings on **`PlatosKeyNode`** (`spatial_grounding_sam3` variant).
+  - Added 1-click Studio template `templates/40_supersam_v12_openworld_spatial_grounding.json`, composed MCP tool **`latentflow_train_supersam_v12`** in `mcp_routes.py`, updated `docs/NODES.md` + `docs/MCP_SERVER.md` + node help, and added unit tests in `backend/tests/test_platos_spatial_v12.py`.
+
 ## [1.0.31] - 2026-12-09
 
 - **Portable `spatial_grounding_sam3` Plato's Key Trainer & Multi-Layer Fusion** (`backend/latentflow/training/platos_spatial_grounding.py`, `engine/platos_spatial_grounding_workflow.py`):

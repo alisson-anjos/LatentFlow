@@ -4,6 +4,15 @@ _SEED = "Same seed, same random choice: runs can be repeated."
 _MATCH = {"name": "Pairs files with the same name (recommended).", "order": "Pairs the first with the first, and so on."}
 
 HELP = {
+    "openworld_grounding_dataset": {
+        "options": {
+            "source_mode": {
+                "hf_parquet": "Load a pre-built Hugging Face Parquet dataset with embedded images and multilingual expressions (e.g. Alissonerdx/SuperSAM-v12-dataset).",
+                "local_json": "Load a local v12_openworld_dataset.json manifest and its images folder from disk.",
+                "build_refcoco": "Stream RefCOCO+, RefCOCOg, and RefCOCO from Hugging Face and optionally translate expressions into PT/ES/ZH/JA with a connected VLM.",
+            },
+        },
+    },
     "dataset_loader": {
         "params": {
             "source_uri": "Folder, Hugging Face dataset id, or zip file / URL, depending on Data Source.",

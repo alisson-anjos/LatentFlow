@@ -162,3 +162,49 @@ async def load_text(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionConte
         raise RuntimeError("load_text: the text is empty.")
     return NodeResult(values={"text": [Item(path=path, caption=text)]}, label="Text", value=f"{len(text)} chars",
                       details={"kind": "text", "text": text[:2000]})
+
+
+@executor("openworld_grounding_dataset")
+async def openworld_grounding_dataset(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    from latentflow.training.platos_spatial_v12 import (
+        build_openworld_grounding_dataset,
+        load_openworld_grounding_dataset,
+    )
+
+    mode = str(node.params.get("source_mode", "hf_parquet")).strip()
+    langs = [x.strip().lower() for x in str(node.params.get("languages", "en,pt,es,zh,ja")).split(",") if x.strip()]
+    max_samples = int(node.params.get("max_samples") or 0)
+
+    if mode == "build_refcoco":
+        out_dir = ctx.resolve_path(str(node.params.get("output_dir") or "./workspace/datasets/openworld_v12"))
+        translate_n = int(node.params.get("translate_count") or 0)
+        vlm_repo = ""
+        for edge in ctx.plan.edges:
+            if edge.target == node.id and edge.target_handle == "vlm":
+                src = ctx.plan.nodes_by_id.get(edge.source)
+                if src is not None:
+                    vlm_repo = str(src.params.get("model_repo_or_path") or "").strip()
+        await ctx.log("info", f"[OpenWorld Dataset] Building RefCOCO+/RefCOCOg/RefCOCO -> {out_dir} (translate={translate_n})")
+        manifest = await in_thread(build_openworld_grounding_dataset, out_dir, vlm_repo, translate_n)
+        source_ref = str(manifest)
+    else:
+        raw = str(node.params.get("dataset_repo_or_path") or "").strip()
+        if not raw:
+            raise RuntimeError("openworld_grounding_dataset: set 'dataset_repo_or_path'.")
+        source_ref = str(ctx.resolve_path(raw)) if mode == "local_json" else raw
+
+    records = await in_thread(load_openworld_grounding_dataset, source_ref, max_samples or 64, langs)
+    await ctx.log("info", f"[OpenWorld Dataset] Verified source={source_ref} (sample_check={len(records)}, langs={','.join(langs)})")
+    return NodeResult(
+        values={
+            "media": {
+                "kind": "openworld_grounding_dataset",
+                "source": source_ref,
+                "languages": langs,
+                "max_samples": max_samples,
+            }
+        },
+        label="OpenWorld Dataset",
+        value=Path(source_ref).name if mode != "hf_parquet" else source_ref.split("/")[-1],
+        details={"mode": mode, "languages": ",".join(langs), "checked_records": len(records)},
+    )

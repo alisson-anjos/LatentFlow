@@ -794,3 +794,74 @@ class LoadTextNode(BaseNode):
             ),
         ],
     )
+
+
+@register_node
+class OpenWorldGroundingDatasetNode(BaseNode):
+    spec = NodeSpec(
+        type="openworld_grounding_dataset",
+        title="Open-World Grounding Dataset",
+        category="Dataset",
+        icon="database",
+        accent="#10b981",
+        description="Loads or builds an open-world multilingual referring-expression segmentation dataset (Hugging Face Parquet, local JSON manifest, or streamed RefCOCO+/RefCOCOg/RefCOCO with VLM translation) for SuperSAM / Plato's Key spatial grounding.",
+        inputs=[
+            PortSpec(id="vlm", label="Translator VLM (Opt.)", port_type=PortType.CONDITIONING, required=False),
+        ],
+        outputs=[
+            PortSpec(id="media", label="Grounding Dataset", port_type=PortType.MEDIA_BATCH),
+        ],
+        params=[
+            ParamSpec(
+                name="source_mode",
+                label="Dataset Source Mode",
+                kind="select",
+                default="hf_parquet",
+                options=["hf_parquet", "local_json", "build_refcoco"],
+                description="Choose whether to load a pre-built Hugging Face Parquet dataset, a local v12_openworld_dataset.json file, or stream and build a fresh multilingual dataset from RefCOCO+/RefCOCOg/RefCOCO.",
+            ),
+            ParamSpec(
+                name="dataset_repo_or_path",
+                label="HF Repo or Local JSON",
+                kind="string",
+                default="Alissonerdx/SuperSAM-v12-dataset",
+                placeholder="Alissonerdx/SuperSAM-v12-dataset or ./workspace/datasets/openworld_v12/v12_openworld_dataset.json",
+                visible_when={"source_mode": ["hf_parquet", "local_json"]},
+                description="Hugging Face dataset repository ID (Parquet with embedded images) or path to a local v12_openworld_dataset.json manifest.",
+            ),
+            ParamSpec(
+                name="languages",
+                label="Enabled Languages",
+                kind="string",
+                default="en,pt,es,zh,ja",
+                description="Comma-separated language codes sampled during open-world spatial grounding training (en, pt, es, zh, ja).",
+            ),
+            ParamSpec(
+                name="max_samples",
+                label="Max Samples (0 = All)",
+                kind="integer",
+                default=0,
+                min=0,
+                max=200000,
+                description="Optional cap on loaded referring-expression pairs (0 loads the entire dataset).",
+            ),
+            ParamSpec(
+                name="translate_count",
+                label="Multilingual Translations",
+                kind="integer",
+                default=2400,
+                min=0,
+                max=50000,
+                visible_when={"source_mode": ["build_refcoco"]},
+                description="Number of open-world RefCOCO+/RefCOCOg expressions translated into PT/ES/ZH/JA using the connected Translator VLM (0 skips translation).",
+            ),
+            ParamSpec(
+                name="output_dir",
+                label="Build Output Folder",
+                kind="string",
+                default="./workspace/datasets/openworld_v12",
+                visible_when={"source_mode": ["build_refcoco"]},
+                description="Workspace folder where images and v12_openworld_dataset.json are written when building from RefCOCO.",
+            ),
+        ],
+    )

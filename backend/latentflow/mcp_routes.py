@@ -168,8 +168,129 @@ _CONVERT_SCHEMA = {
     },
 }
 
+def train_supersam_v12(client, args: dict[str, Any]) -> Any:
+    """Build the 4-node SuperSAM v12 Open-World 28x28 Spatial Grounding workflow in its own tab (and optionally start it)."""
+    donor_repo = args.get("donor_model") or "allenai/Molmo3-4B"
+    sam3_ckpt = args["sam3_checkpoint"]
+    dataset_repo = args.get("dataset") or "Alissonerdx/SuperSAM-v12-dataset"
+    source_mode = args.get("dataset_source_mode") or ("local_json" if str(dataset_repo).endswith(".json") else "hf_parquet")
+    out_path = args.get("output_path") or "./workspace/platos_keys/supersam_v12_openworld_28x28.safetensors"
+
+    nodes = [
+        {
+            "id": "donor_vlm",
+            "type": "text_encoder",
+            "position": {"x": 0, "y": 0},
+            "params": {
+                "encoder_arch": "Transformers (Auto)",
+                "model_repo_or_path": donor_repo,
+                "layer_indices": args.get("donor_layers") or "16,22,28",
+            },
+        },
+        {
+            "id": "target_sam",
+            "type": "text_encoder",
+            "position": {"x": 0, "y": 240},
+            "params": {
+                "encoder_arch": "SAM 3.1 Multiplex",
+                "model_repo_or_path": sam3_ckpt,
+            },
+        },
+        {
+            "id": "ow_dataset",
+            "type": "openworld_grounding_dataset",
+            "position": {"x": 0, "y": 480},
+            "params": {
+                "source_mode": source_mode,
+                "dataset_repo_or_path": dataset_repo,
+                "languages": args.get("languages") or "en,pt,es,zh,ja",
+                "max_samples": int(args.get("max_samples") or 0),
+            },
+        },
+        {
+            "id": "platos_key",
+            "type": "platos_key",
+            "position": {"x": 420, "y": 180},
+            "params": {
+                "export_variant": "spatial_grounding_sam3",
+                "spatial_architecture": "v12_openworld_28x28",
+                "spatial_base_key_path": args.get("base_key_path") or "",
+                "spatial_freeze_ref_branch": bool(args.get("freeze_ref_branch", True)),
+                "spatial_causal_dual_readout": bool(args.get("causal_dual_readout", True)),
+                "spatial_sam_refiner_res": str(args.get("sam_refiner_res") or "28"),
+                "spatial_steps": int(args.get("steps") or 3200),
+                "spatial_grad_accum": int(args.get("grad_accum") or 4),
+                "spatial_lr": float(args.get("lr") if args.get("lr") is not None else 0.00015),
+                "spatial_validate_every": int(args.get("validate_every") or 100),
+                "spatial_neg_prob": float(args.get("neg_prob") if args.get("neg_prob") is not None else 0.20),
+                "spatial_multilingual_prob": float(args.get("multilingual_prob") if args.get("multilingual_prob") is not None else 0.35),
+                "output_path": out_path,
+            },
+        },
+    ]
+    edges = [
+        {"id": "e1", "source": "donor_vlm", "source_handle": "conditioning", "target": "platos_key", "target_handle": "donor_encoder"},
+        {"id": "e2", "source": "target_sam", "source_handle": "conditioning", "target": "platos_key", "target_handle": "target_encoder"},
+        {"id": "e3", "source": "ow_dataset", "source_handle": "media", "target": "platos_key", "target_handle": "media"},
+    ]
+    payload = {
+        "name": args.get("name") or "SuperSAM v12 Open-World 28x28",
+        "tab_id": args.get("tab_id") or f"mcp_supersam_v12_{uuid.uuid4().hex[:6]}",
+        "modality": "image",
+        "nodes": nodes,
+        "edges": edges,
+        "allow_synthetic_demo": False,
+    }
+    client.request_json("POST", "/api/workspaces/push", {**payload, "activate": bool(args.get("show", True))})
+    started = None
+    if bool(args.get("start", True)):
+        started = client.request_json("POST", "/api/train/start", {**payload, "target_node_id": "platos_key"})
+    return {
+        "tab_id": payload["tab_id"],
+        "started": started,
+        "output_path": out_path,
+        "next": "Monitor with latentflow_list_runs / latentflow_get_run_detail or latentflow_get_system_live.",
+    }
+
+
+_SUPERSAM_V12_SCHEMA = {
+    "name": "latentflow_train_supersam_v12",
+    "description": "Build (and optionally launch) the modular 4-node SuperSAM v12 Open-World 28x28 SAM-Guided Spatial Grounding "
+                   "training graph: Donor VLM (Molmo-3 4B, L16+L22+L28) + Target SAM 3.1 + Open-World Grounding Dataset "
+                   "(HF Parquet / local JSON) -> Plato's Key Calibrator (v12_openworld_28x28).",
+    "inputSchema": {
+        "type": "object",
+        "required": ["sam3_checkpoint"],
+        "properties": {
+            "donor_model": {"type": "string", "default": "allenai/Molmo3-4B", "description": "Donor VLM HF repo or local folder."},
+            "donor_layers": {"type": "string", "default": "16,22,28", "description": "Comma-separated donor hidden layers to fuse."},
+            "sam3_checkpoint": {"type": "string", "description": "Path to SAM 3.1 Multiplex .safetensors checkpoint."},
+            "dataset": {"type": "string", "default": "Alissonerdx/SuperSAM-v12-dataset", "description": "HF Parquet dataset repo ID or local v12_openworld_dataset.json path."},
+            "dataset_source_mode": {"type": "string", "enum": ["hf_parquet", "local_json", "build_refcoco"], "default": "hf_parquet"},
+            "languages": {"type": "string", "default": "en,pt,es,zh,ja"},
+            "max_samples": {"type": "integer", "default": 0},
+            "base_key_path": {"type": "string", "default": "", "description": "Optional base Plato's Key (.safetensors) to preserve frozen R/te_lora/Ref-Only branch."},
+            "freeze_ref_branch": {"type": "boolean", "default": True},
+            "causal_dual_readout": {"type": "boolean", "default": True},
+            "sam_refiner_res": {"type": "string", "enum": ["28", "14"], "default": "28"},
+            "steps": {"type": "integer", "default": 3200},
+            "grad_accum": {"type": "integer", "default": 4},
+            "lr": {"type": "number", "default": 0.00015},
+            "validate_every": {"type": "integer", "default": 100},
+            "neg_prob": {"type": "number", "default": 0.20},
+            "multilingual_prob": {"type": "number", "default": 0.35},
+            "output_path": {"type": "string", "default": "./workspace/platos_keys/supersam_v12_openworld_28x28.safetensors"},
+            "start": {"type": "boolean", "default": True, "description": "Start training immediately (false only opens the graph in Studio)."},
+            "name": _S,
+            "tab_id": _S,
+            "show": {"type": "boolean", "default": True},
+        },
+    },
+}
+
 COMPOSED: dict[str, tuple[dict[str, Any], Callable[[Any, dict[str, Any]], Any]]] = {
     "latentflow_convert_model": (_CONVERT_SCHEMA, convert_model),
+    "latentflow_train_supersam_v12": (_SUPERSAM_V12_SCHEMA, train_supersam_v12),
 }
 
 
