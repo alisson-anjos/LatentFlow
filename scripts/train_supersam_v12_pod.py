@@ -275,7 +275,9 @@ def main():
     device = torch.device("cuda")
 
     print(f"[v12] Loading SAM 3.1 FP16 from {args.sam3_ckpt}...", flush=True)
-    sam3_model, sam3_proc, vis_txt, _ = load_sam3_teacher(Path(args.sam3_ckpt), device)
+    sam3_model, sam3_proc = load_sam3_teacher(Path(args.sam3_ckpt), device)
+    with torch.no_grad():
+        vis_txt = sam3_model.backbone.forward_text(["visual"], device=device)
     sam3_model.eval()
     for p in sam3_model.parameters():
         p.requires_grad_(False)
