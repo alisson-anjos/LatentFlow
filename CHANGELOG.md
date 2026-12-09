@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.34] - 2026-12-09
+
+- **Ideogram 4.6 dev Default Ostris Training Adapter (`ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors`)**:
+  - Wired `default_assistant = "ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors"` on `Ideogram4_6Backend` (frozen forward-hook `Assistant` across all 204 linear layers of the 34 blocks: `adaln_modulation`, `attention.qkv/o`, `feed_forward.w1/w2/w3`; disabled during sampling and LoRA export; override with `none` to disable).
+  - Pre-configured `distillation_adapter_path` and `distillation_adapter_weight: 1.0` in both `templates/41_ideogram4_6_edit_lora.json` and `templates/42_ideogram4_6_t2i_lora.json`, updated docs/node help, and added `test_ideogram4_6_ostris_training_adapter_hooks`.
+
 ## [1.0.33] - 2026-12-09
 
 - **Ideogram 4.6 dev (9.3B) Native Pure-PyTorch Edit & T2I Training Support** (zero `diffusers`/`peft`):

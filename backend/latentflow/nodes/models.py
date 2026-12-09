@@ -107,7 +107,7 @@ class LoRAAdapterNode(BaseNode):
                 default="",
                 placeholder="empty = the model's default; none = off; file or user/repo/file.safetensors",
                 visible_when={"adapter_type": ["LoRA", "LoHa", "LoKr", "GLoRA", "Full (diff)"]},
-                description="Optional (De-distillation / Context LoRA): a frozen adapter active while training, off in samples and not exported. Use de-distillation adapters (ostris/minimax_h3_training_adapter, ShootTheSound/Fizgig-MiniMax-H3-Image-Training-Adapter, ShootTheSound/Fizgig-Qwen-Image-2.1-Training-Adapter) or any frozen Context LoRA (character/style) on MOSS-Image, FLUX.2 Klein, Qwen-Image-2.1, MiniMax-H3, or LTX-2.5. Set to 'none' to disable.",
+                description="Optional (De-distillation / Context LoRA): a frozen adapter active while training, off in samples and not exported. Use de-distillation adapters (ostris/minimax_h3_training_adapter, ostris/ideogram_4_training_adapter, ShootTheSound/Fizgig-MiniMax-H3-Image-Training-Adapter, ShootTheSound/Fizgig-Qwen-Image-2.1-Training-Adapter) or any frozen Context LoRA (character/style) on MOSS-Image, FLUX.2 Klein, Qwen-Image-2.1, MiniMax-H3, Ideogram-4.6, or LTX-2.5. Set to 'none' to disable.",
             ),
             ParamSpec(
                 name="distillation_adapter_weight",

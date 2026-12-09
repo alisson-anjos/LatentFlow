@@ -74,6 +74,8 @@
         "rank": 32,
         "alpha": 32,
         "target_modules": "qkv,o,w1,w2,w3",
+        "distillation_adapter_path": "ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors",
+        "distillation_adapter_weight": 1.0,
         "export_format": "comfyui"
       }
     },

@@ -59,7 +59,9 @@
       "params": {
         "adapter_type": "LoRA",
         "rank": 16,
-        "alpha": 16
+        "alpha": 16,
+        "distillation_adapter_path": "ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors",
+        "distillation_adapter_weight": 1.0
       }
     },
     {

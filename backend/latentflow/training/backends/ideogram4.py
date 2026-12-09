@@ -170,6 +170,7 @@ class Ideogram4_6Backend(Ideogram4Backend):
     """Ideogram 4.6 dev text-to-image + reference-image editing training backend (pure PyTorch)."""
 
     name = "Ideogram-4.6"
+    default_assistant = "ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors"
 
     def __init__(self, dit_params: dict[str, Any], device: torch.device) -> None:
         super().__init__(dit_params, device)

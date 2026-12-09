@@ -201,6 +201,7 @@ Pure-PyTorch implementation in `models/ideogram4/` (`Ideogram4_6Transformer2DMod
 - **VAE & Latent Norm:** FLUX.2 32-channel KL VAE + 128-channel patchified latent normalization (shared with Ideogram 4).
 - **Text Encoder:** 13-layer Qwen3-VL-8B concatenation (`layers 0, 3, 6, ..., 35 -> 53248d`) via `models/qwen_text/`.
 - **Checkpoints & LoRA:** Dual loader supporting both `ideogram-ai/Ideogram-4.6-dev-Comfy` (single-file `BF16` and `INT8 ConvRot`) and `ideogram-ai/Ideogram-4.6-dev` (sharded Diffusers layout or local folder/file). Gated repos — require accepting the HF license + `HF_TOKEN`.
+- **Default Training Adapter (De-distillation):** Automatically loads `ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors` (`204` linear layers across all 34 blocks: `adaln_modulation`, `attention.qkv/o`, `feed_forward.w1/w2/w3`, rank 32, BF16) as a frozen forward-hook `Assistant` during training and disables it during sampling & LoRA export. Set `Distillation / Assistant Adapter` to `none` to disable.
 - **Training & Sampling Schedule:** Follows the official `train_lora.sh` recipe: Logit-Normal Flow Matching (`mean=1.0, std=1.0`, `logsnr ∈ [-15, 18]`, `alpha=0.5`), multi-reference editing via `guide_mode="same_name_folder"`, and `qkv`/`o`/`w1`/`w2`/`w3` LoRA targets.
 
 | Check | How | Result |

@@ -198,3 +198,61 @@ def test_ideogram4_6_registered_in_specs_plugins_slots_and_template():
         tpl = json.loads(tpl_path.read_text(encoding="utf-8"))
         assert tpl["family"] == "Ideogram-4.6"
         assert any(n["type"] == "dit_model" and n["params"]["architecture"] == "Ideogram-4.6" for n in tpl["nodes"])
+        assert any(
+            n["type"] == "lora_adapter"
+            and n["params"].get("distillation_adapter_path")
+            == "ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors"
+            for n in tpl["nodes"]
+        )
+
+
+def test_ideogram4_6_ostris_training_adapter_hooks(tmp_path: Path) -> None:
+    """Verify Assistant attaches to Ostris ideogram46_training_adapter_v1 key layout and toggles off cleanly."""
+    from safetensors.torch import save_file
+
+    from latentflow.models.common.assistant import Assistant
+    from latentflow.models.ideogram4.transformer import Ideogram4_6Config, Ideogram4_6Transformer2DModel
+    from latentflow.training.backends.ideogram4 import Ideogram4_6Backend
+
+    assert (
+        Ideogram4_6Backend.default_assistant
+        == "ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors"
+    )
+
+    cfg = Ideogram4_6Config(
+        emb_dim=64,
+        num_layers=2,
+        num_heads=2,
+        intermediate_size=128,
+        adanln_dim=32,
+        in_channels=128,
+        ref_in_channels=512,
+        llm_features_dim=48,
+        mrope_section=(6, 5, 5),
+    )
+    model = Ideogram4_6Transformer2DModel(cfg)
+    rank = 4
+    state = {}
+    for i in range(cfg.num_layers):
+        for suffix, mod in (
+            ("adaln_modulation", model.layers[i].adaln_modulation),
+            ("attention.o", model.layers[i].attention.o),
+            ("attention.qkv", model.layers[i].attention.qkv),
+            ("feed_forward.w1", model.layers[i].feed_forward.w1),
+            ("feed_forward.w2", model.layers[i].feed_forward.w2),
+            ("feed_forward.w3", model.layers[i].feed_forward.w3),
+        ):
+            stem = f"diffusion_model.layers.{i}.{suffix}"
+            state[f"{stem}.lora_A.weight"] = torch.ones((rank, mod.in_features), dtype=torch.bfloat16) * 0.1
+            state[f"{stem}.lora_B.weight"] = torch.ones((mod.out_features, rank), dtype=torch.bfloat16) * 0.1
+    adapter_path = tmp_path / "ideogram46_training_adapter_v1.safetensors"
+    save_file(state, str(adapter_path))
+
+    assistant = Assistant(model, adapter_path, torch.device("cpu"), weight=1.0)
+    assert assistant.layers == cfg.num_layers * 6
+
+    x = torch.randn(1, 4, cfg.emb_dim)
+    out_on = model.layers[0].attention.o(x)
+    with assistant.off():
+        out_off = model.layers[0].attention.o(x)
+    assert not torch.allclose(out_on, out_off)
