@@ -418,5 +418,9 @@
   "image_lineart": {
     "title": "线稿 / 柔边 (ControlNet)",
     "desc": "通过高斯差分提取干净的线稿或柔和轮廓 (HED)，用于 ControlNet 训练。"
+  },
+  "openworld_grounding_dataset": {
+    "title": "开放世界定位数据集",
+    "desc": "从 Hugging Face Parquet 或本地 JSON 加载多语言（EN/PT/ES/ZH/JA）开放世界指代表达、归一化边界框与内嵌图像，用于 SuperSAM v12 训练。"
   }
 }

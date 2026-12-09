@@ -295,3 +295,22 @@ register_model_plugin(
         training_ready=True,
     )
 )
+
+register_model_plugin(
+    ModelPluginSpec(
+        arch_key="Ideogram-4.6",
+        family="Ideogram-4.6",
+        modality="image",
+        latent_channels=32,
+        text_dim=4096,
+        num_blocks=34,
+        params_label="9.3B Single-Stream DiT (T2I + Edit)",
+        default_vae_key="FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        default_text_encoder_key="Qwen3-VL-8B (13-Layer · 53248d · Ideogram-4)",
+        default_hf_repo="ideogram-ai/Ideogram-4.6-dev-Comfy",
+        aliases=["Ideogram 4.6", "Ideogram-4.6-dev", "ideogram4.6", "ideogram_4.6", "ideogram46"],
+        lora_target_modules=["qkv", "o", "w1", "w2", "w3"],
+        trainer_hook=make_hook("Ideogram-4.6"),
+        training_ready=True,
+    )
+)

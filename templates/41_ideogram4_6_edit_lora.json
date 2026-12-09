@@ -1,0 +1,293 @@
+{
+  "id": "ideogram4_6_edit_lora",
+  "name": "Ideogram 4.6 dev — Image Edit & Multi-Ref LoRA",
+  "model_family": "Ideogram-4.6",
+  "family": "Ideogram-4.6",
+  "modality": "image",
+  "badge": "Edit · Multi-Ref",
+  "tags": [
+    "Ideogram-4.6",
+    "Edit Training",
+    "Multi-Ref",
+    "AdamW8bit",
+    "BF16",
+    "INT8 ConvRot"
+  ],
+  "description": "Primary Ideogram 4.6 dev image-editing & multi-reference LoRA workflow following the official train_lora.sh recipe: 9.3B 34L single-stream DiT (BF16 or INT8 ConvRot), 512ch 4x4 reference-image latent conditioning, 13-layer Qwen3-VL-8B, FLUX.2 32ch VAE, and Logit-Normal (mean=1.0, std=1.0) Flow Matching.",
+  "vram": "12-24 GB (INT8 ConvRot / BF16 + Block Swap)",
+  "nodes": [
+    {
+      "id": "ds_ideo46",
+      "type": "dataset_loader",
+      "position": {
+        "x": 30,
+        "y": 190
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/ideogram4_6_edit_targets",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "num_frames": 1,
+        "batch_size": 1,
+        "caption_mode": "same_name_txt",
+        "guide_mode": "same_name_folder",
+        "guide_folder": "./workspace/datasets/ideogram4_6_edit_refs"
+      }
+    },
+    {
+      "id": "te_ideo46",
+      "type": "text_encoder",
+      "position": {
+        "x": 360,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-VL-8B (13-Layer · 53248d · Ideogram-4)",
+        "quantization": "bf16",
+        "cache_embeddings": true,
+        "max_tokens": 512
+      }
+    },
+    {
+      "id": "vae_ideo46",
+      "type": "vae_encoder",
+      "position": {
+        "x": 360,
+        "y": 366
+      },
+      "params": {
+        "vae_type": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "tiling": true,
+        "cache_latents": true
+      }
+    },
+    {
+      "id": "lora_ideo46",
+      "type": "lora_adapter",
+      "position": {
+        "x": 360,
+        "y": 686
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "qkv,o,w1,w2,w3",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit_ideo46",
+      "type": "dit_model",
+      "position": {
+        "x": 700,
+        "y": 190
+      },
+      "params": {
+        "architecture": "Ideogram-4.6",
+        "model_source": "huggingface_auto",
+        "model_id": "ideogram-ai/Ideogram-4.6-dev-Comfy",
+        "quantization": "none (bf16)",
+        "block_swap_layers": 0,
+        "is_edit_training": true,
+        "gradient_checkpointing": true,
+        "num_control_images": 1
+      }
+    },
+    {
+      "id": "loss_ideo46",
+      "type": "custom_loss",
+      "position": {
+        "x": 1030,
+        "y": 100
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "mse(pred, target)",
+        "snr_gamma": 0.0
+      }
+    },
+    {
+      "id": "opt_ideo46",
+      "type": "optimizer",
+      "position": {
+        "x": 1030,
+        "y": 463
+      },
+      "params": {
+        "optimizer_type": "AdamW8bit",
+        "learning_rate": 0.00005,
+        "weight_decay": 0.0,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr_ideo46",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1360,
+        "y": 210
+      },
+      "params": {
+        "max_steps": 2500,
+        "precision": "bf16",
+        "distributed_strategy": "single_gpu",
+        "num_gpus": 1,
+        "grad_accum": 4,
+        "sample_every": 250,
+        "save_every_steps": 250,
+        "output_dir": "./workspace/runs/ideogram4_6_edit"
+      }
+    },
+    {
+      "id": "met_ideo46",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 1690,
+        "y": 210
+      },
+      "params": {
+        "track_psnr": true,
+        "track_grad_norm": true,
+        "log_backend": "local_ui"
+      }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {
+        "x": 530,
+        "y": 946
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/ideogram4_6_edit",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
+    },
+    {
+      "id": "noise_tr_ideo46",
+      "type": "noise_scheduler",
+      "position": {
+        "x": 1040,
+        "y": 777
+      },
+      "params": {
+        "distribution": "logit_normal",
+        "logit_mean": 1.0,
+        "logit_std": 1.0,
+        "flow_shift": 1.0,
+        "min_t": 0.0,
+        "max_t": 1.0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "ds_ideo46",
+      "sourceHandle": "text",
+      "target": "te_ideo46",
+      "targetHandle": "text"
+    },
+    {
+      "id": "e2",
+      "source": "ds_ideo46",
+      "sourceHandle": "media",
+      "target": "vae_ideo46",
+      "targetHandle": "media"
+    },
+    {
+      "id": "e3",
+      "source": "ds_ideo46",
+      "sourceHandle": "guide",
+      "target": "vae_ideo46",
+      "targetHandle": "guide"
+    },
+    {
+      "id": "e4",
+      "source": "latent_cache",
+      "sourceHandle": "conditioning",
+      "target": "dit_ideo46",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "e5",
+      "source": "latent_cache",
+      "sourceHandle": "latent",
+      "target": "dit_ideo46",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "e6",
+      "source": "lora_ideo46",
+      "sourceHandle": "lora",
+      "target": "dit_ideo46",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "e7",
+      "source": "dit_ideo46",
+      "sourceHandle": "prediction",
+      "target": "loss_ideo46",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "e8",
+      "source": "latent_cache",
+      "sourceHandle": "latent",
+      "target": "loss_ideo46",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "e9",
+      "source": "dit_ideo46",
+      "sourceHandle": "model",
+      "target": "opt_ideo46",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e10",
+      "source": "loss_ideo46",
+      "sourceHandle": "loss",
+      "target": "tr_ideo46",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "e11",
+      "source": "opt_ideo46",
+      "sourceHandle": "optimizer",
+      "target": "tr_ideo46",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "e12",
+      "source": "tr_ideo46",
+      "sourceHandle": "metrics",
+      "target": "met_ideo46",
+      "targetHandle": "metrics"
+    },
+    {
+      "id": "cache_in_latent",
+      "source": "vae_ideo46",
+      "sourceHandle": "latent",
+      "target": "latent_cache",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "cache_in_cond",
+      "source": "te_ideo46",
+      "sourceHandle": "conditioning",
+      "target": "latent_cache",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "noise_edge",
+      "source": "noise_tr_ideo46",
+      "sourceHandle": "schedule",
+      "target": "tr_ideo46",
+      "targetHandle": "noise_schedule"
+    }
+  ]
+}

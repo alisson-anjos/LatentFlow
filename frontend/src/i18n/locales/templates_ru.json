@@ -178,5 +178,35 @@
     "name": "Архитектор моделей: Мини Аудио 1D DiT (с нуля)",
     "badge": "Аудио 1D",
     "desc": "Спроектируйте и обучите с нуля компактный 1D Flow-Matching Аудио DiT с RoPE 1D."
+  },
+  "platos_key_spanflow_v2": {
+    "name": "Plato's Key v2 — Span-Flow Transformer (Любой донор → H3)",
+    "badge": "Span-Flow v2",
+    "desc": "Обучите коннектор Plato's Key v2 Span-Flow Transformer от любого донора LLM/VLM (Qwen4-35B-A3B W4A8, Gemma 4, Qwen 3.5) к MiniMax-H3 на предрасчитанных многоязычных целях (25 языков + Ref2VA) с очищенной Ridge-регрессией и кросс-токенайзерным ресемплингом."
+  },
+  "z_image_turbo_lora": {
+    "name": "Z-Image Turbo LoRA (6B DiT + Qwen3-4B + FLUX.1 16ch VAE)",
+    "badge": "Z-Image · Turbo",
+    "desc": "Быстрый 6B однопотоковый DiT с текстовым энкодером Qwen3-4B, 16-канальным KL VAE и Flow Matching (shift=3.0)."
+  },
+  "ideogram4_lora": {
+    "name": "Ideogram 4 LoRA (12B DiT + Qwen3-VL-8B + FLUX.2 32ch VAE)",
+    "badge": "Ideogram · 4",
+    "desc": "34-слойный однопотоковый DiT с 13-слойным Qwen3-VL-8B, FLUX.2 32ch VAE и Flow Matching с учётом разрешения."
+  },
+  "supersam_v12_openworld_spatial_grounding": {
+    "name": "SuperSAM v12 — Open-World 28×28 Пространственный Grounding (SAM)",
+    "badge": "SuperSAM v12 · 28×28",
+    "desc": "Обучите Plato's Key SuperSAM v12, напрямую соединяющий Molmo-3 4B (L16+L22+L28) с SAM 3.1 Multiplex через чистые внутренние состояния: раздельные ветви Ref-Only и Open-World, 28×28 SAM-направляемый резидуальный уточнитель и 5 языков (EN, PT, ES, ZH, JA)."
+  },
+  "ideogram4_6_edit_lora": {
+    "name": "Ideogram 4.6 dev — LoRA Редактирования Изображений и Multi-Ref",
+    "badge": "Правка · Multi-Ref",
+    "desc": "Основной сценарий LoRA для редактирования и мульти-референсов в Ideogram 4.6 dev по официальному рецепту train_lora.sh: 9.3B 34L DiT (BF16 или INT8 ConvRot), 512ch 4×4 латенты референсов, 13-слойный Qwen3-VL-8B, FLUX.2 32ch VAE и Logit-Normal (mean=1.0, std=1.0) Flow Matching."
+  },
+  "ideogram4_6_t2i_lora": {
+    "name": "Ideogram 4.6 dev — LoRA Текст-в-Изображение",
+    "badge": "Ideogram 4.6 · T2I",
+    "desc": "Сценарий Text-to-Image LoRA для Ideogram 4.6 dev (9.3B): 34-слойный однопотоковый DiT (BF16 или INT8 ConvRot), 13-слойный Qwen3-VL-8B, FLUX.2 32ch VAE и Logit-Normal (mean=1.0, std=1.0) Flow Matching."
   }
 }

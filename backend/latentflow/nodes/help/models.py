@@ -55,6 +55,7 @@ HELP = {
                 "Z-Image-Turbo": "Z-Image Turbo (6B): fast 8-step single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
                 "Z-Image": "Z-Image Base (6B): un-distilled single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
                 "Ideogram-4": "Ideogram 4 (12B): 34-block single-stream DiT with 13-layer Qwen3-VL-8B conditioning and FLUX.2 32ch VAE.",
+                "Ideogram-4.6": "Ideogram 4.6 dev (9.3B): 34-block single-stream DiT for text-to-image and precise multi-reference image editing (512ch 4x4 ref latents, 13-layer Qwen3-VL-8B, FLUX.2 32ch VAE; BF16 & INT8 ConvRot).",
             },
             "model_source": {"huggingface_auto": "Downloads the official files (or uses ComfyUI files mapped in local_files.json).",
                              "local_safetensors_or_folder": "A file or folder you point to."},
@@ -87,10 +88,26 @@ HELP = {
             },
         },
     },
-    "text_encoder": {"params": {"encoder_arch": _PRESETS}},
+    "text_encoder": {
+        "params": {"encoder_arch": _PRESETS},
+        "options": {
+            "readout_mode": {
+                "hidden_states": "Hidden states of the chosen layer(s): prompt conditioning, Plato's Key donor/target.",
+                "grounding_heads": "For VLMs with native pointing / segmentation heads (Molmo-3): per-instance query "
+                                   "states, the soft native mask and the presence probability, read in one forward pass "
+                                   "without generating text. Feeds a Tensor Adapter in 'grounding_prompt_tokens' mode.",
+            },
+        },
+    },
     "vae_encoder": {
         "options": {"vae_dtype": {"bf16": "Usual choice.", "fp16": "Slightly finer, can overflow on bright pictures.",
                                   "fp32": "Exact, twice the memory."}},
+    },
+    "segmentation_model": {
+        "options": {
+            "family": {"SAM 3.1": "SAM 3.1 detector (the Multiplex checkpoint's detector part).",
+                       "SAM 3": "SAM 3 detector (same architecture, older weights)."},
+        },
     },
     "tensor_adapter": {
         "options": {
@@ -98,7 +115,10 @@ HELP = {
                              "mlp_connector": "A small two layer network per position.",
                              "perceiver_resampler": "Cross-attention to a fixed number of learned tokens.",
                              "spatial_pixel_unshuffle": "Trades spatial size for channels (no weights).",
-                             "pad_or_slice": "Adds zero channels or drops extra ones (no weights)."},
+                             "pad_or_slice": "Adds zero channels or drops extra ones (no weights).",
+                             "grounding_prompt_tokens": "Turns a VLM encoder's grounding-heads readout (instance states, soft mask, "
+                                                        "presence) into prompt tokens and a zero-initialised dense prior for a "
+                                                        "Segmentation Model. The only part that learns in that graph."},
             "spatial_scale": {"1.0 (Keep)": "Same size.", "0.5 (Downsample 2x)": "Half size.",
                               "2.0 (Upsample 2x)": "Double size.", "0.25 (Downsample 4x)": "Quarter size."},
             "norm_layer": {"rmsnorm": "RMS normalisation.", "layernorm": "Layer normalisation.",

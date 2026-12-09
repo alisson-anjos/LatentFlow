@@ -178,5 +178,35 @@
     "name": "模型架构师：迷你音频 1D DiT（从零训练）",
     "badge": "音频 1D",
     "desc": "从零设计并训练基于 RoPE 1D 与 Flow Matching 的紧凑音频 1D DiT 模型。"
+  },
+  "platos_key_spanflow_v2": {
+    "name": "Plato's Key v2 — Span-Flow Transformer（任意源模型 → H3）",
+    "badge": "Span-Flow v2",
+    "desc": "使用预计算多语言教师目标（25 种语言 + Ref2VA）、纯化标准化 Ridge 与跨分词器 Span 重采样，从任意源 LLM/VLM（Qwen4-35B-A3B W4A8、Gemma 4、Qwen 3.5）训练指向 MiniMax-H3 的 Span-Flow 连接器。"
+  },
+  "z_image_turbo_lora": {
+    "name": "Z-Image Turbo LoRA（6B DiT + Qwen3-4B + FLUX.1 16ch VAE）",
+    "badge": "Z-Image · Turbo",
+    "desc": "高速 6B 单流 DiT，搭配 Qwen3-4B 文本编码器、16 通道 KL VAE 与 shift=3.0 的 Flow Matching。"
+  },
+  "ideogram4_lora": {
+    "name": "Ideogram 4 LoRA（12B DiT + Qwen3-VL-8B + FLUX.2 32ch VAE）",
+    "badge": "Ideogram · 4",
+    "desc": "34 层单流 DiT，搭配 13 层 Qwen3-VL-8B 条件特征、FLUX.2 32 通道 VAE 与分辨率感知 Flow Matching。"
+  },
+  "supersam_v12_openworld_spatial_grounding": {
+    "name": "SuperSAM v12 — 开放世界 28×28 SAM 引导空间定位",
+    "badge": "SuperSAM v12 · 28×28",
+    "desc": "通过纯内部隐状态将 Molmo-3 4B（L16+L22+L28）直接桥接到 SAM 3.1 Multiplex，具备解耦的 Ref-Only 与 Open-World 双分支、零初始化 28×28 SAM 引导残差精修器与 5 语言（EN/PT/ES/ZH/JA）开放世界指代表达。"
+  },
+  "ideogram4_6_edit_lora": {
+    "name": "Ideogram 4.6 dev — 图像编辑与多参考 LoRA",
+    "badge": "编辑 · 多参考",
+    "desc": "遵循官方 train_lora.sh 配方的 Ideogram 4.6 dev 主力图像编辑与多参考 LoRA 工作流：9.3B 34 层单流 DiT（BF16 或 INT8 ConvRot）、512 通道 4×4 参考图潜变量条件、13 层 Qwen3-VL-8B、FLUX.2 32ch VAE 与 Logit-Normal（mean=1.0, std=1.0）Flow Matching。"
+  },
+  "ideogram4_6_t2i_lora": {
+    "name": "Ideogram 4.6 dev — 文生图 LoRA",
+    "badge": "Ideogram 4.6 · T2I",
+    "desc": "Ideogram 4.6 dev（9.3B）文生图 LoRA 工作流：34 层单流 DiT（BF16 或 INT8 ConvRot）、13 层 Qwen3-VL-8B 文本条件、FLUX.2 32ch VAE 与 Logit-Normal（mean=1.0, std=1.0）Flow Matching。"
   }
 }

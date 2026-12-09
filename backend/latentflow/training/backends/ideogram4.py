@@ -15,7 +15,7 @@ from latentflow.models.common.lora import inject_lora, matching_linears, save_lo
 from latentflow.models.ideogram4 import sampling
 from latentflow.models.ideogram4.latent_norm import get_latent_norm
 from latentflow.models.ideogram4.transformer import QWEN3_VL_ACTIVATION_LAYERS
-from latentflow.models.ideogram4.weights import MAX_TOKENS, Ideogram4Files
+from latentflow.models.ideogram4.weights import MAX_TOKENS, Ideogram4_6Files, Ideogram4Files
 from latentflow.training.backends.base import TrainingBackend
 from latentflow.training.memory import apply_memory_plan, memory_plan_from
 
@@ -164,3 +164,66 @@ class Ideogram4Backend(TrainingBackend):
 
     def save_lora(self, path: Path) -> None:
         save_lora(self.transformer, path, {"base_model": self.name, "trainer": "LatentFlow"})
+
+
+class Ideogram4_6Backend(Ideogram4Backend):
+    """Ideogram 4.6 dev text-to-image + reference-image editing training backend (pure PyTorch)."""
+
+    name = "Ideogram-4.6"
+
+    def __init__(self, dit_params: dict[str, Any], device: torch.device) -> None:
+        super().__init__(dit_params, device)
+        self.files = Ideogram4_6Files(dit_params)
+
+    def predict(
+        self,
+        noisy: torch.Tensor,
+        sigma: torch.Tensor,
+        conditioning: dict[str, torch.Tensor],
+        references: list[torch.Tensor] | None = None,
+    ) -> torch.Tensor:
+        embeds = conditioning["embeds"].to(self.device, self.dtype)
+        mask = conditioning.get("mask")
+        if mask is None:
+            mask = torch.ones((embeds.shape[0], embeds.shape[1]), dtype=torch.long, device=self.device)
+        with torch.autocast(self.device.type, dtype=self.dtype, enabled=self.device.type == "cuda"):
+            return sampling.predict_velocity_4_6(
+                self.transformer,
+                noisy.to(self.device, self.dtype),
+                sigma.to(self.device).float(),
+                embeds,
+                mask.to(self.device),
+                references=references,
+            )
+
+    @torch.no_grad()
+    def sample(
+        self,
+        conditioning: dict[str, torch.Tensor],
+        negative: dict[str, torch.Tensor],
+        width: int,
+        height: int,
+        steps: int,
+        cfg: float,
+        seed: int,
+        references: list[torch.Tensor] | None = None,
+    ) -> Image.Image:
+        generator = torch.Generator("cpu").manual_seed(seed)
+        noise = torch.randn((1, 128, height // 16, width // 16), generator=generator).to(self.device, self.dtype)
+        was_training = self.transformer.training
+        self.transformer.eval()
+        try:
+            with self.assistant_off():
+                latent = sampling.sample_4_6(
+                    lambda x, sigma, positive: self.predict(
+                        x, sigma, conditioning if positive else negative, references=references
+                    ).to(x.dtype),
+                    noise,
+                    width,
+                    height,
+                    steps,
+                    cfg,
+                )
+        finally:
+            self.transformer.train(was_training)
+        return self.decode_latent(latent)

@@ -32,6 +32,7 @@ ATTENTION_BACKENDS = ("native", "flash")
 SEQUENCE_PADDING_INDICATOR = -1
 OUTPUT_IMAGE_INDICATOR = 2
 LLM_TOKEN_INDICATOR = 3
+INPUT_IMAGE_LATENT_INDICATOR = 5
 
 # Image grid coordinates start at this offset so they never collide with text
 # token indices (text positions start at 0 and never exceed max_text_tokens).
@@ -527,6 +528,95 @@ class Ideogram4Transformer2DModel(nn.Module):
             attn_mask = (
                 segment_ids.unsqueeze(2) == segment_ids.unsqueeze(1)
             ).unsqueeze(1)
+            flash_meta = None
+
+        for idx, layer in enumerate(self.layers):
+            def _call(_l=layer, _h=h):
+                if self.gradient_checkpointing and torch.is_grad_enabled():
+                    return checkpoint(_l, _h, attn_mask, cos, sin, adaln_input, flash_meta, use_reentrant=False)
+                return _l(_h, attn_mask, cos, sin, adaln_input, flash_meta)
+            h = self.block_runner(idx, layer, _call) if self.block_runner else _call()
+
+        out = self.final_layer(h, c=adaln_input)
+        return out.to(torch.float32)
+
+
+@dataclass
+class Ideogram4_6Config(Ideogram4Config):
+    # Reference image latent dimension: ae_channels (32) * reference_patch_size**2 (16) = 512.
+    ref_in_channels: int = 512
+    reference_patch_size: int = 4
+
+
+class Ideogram4_6Transformer2DModel(Ideogram4Transformer2DModel):
+    """Ideogram 4.6 dev flow-matching transformer with reference image latent conditioning."""
+
+    def __init__(self, config: Ideogram4_6Config | None = None) -> None:
+        cfg = config or Ideogram4_6Config()
+        super().__init__(cfg)
+        self.ref_latent_proj = nn.Linear(cfg.ref_in_channels, cfg.emb_dim, bias=True)
+        self.reference_latent_indicator = nn.Embedding(2, cfg.emb_dim)
+
+    def forward(
+        self,
+        *,
+        llm_features: torch.Tensor,
+        x: torch.Tensor,
+        t: torch.Tensor,
+        position_ids: torch.Tensor,
+        segment_ids: torch.Tensor,
+        indicator: torch.Tensor,
+        ref_latents: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        batch_size, seq_len, in_channels = x.shape
+        assert in_channels == self.config.in_channels
+
+        param_dtype = getattr(self.input_proj, "compute_dtype", None) or self.input_proj.weight.dtype
+        if param_dtype not in (torch.float16, torch.bfloat16, torch.float32):
+            param_dtype = torch.bfloat16
+        x = x.to(param_dtype)
+        t = t.to(param_dtype)
+        llm_features = llm_features.to(param_dtype)
+
+        indicator = indicator.to(torch.long)
+        llm_token_mask = (indicator == LLM_TOKEN_INDICATOR).to(x.dtype).unsqueeze(-1)
+        output_image_mask = (indicator == OUTPUT_IMAGE_INDICATOR).to(x.dtype).unsqueeze(-1)
+        ref_latent_mask = (indicator == INPUT_IMAGE_LATENT_INDICATOR).to(x.dtype).unsqueeze(-1)
+
+        llm_features = llm_features * llm_token_mask
+        x = self.input_proj(x * output_image_mask) * output_image_mask
+
+        if ref_latents is None:
+            ref_latents = torch.zeros(
+                (batch_size, seq_len, self.config.ref_in_channels),
+                device=x.device,
+                dtype=param_dtype,
+            )
+        else:
+            ref_latents = ref_latents.to(param_dtype)
+        ref_proj = self.ref_latent_proj(ref_latents * ref_latent_mask) * ref_latent_mask
+
+        t_cond = self.t_embedding(t)
+        if t.dim() == 1:
+            t_cond = t_cond.unsqueeze(1)
+        adaln_input = F.silu(self.adaln_proj(t_cond))
+
+        llm_features = self.llm_cond_norm(llm_features)
+        llm_features = self.llm_cond_proj(llm_features) * llm_token_mask
+
+        h = x + llm_features + ref_proj
+        h = h + self.embed_image_indicator((indicator == OUTPUT_IMAGE_INDICATOR).to(torch.long))
+        h = h + self.reference_latent_indicator((indicator == INPUT_IMAGE_LATENT_INDICATOR).to(torch.long))
+
+        cos, sin = self.rotary_emb(position_ids)
+        cos = cos.to(h.dtype)
+        sin = sin.to(h.dtype)
+
+        if self.attention_backend == "flash":
+            attn_mask = None
+            flash_meta = _build_flash_meta(segment_ids)
+        else:
+            attn_mask = (segment_ids.unsqueeze(2) == segment_ids.unsqueeze(1)).unsqueeze(1)
             flash_meta = None
 
         for idx, layer in enumerate(self.layers):

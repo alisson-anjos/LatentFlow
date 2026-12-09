@@ -178,5 +178,35 @@
     "name": "Arquitecto de Modelos: Mini DiT de Audio 1D (Desde Cero)",
     "badge": "Audio 1D",
     "desc": "Diseña y entrena desde cero un DiT 1D de Flow Matching para audio con RoPE 1D y muestreo de espectrograma."
+  },
+  "platos_key_spanflow_v2": {
+    "name": "Plato's Key v2 — Span-Flow Transformer (Cualquier Donante → H3)",
+    "badge": "Span-Flow v2",
+    "desc": "Entrena un conector Plato's Key v2 Span-Flow Transformer desde cualquier LLM/VLM donante (Qwen4-35B-A3B W4A8, Gemma 4, Qwen 3.5) hacia MiniMax-H3 usando objetivos multilingües precomputados (25 idiomas + Ref2VA), Ridge Estandarizado Purificado y remuestreo cross-tokenizer sin tartamudeo."
+  },
+  "z_image_turbo_lora": {
+    "name": "Z-Image Turbo LoRA (6B DiT + Qwen3-4B + FLUX.1 16ch VAE)",
+    "badge": "Z-Image · Turbo",
+    "desc": "DiT rápido Single-Stream de 6B con encoder de texto Qwen3-4B, KL VAE de 16 canales y Flow Matching con shift=3.0."
+  },
+  "ideogram4_lora": {
+    "name": "Ideogram 4 LoRA (12B DiT + Qwen3-VL-8B + FLUX.2 32ch VAE)",
+    "badge": "Ideogram · 4",
+    "desc": "DiT Single-Stream de 34 capas con condicionamiento Qwen3-VL-8B (13 capas), FLUX.2 32ch VAE y Flow Matching consciente de la resolución."
+  },
+  "supersam_v12_openworld_spatial_grounding": {
+    "name": "SuperSAM v12 — Grounding Espacial Open-World 28×28 Guiado por SAM",
+    "badge": "SuperSAM v12 · 28×28",
+    "desc": "Entrena un Plato's Key SuperSAM v12 conectando Molmo-3 4B (L16+L22+L28) directamente a SAM 3.1 Multiplex mediante estados internos puros, con cabezas desacopladas Ref-Only vs Open-World, refinador residual 28×28 guiado por SAM y expresiones en 5 idiomas (EN, PT, ES, ZH, JA)."
+  },
+  "ideogram4_6_edit_lora": {
+    "name": "Ideogram 4.6 dev — LoRA de Edición de Imagen y Multi-Ref",
+    "badge": "Edición · Multi-Ref",
+    "desc": "Flujo principal de LoRA de edición y multirreferencia para Ideogram 4.6 dev siguiendo la receta oficial train_lora.sh: DiT 9.3B 34L (BF16 o INT8 ConvRot), latentes de referencia 512ch 4×4, Qwen3-VL-8B (13 capas), FLUX.2 32ch VAE y Flow Matching Logit-Normal (mean=1.0, std=1.0)."
+  },
+  "ideogram4_6_t2i_lora": {
+    "name": "Ideogram 4.6 dev — LoRA Texto a Imagen",
+    "badge": "Ideogram 4.6 · T2I",
+    "desc": "Flujo LoRA Texto a Imagen para Ideogram 4.6 dev (9.3B): DiT Single-Stream 34L (BF16 o INT8 ConvRot), condicionamiento Qwen3-VL-8B (13 capas), FLUX.2 32ch VAE y Flow Matching Logit-Normal (mean=1.0, std=1.0)."
   }
 }

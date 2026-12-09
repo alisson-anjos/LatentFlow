@@ -26,8 +26,8 @@ The calibration solver remains native PyTorch, and remote model code is disabled
 | `models/qwen_image21/` | Qwen-Image 2.1 transformer, RGBA autoencoder, prompt encoding, sampler |
 | `models/z_image/` | Z-Image / Z-Image-Turbo 6B single-stream DiT, 16ch FLUX.1 KL VAE, shifted Euler sampler, HF + ComfyUI key converter |
 | `training/backends/z_image.py` | Z-Image / Z-Image-Turbo backend (uses `models/qwen_text/` Qwen3-4B layer -2) |
-| `models/ideogram4/` | Ideogram 4 12B 34-layer single-stream DiT (MRoPE + AdaLN), 128ch latent norm, logit-normal Euler sampler, FP8 scale folder |
-| `training/backends/ideogram4.py` | Ideogram 4 backend (13-layer Qwen3-VL-8B via `models/qwen_text/` + FLUX.2 32ch KL VAE) |
+| `models/ideogram4/` | Ideogram 4 (12B) & Ideogram 4.6 dev (9.3B) 34-layer single-stream DiT (MRoPE + AdaLN + 512ch 4×4 ref-latent editing), 128ch latent norm, logit-normal Euler sampler, FP8/INT8 ConvRot loader |
+| `training/backends/ideogram4.py` | Ideogram 4 (T2I) & Ideogram 4.6 dev (T2I + Multi-Ref Image Edit) backends (13-layer Qwen3-VL-8B via `models/qwen_text/` + FLUX.2 32ch KL VAE) |
 | `models/qwen3_vl/` | Qwen3-VL vision tower, decoder, tokenizer and generation |
 | `training/aux_losses/` | Perceptual, frequency and face losses and the Loss Mixer |
 | `training/memory/` | Weight quantization and block swapping |
@@ -193,6 +193,21 @@ Pure-PyTorch implementation in `models/ideogram4/` and `training/backends/ideogr
 | Dual-modality forward, 3D M-RoPE, 128ch latent norm, FP8 scale folding, LoRA targets (`qkv`, `o`, `w1`, `w2`, `w3`) + backward | `tests/test_ideogram4_and_dynamic_vram.py` (zero `diffusers`) | Pass |
 
 Not verified yet: full-scale 12B LoRA quality run on real weights.
+
+## Ideogram 4.6 dev
+
+Pure-PyTorch implementation in `models/ideogram4/` (`Ideogram4_6Transformer2DModel`, `Ideogram4_6Files`, `predict_velocity_4_6`, `sample_4_6`) and `training/backends/ideogram4.py` (`Ideogram4_6Backend`), with Edit & T2I templates (`41_ideogram4_6_edit_lora.json`, `42_ideogram4_6_t2i_lora.json`):
+- **Backbone:** 9.3B 34-layer single-stream DiT (`4608d`, `18` heads, 3D M-RoPE, AdaLN-Zero + gated residuals) extending Ideogram 4 with **512-channel `4×4×32` reference-image latent conditioning** (`ref_latent_proj`, `reference_latent_indicator`, `INPUT_IMAGE_LATENT_INDICATOR = 5`) on sequence `[text | ref_latents | image]`.
+- **VAE & Latent Norm:** FLUX.2 32-channel KL VAE + 128-channel patchified latent normalization (shared with Ideogram 4).
+- **Text Encoder:** 13-layer Qwen3-VL-8B concatenation (`layers 0, 3, 6, ..., 35 -> 53248d`) via `models/qwen_text/`.
+- **Checkpoints & LoRA:** Dual loader supporting both `ideogram-ai/Ideogram-4.6-dev-Comfy` (single-file `BF16` and `INT8 ConvRot`) and `ideogram-ai/Ideogram-4.6-dev` (sharded Diffusers layout or local folder/file). Gated repos — require accepting the HF license + `HF_TOKEN`.
+- **Training & Sampling Schedule:** Follows the official `train_lora.sh` recipe: Logit-Normal Flow Matching (`mean=1.0, std=1.0`, `logsnr ∈ [-15, 18]`, `alpha=0.5`), multi-reference editing via `guide_mode="same_name_folder"`, and `qkv`/`o`/`w1`/`w2`/`w3` LoRA targets.
+
+| Check | How | Result |
+| :--- | :--- | :--- |
+| 512ch 4×4 ref-latent repacking (even & odd grids), MRoPE ref anchors, `[text\|ref\|img]` forward, Logit-Normal sigmas, `Ideogram4_6Backend` Edit + T2I LoRA backward | `tests/test_ideogram4_and_dynamic_vram.py` (zero `diffusers`) | Pass |
+
+Not verified yet: full-scale 9.3B Edit LoRA quality run on real gated weights.
 
 ## DynamicVRAM (`training/memory/block_swap.py`)
 

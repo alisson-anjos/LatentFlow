@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.33] - 2026-12-09
+
+- **Ideogram 4.6 dev (9.3B) Native Pure-PyTorch Edit & T2I Training Support** (zero `diffusers`/`peft`):
+  - Added `Ideogram4_6Config` and `Ideogram4_6Transformer2DModel` in `backend/latentflow/models/ideogram4/transformer.py` with `512ch` `4×4×32` reference-image latent projection (`ref_latent_proj`), `reference_latent_indicator`, `INPUT_IMAGE_LATENT_INDICATOR = 5`, INT8 ConvRot `compute_dtype` safety, `BlockSwapper`, and gradient checkpointing.
+  - Added `repack_reference_latent`, `reference_position_ids`, `predict_velocity_4_6`, `get_ideogram4_6_sigmas` (`logsnr ∈ [-15, 18]`, `mean=1.0, std=1.0, alpha=0.5`), and `sample_4_6` in `backend/latentflow/models/ideogram4/sampling.py`.
+  - Added `Ideogram4_6Files` dual weight loader in `backend/latentflow/models/ideogram4/weights.py` supporting both `ideogram-ai/Ideogram-4.6-dev-Comfy` (single-file `BF16` & `INT8 ConvRot`) and `ideogram-ai/Ideogram-4.6-dev` (sharded Diffusers layout or local folder/file).
+  - Added `Ideogram4_6Backend` (`"Ideogram-4.6"`) with multi-reference image editing (`supports_edit_training=True`) and T2I LoRA support, registered across `arch_specs.py`, `plugin_registry.py`, `adapters.py`, `model_file_map.py`, and `nodes/models.py`.
+  - Added two Studio templates: `templates/41_ideogram4_6_edit_lora.json` (primary Image Edit & Multi-Ref LoRA following `train_lora.sh`) and `templates/42_ideogram4_6_t2i_lora.json` (Text-to-Image LoRA).
+- **Docs & Full 4-Language i18n Sync (`PT / ES / ZH / RU`)**:
+  - Updated `README.md`, `docs/NATIVE_MODELS.md`, `docs/NODES.md`, and `docs/MCP_SERVER.md` for Ideogram 4.6 dev.
+  - Added missing `PT / ES / ZH / RU` translations for `openworld_grounding_dataset` and recent templates (`platos_key_spanflow_v2`, `z_image_turbo_lora`, `ideogram4_lora`, `supersam_v12_openworld_spatial_grounding`, `ideogram4_6_edit_lora`, `ideogram4_6_t2i_lora`).
+
 ## [1.0.32] - 2026-12-09
 
 - **Modular SuperSAM v12 Open-World `28×28` SAM-Guided Nodes, Template & MCP Tool**:

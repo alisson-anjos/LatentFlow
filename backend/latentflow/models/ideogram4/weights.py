@@ -13,10 +13,14 @@ from latentflow.models.common.downloads import fetch_file, fetch_folder
 from latentflow.models.common.weights import build_and_load, vae_weight_files
 from latentflow.models.flux2_native.autoencoder import Flux2AutoEncoder
 from latentflow.models.flux2_native.vae_keys import to_native
-from latentflow.models.ideogram4.transformer import Ideogram4Transformer2DModel
+from latentflow.models.ideogram4.transformer import Ideogram4_6Transformer2DModel, Ideogram4Transformer2DModel
 from latentflow.models.qwen_text.encoder import PRECISIONS, TextFeatureEncoder, build_language_model, config_from
 
 REPO = "ideogram-ai/ideogram-4"
+REPO_4_6 = "ideogram-ai/Ideogram-4.6-dev-Comfy"
+DIT_FILE_4_6_BF16 = "diffusion_models/ideogram_4.6_bf16.safetensors"
+DIT_FILE_4_6_INT8 = "diffusion_models/ideogram_4.6_int8_convrot.safetensors"
+VAE_FILE_4_6 = "vae/flux2-vae.safetensors"
 QWEN3_VL_REPO = "Qwen/Qwen3-VL-8B-Instruct"
 VAE_REPO = "Comfy-Org/flux2-dev"
 VAE_FILE = "split_files/vae/flux2-vae.safetensors"
@@ -86,3 +90,34 @@ class Ideogram4Files:
         model = build_language_model(cfg, sorted(folder.glob("*.safetensors")), prefixes, device, dtype, quant)
         tok = Tokenizer.from_file(str(fetch_file(QWEN3_VL_REPO, "tokenizer.json")))
         return TextFeatureEncoder(model, tok, device)
+
+
+class Ideogram4_6Files(Ideogram4Files):
+    """Weight loader for ``ideogram-ai/Ideogram-4.6-dev-Comfy`` (single-file BF16/INT8) or ``ideogram-ai/Ideogram-4.6-dev`` (sharded Diffusers layout)."""
+
+    def __init__(self, dit_params: dict[str, Any]) -> None:
+        super().__init__(dit_params)
+        self.repo = str(dit_params.get("model_id") or REPO_4_6)
+        self.quantization = str(dit_params.get("quantization") or "bf16").lower()
+
+    def transformer(self, device: torch.device, dtype: torch.dtype) -> Ideogram4_6Transformer2DModel:
+        if self.local is not None:
+            if self.local.is_file():
+                files = [self.local]
+            else:
+                tf_dir = self.local / "transformer" if (self.local / "transformer").is_dir() else self.local
+                files = sorted(tf_dir.glob("*.safetensors"))
+        elif "comfy" in self.repo.lower():
+            dit_file = DIT_FILE_4_6_INT8 if "int8" in self.quantization else DIT_FILE_4_6_BF16
+            files = [fetch_file(self.repo, dit_file)]
+        else:
+            source = fetch_folder(self.repo, ["transformer/*.safetensors"]) / "transformer"
+            files = sorted(source.glob("*.safetensors"))
+        return build_and_load(
+            Ideogram4_6Transformer2DModel,
+            files,
+            device,
+            dtype,
+            prefixes=("model.diffusion_model.", "diffusion_model.", "transformer."),
+            convert=fold_fp8_weight_scales,
+        )

@@ -411,3 +411,30 @@ class Ideogram4Adapter(BaseModelAdapter):
         if custom_targets and custom_targets.strip():
             return [t.strip() for t in custom_targets.split(",") if t.strip()]
         return list(self.descriptor.capabilities.default_lora_targets)
+
+
+@register_model
+class Ideogram4_6Adapter(Ideogram4Adapter):
+    """Ideogram 4.6 dev (9.3B 34L Single-Stream DiT + 512ch Ref-Latent Editing + 13-layer Qwen3-VL-8B + FLUX.2 32ch VAE)."""
+
+    descriptor = ModelDescriptor(
+        id="ideogram_4_6",
+        display_name="Ideogram-4.6",
+        family="Ideogram-4.6",
+        default_repo_id="ideogram-ai/Ideogram-4.6-dev-Comfy",
+        recommended_vram_gb=16,
+        description="Ideogram 4.6 dev: 9.3B 34-layer single-stream DiT with 512ch 4x4 reference-image latent editing, 13-layer Qwen3-VL-8B conditioning, and FLUX.2 32ch KL VAE (BF16 & INT8 ConvRot).",
+        capabilities=ModelCapabilities(
+            modality="image",
+            uses_external_text_encoder=True,
+            uses_external_vae=True,
+            supports_edit_training=True,
+            supports_guide_conditioning=True,
+            supports_lora=True,
+            supports_fp8=True,
+            supports_block_swap=True,
+            default_objective="flow_matching",
+            default_lora_targets=["qkv", "o", "w1", "w2", "w3"],
+            export_formats=["comfyui", "diffusers"],
+        ),
+    )

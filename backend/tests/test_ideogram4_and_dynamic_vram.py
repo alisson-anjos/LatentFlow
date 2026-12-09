@@ -14,7 +14,12 @@ from latentflow.core.model_file_map import SLOTS
 from latentflow.models.common.adapters import AdapterSpec
 from latentflow.models.common.lora import inject_lora
 from latentflow.models.ideogram4 import sampling
-from latentflow.models.ideogram4.transformer import Ideogram4Config, Ideogram4Transformer2DModel
+from latentflow.models.ideogram4.transformer import (
+    Ideogram4_6Config,
+    Ideogram4_6Transformer2DModel,
+    Ideogram4Config,
+    Ideogram4Transformer2DModel,
+)
 from latentflow.models.ideogram4.weights import fold_fp8_weight_scales
 from latentflow.models.plugin_registry import find_model_plugin
 from latentflow.training.backends import FAMILIES
@@ -118,3 +123,78 @@ def test_dynamic_vram_block_swapper_and_stream_module():
     with stream_module(mod, torch.device("cpu")) as m:
         out = m(x)
     assert out.shape == (2, 8)
+
+
+def test_ideogram4_6_t2i_and_multiref_edit_forward_backward_lora():
+    cfg = Ideogram4_6Config(
+        emb_dim=64,
+        num_layers=2,
+        num_heads=2,
+        intermediate_size=128,
+        adanln_dim=32,
+        in_channels=128,
+        ref_in_channels=512,
+        llm_features_dim=48,
+        mrope_section=(6, 5, 5),
+    )
+    model = Ideogram4_6Transformer2DModel(cfg)
+    params = inject_lora(
+        model,
+        ["qkv", "o", "w1"],
+        rank=4,
+        alpha=4.0,
+        adapter=AdapterSpec("LoRA"),
+        device=torch.device("cpu"),
+    )
+    assert len(params) > 0
+
+    latents = torch.randn(1, 128, 4, 4)
+    t = torch.tensor([0.5])
+    llm = torch.randn(1, 5, 48)
+    mask = torch.ones(1, 5, dtype=torch.long)
+
+    # 1. Text-to-image (no references)
+    vel_t2i = sampling.predict_velocity_4_6(model, latents, t, llm, mask, references=None)
+    assert vel_t2i.shape == latents.shape
+    assert torch.isfinite(vel_t2i).all()
+
+    # 2. Multi-reference image editing (2 references, including odd grid padding test)
+    ref1 = torch.randn(1, 128, 4, 4)
+    ref2 = torch.randn(1, 128, 3, 3)
+    vel_edit = sampling.predict_velocity_4_6(model, latents, t, llm, mask, references=[ref1, ref2])
+    assert vel_edit.shape == latents.shape
+    assert torch.isfinite(vel_edit).all()
+    assert not torch.allclose(vel_t2i, vel_edit)
+
+    vel_edit.square().mean().backward()
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in params)
+
+    # 3. Ideogram 4.6 resolution-aware schedule
+    sigmas = sampling.get_ideogram4_6_sigmas(10, 1024, 1024)
+    assert sigmas.shape == (11,)
+    assert sigmas[0] > sigmas[-2] > sigmas[-1] == 0.0
+
+
+def test_ideogram4_6_registered_in_specs_plugins_slots_and_template():
+    assert "Ideogram-4.6" in FAMILIES
+    assert "Ideogram-4.6" in DIT_SPECS
+    spec = DIT_SPECS["Ideogram-4.6"]
+    assert spec["max_control_images"] == 8
+    assert spec["supports_control_latent_only"] is True
+    assert spec["recommended_vae"] in VAE_SPECS
+    assert spec["recommended_text_encoder"] in TEXT_ENCODER_SPECS
+    assert "Ideogram-4.6" in VAE_SPECS[spec["recommended_vae"]]["compatible_with"]
+    assert "Ideogram-4.6" in TEXT_ENCODER_SPECS[spec["recommended_text_encoder"]]["compatible_with"]
+
+    plugin = find_model_plugin("Ideogram-4.6")
+    assert plugin is not None and plugin.training_ready is True
+    assert plugin.default_hf_repo == "ideogram-ai/Ideogram-4.6-dev-Comfy"
+
+    slots = [s for s in SLOTS if s.family == "Ideogram-4.6"]
+    assert len(slots) >= 1
+
+    for tpl_name in ("41_ideogram4_6_edit_lora.json", "42_ideogram4_6_t2i_lora.json"):
+        tpl_path = Path(__file__).resolve().parents[2] / "templates" / tpl_name
+        tpl = json.loads(tpl_path.read_text(encoding="utf-8"))
+        assert tpl["family"] == "Ideogram-4.6"
+        assert any(n["type"] == "dit_model" and n["params"]["architecture"] == "Ideogram-4.6" for n in tpl["nodes"])

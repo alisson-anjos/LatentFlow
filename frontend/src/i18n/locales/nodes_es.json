@@ -418,5 +418,9 @@
   "image_lineart": {
     "title": "Lineart / Borde Suave (ControlNet)",
     "desc": "Extrae contornos limpios tipo tinta o bordes suaves (HED) mediante Diferencia de Gaussianas para ControlNet."
+  },
+  "openworld_grounding_dataset": {
+    "title": "Dataset Open-World Grounding",
+    "desc": "Carga pares de expresiones de referencia open-world multilingües (EN/PT/ES/ZH/JA) con bboxes normalizadas e imágenes incrustadas desde Parquet en Hugging Face o JSON local para entrenamiento de SuperSAM v12."
   }
 }

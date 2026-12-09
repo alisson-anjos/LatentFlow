@@ -418,5 +418,9 @@
   "image_lineart": {
     "title": "Лайнарт / Мягкие контуры (ControlNet)",
     "desc": "Извлекает чистые контуры лайнарта или мягкие границы (HED) через разность гауссианов для ControlNet."
+  },
+  "openworld_grounding_dataset": {
+    "title": "Датасет Open-World Grounding",
+    "desc": "Загружает многоязычные (EN/PT/ES/ZH/JA) пары open-world grounding с нормализованными рамками и встроенными изображениями из Hugging Face Parquet или локального JSON для обучения SuperSAM v12."
   }
 }

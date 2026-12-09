@@ -191,6 +191,7 @@ class DiTModelNode(BaseNode):
                     "Z-Image-Turbo",
                     "Z-Image",
                     "Ideogram-4",
+                    "Ideogram-4.6",
                 ],
                 option_groups={
                     "MiniMax-H3-Image": DIT_SPECS["MiniMax-H3-Image"]["family"],
@@ -204,6 +205,7 @@ class DiTModelNode(BaseNode):
                     "Z-Image-Turbo": DIT_SPECS["Z-Image-Turbo"]["family"],
                     "Z-Image": DIT_SPECS["Z-Image"]["family"],
                     "Ideogram-4": DIT_SPECS["Ideogram-4"]["family"],
+                    "Ideogram-4.6": DIT_SPECS["Ideogram-4.6"]["family"],
                 },
                 description="Target generative backbone architecture. Controls latent channels, RoPE, control-image packing, and compatibility validation.",
             ),
@@ -408,8 +410,9 @@ class TensorAdapterNode(BaseNode):
                     "perceiver_resampler",
                     "spatial_pixel_unshuffle",
                     "pad_or_slice",
+                    "grounding_prompt_tokens",
                 ],
-                description="Layer used to bridge mismatched tensors: Conv1x1/Linear projection, 2-layer GELU MLP connector (LLaVA/Qwen-VL style), Perceiver Cross-Attn Resampler, PixelUnshuffle spatial adapter, or zero-param Pad/Slice.",
+                description="Layer used to bridge mismatched tensors: Conv1x1/Linear projection, 2-layer GELU MLP connector (LLaVA/Qwen-VL style), Perceiver Cross-Attn Resampler, PixelUnshuffle spatial adapter, zero-param Pad/Slice, or Grounding Prompt Tokens (a VLM encoder's grounding-heads readout -> prompt tokens and a zero-initialised dense prior for a Segmentation Model).",
             ),
             ParamSpec(
                 name="target_channels_or_dim",
@@ -450,6 +453,80 @@ class TensorAdapterNode(BaseNode):
                 default="xavier_uniform",
                 options=["xavier_uniform", "zero_init", "identity_pad"],
                 description="Initialization strategy (zero_init or identity_pad preserves pretrained representations at step 0).",
+            ),
+            ParamSpec(
+                name="prompt_tokens",
+                label="Prompt Tokens per Instance",
+                kind="integer",
+                default=4,
+                min=1,
+                max=32,
+                visible_when={"adapter_kind": ["grounding_prompt_tokens"]},
+                description="How many prompt tokens each grounded instance becomes (plus one token pooled from the segmenter's own image features with the native mask as weights).",
+            ),
+            ParamSpec(
+                name="adapter_hidden",
+                label="Hidden Width",
+                kind="integer",
+                default=1024,
+                min=64,
+                max=8192,
+                visible_when={"adapter_kind": ["grounding_prompt_tokens"]},
+                description="Width of the MLP that projects the VLM's instance states to prompt tokens.",
+            ),
+            ParamSpec(
+                name="init_from",
+                label="Initial Weights (.safetensors)",
+                kind="string",
+                default="",
+                placeholder="./workspace/adapters/previous_run.safetensors",
+                visible_when={"adapter_kind": ["grounding_prompt_tokens"]},
+                description="Optional: continue from a saved adapter instead of a fresh initialisation.",
+            ),
+        ],
+    )
+
+
+@register_node
+class SegmentationModelNode(BaseNode):
+    spec = NodeSpec(
+        type="segmentation_model",
+        title="Segmentation Model",
+        category="Models",
+        icon="scan",
+        accent="#14b8a6",
+        description="A frozen promptable segmenter (SAM 3.1 / SAM 3) driven by prompt tokens instead of its own text encoder: its image encoder, prompt-image encoder, DETR decoder, presence head and mask head run unchanged, and gradients flow into the connected prompt adapter.",
+        inputs=[
+            PortSpec(id="media", label="Images", port_type=PortType.MEDIA_BATCH, required=False),
+            PortSpec(id="prompt", label="Prompt Tokens", port_type=PortType.CONDITIONING),
+        ],
+        outputs=[
+            PortSpec(id="prediction", label="Masks & Scores", port_type=PortType.PREDICTION),
+        ],
+        params=[
+            ParamSpec(
+                name="family",
+                label="Model Family",
+                kind="select",
+                default="SAM 3.1",
+                options=["SAM 3.1", "SAM 3"],
+                description="Which segmenter architecture the checkpoint holds.",
+            ),
+            ParamSpec(
+                name="checkpoint",
+                label="Checkpoint (.safetensors)",
+                kind="string",
+                default="./workspace/models/sam3.1_multiplex_fp16.safetensors",
+                placeholder="./workspace/models/sam3.1_multiplex_fp16.safetensors",
+                description="Segmenter weights. The detector part is used; tracker weights in the same file are ignored here.",
+            ),
+            ParamSpec(
+                name="library_path",
+                label="Model Code Folder (Optional)",
+                kind="string",
+                default="",
+                placeholder="/path/containing/sam3_lib",
+                description="Folder that contains the segmenter's PyTorch package (sam3_lib) when it is not installed; also read from SAM3_LIB_PATH.",
             ),
         ],
     )

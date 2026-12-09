@@ -15,6 +15,7 @@ FAMILIES: dict[str, tuple[str, str]] = {
     "MOSS-Image": ("latentflow.training.backends.moss_image", "MossImageBackend"),
     "Z-Image": ("latentflow.training.backends.z_image", "ZImageBackend"),
     "Ideogram-4": ("latentflow.training.backends.ideogram4", "Ideogram4Backend"),
+    "Ideogram-4.6": ("latentflow.training.backends.ideogram4", "Ideogram4_6Backend"),
 }
 
 
