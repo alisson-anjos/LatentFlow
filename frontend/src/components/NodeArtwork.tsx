@@ -282,6 +282,23 @@ export function NodeArtwork({ type, accent, active = false, size = 36 }: NodeArt
         </g>
       )}
 
+      {type === 'segmentation_model' && (
+        <g>
+          {/* Object outline with the chosen query inside */}
+          <rect x="6" y="8" width="28" height="24" rx="2" stroke={`${accent}80`} strokeWidth="1.1" />
+          <path d="M12 26 C10 18 16 12 22 13 C29 14 31 21 27 26 C24 30 15 30 12 26 Z" fill={`${accent}35`} stroke={accent} strokeWidth="1.5" />
+          <circle cx="21" cy="21" r="2.2" fill={accent} />
+        </g>
+      )}
+
+      {type === 'segmentation_loss' && (
+        <g>
+          {/* Predicted vs ground-truth mask overlap */}
+          <ellipse cx="16" cy="20" rx="9" ry="7" stroke={`${accent}aa`} strokeWidth="1.4" />
+          <ellipse cx="24" cy="20" rx="9" ry="7" fill={`${accent}30`} stroke={accent} strokeWidth="1.5" />
+        </g>
+      )}
+
       {type === 'tensor_adapter' && (
         <g>
           {/* Dimension Projection Bridge */}
@@ -465,7 +482,7 @@ export function NodeArtwork({ type, accent, active = false, size = 36 }: NodeArt
         </g>
       )}
 
-      {!['optimizer', 'dit_model', 'vlm_critic', 'rl_objective', 'dataset_loader', 'dataset_augment', 'dataset_filter', 'latent_cache', 'custom_loss', 'gpu_device', 'perceptual_loss', 'facial_pose_loss', 'loss_mixer', 'bucket_planner', 'vae_decoder', 'sample_generator', 'trigger_alert', 'noise_scheduler', 'data_preview', 'image_metrics', 'lora_adapter', 'lr_scheduler', 'metrics_monitor', 'reroute', 'save_to_disk', 'tensor_adapter', 'text_encoder', 'trainer_engine', 'vae_encoder', 'video_frame_extractor', 'load_image', 'load_video', 'load_text', 'arch_clone', 'arch_input_stem', 'arch_block_stack', 'arch_output_head', 'arch_compile', 'arch_train_scratch', 'arch_sample', 'arch_export'].includes(type) && (
+      {!['optimizer', 'dit_model', 'vlm_critic', 'rl_objective', 'dataset_loader', 'dataset_augment', 'dataset_filter', 'latent_cache', 'custom_loss', 'gpu_device', 'perceptual_loss', 'facial_pose_loss', 'loss_mixer', 'bucket_planner', 'vae_decoder', 'sample_generator', 'trigger_alert', 'noise_scheduler', 'data_preview', 'image_metrics', 'lora_adapter', 'lr_scheduler', 'metrics_monitor', 'reroute', 'save_to_disk', 'tensor_adapter', 'segmentation_model', 'segmentation_loss', 'text_encoder', 'trainer_engine', 'vae_encoder', 'video_frame_extractor', 'load_image', 'load_video', 'load_text', 'arch_clone', 'arch_input_stem', 'arch_block_stack', 'arch_output_head', 'arch_compile', 'arch_train_scratch', 'arch_sample', 'arch_export'].includes(type) && (
         <g>
           <circle cx="20" cy="20" r="8" stroke={accent} strokeWidth="1.8" strokeDasharray={active ? '4 2' : undefined} />
           <circle cx="20" cy="20" r="3" fill={accent} />

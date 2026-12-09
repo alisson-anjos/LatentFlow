@@ -208,3 +208,36 @@ def read_captions(folder: Path, params: dict[str, Any]) -> dict[str, str]:
         if name and caption is not None:
             out[Path(str(name)).name] = caption.strip()
     return out
+
+
+def annotation_repos(uri: str) -> list[str]:
+    """Comma-separated Hugging Face dataset repos, one per annotation set."""
+    return [parse_repo_id(part.strip()) for part in str(uri or "").split(",") if part.strip()]
+
+
+def fetch_annotation_tables(uri: str, root: Path, log: Log = lambda _: None) -> tuple[Path, list[str]]:
+    """Download only the parquet tables of each repo into ``root/<repo name>/``; returns (root, set names).
+
+    The result has the same layout as a local annotation folder: ``<set>/data/<split>-*.parquet``.
+    """
+    from huggingface_hub import snapshot_download
+
+    from latentflow.core.cancel import run_interruptible
+    from latentflow.core.hf_auth import hf_token
+
+    repos = annotation_repos(uri)
+    if not repos:
+        raise RuntimeError("Dataset Loader: enter one or more Hugging Face annotation repos (org/name, comma-separated).")
+    names = []
+    for repo in repos:
+        name = repo.split("/", 1)[1]
+        target = root / name
+        if not (target / ".complete").exists():
+            log(f"Downloading annotation tables of {repo}")
+            run_interruptible(lambda r=repo, t=target: snapshot_download(
+                r, repo_type="dataset", allow_patterns=["*.parquet"], local_dir=str(t), token=hf_token()))
+            (target / ".complete").touch()
+        else:
+            log(f"Using cached annotation tables of {repo}")
+        names.append(name)
+    return root, names

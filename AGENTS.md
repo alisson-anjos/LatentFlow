@@ -120,6 +120,8 @@ docker build -t latentflow:latest .
 2. **Validation Samples, Live Node Pulse & Multi-Ref Previews (`sample_preview` + `node_pulse`):**
    - Emit `{"type": "sample_preview", "step", "image", "input_image", "ref_images", "loss", "prompt", "sample_name", "sample_path"}` so periodic & on-demand previews appear automatically in the Telemetry Dock **Validation Samples** gallery and side-by-side **Lightbox** (showing all reference inputs alongside the generated output).
    - Emit `{"type": "node_pulse", "node_id": ...}` as execution transitions across stages (e.g. `Train` → `Sampler` during Euler sampling → `VAE Decoder` during RGB decode → back to `Train`) so the canvas always animates the exact active node.
+   - Use `training/stages.py:StageReporter` for this: call `enter(stage, step)` **immediately before** each real computation (load data, encode text/image, adapter, forward, loss, backward, optimize, validate, checkpoint), from the worker thread that runs it. When a new node type does work in a stage, add it to `STAGES` so its node pulses. Report the measured per-node time from `drain()` in `per_node`. A training path that emits only `step_metrics` leaves the canvas still while it trains, which counts as a bug.
+   - `loss_breakdown` maps each term to `{"label", "color", "raw", "weight", "weighted"}` (see `runner.py:_compute_loss_breakdown`), never to bare numbers. Validation-only events still carry the standard numeric fields (`loss`, `lr`, `grad_norm`, `step_ms`, `vram_mb`), because the Telemetry Dock formats them on every event and a missing one blanks the whole canvas.
    - Reuse the existing **Validation Samples + Multi-Ref Uploader / File Manager Picker** in `frontend/src/components/NodeInspector.tsx` (`validation_samples`, `test_prompts`, `control_input_paths`) rather than inventing new text fields.
 3. **Optimizers & Multi-GPU:**
    - Always delegate optimizer creation to `latentflow.engine.optimizers.build_optimizer(...)` so `AdamW`, `AdamW8bit`, `Muon`, `CAME`, `Lion8bit`, `Adafactor`, `Prodigy`, and `Automagic2/3/4` work everywhere.
@@ -129,3 +131,7 @@ docker build -t latentflow:latest .
    - Reuse disk caching (`workspace/cache/`) for expensive pre-encoding (VAE latents, guides, text embeddings).
 5. **Zero External Model Libraries:**
    - NEVER import `diffusers` or `peft` inside `backend/latentflow/`. Always verify with `pytest tests/test_no_external_model_libraries.py`.
+6. **Every New Node Has Its Own Artwork and Live Animation (Mandatory):**
+   - A new node type is not finished until it has its own static icon in `frontend/src/components/NodeArtwork.tsx`, with its type added to the fallback exclusion list there, and its own canvas animation in `frontend/src/components/ReactiveNodeCanvas.tsx` or `ReactiveNodeExtraArt.ts`. The animation is a visual metaphor of what the node does, speeds up on `node_pulse` (`energy`) and stays quiet when idle. The generic wireframe diamond is only for third-party plugin nodes.
+   - Animations are illustrations only: never draw numbers or labels that look like measured values (loss, IoU, accuracy) unless they come from real telemetry.
+   - Check it in the running studio (Playwright or a browser): the node shows its art, pulses while its stage runs, and the page has no console errors after a reload during a live run.

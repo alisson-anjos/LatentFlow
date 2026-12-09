@@ -125,6 +125,8 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
     [mode, params.guide_folder],
   );
   const modality = String(params.modality ?? 'mixed');
+  // annotation tables (e.g. referring segmentation) carry their own layout: no task, folders or captions to set
+  const referring = String(params.data_format ?? 'media_captions') === 'referring_annotations';
 
   const [info, setInfo] = useState<Record<string, FolderInfo>>({});
 
@@ -336,7 +338,17 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
         )}
       </div>
 
-      {calibration ? (
+      {referring ? (
+        <div className="space-y-1.5">
+          {step(2, t('layout.referring'))}
+          {source === 'local_folder' && (
+            <div className="flex items-center gap-1.5">{folderButton(target, (p) => onChange('source_uri', p))}</div>
+          )}
+          <p className="text-[10.5px] text-slate-400">
+            {t(source === 'huggingface' ? 'layout.referring_help_hf' : 'layout.referring_help_local')}
+          </p>
+        </div>
+      ) : calibration ? (
         <div className="space-y-1.5">
           {step(2, t('layout.calibration'))}
           <p className="text-[11px] font-medium text-violet-200">
@@ -457,7 +469,7 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
         </div>
       )}
 
-      {!calibration && <div className="space-y-1.5">
+      {!calibration && !referring && <div className="space-y-1.5">
         {step(source === 'local_folder' ? 4 : 3, t('layout.captions'))}
         {(['files', 'missing', 'all'] as const).map((choice) => (
           <label key={choice} className="flex items-start gap-2 text-[11px] text-slate-300 cursor-pointer">

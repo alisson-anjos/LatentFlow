@@ -208,5 +208,10 @@
     "name": "Ideogram 4.6 dev — LoRA Texto-para-Imagem",
     "badge": "Ideogram 4.6 · T2I",
     "desc": "Workflow LoRA Texto-para-Imagem para Ideogram 4.6 dev (9.3B): DiT Single-Stream 34L (BF16 ou INT8 ConvRot), condicionamento Qwen3-VL-8B (13 camadas), FLUX.2 32ch VAE e Flow Matching Logit-Normal (mean=1.0, std=1.0)."
+  },
+  "vlm_grounded_referring_segmentation": {
+    "name": "Segmentação Referencial Guiada por VLM (Molmo-3 → SAM 3.1)",
+    "badge": "VLM → Segmentador",
+    "desc": "As cabeças nativas de grounding de um VLM congelado (Molmo-3: apontar + query de máscara, lidas numa única passagem, qualquer idioma, imagens de referência opcionais) guiam um segmentador promptável congelado (SAM 3.1) por um adaptador treinável de Tokens de Prompt. Só o adaptador aprende. Treina nos splits de treino do RefCOCO / RefCOCO+ / RefCOCOg e valida no split de validação (cIoU, mIoU, prec@0.5)."
   }
 }

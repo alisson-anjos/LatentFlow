@@ -26,11 +26,19 @@ def trainable_models() -> list[str]:
     return [p.arch_key for p in list_model_plugins() if p.training_ready]
 
 
+def is_grounded_segmentation_graph(nodes: Iterable[Any]) -> bool:
+    """A Trainer Engine with a Segmentation Model: trains the prompt adapter between frozen models."""
+    types = {n.type for n in nodes}
+    return "segmentation_model" in types and "trainer_engine" in types
+
+
 def training_block_reason(nodes: Iterable[Any]) -> str | None:
     """Return why this graph cannot train, or None if it may run."""
     nodes = list(nodes)
     if not any(n.type == "trainer_engine" for n in nodes) or is_simulation(nodes):
         return None
+    if is_grounded_segmentation_graph(nodes):
+        return None  # its own training path (engine/grounded_segmentation_workflow.py)
 
     dit = next((n for n in nodes if n.type == "dit_model"), None)
     arch = str(dit.params.get("architecture", "MiniMax-H3-Image")) if dit else ""

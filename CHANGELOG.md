@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.35] - 2026-12-09
+
+- **VLM-Grounded Referring Segmentation from generic nodes** (template `43_vlm_grounded_referring_segmentation.json`, guide `docs/GROUNDED_SEGMENTATION.md`):
+  - `text_encoder`: new `readout_mode = grounding_heads` (`vlm/molmo3_grounding.py`). It reads Molmo-3's native pointing and mask-query heads in one forward pass with no text generation. Options are `grounding_single_forward` and `grounding_max_crops`. Reference pictures are supported, and only the target image can be pointed at.
+  - `tensor_adapter`: new `adapter_kind = grounding_prompt_tokens` (`models/common/grounding_prompt_adapter.py`). It turns instance states, the native soft mask and presence into segmenter prompt tokens, plus a zero-initialised dense prior. Options are `prompt_tokens`, `adapter_hidden` and `init_from`.
+  - New `segmentation_model` node (frozen SAM 3.1 / SAM 3 detector driven by prompt tokens, `models/segmentation/`) and new `segmentation_loss` node (one-to-one matched focal + dice, query-score focal, presence BCE, absent-referent negatives).
+  - `dataset_loader`: new `data_format` setting (`media_captions` default, `referring_annotations`). RefCOCO-family parquet tables come from a local folder (`referring_sets`) or comma-separated Hugging Face repos, of which only the parquet tables are downloaded. The pictures (`referring_images`) are a folder or zip, read in place.
+  - Trainer Engine path `engine/grounded_segmentation_workflow.py` / `training/segmentation/`. Only the adapter trains; validation reports cIoU, mIoU, prec@0.5 and no-target accuracy next to the VLM's native masks, and the best checkpoint is kept. It emits the standard `step_metrics`, and `node_pulse` through `StageReporter` for every real stage. Measured per-node times appear on the cards. The training gate, preflight and validator accept the graph.
+  - `training/stages.py`: new `adapt` and `validate` stages; segmentation nodes are added to the existing stages.
+  - Frontend: artwork and live canvas animations for `segmentation_model` and `segmentation_loss`. The Dataset Loader wizard keeps "This machine / Hugging Face" as the source and shows an "Annotation tables" step for the referring format. Translations are added in pt/es/ru/zh.
+  - `AGENTS.md`: every new node needs its own artwork and live animation. Training paths must pulse nodes through `StageReporter`. Telemetry `loss_breakdown` terms use the `{label, color, raw, weight, weighted}` shape, and validation events keep the standard numeric fields.
+
 ## [1.0.34] - 2026-12-09
 
 - **Ideogram 4.6 dev Default Ostris Training Adapter (`ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors`)**:

@@ -69,6 +69,27 @@ async def validate_node_config(node_type: str, params: dict[str, Any]) -> dict[s
         if not uri:
             return {"valid": False, "status": "error", "message": "Data source path / URI cannot be empty."}
 
+        if str(params.get("data_format", "media_captions")) == "referring_annotations":
+            images = _resolve_local_path(str(params.get("referring_images", "")).strip() or ".")
+            if not images.exists():
+                return {"valid": False, "status": "error", "message": f"Images not found: {images}"}
+            if source_type == "huggingface":
+                from latentflow.engine.dataset_sources import annotation_repos
+
+                try:
+                    repos = annotation_repos(uri)
+                except RuntimeError as exc:
+                    return {"valid": False, "status": "error", "message": str(exc)}
+                return {"valid": True, "status": "valid", "message": f"{len(repos)} annotation repo(s); their parquet tables are downloaded when training starts."}
+            ann = _resolve_local_path(uri)
+            if not ann.is_dir():
+                return {"valid": False, "status": "error", "message": f"Annotation folder not found: {ann}"}
+            sets = [s.strip() for s in str(params.get("referring_sets", "")).split(",") if s.strip()]
+            found = [s for s in sets if (ann / s).is_dir()]
+            if not found:
+                return {"valid": False, "status": "error", "message": f"None of the annotation sets {sets} is a sub-folder of {ann}."}
+            return {"valid": True, "status": "valid", "message": f"Referring annotations ready: {', '.join(found)}."}
+
         if source_type == "local_folder":
             p = _resolve_local_path(uri)
             if params.get("modality") == "text":

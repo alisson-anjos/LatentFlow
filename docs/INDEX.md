@@ -15,6 +15,7 @@
 - **[DEPLOYMENT_AND_RUNPOD.md](./DEPLOYMENT_AND_RUNPOD.md)** — Local install (Linux & Windows), Docker CUDA 12.8 image, GitHub Actions image builds for version tags (keeps latest 3 versions), model locations (read-only ComfyUI / A1111 / SwarmUI / Hugging Face cache folders), authentication, SQLite persistence, RunPod & Vast.ai deployment.
 - **[MULTI_GPU.md](./MULTI_GPU.md)** — Native pure-PyTorch multi-GPU training (`pytorch_block_parallel` & `pytorch_data_parallel`), model support matrix, 2× NVIDIA A40 benchmarks, and setup guide.
 - **[DATASETS.md](./DATASETS.md)** — Preparing training data: tasks (T2I, edit, T2V, FL2V, R2V, V2V, A2V), folder layouts, captions, resuming, and skipping targets during training.
+- **[GROUNDED_SEGMENTATION.md](./GROUNDED_SEGMENTATION.md)** — Train an adapter so a VLM's grounding heads (Molmo-3) drive a frozen promptable segmenter (SAM 3.1), built from generic nodes.
 - **[ASSISTANT.md](./ASSISTANT.md)** — The in-app assistant: setup, tools, approvals, external MCP servers.
 - **[NATIVE_MODELS.md](./NATIVE_MODELS.md)** — Native PyTorch model implementations, weight sources, LoRA format and verification status.
 - **[MODEL_ARCHITECT.md](./MODEL_ARCHITECT.md)** — Modular pure-PyTorch **Model Architect** (from-scratch Image/Video/Audio/Omni AV DiT, LLM MoE, UNet, VAE, Clone Existing Architecture + `.safetensors` header inference, Live Visualizer & Coach, Side-by-Side Comparator, Euler Sampling & Standalone Export).

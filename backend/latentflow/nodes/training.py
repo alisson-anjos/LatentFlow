@@ -704,3 +704,32 @@ class CheckpointSyncNode(BaseNode):
             ),
         ],
     )
+
+
+@register_node
+class SegmentationLossNode(BaseNode):
+    spec = NodeSpec(
+        type="segmentation_loss",
+        title="Segmentation Loss",
+        category="Training",
+        icon="sigma",
+        accent="#f87171",
+        description="Loss for models that predict a set of masks with scores (DETR-style segmenters such as SAM 3.1): the query that best fits the ground-truth mask is matched one-to-one, then focal + dice on its mask, focal on every query's score and BCE on the image-level presence. Absent referents push every score down.",
+        inputs=[
+            PortSpec(id="prediction", label="Masks & Scores", port_type=PortType.PREDICTION),
+            PortSpec(id="target", label="Ground-Truth Masks", port_type=PortType.MEDIA_BATCH, required=False),
+        ],
+        outputs=[
+            PortSpec(id="loss", label="Scalar Loss", port_type=PortType.LOSS),
+        ],
+        params=[
+            ParamSpec(name="mask_weight", label="Mask Weight", kind="number", default=1.0, min=0.0, max=100.0, step=0.1,
+                      description="Weight of focal (x20) + dice on the matched query's mask."),
+            ParamSpec(name="score_weight", label="Score Weight", kind="number", default=1.0, min=0.0, max=100.0, step=0.1,
+                      description="Weight of the focal loss on every query's score (matched query = 1, others = 0)."),
+            ParamSpec(name="presence_weight", label="Presence Weight", kind="number", default=0.5, min=0.0, max=100.0, step=0.1,
+                      description="Weight of the BCE on the segmenter's image-level presence logit."),
+            ParamSpec(name="negative_probability", label="Absent-Referent Probability", kind="number", default=0.15, min=0.0, max=0.9, step=0.05,
+                      description="Share of training samples whose caption is swapped for another image's, with an empty target: teaches the model to answer 'not here'."),
+        ],
+    )

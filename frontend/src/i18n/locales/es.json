@@ -783,5 +783,8 @@
   "arch.coach_qknorm_good": "QK-Norm activo — estabiliza los logits de atención en bf16.",
   "arch.coach_moe_good": "Sparse MoE activo ({experts} expertos, top-{topk}): solo ~{pct}% de parámetros se activan por token.",
   "arch.coach_guide_good": "Condicionamiento Guía/Referencia (+{ch}ch) activo — ideal para edición de imagen y control.",
-  "arch.coach_omni_good": "Modo Omni Video+Audio: tokens 3D de video y 1D de audio comparten atención conjunta en cada capa (estilo MiniMax-H3)."
+  "arch.coach_omni_good": "Modo Omni Video+Audio: tokens 3D de video y 1D de audio comparten atención conjunta en cada capa (estilo MiniMax-H3).",
+  "layout.referring": "Tablas de anotaciones",
+  "layout.referring_help_local": "Elige la carpeta con una subcarpeta por conjunto de anotaciones (refcoco, refcocoplus, refcocog), cada una con data/<split>-*.parquet. Elige los conjuntos y las imágenes abajo.",
+  "layout.referring_help_hf": "Escribe los repositorios de anotaciones separados por comas (p. ej. jxu124/refcoco,jxu124/refcocoplus,jxu124/refcocog). Solo se descargan sus tablas parquet; cada repositorio es un conjunto. Elige las imágenes abajo."
 }

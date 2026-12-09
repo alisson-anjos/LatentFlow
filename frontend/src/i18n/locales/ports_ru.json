@@ -132,5 +132,9 @@
   "Guide / Ref (Head Swap)": "Гайд / Референс",
   "Guide / Ref (Optional)": "Гайд / Референс (опционально)",
   "Conditioning (Optional)": "Кондиционинг (опционально)",
-  "Sampled Output": "Сэмпл"
+  "Sampled Output": "Сэмпл",
+  "Images": "Изображения",
+  "Prompt Tokens": "Промпт-токены",
+  "Masks & Scores": "Маски и оценки",
+  "Ground-Truth Masks": "Эталонные маски"
 }

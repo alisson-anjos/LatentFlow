@@ -783,5 +783,8 @@
   "arch.coach_qknorm_good": "已开启 QK-Norm — 有效稳定 bf16 注意力计算。",
   "arch.coach_moe_good": "已启用稀疏 MoE（{experts} 专家，top-{topk}）：每个 token 仅激活约 {pct}% 参数。",
   "arch.coach_guide_good": "已开启引导/参考通道（+{ch}ch）— 适合图像编辑、控制或换脸任务。",
-  "arch.coach_omni_good": "音视频联合模式：3D 视频与 1D 音频 token 在每一层共享联合注意力（MiniMax-H3 风格）。"
+  "arch.coach_omni_good": "音视频联合模式：3D 视频与 1D 音频 token 在每一层共享联合注意力（MiniMax-H3 风格）。",
+  "layout.referring": "标注表",
+  "layout.referring_help_local": "选择一个文件夹，其中每个标注集（refcoco、refcocoplus、refcocog）一个子文件夹，各含 data/<split>-*.parquet。在下方选择标注集和图像。",
+  "layout.referring_help_hf": "输入标注数据集仓库，用逗号分隔（如 jxu124/refcoco,jxu124/refcocoplus,jxu124/refcocog）。只下载 parquet 表；每个仓库是一个标注集。在下方选择图像。"
 }

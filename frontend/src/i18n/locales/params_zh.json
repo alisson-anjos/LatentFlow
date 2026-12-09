@@ -496,5 +496,20 @@
   "Depth Contrast": "深度对比度",
   "Normal Strength": "法线强度",
   "Pre-Smoothing": "预平滑",
-  "Line Detail": "线条细节"
+  "Line Detail": "线条细节",
+  "Readout": "读出方式",
+  "Single Forward Pass": "单次前向",
+  "Max Image Crops": "最大图像裁块数",
+  "Prompt Tokens per Instance": "每实例提示 token 数",
+  "Hidden Width": "隐藏层宽度",
+  "Initial Weights (.safetensors)": "初始权重 (.safetensors)",
+  "Model Family": "模型系列",
+  "Checkpoint (.safetensors)": "检查点 (.safetensors)",
+  "Model Code Folder (Optional)": "模型代码文件夹（可选）",
+  "Mask Weight": "掩码权重",
+  "Score Weight": "分数权重",
+  "Presence Weight": "存在性权重",
+  "Absent-Referent Probability": "缺失指代概率",
+  "Images (Folder or .zip)": "图像（文件夹或 .zip）",
+  "Annotation Sets": "标注集"
 }

@@ -479,7 +479,8 @@ class TrainingManager:
             has_trainer = any(n.type == "trainer_engine" for n in plan.nodes_by_id.values())
             ds_node = next((n for n in plan.nodes_by_id.values() if n.type == "dataset_loader"), None)
             ds_selection = None
-            if ds_node:
+            # Annotation tables (referring segmentation) are read by their own training path, not as a media folder.
+            if ds_node and str(ds_node.params.get("data_format", "media_captions")) != "referring_annotations":
                 ds_params = ds_node.params
                 if has_trainer and str(ds_params.get("source_type", "local_folder")) != "local_folder":
                     notes: list[str] = []
@@ -592,6 +593,16 @@ class TrainingManager:
                     emit_log=self._emit_log,
                 )
 
+            ran_task_graph = False
+            if has_trainer and not simulation:
+                from latentflow.engine.grounded_segmentation_workflow import (
+                    is_grounded_segmentation_graph,
+                    run_grounded_segmentation,
+                )
+
+                if is_grounded_segmentation_graph(plan.nodes_by_id.values()):
+                    ran_task_graph = await run_grounded_segmentation(session, plan, self.broadcast, self._emit_log)
+
             blocked = training_block_reason(plan.nodes_by_id.values())
             if blocked:
                 raise RuntimeError(blocked)
@@ -623,7 +634,7 @@ class TrainingManager:
                 pass
             elif not has_trainer:
                 await self._run_graph_pass(session, plan)
-            elif ran_native_plugin:
+            elif ran_native_plugin or ran_task_graph:
                 pass
             elif use_torch:
                 await self._emit_log(

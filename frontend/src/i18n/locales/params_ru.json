@@ -496,5 +496,20 @@
   "Depth Contrast": "Контраст глубины",
   "Normal Strength": "Сила нормалей",
   "Pre-Smoothing": "Пред-сглаживание",
-  "Line Detail": "Детализация линий"
+  "Line Detail": "Детализация линий",
+  "Readout": "Считывание",
+  "Single Forward Pass": "Один прямой проход",
+  "Max Image Crops": "Макс. фрагментов изображения",
+  "Prompt Tokens per Instance": "Промпт-токенов на объект",
+  "Hidden Width": "Скрытая ширина",
+  "Initial Weights (.safetensors)": "Начальные веса (.safetensors)",
+  "Model Family": "Семейство модели",
+  "Checkpoint (.safetensors)": "Чекпоинт (.safetensors)",
+  "Model Code Folder (Optional)": "Папка кода модели (необяз.)",
+  "Mask Weight": "Вес маски",
+  "Score Weight": "Вес оценки",
+  "Presence Weight": "Вес присутствия",
+  "Absent-Referent Probability": "Вероятность отсутствующего объекта",
+  "Images (Folder or .zip)": "Изображения (папка или .zip)",
+  "Annotation Sets": "Наборы аннотаций"
 }

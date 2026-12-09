@@ -511,5 +511,20 @@
   "Depth Contrast": "Contraste de Profundidad",
   "Normal Strength": "Fuerza de Normales",
   "Pre-Smoothing": "Pre-Suavizado",
-  "Line Detail": "Detalle de Línea"
+  "Line Detail": "Detalle de Línea",
+  "Readout": "Lectura",
+  "Single Forward Pass": "Pasada Única",
+  "Max Image Crops": "Máx. Recortes de Imagen",
+  "Prompt Tokens per Instance": "Tokens de Prompt por Instancia",
+  "Hidden Width": "Ancho Oculto",
+  "Initial Weights (.safetensors)": "Pesos Iniciales (.safetensors)",
+  "Model Family": "Familia del Modelo",
+  "Checkpoint (.safetensors)": "Checkpoint (.safetensors)",
+  "Model Code Folder (Optional)": "Carpeta del Código del Modelo (Opcional)",
+  "Mask Weight": "Peso de la Máscara",
+  "Score Weight": "Peso de la Puntuación",
+  "Presence Weight": "Peso de la Presencia",
+  "Absent-Referent Probability": "Probabilidad de Referente Ausente",
+  "Images (Folder or .zip)": "Imágenes (Carpeta o .zip)",
+  "Annotation Sets": "Conjuntos de Anotaciones"
 }

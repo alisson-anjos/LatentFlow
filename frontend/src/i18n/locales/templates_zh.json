@@ -208,5 +208,10 @@
     "name": "Ideogram 4.6 dev — 文生图 LoRA",
     "badge": "Ideogram 4.6 · T2I",
     "desc": "Ideogram 4.6 dev（9.3B）文生图 LoRA 工作流：34 层单流 DiT（BF16 或 INT8 ConvRot）、13 层 Qwen3-VL-8B 文本条件、FLUX.2 32ch VAE 与 Logit-Normal（mean=1.0, std=1.0）Flow Matching。"
+  },
+  "vlm_grounded_referring_segmentation": {
+    "name": "VLM 引导的指代分割（Molmo-3 → SAM 3.1）",
+    "badge": "VLM → 分割器",
+    "desc": "冻结 VLM 的原生 grounding 头（Molmo-3：指点 + 掩码查询，单次前向读取，任意语言，可选参考图像）通过可训练的提示 token 适配器驱动冻结的可提示分割器（SAM 3.1）。仅适配器参与学习。在 RefCOCO / RefCOCO+ / RefCOCOg 训练集上训练，在验证集上评估（cIoU、mIoU、prec@0.5）。"
   }
 }

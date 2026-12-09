@@ -47,6 +47,14 @@ def _dataset(node: GraphNode, calibration: bool = False) -> ValidationIssue | No
     raw = str(node.params.get("source_uri", "")).strip()
     if not raw:
         return _issue(node, "dataset_unset")
+    if str(node.params.get("data_format", "media_captions")) == "referring_annotations":
+        # annotation tables, not media: the folder (or the Hugging Face repos, fetched at start) plus the pictures
+        if kind == "local_folder" and not _resolve_local_path(raw).is_dir():
+            return _issue(node, "dataset_folder_missing", path=raw)
+        images = str(node.params.get("referring_images", "")).strip()
+        if not images or not _resolve_local_path(images).exists():
+            return _issue(node, "dataset_archive_missing", path=images or "(images)")
+        return None
     if kind == "local_folder":
         folder = _resolve_local_path(raw)
         if calibration:

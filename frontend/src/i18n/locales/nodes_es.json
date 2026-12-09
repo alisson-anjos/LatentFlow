@@ -422,5 +422,13 @@
   "openworld_grounding_dataset": {
     "title": "Dataset Open-World Grounding",
     "desc": "Carga pares de expresiones de referencia open-world multilingües (EN/PT/ES/ZH/JA) con bboxes normalizadas e imágenes incrustadas desde Parquet en Hugging Face o JSON local para entrenamiento de SuperSAM v12."
+  },
+  "segmentation_model": {
+    "title": "Modelo de Segmentación",
+    "desc": "Segmentador promptable congelado (SAM 3.1 / SAM 3) guiado por tokens de prompt en lugar de su propio codificador de texto; los gradientes van al adaptador conectado."
+  },
+  "segmentation_loss": {
+    "title": "Pérdida de Segmentación",
+    "desc": "Pérdida para modelos que predicen un conjunto de máscaras con puntuaciones: emparejamiento uno a uno de la mejor query, focal + dice en la máscara, focal en las puntuaciones y BCE en la presencia."
   }
 }

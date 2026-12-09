@@ -783,5 +783,8 @@
   "arch.coach_qknorm_good": "QK-Norm включён — защищает логиты внимания в bf16.",
   "arch.coach_moe_good": "Sparse MoE активен ({experts} экспертов, top-{topk}): ~{pct}% активных параметров на токен.",
   "arch.coach_guide_good": "Гайд/Референс (+{ch}ch) включён — идеально для редактирования и управления.",
-  "arch.coach_omni_good": "Режим Omni Видео+Аудио: 3D-видео и 1D-аудио токены используют совместное внимание (как в MiniMax-H3)."
+  "arch.coach_omni_good": "Режим Omni Видео+Аудио: 3D-видео и 1D-аудио токены используют совместное внимание (как в MiniMax-H3).",
+  "layout.referring": "Таблицы аннотаций",
+  "layout.referring_help_local": "Выберите папку с подпапкой на каждый набор аннотаций (refcoco, refcocoplus, refcocog), в каждой data/<split>-*.parquet. Наборы и изображения выбираются ниже.",
+  "layout.referring_help_hf": "Введите репозитории аннотаций через запятую (напр. jxu124/refcoco,jxu124/refcocoplus,jxu124/refcocog). Скачиваются только parquet-таблицы; каждый репозиторий — один набор. Изображения выбираются ниже."
 }

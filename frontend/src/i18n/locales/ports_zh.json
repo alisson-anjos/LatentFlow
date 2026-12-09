@@ -132,5 +132,9 @@
   "Guide / Ref (Head Swap)": "引导 / 参考图",
   "Guide / Ref (Optional)": "引导 / 参考（可选）",
   "Conditioning (Optional)": "条件输入（可选）",
-  "Sampled Output": "采样输出"
+  "Sampled Output": "采样输出",
+  "Images": "图像",
+  "Prompt Tokens": "提示 token",
+  "Masks & Scores": "掩码与分数",
+  "Ground-Truth Masks": "真值掩码"
 }

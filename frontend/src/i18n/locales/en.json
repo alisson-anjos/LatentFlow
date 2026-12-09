@@ -785,5 +785,8 @@
   "arch.coach_qknorm_good": "QK-Norm is active — protects attention logits from exploding in bf16.",
   "arch.coach_moe_good": "Sparse MoE active ({experts} experts, top-{topk}): only ~{pct}% of params activate per token for high capacity at low FLOPs.",
   "arch.coach_guide_good": "Guide/Reference conditioning (+{ch}ch) enabled — ideal for Image Editing, Control, or Subject/Head Swap tasks!",
-  "arch.coach_omni_good": "Omni Audio+Video mode: 3D video tokens and 1D audio tokens share joint attention at every layer (MiniMax-H3 style)."
+  "arch.coach_omni_good": "Omni Audio+Video mode: 3D video tokens and 1D audio tokens share joint attention at every layer (MiniMax-H3 style).",
+  "layout.referring": "Annotation tables",
+  "layout.referring_help_local": "Pick the folder that holds one sub-folder per annotation set (refcoco, refcocoplus, refcocog), each with data/<split>-*.parquet. Choose the sets and the pictures below.",
+  "layout.referring_help_hf": "Type the annotation dataset repos, comma-separated (e.g. jxu124/refcoco,jxu124/refcocoplus,jxu124/refcocog). Only their parquet tables are downloaded; each repo is one annotation set. Choose the pictures below."
 }

@@ -132,5 +132,9 @@
   "Guide / Ref (Head Swap)": "Guía / Referencia (Edición)",
   "Guide / Ref (Optional)": "Guía / Referencia (Opcional)",
   "Conditioning (Optional)": "Condicionamiento (Opcional)",
-  "Sampled Output": "Muestra Generada"
+  "Sampled Output": "Muestra Generada",
+  "Images": "Imágenes",
+  "Prompt Tokens": "Tokens de Prompt",
+  "Masks & Scores": "Máscaras y Puntuaciones",
+  "Ground-Truth Masks": "Máscaras Reales"
 }

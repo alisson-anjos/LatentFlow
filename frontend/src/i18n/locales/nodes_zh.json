@@ -422,5 +422,13 @@
   "openworld_grounding_dataset": {
     "title": "开放世界定位数据集",
     "desc": "从 Hugging Face Parquet 或本地 JSON 加载多语言（EN/PT/ES/ZH/JA）开放世界指代表达、归一化边界框与内嵌图像，用于 SuperSAM v12 训练。"
+  },
+  "segmentation_model": {
+    "title": "分割模型",
+    "desc": "冻结的可提示分割器（SAM 3.1 / SAM 3），由提示 token 而非其自带文本编码器驱动；梯度流入所连接的适配器。"
+  },
+  "segmentation_loss": {
+    "title": "分割损失",
+    "desc": "用于预测带分数掩码集合的模型：一对一匹配最佳查询，掩码上 focal + dice，分数上 focal，存在性上 BCE。"
   }
 }

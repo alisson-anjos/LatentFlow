@@ -208,5 +208,10 @@
     "name": "Ideogram 4.6 dev — LoRA Текст-в-Изображение",
     "badge": "Ideogram 4.6 · T2I",
     "desc": "Сценарий Text-to-Image LoRA для Ideogram 4.6 dev (9.3B): 34-слойный однопотоковый DiT (BF16 или INT8 ConvRot), 13-слойный Qwen3-VL-8B, FLUX.2 32ch VAE и Logit-Normal (mean=1.0, std=1.0) Flow Matching."
+  },
+  "vlm_grounded_referring_segmentation": {
+    "name": "Референсная сегментация с VLM (Molmo-3 → SAM 3.1)",
+    "badge": "VLM → сегментатор",
+    "desc": "Собственные grounding-головы замороженной VLM (Molmo-3: указание + запрос маски за один проход, любой язык, опциональные референсные изображения) управляют замороженным промпт-сегментатором (SAM 3.1) через обучаемый адаптер промпт-токенов. Обучается только адаптер. Обучение на train-сплитах RefCOCO / RefCOCO+ / RefCOCOg, валидация на validation (cIoU, mIoU, prec@0.5)."
   }
 }

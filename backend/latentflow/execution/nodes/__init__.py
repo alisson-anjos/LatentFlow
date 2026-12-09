@@ -15,5 +15,6 @@ from latentflow.execution.nodes import (  # noqa: F401
     rl,
     runtime,
     schedules,
+    segmentation,
     vlm,
 )

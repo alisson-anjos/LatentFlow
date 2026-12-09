@@ -598,6 +598,71 @@ export function drawExtraNodeArt(
       return true;
     }
 
+    // ── Segmentation ───────────────────────────────────────────────────────
+    case 'segmentation_model': {
+      // Promptable segmenter: prompt tokens arrive from the left, a mask contour tightens around an
+      // object while DETR queries (dots) settle on it; the picked query lights up.
+      const fx = cx - 40;
+      for (let i = 0; i < 4; i++) {
+        const t = (a * 0.7 + i * 0.25) % 1;
+        ctx.fillStyle = i === 0 ? '#ffffff' : accent;
+        ctx.globalAlpha = 0.35 + 0.65 * (1 - t);
+        ctx.fillRect(fx - 26 + t * 26, cy - 15 + i * 9, 6, 4);
+      }
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#47556999';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx - 34, cy - 26, 76, 52);
+      const tight = 0.5 + 0.5 * Math.sin(a * 1.3);
+      ctx.beginPath();
+      for (let k = 0; k <= 40; k++) {
+        const th = (k / 40) * Math.PI * 2;
+        const wob = (1 - tight) * 5 * Math.sin(th * 5 + a * 2);
+        const r = 15 + wob + Math.sin(th * 2) * 3;
+        const x = cx + 4 + Math.cos(th) * r * 1.25;
+        const y = cy + Math.sin(th) * r;
+        if (k === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.fillStyle = `${accent}33`;
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6 + energy;
+      ctx.stroke();
+      for (let q = 0; q < 6; q++) {
+        const ang = q * 1.05 + a * 0.4;
+        const pull = q === 0 ? tight : 0.15;
+        const qx = cx + 4 + Math.cos(ang) * 30 * (1 - pull);
+        const qy = cy + Math.sin(ang) * 20 * (1 - pull);
+        ctx.fillStyle = q === 0 ? '#ffffff' : '#94a3b8aa';
+        ctx.beginPath();
+        ctx.arc(qx, qy, q === 0 ? 2.6 + energy : 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return true;
+    }
+
+    case 'segmentation_loss': {
+      // Predicted mask vs ground-truth mask: their overlap (IoU) grows as the loss falls.
+      const iou = 0.5 + 0.5 * Math.sin(a * 0.9);
+      const off = (1 - iou) * 18;
+      ctx.lineWidth = 1.5;
+      ctx.fillStyle = '#ffffff18';
+      ctx.strokeStyle = '#ffffffaa';
+      ctx.beginPath();
+      ctx.ellipse(cx - 6, cy, 20, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = `${accent}33`;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5 + energy;
+      ctx.beginPath();
+      ctx.ellipse(cx - 6 + off, cy - off * 0.3, 20, 15, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      return true;
+    }
+
     default:
       void w;
       void h;

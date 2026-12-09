@@ -26,6 +26,10 @@ HELP = {
         "options": {
             "source_type": {"local_folder": "A folder on this machine.", "huggingface": "A dataset on the Hugging Face Hub.",
                             "zip_archive": "A zip file or URL, extracted once.", "google_drive": "Google Drive."},
+            "data_format": {"media_captions": "Pictures / videos / audio with captions: the layout every training reads.",
+                            "referring_annotations": "Referring-segmentation tables (RefCOCO family: polygons and sentences per "
+                                                     "object) plus their pictures, from a folder on this machine or Hugging Face "
+                                                     "dataset repos (comma-separated, one per annotation set)."},
             "modality": {"image": "Pictures only.", "video": "Videos only.", "mixed": "Both, each in its own buckets.",
                          "text": "Text only (Plato's Key prompts).", "vlm_image_text": "Picture and text pairs for vision models."},
             "resolution": {"512x512": "Fast, small.", "768x768": "Medium.", "1024x1024": "Standard for image models.",
