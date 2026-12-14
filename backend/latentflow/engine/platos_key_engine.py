@@ -413,6 +413,9 @@ async def run_platos_key_calibration(
     variant = str(pk_params.get("export_variant", "linear"))
     text_adapter = variant in ("pk_lora", "pk_lora_vision")
     vision_adapter = variant in ("vision_adapter", "pk_lora_vision")
+    if variant == "h3_self_binding":
+        from latentflow.engine.platos_binding_workflow import run_binding_workflow
+        return await run_binding_workflow(session, plan, pk_node, broadcast, emit_log)
     if variant not in ("linear", "pk_lora", "pk_lora_vision", "vision_adapter", "pk_lora_token", "spanflow_v2", "spatial_grounding_sam3"):
         raise RuntimeError(f"Unsupported Plato's Key variant: {variant}")
     if text_adapter and (pk_params.get("feature_backend", "auto") not in ("native", "auto")

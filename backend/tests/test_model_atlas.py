@@ -51,3 +51,12 @@ def test_atlas_is_session_scoped_and_excluded_from_normal_snapshots(monkeypatch)
     with pytest.raises(HTTPException) as stale:
         asyncio.run(main.get_model_atlas("previous"))
     assert stale.value.status_code == 404
+
+
+def test_packed_weight_counts_logical_dimensions_without_unpacking():
+    from latentflow.models.common.nvfp4 import NVFP4Linear
+
+    model = NVFP4Linear(13, 17, False)
+    row, = inspect_model(model, [])
+    assert row["total"] == 13*17 and row["trainable"] == 0
+    assert row["tensors"][0]["dtype"] == "nvfp4"

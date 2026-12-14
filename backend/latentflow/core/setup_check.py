@@ -87,6 +87,14 @@ def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
     for node in nodes:
         if node.type == "dataset_loader":
             found.append(_dataset(node, calibration))
+        elif node.type == "platos_key" and node.params.get("export_variant") == "h3_self_binding":
+            key = "binding_tokenizer" if node.params.get("binding_tokenizer") else "precached_tokenizer"
+            found.append(_file(node, key, "H3 tokenizer", "model_unset", "model_missing"))
+            if node.params.get("binding_eval_key"):
+                found.append(_file(node, "binding_eval_key", "H3 binding key", "model_unset", "model_missing"))
+            for enc in nodes:
+                if enc.type == "text_encoder":
+                    found.append(_file(enc, "model_repo_or_path", "H3 Qwen3-VL", "model_unset", "model_missing"))
         elif node.type == "dit_model" and node.params.get("model_source") == "local_safetensors_or_folder":
             found.append(_file(node, "local_model_path", "Generative Backbone", "model_unset", "model_missing", folders_allowed=True))
         elif node.type == "model_file":

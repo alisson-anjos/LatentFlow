@@ -25,6 +25,7 @@ class ForwardTrace:
     def __init__(self, step: int, rows: list[dict] | None = None):
         self._rows = rows
         self.step = step
+        self.order: list[int] = []
         self.calls: Counter[int] = Counter()
         self.edges: Counter[tuple[int, int, tuple[int, ...], str]] = Counter()
         self._sources: dict[int, tuple[weakref.ReferenceType, int, int]] = {}
@@ -60,6 +61,7 @@ class ForwardTrace:
                 return
             target = self._ids[id(module)]
             self.calls[target] += 1
+            self.order.append(target)
             for tensor in _tensors((args, kwargs)):
                 if not self.reserve():
                     return
@@ -124,7 +126,7 @@ class ForwardTrace:
             self._ids.clear()
 
     def snapshot(self) -> dict[str, Any]:
-        return {"step": self.step, "calls": list(self.calls.items()),
+        return {"step": self.step, "order": self.order, "calls": list(self.calls.items()),
                 "io": self.io, "partial": self.partial, "limited": self.limited,
                 "via": [(a, b, count, shape, dtype, path) for (a, b, shape, dtype, path), count in self.via.items()],
                 "edges": [(a, b, count, shape, dtype) for (a, b, shape, dtype), count in self.edges.items()]}

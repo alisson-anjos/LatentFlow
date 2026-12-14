@@ -35,6 +35,14 @@ def inspect_model(model: nn.Module, block_names: list[str]) -> list[dict[str, An
         if parameter.requires_grad:
             row["trainable"] += parameter.numel()
 
+    # Packed NVFP4 weights are buffers. Count logical elements without expanding the weight property.
+    from latentflow.models.common.nvfp4 import NVFP4Linear
+    for path, module in model.named_modules():
+        if isinstance(module, NVFP4Linear):
+            rows[path]["total"] += module.out_features * module.in_features
+            rows[path]["tensors"].append(dict(name="weight", shape=[module.out_features, module.in_features],
+                                              dtype="nvfp4", device=str(module.packed.device), trainable=False))
+
     for path in reversed(rows):
         if path:
             parent = rows[path.rpartition(".")[0]]
