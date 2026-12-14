@@ -10,7 +10,7 @@ import torch
 from latentflow.models.common.downloads import fetch_file, fetch_folder
 from latentflow.models.common.comfy_files import ComfyFile
 from latentflow.models.common.convrot import int8_key, int8_markers, use_int8_layers
-from latentflow.models.common.weights import build_and_load, vae_weight_files
+from latentflow.models.common.weights import build_and_load, load_vae, vae_weight_files
 from latentflow.models.flux2_native.autoencoder import Flux2AutoEncoder
 from latentflow.models.flux2_native.text_encoder import OUTPUT_LAYERS, Qwen3TextEncoder
 from latentflow.models.flux2_native.tokenizer import Qwen3Tokenizer
@@ -52,7 +52,7 @@ class Flux2Files:
                               convert=convert, native=lambda n: n.endswith(".scale"), ignore_unused=("skip:",))
 
     def autoencoder(self, device: torch.device, dtype: torch.dtype) -> Flux2AutoEncoder:
-        return build_and_load(Flux2AutoEncoder, vae_weight_files(self.vae_path, lambda: [fetch_file(VAE_REPO, VAE_FILE)]), device, dtype,
+        return load_vae(Flux2AutoEncoder, vae_weight_files(self.vae_path, lambda: [fetch_file(VAE_REPO, VAE_FILE)]), device, dtype,
                               ignore_unused=("bn.num_batches_tracked",), convert=to_native)
 
     def text_encoder(self, device: torch.device, dtype: torch.dtype) -> Qwen3TextEncoder:

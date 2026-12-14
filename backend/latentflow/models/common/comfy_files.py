@@ -15,7 +15,7 @@ from latentflow.models.common.convrot import rotate_groups
 
 #: grouped W·A8 layouts (code width in bits); read back with the optional comfy_kitchen package
 GROUPED_A8 = {"w3a8_int8": 3, "asym_w4a8_int8": 4, "w5a8_int8": 5, "w6a8_int8": 6}
-SUPPORTED = ("float8_e4m3fn", "int8_tensorwise", "nvfp4", "convrot_w4a4", *GROUPED_A8)
+SUPPORTED = ("float8_e4m3fn", "float8_e5m2", "int8_tensorwise", "nvfp4", "convrot_w4a4", *GROUPED_A8)
 _SIDE = ("comfy_quant", "weight_scale", "weight_scale_2", "input_scale", "pre_quant_scale", "weight_s_rel",
          "weight_s_channel", "weight_codebook")
 _E2M1 = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0)
@@ -108,8 +108,11 @@ class ComfyFile:
         for key in self.keys:  # older scaled fp8 files carry a scale but no description
             if key.endswith(".weight_scale"):
                 layer = key.removesuffix(".weight_scale")
-                if layer not in found and self.handle.get_slice(f"{layer}.weight").get_dtype() == "F8_E4M3":
-                    found[layer] = {"format": "float8_e4m3fn"}
+                weight = f"{layer}.weight"
+                if layer not in found and weight in self.keys:
+                    kind = self.handle.get_slice(weight).get_dtype()
+                    if kind in ("F8_E4M3", "F8_E5M2"):
+                        found[layer] = {"format": "float8_e4m3fn" if kind == "F8_E4M3" else "float8_e5m2"}
         unknown = sorted({d.get("format") for d in found.values()} - set(SUPPORTED))
         if unknown:
             raise RuntimeError(f"{self.path.name}: quantization format {', '.join(map(str, unknown))} is not supported "
@@ -150,8 +153,12 @@ class ComfyFile:
         kind, scale = description["format"], self._side(layer, "weight_scale")
         if kind in GROUPED_A8:
             return self._grouped_a8(layer, value, description)
-        if kind == "float8_e4m3fn":
-            return value.float() if scale is None else value.float() * scale.float()
+        if kind in ("float8_e4m3fn", "float8_e5m2"):
+            if scale is None:
+                return value.float()
+            if scale.ndim == 1 and value.ndim >= 2 and scale.numel() == value.shape[0]:
+                scale = scale.reshape(-1, *([1] * (value.ndim - 1)))
+            return value.float() * scale.float()
         if scale is None:
             raise RuntimeError(f"{self.path.name}: '{layer}' is {kind} but has no weight_scale.")
         if kind == "nvfp4":

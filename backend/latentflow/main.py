@@ -405,6 +405,41 @@ def clear_finished_history() -> dict:
     return {"deleted": deleted}
 
 
+class AtlasSampling(BaseModel):
+    interval: int
+
+
+@app.get("/api/runs/{run_id}/atlas/sampling")
+@app.put("/api/runs/{run_id}/atlas/sampling")
+async def atlas_sampling(run_id: str, request: Request, settings: AtlasSampling | None = None) -> dict:
+    session = next((s for s in trainer._sessions.values() if s.run_id == run_id), None)
+    if session is None or session.atlas_interval is None:
+        raise HTTPException(status_code=404, detail="Atlas sampling unavailable")
+    if request.method == "PUT":
+        if session.status != "running":
+            raise HTTPException(status_code=409, detail="Training is no longer active")
+        if settings is None or settings.interval not in (0, 1, 10, 50, 100):
+            raise HTTPException(status_code=422, detail="Invalid sampling interval")
+        session.atlas_interval = settings.interval
+    return {"interval": session.atlas_interval}
+
+
+@app.get("/api/runs/{run_id}/atlas/trace")
+async def get_atlas_trace(run_id: str) -> dict:
+    session = next((s for s in trainer._sessions.values() if s.run_id == run_id), None)
+    if session is None or session.atlas_trace is None:
+        raise HTTPException(status_code=404, detail="No trace available")
+    return session.atlas_trace
+
+
+@app.get("/api/runs/{run_id}/atlas")
+async def get_model_atlas(run_id: str) -> list[dict]:
+    session = next((s for s in trainer._sessions.values() if s.run_id == run_id), None)
+    if session is None or session.model_atlas is None:
+        raise HTTPException(status_code=404, detail="Model Atlas unavailable")
+    return session.model_atlas
+
+
 @app.get("/api/runs/{run_id}")
 def get_run_detail(run_id: str) -> dict:
     detail = db_get_run_detail(run_id)

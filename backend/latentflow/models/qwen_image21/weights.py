@@ -8,11 +8,12 @@ from typing import Any
 import torch
 
 from latentflow.models.common.downloads import fetch_folder
-from latentflow.models.common.weights import build_and_load, vae_weight_files
+from latentflow.models.common.weights import build_and_load, load_vae, vae_weight_files
 from latentflow.models.qwen3_vl.config import read_config
 from latentflow.models.qwen3_vl.model import Qwen3VL
 from latentflow.models.qwen3_vl.tokenizer import QwenVLTokenizer
 from latentflow.models.qwen_image21.autoencoder import QwenImage21AutoEncoder
+from latentflow.models.qwen_image21.vae_keys import vae_tensor
 from latentflow.models.qwen_image21.transformer import QwenImage21Transformer
 from latentflow.models.qwen3_vl.weights import single_file_names
 
@@ -51,7 +52,7 @@ class QwenImage21Files:
         def default_files():
             return sorted((fetch_folder(REPO, ["vae/*.safetensors"]) / "vae").glob("*.safetensors"))
 
-        return build_and_load(QwenImage21AutoEncoder, vae_weight_files(self.vae_path, default_files), device, dtype)
+        return load_vae(QwenImage21AutoEncoder, vae_weight_files(self.vae_path, default_files), device, dtype, convert=vae_tensor)
 
     def text_encoder(self, device: torch.device, dtype: torch.dtype) -> Qwen3VL:
         root = fetch_folder(REPO, ["text_encoder/*", "processor/tokenizer.json"])

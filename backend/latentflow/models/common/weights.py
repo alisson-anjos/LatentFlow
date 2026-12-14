@@ -52,10 +52,18 @@ def vae_weight_files(source: str, default: Callable[[], list[Path]]) -> list[Pat
     if path.is_file() and path.suffix.lower() == ".safetensors":
         return [path]
     if path.is_dir():
-        shards = sorted(file for file in path.glob("*.safetensors") if file.is_file())
+        folder = path / "vae" if (path / "vae").is_dir() else path
+        shards = sorted(file for file in folder.glob("*.safetensors") if file.is_file())
         if shards:
             return shards
     raise RuntimeError(f"VAE weights not found: '{source}'. Select a .safetensors file or its shard directory.")
+
+
+def load_vae(factory, files, device, dtype, **kwargs) -> nn.Module:
+    """Standalone VAE or a checkpoint with an explicit VAE namespace."""
+    return build_and_load(factory, files, device, dtype,
+                          component_prefixes=("first_stage_model.", "model.first_stage_model.", "vae.", "video_vae."),
+                          **kwargs)
 
 
 def build_and_load(
@@ -68,6 +76,7 @@ def build_and_load(
     convert: Callable[[str, torch.Tensor], tuple[str, torch.Tensor]] | None = None,
     native: Callable[[str], bool] | None = None,
     keep: tuple[str, ...] = (),
+    component_prefixes: tuple[str, ...] = (),
 ) -> nn.Module:
     """Create the module on the meta device and assign the checkpoint tensors; every parameter must be found.
     Without ``native``, files quantized for ComfyUI are expanded to ``dtype``. With it the caller handles the
@@ -87,9 +96,12 @@ def build_and_load(
         else:
             handle = safe_open(str(file), framework="pt", device=str(device))
             keys, read = checkpoint_keys(handle), handle.get_tensor
+        wrapper = next((p for p in component_prefixes if any(k.startswith(p) for k in keys)), "")
         for key in keys:
+            if wrapper and not key.startswith(wrapper):
+                continue
             check()  # large checkpoints take minutes to read
-            name = key
+            name = key.removeprefix(wrapper)
             for prefix in prefixes:
                 name = name.removeprefix(prefix)
             tensor = None
@@ -103,6 +115,8 @@ def build_and_load(
             if tensor is None:
                 tensor = read(key)
             for target, part in zip(names, tensor if isinstance(name, list) else [tensor]):
+                if component_prefixes and target in state:
+                    raise RuntimeError(f"Duplicate checkpoint tensor {target!r} in {file.name}. Select a single model or its shards.")
                 convertible = part.is_floating_point() and not (native and native(target))
                 state[target] = part.to(dtype) if convertible else part
     missing = sorted(expected - set(state))

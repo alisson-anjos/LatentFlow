@@ -1,3 +1,4 @@
+import { ModelAtlas } from './atlas/ModelAtlas';
 import { IgnoredTargetsModal } from './IgnoredTargetsModal';
 import { SampleLossChart, type SampleLossPoint } from './SampleLossChart';
 import { trainingNotice } from '../lib/trainingNotice';
@@ -1387,6 +1388,7 @@ export function TelemetryDock({
           </div>
 
           <div className={`flex items-center gap-2 sm:gap-3 relative ${stacked ? 'w-full min-w-0' : 'shrink-0'}`}>
+            <ModelAtlas key={activeRunId || "idle"} run={activeRunId} metrics={metrics} running={isRunning} />
             {activeRunId && (
               <div className="relative">
                 <button type="button" title={t('samples.ignored_list')} aria-label={t('samples.ignored_list')}

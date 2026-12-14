@@ -1394,6 +1394,7 @@ Orchestrates forward/backward steps, mixed precision, checkpointing, and Multi-G
 | Decode Predicted x₀ Preview (slower) `decode_step_preview` | `False` | Decodes the model's predicted clean picture during training for the preview. Slower. |
 | x₀ Preview Decoder (optional) `preview_decoder` | `fast_latent_proj` | Which decoder would draw the x0 preview. The native trainer always uses the model's own VAE today. Shown when decode_step_preview is True.<br>• **fast_latent_proj**: A linear projection of the latent: instant, rough colours.<br>• **taeh3_image**: Tiny autoencoder for MiniMax-H3 pictures.<br>• **taeh3_video**: Tiny autoencoder for MiniMax-H3 video.<br>• **full_vae**: The model's own VAE: exact and slowest. |
 | TinyAE Repo / Local Path `tiny_ae_repo_or_path` | `Kijai/MiniMax-H3-TAE` | Tiny autoencoder for fast previews (only for the TAE preview decoders, not used by the native trainer yet). Shown when decode_step_preview is True; preview_decoder is taeh3_image, taeh3_video. |
+| Model Atlas · Capture interval `atlas_trace_every` | `0` | Choose Off (default), every step, or every 10, 50 or 100 steps. Frequent capture uses more CPU and temporary RAM. See [Model Atlas](./MODEL_ATLAS.md) for live controls and memory measurements. |
 | Track Block Activity Heatmap (optional) `track_block_grads` | `False` | Records how much each transformer block changes, shown as a heatmap. Small overhead. |
 
 <a id="data_preview"></a>

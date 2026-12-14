@@ -10,7 +10,7 @@ from torch import Tensor, nn
 
 from latentflow.models.common.convrot import int8_key, int8_markers, use_int8_layers
 from latentflow.models.common.downloads import fetch_file
-from latentflow.models.common.weights import build_and_load, vae_weight_files
+from latentflow.models.common.weights import build_and_load, load_vae, vae_weight_files
 from latentflow.models.ltx2.audio_vae import AudioEncoder
 from latentflow.models.ltx2.connector import FeatureProjection
 from latentflow.models.ltx2.gemma import MAX_TOKENS, GemmaTextModel
@@ -27,6 +27,12 @@ AUDIO_VAE = "vae/ltx-2.5-audio-vae-bf16.safetensors"
 def _int8_model(factory, file: Path, device: torch.device, dtype: torch.dtype, prefix: str, native: tuple[str, ...],
                 skipped: tuple[str, ...] = ()) -> nn.Module:
     """Build ``factory()`` from the tensors under ``prefix``, turning the marked layers into int8 ones."""
+    if prefix == "model.diffusion_model.":
+        from safetensors import safe_open
+
+        with safe_open(str(file), framework="pt") as header:
+            keys = header.keys()
+        prefix = next((p for p in (prefix, "diffusion_model.") if any(k.startswith(p) for k in keys)), "")
     markers = {name.removeprefix(prefix): group for name, group in int8_markers([file]).items() if name.startswith(prefix)}
 
     def convert(name: str, tensor: Tensor) -> tuple[str, Tensor]:
@@ -86,7 +92,7 @@ class LtxFiles:
         return LtxTextEncoder(fetch_file(REPO, TEXT_ENCODER), device, dtype)
 
     def video_encoder(self, device: torch.device, dtype: torch.dtype) -> VideoEncoder:
-        return build_and_load(VideoEncoder, vae_weight_files(self.vae_path, lambda: [fetch_file(REPO, VIDEO_VAE)]), device, dtype, ignore_unused=("decoder.",))
+        return load_vae(VideoEncoder, vae_weight_files(self.vae_path, lambda: [fetch_file(REPO, VIDEO_VAE)]), device, dtype, ignore_unused=("decoder.",))
 
     def audio_encoder(self, device: torch.device) -> AudioEncoder:
         def convert(name: str, tensor: Tensor) -> tuple[str, Tensor]:

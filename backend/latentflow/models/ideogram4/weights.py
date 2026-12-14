@@ -10,7 +10,7 @@ import torch
 from torch import Tensor
 
 from latentflow.models.common.downloads import fetch_file, fetch_folder
-from latentflow.models.common.weights import build_and_load, vae_weight_files
+from latentflow.models.common.weights import build_and_load, load_vae, vae_weight_files
 from latentflow.models.flux2_native.autoencoder import Flux2AutoEncoder
 from latentflow.models.flux2_native.vae_keys import to_native
 from latentflow.models.ideogram4.transformer import Ideogram4_6Transformer2DModel, Ideogram4Transformer2DModel
@@ -67,11 +67,10 @@ class Ideogram4Files:
             device,
             dtype,
             prefixes=("model.diffusion_model.", "diffusion_model.", "transformer."),
-            convert=fold_fp8_weight_scales,
         )
 
     def autoencoder(self, device: torch.device, dtype: torch.dtype) -> Flux2AutoEncoder:
-        return build_and_load(
+        return load_vae(
             Flux2AutoEncoder,
             vae_weight_files(self.vae_path, lambda: [fetch_file(VAE_REPO, VAE_FILE)]),
             device,
@@ -119,5 +118,4 @@ class Ideogram4_6Files(Ideogram4Files):
             device,
             dtype,
             prefixes=("model.diffusion_model.", "diffusion_model.", "transformer."),
-            convert=fold_fp8_weight_scales,
         )

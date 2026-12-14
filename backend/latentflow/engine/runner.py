@@ -187,6 +187,10 @@ class RunSession:
     task: asyncio.Task | None = None
     live: LiveState = field(default_factory=LiveState)
 
+    atlas_interval: int | None = None
+    atlas_trace: dict[str, Any] | None = field(default=None, repr=False)
+    model_atlas: list[dict[str, Any]] | None = field(default=None, repr=False)
+
     def to_snapshot(self) -> dict[str, Any]:
         return {
             **self.live.snapshot(),

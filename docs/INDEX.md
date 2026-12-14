@@ -9,6 +9,7 @@
 - **[AGENTS.md](../AGENTS.md)** — Mandatory AI/developer handoff guide: coding conventions, design principles (native training backends, no external trainers), pitfall checklist, and git/environment rules.
 
 ## 2. Core Architecture & Internals
+- [Model Atlas](./MODEL_ATLAS.md) — Inspect modules, observed connections and gradients, configure live capture and interpret resource usage.
 - **[ARCHITECTURE.md](./ARCHITECTURE.md)** — End-to-end system map: FastAPI backend, Graph Compiler & Validator, SQLite WAL persistence (`database.py`), WebSocket telemetry, and React + ReactFlow frontend (`frontend/src/`).
 - **[MODELS_AND_GUIDE_LATENTS.md](./MODELS_AND_GUIDE_LATENTS.md)** — Supported 2026 foundation models (`MiniMax-H3-Image`, `MiniMax-H3-Video Ref2VA/FL2VA`, `FLUX.2-Klein 9B/4B`, `Qwen-Image-2.1`, `MOSS-Image`, `LTX-2.5`), **Native Int8-ConvRot W8A8 engine**, and **Guide Latents** (`overlap` / `sidecar` RoPE, `h3_source_phase_v1`, `guide_keep_aspect`, `control_latent_only`).
 - **[EXTENDING_NODES_AND_BACKENDS.md](./EXTENDING_NODES_AND_BACKENDS.md)** — Step-by-step playbook for adding new Nodes, new Architecture Contracts, new Native Training Backends, custom Loss formulas, and Workflow Templates.

@@ -130,6 +130,7 @@ class TrainConfig:
     noise: dict[str, Any] = field(default_factory=dict)
     sampler: dict[str, Any] = field(default_factory=dict)
     kernel: dict[str, Any] = field(default_factory=dict)
+    atlas_trace_every: int = 0
 
 
 #: nodes that only configure the training and therefore must be wired into the graph to count
@@ -181,6 +182,7 @@ def read_config(plan: CompiledPlan, steps: int, learning_rate: float, loss_formu
         grad_accum=max(1, int(trainer.get("grad_accum", 1) or 1)),
         gradient_checkpointing=bool(dit.get("gradient_checkpointing", True)),
         resolution=resolution, trigger_word=str(loader.get("trigger_word", "")).strip(),
+        atlas_trace_every=max(0, int(trainer.get("atlas_trace_every") or 0)),
         track_blocks=bool(trainer.get("track_block_grads", False)),
         preview_x0=bool(trainer.get("decode_step_preview", False)),
         video_frames=max(1, int(loader.get("num_frames", 49) or 49)),

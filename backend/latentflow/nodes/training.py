@@ -455,6 +455,12 @@ class TrainerEngineNode(BaseNode):
                 help="HuggingFace repo or local .safetensors for Tiny AutoEncoder (e.g. Kijai/MiniMax-H3-TAE -> vae_approx/taeh3_image.safetensors or vae_approx/taeh3.safetensors).",
             ),
             ParamSpec(
+                name="atlas_trace_every",
+                label="Model Atlas · Capture interval",
+                kind="integer", default=0, min=0, step=1,
+                help="Off keeps tracing disabled. Sample every 1, 10, 50 or 100 steps. Frequent capture increases CPU work and uses temporary RAM.",
+            ),
+            ParamSpec(
                 name="track_block_grads",
                 label="Track Block Activity Heatmap (optional)",
                 kind="boolean",

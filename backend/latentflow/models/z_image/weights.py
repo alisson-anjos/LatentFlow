@@ -9,11 +9,11 @@ from typing import Any
 import torch
 
 from latentflow.models.common.downloads import fetch_file, fetch_folder
-from latentflow.models.common.weights import build_and_load, vae_weight_files
+from latentflow.models.common.weights import build_and_load, load_vae, vae_weight_files
 from latentflow.models.flux2_native.vae_keys import to_native
 from latentflow.models.qwen_text.encoder import PRECISIONS, TextFeatureEncoder, build_language_model, config_from
 from latentflow.models.z_image.autoencoder import Flux1AutoEncoder
-from latentflow.models.z_image.transformer import ZImageTransformer, convert_comfy_state_dict
+from latentflow.models.z_image.transformer import ZImageTransformer, convert_comfy_tensor
 
 REPO_TURBO = "Tongyi-MAI/Z-Image-Turbo"
 REPO_BASE = "Tongyi-MAI/Z-Image"
@@ -51,11 +51,11 @@ class ZImageFiles:
             device,
             dtype,
             prefixes=("model.diffusion_model.", "diffusion_model.", "transformer."),
-            convert=convert_comfy_state_dict,
+            convert=convert_comfy_tensor,
         )
 
     def autoencoder(self, device: torch.device, dtype: torch.dtype) -> Flux1AutoEncoder:
-        return build_and_load(
+        return load_vae(
             Flux1AutoEncoder,
             vae_weight_files(self.vae_path, lambda: [fetch_file(self.repo, "vae/diffusion_pytorch_model.safetensors")]),
             device,

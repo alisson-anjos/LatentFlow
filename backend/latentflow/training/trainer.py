@@ -39,9 +39,13 @@ from latentflow.training.data import collect_items
 from latentflow.training.memory.encoder import encoder_plan
 from latentflow.training.memory.limit import vram_limit
 from latentflow.training.diagnostics import BlockGradients
+from latentflow.training.model_atlas import inspect_model
+from latentflow.training.atlas_cost import AtlasCost
+from latentflow.training.atlas_trace import ForwardTrace
 from latentflow.training.stages import StageReporter
 from latentflow.models.common.download_watch import listen
 from latentflow.models.common.adapters import AdapterSpec
+from latentflow.models.common.vae_source import training_vae_params
 from latentflow.models.common.lora import load_lora, resume_lora
 from latentflow.training.encode_cache import item_identity
 from latentflow.training.encoding import Encoders, build_cache
@@ -64,7 +68,7 @@ class TrainingRun:
         self.session, self.plan, self.broadcast, self._emit = session, plan, broadcast, emit_log
         self.config: TrainConfig = read_config(plan, steps, lr, loss_formula, WORKSPACE, session.run_id)
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.backend = backend_cls(dit_params, self.device)
+        self.backend = backend_cls(training_vae_params(plan, dit_params, WORKSPACE), self.device)
         if self.config.distributed_strategy == "pytorch_block_parallel":
             if not getattr(self.backend, "supports_block_parallel", False):
                 raise RuntimeError(f"Block parallel training is not supported by {self.backend.name}.")
@@ -507,6 +511,15 @@ class TrainingRun:
                                f"{len(self.backend.sigma_grid)} step grid, the timestep sampler is not used")
         self.backend.transformer.train()
         blocks = BlockGradients(self.backend.transformer) if config.track_blocks else None
+        trace_every = config.atlas_trace_every
+        cost = AtlasCost()
+        if blocks or trace_every:
+            try:
+                self.session.model_atlas = await in_thread(inspect_model, self.backend.transformer, blocks.names if blocks else [])
+            except Exception as exc:
+                trace_every = 0
+                await self.log(f"Model Atlas unavailable ({type(exc).__name__})")
+        self.session.atlas_interval = trace_every
         if blocks:
             await self.log(f"[{self.backend.name}] tracking gradients of {len(blocks.names)} blocks")
         if self.device.type == "cuda":
@@ -535,7 +548,7 @@ class TrainingRun:
                 latest["sample"] = selections[0][-1][0]
                 latest["used"] = [index for group in selections for index, _ in group]
                 self.stages.enter("forward", step)
-                total, x0 = self.parallel.backward(selections, samples, config, loss_fn, step)
+                total, x0 = self.parallel.backward(selections, samples, config, loss_fn, step, trace=trace)
                 latest["terms"] = {}
                 latest["blocks"] = blocks.measure() if blocks else None
                 if x0 is not None:
@@ -585,8 +598,12 @@ class TrainingRun:
                     noisy = (1.0 - spread) * clean + spread * noise
                     target = noise - clean
                     self.stages.enter("forward", step)
-                    pred = self.backend.predict(noisy.to(self.backend.dtype), sigma, cond,
-                                                **({"references": references} if references else {}))
+                    args = (noisy.to(self.backend.dtype), sigma, cond)
+                    kwargs = {"references": references} if references else {}
+                    if trace is not None and not micro and not position:
+                        pred = trace.predict(self.backend, *args, **kwargs)
+                    else:
+                        pred = self.backend.predict(*args, **kwargs)
                     self.stages.enter("loss", step)
                     seen, scale = pred.float(), 1.0
                     weights = self.mask_weights[index] if self.masked is not None else None
@@ -645,7 +662,28 @@ class TrainingRun:
                 group["lr"] = base * current / max(config.learning_rate, 1e-12)
             if getattr(optimizer, "fused_backward", False):
                 current = optimizer.mean_learning_rate()  # adaptive: the LR Scheduler does not drive it
+            previous_interval, trace_every = trace_every, self.session.atlas_interval
+            sample_trace = trace_every and (completed == 0 or previous_interval != trace_every or step % trace_every == 0)
+            if sample_trace and self.session.model_atlas is None:
+                try:
+                    self.session.model_atlas = await in_thread(inspect_model, self.backend.transformer, blocks.names if blocks else [])
+                except Exception as exc:
+                    self.session.atlas_interval = trace_every = 0
+                    sample_trace = False
+                    await self.log(f"Model Atlas unavailable ({type(exc).__name__})", "warn")
+            trace = ForwardTrace(step, self.session.model_atlas) if sample_trace else None
             loss_value, grad_norm = await in_thread(train_step, step)
+            if trace is not None:
+                if trace.failed:
+                    self.session.atlas_interval = trace_every = 0
+                    await self.log("Model Atlas trace unavailable. Further sampling disabled.", "warn")
+                else:
+                    snapshot = trace.snapshot()
+                    snapshot["cost"] = cost.observe(self.device, (time.perf_counter() - started) * 1000, True)
+                    self.session.atlas_trace = snapshot
+                trace = None
+            elif trace_every:
+                cost.observe(self.device, (time.perf_counter() - started) * 1000, False)
             if not math.isfinite(loss_value):
                 raise RuntimeError(f"Loss became {loss_value} at step {step}; lower the learning rate.")
             completed, final_loss = step, loss_value
@@ -721,6 +759,8 @@ class TrainingRun:
             "loss_breakdown": {"total": {"label": "Total Loss", "color": "#2dd4bf", "raw": loss, "weight": 1.0, "weighted": loss}, **terms},
             "per_node": nodes,
         }
+        if getattr(self.session, "atlas_trace", None) is not None:
+            event["atlas_step"] = self.session.atlas_trace["step"]
         self.history.record(step, nodes)
         # thumbnails are heavy: only the newest event in history keeps its cards
         if self.session.metrics:

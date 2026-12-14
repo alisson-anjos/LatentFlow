@@ -193,6 +193,7 @@ export interface StepMetric {
   gpu_temp?: number | null;
   gpu_power?: number | null;
   block_grads?: number[] | null;
+  atlas_step?: number;
   alignment_points?: AlignmentPoint[] | null;
   created_at?: number | null;
   loss_breakdown?: Record<string, LossTermSnapshot>;

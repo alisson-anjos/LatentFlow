@@ -82,14 +82,16 @@ def int8_markers(files: list[Path]) -> dict[str, int]:
     found: dict[str, int] = {}
     for file in files:
         with safe_open(str(file), framework="pt") as handle:
+            raw = (handle.metadata() or {}).get("_quantization_metadata")
+            layers = json.loads(raw).get("layers", {}) if raw else {}
             for key in handle.keys():
-                if not key.endswith(".comfy_quant"):
-                    continue
-                marker = json.loads(bytes(handle.get_tensor(key).tolist()).decode())
+                if key.endswith(".comfy_quant"):
+                    layers[key.removesuffix(".comfy_quant")] = json.loads(bytes(handle.get_tensor(key).tolist()))
+            for name, marker in layers.items():
                 if marker.get("format") != "int8_tensorwise":
                     raise RuntimeError(f"Quantization format '{marker.get('format')}' is not supported (only int8).")
                 settings = {**marker.get("params", {}), **marker}
-                found[key.removesuffix(".comfy_quant")] = int(settings.get("convrot_groupsize", 256)) if settings.get("convrot") else 0
+                found[name] = int(settings.get("convrot_groupsize", 256)) if settings.get("convrot") else 0
     return found
 
 

@@ -282,3 +282,10 @@ Only GRPO is implemented. At 512 px the rollouts show artifacts (the model's nat
 2. Implement `training/backends/<model>.py` (`TrainingBackend`).
 3. Add it to `FAMILIES` in `training/backends/__init__.py` and set `training_ready=True` in
    `models/plugin_registry.py` only after the verification table for that family passes.
+
+
+### ComfyUI checkpoint compatibility
+
+The native graph uses the local VAE selected on the upstream VAE Encoder, including routes through a latent cache. Encoder and Decoder node execution also honor local overrides. Use a single compatible safetensors file, a shard directory, or a repository directory with a `vae/` subfolder. The VAE reader accepts unwrapped weights and explicit `first_stage_model.`, `model.first_stage_model.`, `vae.` and `video_vae.` namespaces. Missing parameters and incompatible shapes remain errors.
+
+Qwen-Image 2.1 maps the ComfyUI RGBA VAE names and singleton temporal kernels. Z-Image splits fused QKV while loading. Ideogram uses the shared FP8 reader. Native INT8 loaders recognize quantization metadata and per-layer descriptors. Model family, channel count, text encoder variant and quantization must still match. The filename alone does not establish compatibility.

@@ -247,25 +247,29 @@ class ZImageTransformer(nn.Module):
         return out.view(b, rows, cols, p, p, ch).permute(0, 5, 1, 3, 2, 4).reshape(b, ch, h, w)
 
 
+def convert_comfy_tensor(key: str, value: Tensor):
+    """Stream ComfyUI fused attention and patch projections into native Z-Image."""
+    if key.endswith(".attention.qkv.weight"):
+        if value.shape[0] % 3:
+            raise ValueError(f"{key} must have three equally sized projections")
+        stem = key.removesuffix("qkv.weight")
+        return [f"{stem}to_{part}.weight" for part in "qkv"], list(value.chunk(3, dim=0))
+    key = key.replace(".attention.out.", ".attention.to_out.0.")
+    key = key.replace(".attention.q_norm.", ".attention.norm_q.")
+    key = key.replace(".attention.k_norm.", ".attention.norm_k.")
+    for part in ("x_embedder", "final_layer"):
+        if key.startswith(part + "."):
+            key = f"all_{part}.2-1." + key[len(part) + 1:]
+    return key, value
+
+
 def convert_comfy_state_dict(state_dict: dict[str, Tensor]) -> dict[str, Tensor]:
-    """Normalize ComfyUI single-file Z-Image keys (fused ``attention.qkv``) to native split keys."""
-    if not any(".attention.qkv." in k or k.startswith("x_embedder.") for k in state_dict):
-        return state_dict
-    out: dict[str, Tensor] = {}
-    for key, value in state_dict.items():
-        if key.endswith(".attention.qkv.weight"):
-            prefix = key[: -len(".attention.qkv.weight")]
-            q, k_w, v = torch.chunk(value, 3, dim=0)
-            out[prefix + ".attention.to_q.weight"] = q
-            out[prefix + ".attention.to_k.weight"] = k_w
-            out[prefix + ".attention.to_v.weight"] = v
-            continue
-        k = key.replace(".attention.out.", ".attention.to_out.0.")
-        k = k.replace(".attention.q_norm.", ".attention.norm_q.")
-        k = k.replace(".attention.k_norm.", ".attention.norm_k.")
-        if k.startswith("x_embedder."):
-            k = "all_x_embedder.2-1." + k[len("x_embedder.") :]
-        elif k.startswith("final_layer."):
-            k = "all_final_layer.2-1." + k[len("final_layer.") :]
-        out[k] = value
+    """Dictionary interface for callers that already materialized the checkpoint."""
+    out = {}
+    for key, tensor in state_dict.items():
+        name, value = convert_comfy_tensor(key, tensor)
+        if isinstance(name, list):
+            out.update(zip(name, value))
+        else:
+            out[name] = value
     return out

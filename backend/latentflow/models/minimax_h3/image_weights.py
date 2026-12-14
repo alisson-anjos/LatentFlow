@@ -10,7 +10,7 @@ from torch import Tensor
 
 from latentflow.models.common.convrot import int8_key, int8_markers, use_int8_layers
 from latentflow.models.common.downloads import fetch_file
-from latentflow.models.common.weights import build_and_load, vae_weight_files
+from latentflow.models.common.weights import build_and_load, load_vae, vae_weight_files
 from latentflow.models.minimax_h3.image_transformer import ImageTransformer
 from latentflow.models.minimax_h3.image_vae import ImageAutoEncoder
 from latentflow.models.minimax_h3.text_encoder import H3TextEncoder, load_text_encoder
@@ -35,17 +35,19 @@ class H3ImageFiles:
     def transformer(self, device: torch.device, dtype: torch.dtype) -> ImageTransformer:
         """Loads the pruned checkpoints, int8 or bfloat16."""
         file = self.local or fetch_file(*TRANSFORMER)
-        markers = int8_markers([file])
+        prefixes = ("model.diffusion_model.", "diffusion_model.")
+        markers = {key.removeprefix(prefixes[0]).removeprefix(prefixes[1]): group
+                   for key, group in int8_markers([file]).items()}
 
         def convert(name: str, tensor: Tensor) -> tuple[str, Tensor]:
-            return int8_key(name.removeprefix("model.diffusion_model."), markers), tensor
+            return int8_key(name, markers), tensor
 
-        return build_and_load(lambda: use_int8_layers(ImageTransformer(), markers), [file], device, dtype, convert=convert,
+        return build_and_load(lambda: use_int8_layers(ImageTransformer(), markers), [file], device, dtype, prefixes=prefixes, convert=convert,
                               native=lambda n: any(part in n for part in _NATIVE), ignore_unused=("skip:", "rope."))
 
     def autoencoder(self, device: torch.device) -> ImageAutoEncoder:
         """Always single precision: the pictures are decoded from it."""
-        return build_and_load(ImageAutoEncoder, vae_weight_files(self.vae_path, lambda: [fetch_file(ORIGINAL, "vae/diffusion_pytorch_model.safetensors")]), device,
+        return load_vae(ImageAutoEncoder, vae_weight_files(self.vae_path, lambda: [fetch_file(ORIGINAL, "vae/diffusion_pytorch_model.safetensors")]), device,
                               torch.float32, ignore_unused=("decoder.mask_token",))
 
     def text_encoder(self, device: torch.device, dtype: torch.dtype) -> H3TextEncoder:

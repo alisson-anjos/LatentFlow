@@ -8,7 +8,7 @@ from typing import Any
 import torch
 
 from latentflow.models.common.downloads import fetch_file, fetch_folder
-from latentflow.models.common.weights import build_and_load, vae_weight_files
+from latentflow.models.common.weights import build_and_load, load_vae, vae_weight_files
 from latentflow.models.flux2_native.autoencoder import WIDTHS, Flux2AutoEncoder
 from latentflow.models.flux2_native.vae_keys import to_native
 from latentflow.models.moss_image.text_encoder import Qwen35TextModel
@@ -37,7 +37,7 @@ class MossFiles:
                               ignore_unused=("rope.",))
 
     def autoencoder(self, device: torch.device, dtype: torch.dtype) -> Flux2AutoEncoder:
-        return build_and_load(lambda: Flux2AutoEncoder(DECODER_WIDTHS), vae_weight_files(self.vae_path, lambda: [fetch_file(REPO, "vae/diffusion_pytorch_model.safetensors")]),
+        return load_vae(lambda: Flux2AutoEncoder(DECODER_WIDTHS), vae_weight_files(self.vae_path, lambda: [fetch_file(REPO, "vae/diffusion_pytorch_model.safetensors")]),
                               device, dtype, ignore_unused=("bn.num_batches_tracked",), convert=to_native)
 
     def text_encoder(self, device: torch.device, dtype: torch.dtype) -> Qwen35TextModel:

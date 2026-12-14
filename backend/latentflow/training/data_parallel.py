@@ -68,7 +68,7 @@ class NativeDataParallel:
             for source, target in zip(self.parameters[0], group):
                 target.copy_(source.to(target.device))
 
-    def backward(self, selections, samples, config, loss_fn, step):
+    def backward(self, selections, samples, config, loss_fn, step, *, trace=None):
         count = len(self.backends)
 
         def worker(index):
@@ -77,15 +77,19 @@ class NativeDataParallel:
                 backend.transformer.zero_grad(set_to_none=True)
                 total = 0.0
                 last_x0 = None
-                for sample_index, level in selections[index]:
+                for position, (sample_index, level) in enumerate(selections[index]):
                     latent, conditioning, references = samples[sample_index]
                     clean = latent.to(backend.device)
                     sigma = torch.tensor([level], device=backend.device, dtype=torch.float32)
                     noise = torch.randn_like(clean)
                     spread = sigma.view(-1, *([1] * (clean.ndim - 1)))
                     noisy = (1 - spread) * clean + spread * noise
-                    prediction = backend.predict(noisy.to(backend.dtype), sigma, conditioning,
-                                                 **({"references": references} if references else {}))
+                    args = (noisy.to(backend.dtype), sigma, conditioning)
+                    kwargs = {"references": references} if references else {}
+                    if trace is not None and index == 0 and position == 0:
+                        prediction = trace.predict(backend, *args, **kwargs)
+                    else:
+                        prediction = backend.predict(*args, **kwargs)
                     loss = loss_fn(pred=prediction.float(), target=(noise - clean).float(), noise=noise.float(),
                                    latent=clean.float(), weight=1.0, step=step) * min_snr_weight(level, config.snr_gamma)
                     extra = backend.extra_loss()

@@ -25,6 +25,7 @@ HELP = {
             "decode_step_preview": "Decodes the model's predicted clean picture during training for the preview. Slower.",
             "preview_decoder": "Which decoder would draw the x0 preview. The native trainer always uses the model's own VAE today.",
             "tiny_ae_repo_or_path": "Tiny autoencoder for fast previews (only for the TAE preview decoders, not used by the native trainer yet).",
+            "atlas_trace_every": "Choose Off (default), every step, or every 10, 50 or 100 steps. Frequent capture uses more CPU and temporary RAM. See [Model Atlas](./MODEL_ATLAS.md) for live controls and memory measurements.",
             "track_block_grads": "Records how much each transformer block changes, shown as a heatmap. Small overhead.",
         },
         "options": {

@@ -1,3 +1,4 @@
+import { CaptureInterval } from './atlas/Sampling';
 import {
   AlertTriangle,
   BarChart3,
@@ -1022,7 +1023,8 @@ export function NodeInspector({
             <div className="space-y-3">
               {visibleParams.map((p) => {
                 const val = params[p.name] ?? p.default;
-                const localizedLabel = tParamLabel(p.label);
+                const sampling = p.name === 'atlas_trace_every';
+                const localizedLabel = sampling ? t('atlas.interval') : tParamLabel(p.label);
                 const tooltipText =
                   p.description ||
                   FALLBACK_TOOLTIPS[p.name] ||
@@ -1034,7 +1036,7 @@ export function NodeInspector({
                         <label className="text-[11px] font-medium text-slate-300">
                           {localizedLabel}
                         </label>
-                        <ParamTooltip text={tooltipText} />
+                        <ParamTooltip text={sampling ? t('atlas.resourceHelp') : tooltipText} />
                       </div>
                       {p.kind === 'boolean' && (
                         <button
@@ -1393,7 +1395,8 @@ export function NodeInspector({
                       </div>
                     )}
 
-                    {(p.kind === 'integer' || p.kind === 'number') && (
+                    {sampling && <CaptureInterval value={Number(val ?? 0)} change={n=>onParamChange(nodeId,p.name,n)} />}
+                    {!sampling && (p.kind === 'integer' || p.kind === 'number') && (
                       <input
                         type="number"
                         value={Number(val ?? 0)}

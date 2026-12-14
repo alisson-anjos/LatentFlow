@@ -14,6 +14,7 @@ from latentflow.core.types import GraphNode
 from latentflow.engine.data_pipeline import Item, plan_buckets
 from latentflow.execution.core import Encoded, ExecutionContext, NodeResult, executor, image_data_url, in_thread, stream
 from latentflow.execution.gallery import gallery_entry
+from latentflow.models.common.vae_source import with_local_vae
 from latentflow.training.backends import FAMILIES, create_backend
 
 MAX_ITEMS = 2000
@@ -63,7 +64,10 @@ async def _encode_each(node: GraphNode, ctx: ExecutionContext, family: str, item
         preset = PRESETS[param].get(str(node.params.get(param, "")))
         if spec and preset and dit.params.get("architecture") in preset.get("compatible_with", []):
             family = spec["family"]
-    backend = create_backend(family, dict(dit.params if dit else node.params))
+    params = dict(dit.params if dit else node.params)
+    if node.type == "vae_encoder":
+        params = with_local_vae(params, node.params.get("vae_repo_or_path"), ctx.workspace)
+    backend = create_backend(family, params)
     out: list[Encoded] = []
     try:
         await in_thread(load, backend)
@@ -185,7 +189,7 @@ async def vae_decoder(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCon
     cache = ctx.workspace / "cache" / "vae-decoded"
     cache.mkdir(parents=True, exist_ok=True)
     folder = Path(mkdtemp(dir=cache))
-    backend = create_backend(family, node.params)
+    backend = create_backend(family, with_local_vae(node.params, node.params.get("vae_repo_or_path"), ctx.workspace))
     decoded: list[Item] = []
     gallery = []
 

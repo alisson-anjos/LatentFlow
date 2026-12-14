@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.36] - 2026-12-14
+
+- **Model Atlas** adds interactive 3D module inspection, sampled tensor dependencies and live block gradients for native training. See [Model Atlas](docs/MODEL_ATLAS.md) for capture intervals, resource comparisons and tracing limits.
+- **ComfyUI checkpoints** gain native VAE key conversion for Qwen Image 2.1, shared local VAE path resolution and loader fixes for Z-Image, Ideogram, MiniMax H3 and LTX2.
+
 ## [1.0.35] - 2026-12-09
 
 - **VLM-Grounded Referring Segmentation from generic nodes** (template `43_vlm_grounded_referring_segmentation.json`, guide `docs/GROUNDED_SEGMENTATION.md`):
