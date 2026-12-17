@@ -1,0 +1,59 @@
+{
+  "id": "agent-environment-record-episodes",
+  "name": "Agent: Record Episodes from an Environment (Expert or DAgger)",
+  "badge": "Agents \u00b7 Data",
+  "model_family": "Model Architect",
+  "vram": "< 1 GB",
+  "tags": [
+    "Agents",
+    "Environment",
+    "Episodes",
+    "DAgger",
+    "World Model"
+  ],
+  "description": "Run a batched environment plugin and record what the agents perceive, do and score, for Episode Dataset. Driver 'expert' records demonstrations; switch it to 'mix' and connect a trained world model to record DAgger episodes where the model drives part of the agents and the expert labels every step. Defaults use the built-in ForageArena (find the goal around obstacles); point Environment at your own 'file.py:Class' to use any simulator or game.",
+  "modality": "mixed",
+  "nodes": [
+    {
+      "id": "env",
+      "type": "environment",
+      "position": {
+        "x": 80,
+        "y": 200
+      },
+      "params": {
+        "plugin": "latentflow.environments.forage:ForageArena",
+        "options": "{\"rays\": 32, \"obstacles\": 4}",
+        "batch": 64,
+        "seed": 7,
+        "device": "cuda"
+      }
+    },
+    {
+      "id": "record",
+      "type": "environment_rollout",
+      "position": {
+        "x": 480,
+        "y": 200
+      },
+      "params": {
+        "driver": "expert",
+        "model_share": 0.5,
+        "action_noise": 0.1,
+        "episodes": 8,
+        "steps": 500,
+        "seed": 7,
+        "record_folder": "./workspace/datasets/forage_episodes"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "env",
+      "sourceHandle": "environment",
+      "target": "record",
+      "targetHandle": "environment"
+    }
+  ]
+}

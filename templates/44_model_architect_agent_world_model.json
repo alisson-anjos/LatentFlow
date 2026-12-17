@@ -1,0 +1,281 @@
+{
+  "id": "model-architect-agent-world-model",
+  "name": "Model Architect: Agent World Model (JEPA + Movement + Plastic Memory)",
+  "badge": "From Scratch \u00b7 Agents",
+  "model_family": "Model Architect",
+  "vram": "2-16 GB (scales with width, depth and context)",
+  "tags": [
+    "Model Architect",
+    "From Scratch",
+    "World Model",
+    "JEPA",
+    "SIGReg",
+    "Agents",
+    "Reinforcement"
+  ],
+  "description": "Train an agent brain from recorded episodes: named sensors -> latent (JEPA with SIGReg, LeWorldModel-style) -> causal predictor that anticipates the next steps -> movement policy (imitation), extra taught heads, a reflex shortcut and a plastic memory that keeps learning during an episode (learned dopamine). World Model Probe then measures what it knows, and Run in Environment scores it in closed loop. Defaults use the built-in ForageArena episodes recorded by the 'Agent: Record Episodes' template.",
+  "modality": "mixed",
+  "nodes": [
+    {
+      "id": "episodes",
+      "type": "episode_dataset",
+      "position": {
+        "x": 40,
+        "y": 520
+      },
+      "params": {
+        "folder": "./workspace/datasets/forage_episodes",
+        "observations": "vision, body",
+        "action": "action",
+        "imitate": "expert",
+        "targets": "",
+        "probes": "probe, goal",
+        "layout": "time_batch",
+        "val_fraction": 0.125
+      }
+    },
+    {
+      "id": "wm_stem",
+      "type": "arch_input_stem",
+      "position": {
+        "x": 40,
+        "y": 160
+      },
+      "params": {
+        "name": "AgentWorldModel",
+        "modality": "world_model",
+        "stem_type": "sensor_embed",
+        "hidden_size": 384,
+        "sensors": "vision:64, body:2",
+        "sensor_patch": 64,
+        "action_dim": 2,
+        "context_len": 16,
+        "latent_dim": 192,
+        "plastic_memory": true,
+        "memory_units": 2048,
+        "reflex_path": true,
+        "pos_encoding": "none",
+        "cond_dim": 0
+      }
+    },
+    {
+      "id": "wm_encoder",
+      "type": "arch_block_stack",
+      "position": {
+        "x": 380,
+        "y": 120
+      },
+      "params": {
+        "stack_mode": "append",
+        "stack_name": "encoder",
+        "block_type": "dit_block",
+        "num_layers": 4,
+        "hidden_size": 0,
+        "num_heads": 6,
+        "num_kv_heads": 6,
+        "attention_type": "mha",
+        "ffn_type": "swiglu",
+        "mlp_ratio": 4.0,
+        "norm_type": "rmsnorm",
+        "qk_norm": true,
+        "modulation": "none"
+      }
+    },
+    {
+      "id": "wm_predictor",
+      "type": "arch_block_stack",
+      "position": {
+        "x": 720,
+        "y": 120
+      },
+      "params": {
+        "stack_mode": "append",
+        "stack_name": "predictor",
+        "block_type": "decoder_block",
+        "num_layers": 6,
+        "hidden_size": 0,
+        "num_heads": 6,
+        "num_kv_heads": 6,
+        "attention_type": "mha",
+        "ffn_type": "swiglu",
+        "mlp_ratio": 4.0,
+        "norm_type": "rmsnorm",
+        "qk_norm": true,
+        "modulation": "none"
+      }
+    },
+    {
+      "id": "wm_head",
+      "type": "arch_output_head",
+      "position": {
+        "x": 1060,
+        "y": 160
+      },
+      "params": {
+        "head_type": "latent_predictor",
+        "objective": "jepa_sigreg",
+        "pred_horizon": 10,
+        "policy_head": true,
+        "extra_heads": ""
+      }
+    },
+    {
+      "id": "wm_compile",
+      "type": "arch_compile",
+      "position": {
+        "x": 1400,
+        "y": 160
+      },
+      "params": {
+        "warm_start_path": ""
+      }
+    },
+    {
+      "id": "wm_train",
+      "type": "arch_train_scratch",
+      "position": {
+        "x": 1740,
+        "y": 300
+      },
+      "params": {
+        "steps": 5000,
+        "batch_size": 32,
+        "lr": 0.0003,
+        "optimizer_type": "AdamW",
+        "precision": "bf16",
+        "grad_checkpointing": false,
+        "ema_decay": 0.0,
+        "log_every": 25,
+        "sample_every": 250,
+        "save_every": 1000,
+        "wm_seq_len": 0,
+        "wm_w_prediction": 1.0,
+        "wm_w_sigreg": 0.1,
+        "wm_w_policy": 1.0,
+        "wm_w_heads": 1.0,
+        "output_dir": "./workspace/models/agent_world_model"
+      }
+    },
+    {
+      "id": "wm_probe",
+      "type": "world_model_probe",
+      "position": {
+        "x": 2080,
+        "y": 460
+      },
+      "params": {
+        "probe_keys": "probe",
+        "ahead_steps": 10,
+        "event_key": "goal",
+        "windows": 512,
+        "ridge": 10.0,
+        "output_path": "./workspace/samples/agent_world_model_probe.png",
+        "probe_names": "goal_cos, goal_sin, goal_dist"
+      }
+    },
+    {
+      "id": "env_test",
+      "type": "environment",
+      "position": {
+        "x": 1750,
+        "y": 860
+      },
+      "params": {
+        "plugin": "latentflow.environments.forage:ForageArena",
+        "options": "{\"rays\": 32, \"obstacles\": 4}",
+        "batch": 64,
+        "seed": 4242,
+        "device": "cuda"
+      }
+    },
+    {
+      "id": "exam",
+      "type": "environment_rollout",
+      "position": {
+        "x": 1750,
+        "y": 520
+      },
+      "params": {
+        "driver": "model",
+        "model_share": 0.5,
+        "action_noise": 0.0,
+        "episodes": 1,
+        "steps": 600,
+        "seed": 4242,
+        "record_folder": ""
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "ew_1",
+      "source": "wm_stem",
+      "sourceHandle": "arch",
+      "target": "wm_encoder",
+      "targetHandle": "arch"
+    },
+    {
+      "id": "ew_2",
+      "source": "wm_encoder",
+      "sourceHandle": "arch",
+      "target": "wm_predictor",
+      "targetHandle": "arch"
+    },
+    {
+      "id": "ew_3",
+      "source": "wm_predictor",
+      "sourceHandle": "arch",
+      "target": "wm_head",
+      "targetHandle": "arch"
+    },
+    {
+      "id": "ew_4",
+      "source": "wm_head",
+      "sourceHandle": "arch",
+      "target": "wm_compile",
+      "targetHandle": "arch"
+    },
+    {
+      "id": "ew_5",
+      "source": "wm_compile",
+      "sourceHandle": "model",
+      "target": "wm_train",
+      "targetHandle": "model"
+    },
+    {
+      "id": "ew_6",
+      "source": "episodes",
+      "sourceHandle": "dataset",
+      "target": "wm_train",
+      "targetHandle": "dataset"
+    },
+    {
+      "id": "ew_7",
+      "source": "wm_train",
+      "sourceHandle": "model",
+      "target": "wm_probe",
+      "targetHandle": "model"
+    },
+    {
+      "id": "ew_8",
+      "source": "episodes",
+      "sourceHandle": "dataset",
+      "target": "wm_probe",
+      "targetHandle": "dataset"
+    },
+    {
+      "id": "ew_9",
+      "source": "wm_train",
+      "sourceHandle": "model",
+      "target": "exam",
+      "targetHandle": "model"
+    },
+    {
+      "id": "ew_10",
+      "source": "env_test",
+      "sourceHandle": "environment",
+      "target": "exam",
+      "targetHandle": "environment"
+    }
+  ]
+}

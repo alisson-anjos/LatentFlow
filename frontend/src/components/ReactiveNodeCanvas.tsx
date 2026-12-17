@@ -1345,6 +1345,132 @@ export function ReactiveNodeCanvas({
           break;
         }
 
+        case 'episode_dataset': {
+          // Episode Dataset: frames of an episode scroll by while an agent's trail runs across them
+          ctx.strokeStyle = `${accent}66`;
+          ctx.lineWidth = 1;
+          const shift = (a * (12 + energy * 18)) % 22;
+          for (let i = -1; i < 7; i++) {
+            const x = cx - 66 + i * 22 + shift;
+            ctx.strokeRect(x, cy - 22, 18, 44);
+          }
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          for (let i = 0; i <= 40; i++) {
+            const u = i / 40;
+            const x = cx - 64 + u * 128;
+            const y = cy + Math.sin(u * 7 + a * 1.4) * 12 * Math.cos(u * 2.3 - a * 0.3);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.arc(cx + 64, cy + Math.sin(7 + a * 1.4) * 12 * Math.cos(2.3 - a * 0.3), 3 + energy, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+
+        case 'world_model_probe': {
+          // World Model Probe: a latent cloud; a beam sweeps through it and lights the points it reads
+          const beam = a * (0.8 + energy * 1.6);
+          for (let i = 0; i < 36; i++) {
+            const ang = i * 2.399;
+            const r = 6 + (i % 9) * 3.2;
+            const x = cx - 18 + Math.cos(ang) * r;
+            const y = cy + Math.sin(ang) * r * 0.8;
+            const lit = Math.abs(Math.sin(ang - beam)) < 0.25;
+            ctx.fillStyle = lit ? '#ffffff' : `${accent}88`;
+            ctx.beginPath();
+            ctx.arc(x, y, lit ? 2.4 : 1.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = '#ffffff88';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(cx - 18, cy);
+          ctx.lineTo(cx - 18 + Math.cos(beam) * 40, cy + Math.sin(beam) * 32);
+          ctx.stroke();
+          // read-out bars (illustration only, no values)
+          for (let k = 0; k < 4; k++) {
+            const h = 8 + 14 * (0.5 + 0.5 * Math.sin(a * 0.9 + k * 1.3));
+            ctx.fillStyle = `${accent}aa`;
+            ctx.fillRect(cx + 34 + k * 8, cy + 20 - h, 5, h);
+          }
+          break;
+        }
+
+        case 'environment': {
+          // Environment: agents wander inside a round world, leaving short trails
+          ctx.strokeStyle = `${accent}77`;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 36, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let i = 0; i < 6; i++) {
+            const sp = 0.5 + energy * 1.2;
+            for (let k = 0; k < 6; k++) {
+              const tt = a * sp - k * 0.08;
+              const x = cx + Math.cos(tt * (0.7 + i * 0.13) + i * 1.7) * 28 * Math.sin(tt * 0.3 + i);
+              const y = cy + Math.sin(tt * (0.9 + i * 0.11) + i * 2.3) * 28 * Math.cos(tt * 0.25 + i * 0.5);
+              ctx.fillStyle = k === 0 ? '#ffffff' : `${accent}${(99 - k * 15).toString(16).padStart(2, '0')}`;
+              ctx.beginPath();
+              ctx.arc(x, y, k === 0 ? 2.6 : 1.6, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          break;
+        }
+
+        case 'environment_rollout': {
+          // Run in Environment: the perceive -> act loop; a pulse travels round the ring
+          ctx.strokeStyle = `${accent}88`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+          ctx.stroke();
+          const ang = a * (1.2 + energy * 2.4);
+          for (let k = 0; k < 10; k++) {
+            const t2 = ang - k * 0.12;
+            ctx.fillStyle = k === 0 ? '#ffffff' : `${accent}${(170 - k * 15).toString(16).padStart(2, '0')}`;
+            ctx.beginPath();
+            ctx.arc(cx + Math.cos(t2) * 30, cy + Math.sin(t2) * 30, k === 0 ? 4 : 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = accent;
+          ctx.font = '11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('sense', cx, cy - 4);
+          ctx.fillText('act', cx, cy + 10);
+          break;
+        }
+
+        case 'train_policy_in_environment': {
+          // Train Policy in Environment: a noisy reward curve that climbs over time
+          ctx.strokeStyle = `${accent}55`;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cx - 60, cy - 30, 120, 60);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          const off = a * (6 + energy * 10);
+          for (let i = 0; i <= 60; i++) {
+            const u = i / 60;
+            const x = cx - 58 + u * 116;
+            const climb = 1 - Math.exp(-3 * u);
+            const y = cy + 26 - climb * 48 + Math.sin(u * 40 + off) * 4 * (1 - climb * 0.7);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.arc(cx + 58, cy + 26 - (1 - Math.exp(-3)) * 48, 3 + energy * 2, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+
         case 'arch_compile': {
           // Compile & Inspect Model: Neural Microchip Core with Rotating Orbitals & Circuit Pins
           ctx.strokeStyle = `${accent}aa`;

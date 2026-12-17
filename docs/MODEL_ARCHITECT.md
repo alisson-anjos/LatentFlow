@@ -12,6 +12,7 @@ LatentFlow **Model Architect** is a 100% pure-PyTorch visual architecture studio
 | `audio_dit` | `patch_embed_1d` | `unpatchify_1d` | `flow_matching`, `v_prediction`, `epsilon` | 1D Audio / Speech / Music DiT |
 | `llm` | `token_embed` | `lm_head` | `next_token_ce` | Dense GQA LLM (Qwen3) or Hybrid Linear+Full MoE (Qwen4) |
 | `unet` / `vae` | `conv_in_2d` | `conv_out_2d` | `epsilon` / `reconstruction_l1_mse` | Residual Conv2D / Latent Upscaler / Autoencoder |
+| `world_model` | `sensor_embed` (named sensors) | `latent_predictor` | `jepa_sigreg` | **Agent world model (JEPA)**: perceive, predict, act, learn while acting |
 
 ### Modular Block Stacks (`arch_block_stack`)
 Chain as many `Architecture Block Stack` nodes as you want (changing `hidden_size` automatically inserts a learned bridge):
@@ -31,6 +32,68 @@ Chain as many `Architecture Block Stack` nodes as you want (changing `hidden_siz
 7. **`Sample From Scratch Model` (`arch_sample`)** — Runs pure-PyTorch Euler ODE sampling (or autoregressive decoding for LLMs) and renders preview PNGs (images, video frame strips, audio spectrograms, or Omni AV strips).
 8. **`Export Standalone Model` (`arch_export`)** — Exports `model.safetensors`, `config.json`, and a self-contained `model.py` loader.
 
+## World Models for Agents (JEPA)
+
+The `world_model` modality builds an agent brain trained from zero on recorded episodes, in the style of
+LeWorldModel (JEPA + SIGReg, arXiv 2603.19312):
+
+- **Sensors** (`sensors`, e.g. `vision:1024, smell:2, touch:2`): every sensor is cut into `sensor_patch` tokens with
+  its own embedding.
+- **Encoder** (the first block stack): bidirectional blocks over the sensor tokens plus a CLS token, then a
+  projector with BatchNorm to the latent `z` (`latent_dim`).
+- **Predictor** (the next stacks): causal over the last `context_len` steps, from the latents and the previous
+  actions; its output is the agent's *belief*.
+- **Heads**: dynamics (the latents of the next 1..`pred_horizon` steps given the action: anticipation), a policy
+  (`policy_head`) plus a gated reflex shortcut from the current latent (`reflex_path`), and extra taught heads
+  (`extra_heads`, e.g. `danger:1`).
+- **Plastic memory** (`plastic_memory`, `memory_units`): a sparse expansion with fast weights written while acting
+  by a three-factor rule whose modulator ("dopamine") is learned (differentiable plasticity).
+- **Losses**: latent prediction MSE, SIGReg (an Epps-Pulley normality test on random projections, which keeps the
+  latent from collapsing), policy imitation and extra heads, each weighted in `Train Model From Scratch`.
+
+Nodes: **Episode Dataset** loads `.safetensors` episodes (one or more folders, split by file); **World Model Probe**
+measures what the model knows (linear probes from latent, belief and belief N steps ahead; surprise AUROC on events).
+
+### Environments
+
+An **Environment** node loads any batched simulator, game or robot rig as a plugin class
+(`path/to/file.py:ClassName` or `module:ClassName`, options as JSON):
+
+```python
+class MyEnv:
+    action_dim = 2                       # required
+    dt = 0.1                             # optional: seconds per agent step (per-minute scores)
+    def __init__(self, batch, seed, device, **options): ...
+    def reset(self): ...
+    def observe(self) -> dict[str, Tensor]: ...          # each (batch, ...); names match the model's sensors
+    def step(self, action) -> dict[str, Tensor]: ...     # "reward", "done" recognised; anything else is recorded
+    def expert(self) -> Tensor: ...                      # optional: what an expert would do now
+    def summary(self) -> dict[str, float]: ...           # optional: the environment's own scores
+```
+
+- **Run in Environment** lets the model, the expert or a mix act: closed-loop scores, and optionally recordings
+  in the Episode Dataset format (observations, `action`, `expert`, everything `step()` returns). Recording a mix with
+  the expert's labels is DAgger: point Episode Dataset at the old and the new folders and train again.
+- **Train Policy in Environment** is PPO on the frozen belief: the encoder and predictor stay fixed, the policy,
+  reflex and a new value head learn from reward (with optional imitation of the expert). It evaluates the
+  noise-free policy on other seeds every `eval_every` iterations and keeps the best checkpoint; the value head is
+  saved as `value_head.safetensors` beside the standard model files.
+
+**Built-in example.** `latentflow.environments.forage:ForageArena` (the Environment node's default) is a small
+batched 2D world: each agent sees a fan of rays (`vision`: goal channel + obstacle channel, `2 x rays` values) and its
+own motion (`body`: 2), acts with (speed, turn), and scores when it reaches the goal, which then moves. Options:
+`rays` (32), `obstacles` (4), `fov_deg` (180), `view`, `goal_radius`, `speed`. Its expert steers to the goal around
+the obstacles (~8.5 goals per minute; random actions ~0.1). The three agent templates run end to end on it:
+
+1. `45_agent_environment_record_episodes` records expert episodes into `./workspace/datasets/forage_episodes`
+   (switch the driver to `mix` and connect a trained model for a DAgger round).
+2. `44_model_architect_agent_world_model` trains the world model on them, probes it and scores it in closed loop.
+3. `46_agent_environment_ppo` improves the trained model with PPO in the environment and ends with an exam.
+
+The recipe that worked best in our tests: imitation, then one or two DAgger rounds (retrain warm-started on all
+folders), then PPO with a small imitation weight. Clip reward shaping to a small range per step, or the value
+loss is dominated by noise.
+
 ## Live Visualizer & Side-by-Side Comparator
 
 Whenever your canvas contains any `Model Architect` node, a live **`Architect Live · Visualize / Compare`** pill appears at the bottom of the Studio:
@@ -43,3 +106,6 @@ Whenever your canvas contains any `Model Architect` node, a live **`Architect Li
 - `templates/37_model_architect_clone_mutate.json` — Clone & Train Existing Model (FLUX.2 micro)
 - `templates/38_model_architect_mini_video_audio_omni.json` — **Mini Video + Audio Omni DiT (H3-Style)**
 - `templates/39_model_architect_mini_audio_dit.json` — **Mini Audio 1D DiT**
+- `templates/44_model_architect_agent_world_model.json` — **Agent World Model (JEPA)**: episodes → world model → probe → closed-loop exam
+- `templates/45_agent_environment_record_episodes.json` — **Agent: Record Episodes** from an environment (expert or DAgger)
+- `templates/46_agent_environment_ppo.json` — **Agent: PPO in an Environment** on a trained world model

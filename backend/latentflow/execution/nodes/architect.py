@@ -77,6 +77,10 @@ def _require_arch(inputs: dict[str, Any], who: str) -> ArchitectureBlueprint:
 
 
 def _require_compiled(inputs: dict[str, Any], who: str) -> CompiledArchitecture:
+    from latentflow.architect.world_model import WorldModelArchitecture
+
+    if isinstance(inputs.get("model"), WorldModelArchitecture):
+        return inputs["model"]
     m = inputs.get("model")
     if not isinstance(m, CompiledArchitecture):
         raise RuntimeError(f"{who}: connect a Compiled Model (from Compile & Inspect Model).")
@@ -129,8 +133,18 @@ async def arch_input_stem(node: GraphNode, inputs: dict[str, Any], ctx: Executio
         sample_height=int(p.get("sample_height") or 32),
         sample_width=int(p.get("sample_width") or 32),
         sample_frames=int(p.get("sample_frames") or 1),
+        sensors=str(p.get("sensors") or "obs:64"),
+        sensor_patch=int(p.get("sensor_patch") or 128),
+        action_dim=int(p.get("action_dim") if p.get("action_dim") is not None else 2),
+        context_len=int(p.get("context_len") or 32),
+        latent_dim=int(p.get("latent_dim") or 192),
+        plastic_memory=bool(p.get("plastic_memory", False)),
+        memory_units=int(p.get("memory_units") or 2048),
+        reflex_path=bool(p.get("reflex_path", True)),
         frozen=bool(p.get("frozen", False)),
     )
+    if modality == "world_model" and stem.stem_type != "sensor_embed":
+        stem.stem_type = "sensor_embed"
     default_head = {
         "image_dit": OutputHeadSpec(head_type="unpatchify_2d", out_channels=stem.in_channels, patch_size=stem.patch_size, objective="flow_matching"),
         "video_dit": OutputHeadSpec(head_type="unpatchify_3d", out_channels=stem.in_channels, patch_size=stem.patch_size, temporal_patch_size=stem.temporal_patch_size, objective="flow_matching"),
@@ -139,6 +153,7 @@ async def arch_input_stem(node: GraphNode, inputs: dict[str, Any], ctx: Executio
         "llm": OutputHeadSpec(head_type="lm_head", vocab_size=stem.vocab_size, objective="next_token_ce"),
         "unet": OutputHeadSpec(head_type="conv_out_2d", out_channels=stem.in_channels, objective="epsilon"),
         "vae": OutputHeadSpec(head_type="conv_out_2d", out_channels=stem.in_channels, objective="reconstruction_l1_mse"),
+        "world_model": OutputHeadSpec(head_type="latent_predictor", objective="jepa_sigreg"),
     }.get(modality, OutputHeadSpec())
 
     bp = ArchitectureBlueprint(
@@ -212,8 +227,13 @@ async def arch_output_head(node: GraphNode, inputs: dict[str, Any], ctx: Executi
         audio_patch_size=int(p.get("audio_patch_size") or bp.head.audio_patch_size),
         vocab_size=int(p.get("vocab_size") or bp.head.vocab_size),
         objective=str(p.get("objective") or bp.head.objective),
+        pred_horizon=int(p.get("pred_horizon") or bp.head.pred_horizon),
+        policy_head=bool(p.get("policy_head", bp.head.policy_head)),
+        extra_heads=str(p.get("extra_heads") if p.get("extra_heads") is not None else bp.head.extra_heads),
         frozen=bool(p.get("frozen", False)),
     )
+    if bp.modality == "world_model" and (bp.head.head_type != "latent_predictor" or bp.head.objective != "jepa_sigreg"):
+        raise RuntimeError("Architecture Output Head: a world model needs the 'latent_predictor' head and the 'jepa_sigreg' objective.")
     info = inspect_blueprint(bp)
     return NodeResult(
         values={"arch": bp},
@@ -229,7 +249,11 @@ async def arch_compile(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCo
     if not bp.stacks:
         raise RuntimeError("Compile & Inspect Model: add at least one Architecture Block Stack before compiling.")
 
-    model = await in_thread(CompiledArchitecture, bp)
+    if bp.modality == "world_model":
+        from latentflow.architect.world_model import WorldModelArchitecture
+        model = await in_thread(WorldModelArchitecture, bp)
+    else:
+        model = await in_thread(CompiledArchitecture, bp)
     warm_raw = str(node.params.get("warm_start_path") or "").strip()
     warm_info = None
     if warm_raw:
@@ -254,6 +278,10 @@ async def arch_compile(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCo
 @executor("arch_train_scratch")
 async def arch_train_scratch(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
     model = _require_compiled(inputs, "Train Model From Scratch")
+    from latentflow.architect.world_model import WorldModelArchitecture
+    if isinstance(model, WorldModelArchitecture):
+        from .world_models import train_world_model_node
+        return await train_world_model_node(node, inputs, ctx, model)
     dataset_items = inputs.get("dataset")
     if dataset_items is not None and not isinstance(dataset_items, list):
         dataset_items = list(dataset_items) if hasattr(dataset_items, "__iter__") else None

@@ -136,5 +136,11 @@
   "Images": "Imagens",
   "Prompt Tokens": "Tokens de Prompt",
   "Masks & Scores": "Máscaras e Scores",
-  "Ground-Truth Masks": "Máscaras Reais"
+  "Ground-Truth Masks": "Máscaras Reais",
+  "Episodes": "Episódios",
+  "World Model": "Modelo de mundo",
+  "Probe Report": "Relatório da sonda",
+  "Environment": "Ambiente",
+  "Scores": "Notas",
+  "Trained World Model": "Modelo de mundo treinado"
 }

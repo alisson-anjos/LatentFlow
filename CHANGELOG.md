@@ -7,6 +7,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.37] - 2026-12-17
+
+- **Agent world models (JEPA) from generic nodes** (templates `44_model_architect_agent_world_model.json`, `45_agent_environment_record_episodes.json`, `46_agent_environment_ppo.json`; guide in [Model Architect](docs/MODEL_ARCHITECT.md#world-models-for-agents-jepa)):
+  - `arch_input_stem`: new `modality = world_model` with named sensors (`sensors`, `sensor_patch`), `action_dim`, `context_len`, `latent_dim`, an optional plastic memory (`plastic_memory`, `memory_units`, learned dopamine) and a reflex path. `arch_output_head`: `latent_predictor` head with the `jepa_sigreg` objective (LeWorldModel-style SIGReg), a policy head and extra taught heads.
+  - New `episode_dataset` node: recorded agent episodes (`time_batch` layout), several folders at once, imitation target, extra targets and probe keys.
+  - New `world_model_probe` node: what the latent and the belief know now and some steps ahead (ridge R²), and surprise AUROC on events.
+  - New `environment` node and `PortType.ENVIRONMENT`: any batched simulator, game or robot rig as a plugin class (`file.py:Class` or `module:Class`; reset / observe / step, optional expert and summary). Built-in example `latentflow.environments.forage:ForageArena`.
+  - New `environment_rollout` node ("Run in Environment"): closed-loop scores, episode recording, and DAgger mixes (the model drives a share of the agents while the expert labels every step).
+  - New `train_policy_in_environment` node: PPO on a frozen world model (GAE, value head on the belief, learned Gaussian exploration, optional imitation of the expert), periodic evaluation with the best checkpoint kept, `step_metrics`, `sample_preview` and `node_pulse` telemetry.
+  - Node art, animations and pt / es / ru / zh translations for every new node, setting and template.
+
 ## [1.0.36] - 2026-12-14
 
 - **Model Atlas** adds interactive 3D module inspection, sampled tensor dependencies and live block gradients for native training. See [Model Atlas](docs/MODEL_ATLAS.md) for capture intervals, resource comparisons and tracing limits.

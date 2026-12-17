@@ -136,5 +136,11 @@
   "Images": "图像",
   "Prompt Tokens": "提示 token",
   "Masks & Scores": "掩码与分数",
-  "Ground-Truth Masks": "真值掩码"
+  "Ground-Truth Masks": "真值掩码",
+  "Episodes": "回合",
+  "World Model": "世界模型",
+  "Probe Report": "探针报告",
+  "Environment": "环境",
+  "Scores": "评分",
+  "Trained World Model": "训练后的世界模型"
 }

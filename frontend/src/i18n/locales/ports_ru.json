@@ -136,5 +136,11 @@
   "Images": "Изображения",
   "Prompt Tokens": "Промпт-токены",
   "Masks & Scores": "Маски и оценки",
-  "Ground-Truth Masks": "Эталонные маски"
+  "Ground-Truth Masks": "Эталонные маски",
+  "Episodes": "Эпизоды",
+  "World Model": "Модель мира",
+  "Probe Report": "Отчёт зонда",
+  "Environment": "Среда",
+  "Scores": "Оценки",
+  "Trained World Model": "Обученная модель мира"
 }

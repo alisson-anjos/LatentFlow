@@ -482,7 +482,55 @@ export function NodeArtwork({ type, accent, active = false, size = 36 }: NodeArt
         </g>
       )}
 
-      {!['optimizer', 'dit_model', 'vlm_critic', 'rl_objective', 'dataset_loader', 'dataset_augment', 'dataset_filter', 'latent_cache', 'custom_loss', 'gpu_device', 'perceptual_loss', 'facial_pose_loss', 'loss_mixer', 'bucket_planner', 'vae_decoder', 'sample_generator', 'trigger_alert', 'noise_scheduler', 'data_preview', 'image_metrics', 'lora_adapter', 'lr_scheduler', 'metrics_monitor', 'reroute', 'save_to_disk', 'tensor_adapter', 'segmentation_model', 'segmentation_loss', 'text_encoder', 'trainer_engine', 'vae_encoder', 'video_frame_extractor', 'load_image', 'load_video', 'load_text', 'arch_clone', 'arch_input_stem', 'arch_block_stack', 'arch_output_head', 'arch_compile', 'arch_train_scratch', 'arch_sample', 'arch_export'].includes(type) && (
+      {type === 'episode_dataset' && (
+        <g>
+          {/* Episode Dataset: film strip of steps with an agent's path running through it */}
+          <rect x="7" y="11" width="26" height="18" rx="2.5" stroke={accent} strokeWidth="1.7" fill={`${accent}1c`} />
+          <path d="M7 15H33M7 25H33" stroke={accent} strokeWidth="1" strokeDasharray="2 2.2" />
+          <path d="M10 22 Q15 16 20 20 T30 17" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+          <circle cx="30" cy="17" r="2" fill={accent} className={active ? 'animate-ping' : 'animate-pulse'} />
+        </g>
+      )}
+
+      {type === 'world_model_probe' && (
+        <g>
+          {/* World Model Probe: a latent orb with a probe beam reading what it knows */}
+          <circle cx="17" cy="20" r="9" stroke={accent} strokeWidth="1.7" fill={`${accent}20`} />
+          <circle cx="17" cy="20" r="3" fill="#ffffff" className="animate-pulse" style={{ animationDuration: active ? '0.8s' : '2.4s' }} />
+          <path d="M24 15 L33 9 M24 25 L33 31" stroke={accent} strokeWidth="1.2" strokeDasharray="2 2" />
+          <path d="M26 20 H34" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      )}
+
+      {type === 'environment' && (
+        <g>
+          {/* Environment: a small world (globe grid) with agents moving on it */}
+          <circle cx="20" cy="20" r="11" stroke={accent} strokeWidth="1.7" fill={`${accent}1c`} />
+          <path d="M9 20H31M20 9C14 15 14 25 20 31M20 9C26 15 26 25 20 31" stroke={accent} strokeWidth="1" fill="none" />
+          <circle cx="14" cy="15" r="1.8" fill="#ffffff" className={active ? 'animate-ping' : 'animate-pulse'} />
+          <circle cx="26" cy="24" r="1.8" fill="#ffffff" className="animate-pulse" style={{ animationDelay: '0.6s' }} />
+        </g>
+      )}
+
+      {type === 'environment_rollout' && (
+        <g>
+          {/* Run in Environment: an agent's loop (perceive -> act -> world) with an arrow going round */}
+          <path d="M11 20a9 9 0 1 1 3 6.7" stroke={accent} strokeWidth="1.8" fill="none" strokeLinecap="round" />
+          <path d="M10 28 L14 27 L13 23" stroke={accent} strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="20" cy="20" r="3.2" fill="#ffffff" className="animate-pulse" style={{ animationDuration: active ? '0.7s' : '2.2s' }} />
+        </g>
+      )}
+
+      {type === 'train_policy_in_environment' && (
+        <g>
+          {/* Train Policy in Environment: a reward curve climbing to a star */}
+          <path d="M8 31H32M8 31V9" stroke={accent} strokeWidth="1.2" />
+          <path d="M9 29 Q15 28 18 23 T27 13" stroke="#ffffff" strokeWidth="1.7" fill="none" strokeLinecap="round" />
+          <path d="M29 8l1.3 2.7 3 .4-2.2 2.1.5 3-2.6-1.4-2.6 1.4.5-3-2.2-2.1 3-.4z" fill={accent} className={active ? 'animate-ping' : 'animate-pulse'} />
+        </g>
+      )}
+
+      {!['optimizer', 'dit_model', 'vlm_critic', 'rl_objective', 'dataset_loader', 'dataset_augment', 'dataset_filter', 'latent_cache', 'custom_loss', 'gpu_device', 'perceptual_loss', 'facial_pose_loss', 'loss_mixer', 'bucket_planner', 'vae_decoder', 'sample_generator', 'trigger_alert', 'noise_scheduler', 'data_preview', 'image_metrics', 'lora_adapter', 'lr_scheduler', 'metrics_monitor', 'reroute', 'save_to_disk', 'tensor_adapter', 'segmentation_model', 'segmentation_loss', 'text_encoder', 'trainer_engine', 'vae_encoder', 'video_frame_extractor', 'load_image', 'load_video', 'load_text', 'arch_clone', 'arch_input_stem', 'arch_block_stack', 'arch_output_head', 'arch_compile', 'arch_train_scratch', 'arch_sample', 'arch_export', 'episode_dataset', 'world_model_probe', 'environment', 'environment_rollout', 'train_policy_in_environment'].includes(type) && (
         <g>
           <circle cx="20" cy="20" r="8" stroke={accent} strokeWidth="1.8" strokeDasharray={active ? '4 2' : undefined} />
           <circle cx="20" cy="20" r="3" fill={accent} />

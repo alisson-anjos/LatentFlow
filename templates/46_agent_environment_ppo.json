@@ -1,0 +1,246 @@
+{
+  "id": "agent-environment-ppo",
+  "name": "Agent: Reinforcement Learning in an Environment (PPO on a World Model)",
+  "badge": "Agents \u00b7 RL",
+  "model_family": "Model Architect",
+  "vram": "2-8 GB",
+  "tags": [
+    "Agents",
+    "Environment",
+    "Reinforcement",
+    "PPO",
+    "World Model",
+    "JEPA"
+  ],
+  "description": "Improve a trained world-model agent by trial and error inside an environment: the encoder and predictor stay frozen, the policy, reflex and gate learn with PPO (GAE, a value head on the belief, Gaussian exploration with a learned spread, an optional imitation term toward the expert). It evaluates every few iterations, keeps the best checkpoint and ends with a closed-loop exam on unseen seeds. Start from the model of the 'Agent World Model' template.",
+  "modality": "mixed",
+  "nodes": [
+    {
+      "id": "wm_stem",
+      "type": "arch_input_stem",
+      "position": {
+        "x": 40,
+        "y": 160
+      },
+      "params": {
+        "name": "AgentWorldModel",
+        "modality": "world_model",
+        "stem_type": "sensor_embed",
+        "hidden_size": 384,
+        "sensors": "vision:64, body:2",
+        "sensor_patch": 64,
+        "action_dim": 2,
+        "context_len": 16,
+        "latent_dim": 192,
+        "plastic_memory": true,
+        "memory_units": 2048,
+        "reflex_path": true,
+        "pos_encoding": "none",
+        "cond_dim": 0
+      }
+    },
+    {
+      "id": "wm_encoder",
+      "type": "arch_block_stack",
+      "position": {
+        "x": 380,
+        "y": 120
+      },
+      "params": {
+        "stack_mode": "append",
+        "stack_name": "encoder",
+        "block_type": "dit_block",
+        "num_layers": 4,
+        "hidden_size": 0,
+        "num_heads": 6,
+        "num_kv_heads": 6,
+        "attention_type": "mha",
+        "ffn_type": "swiglu",
+        "mlp_ratio": 4.0,
+        "norm_type": "rmsnorm",
+        "qk_norm": true,
+        "modulation": "none"
+      }
+    },
+    {
+      "id": "wm_predictor",
+      "type": "arch_block_stack",
+      "position": {
+        "x": 720,
+        "y": 120
+      },
+      "params": {
+        "stack_mode": "append",
+        "stack_name": "predictor",
+        "block_type": "decoder_block",
+        "num_layers": 6,
+        "hidden_size": 0,
+        "num_heads": 6,
+        "num_kv_heads": 6,
+        "attention_type": "mha",
+        "ffn_type": "swiglu",
+        "mlp_ratio": 4.0,
+        "norm_type": "rmsnorm",
+        "qk_norm": true,
+        "modulation": "none"
+      }
+    },
+    {
+      "id": "wm_head",
+      "type": "arch_output_head",
+      "position": {
+        "x": 1060,
+        "y": 160
+      },
+      "params": {
+        "head_type": "latent_predictor",
+        "objective": "jepa_sigreg",
+        "pred_horizon": 10,
+        "policy_head": true,
+        "extra_heads": ""
+      }
+    },
+    {
+      "id": "wm_compile",
+      "type": "arch_compile",
+      "position": {
+        "x": 1400,
+        "y": 160
+      },
+      "params": {
+        "warm_start_path": "./workspace/models/agent_world_model/model.safetensors"
+      }
+    },
+    {
+      "id": "env",
+      "type": "environment",
+      "position": {
+        "x": 1400,
+        "y": 860
+      },
+      "params": {
+        "plugin": "latentflow.environments.forage:ForageArena",
+        "options": "{\"rays\": 32, \"obstacles\": 4}",
+        "batch": 128,
+        "seed": 500,
+        "device": "cuda"
+      }
+    },
+    {
+      "id": "rl",
+      "type": "train_policy_in_environment",
+      "position": {
+        "x": 1400,
+        "y": 520
+      },
+      "params": {
+        "iterations": 100,
+        "rollout_steps": 128,
+        "lr": 0.0002,
+        "value_lr": 0.001,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "ppo_epochs": 4,
+        "minibatch": 4096,
+        "clip": 0.2,
+        "init_log_std": -1.2,
+        "entropy": 0.0,
+        "imitation_weight": 0.1,
+        "reward_scale": 1.0,
+        "eval_every": 25,
+        "eval_steps": 400,
+        "output_dir": "./workspace/models/agent_world_model_rl"
+      }
+    },
+    {
+      "id": "env_test",
+      "type": "environment",
+      "position": {
+        "x": 1800,
+        "y": 860
+      },
+      "params": {
+        "plugin": "latentflow.environments.forage:ForageArena",
+        "options": "{\"rays\": 32, \"obstacles\": 4}",
+        "batch": 64,
+        "seed": 4242,
+        "device": "cuda"
+      }
+    },
+    {
+      "id": "exam",
+      "type": "environment_rollout",
+      "position": {
+        "x": 1800,
+        "y": 520
+      },
+      "params": {
+        "driver": "model",
+        "model_share": 0.5,
+        "action_noise": 0.0,
+        "episodes": 1,
+        "steps": 600,
+        "seed": 4242,
+        "record_folder": ""
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "ew_1",
+      "source": "wm_stem",
+      "sourceHandle": "arch",
+      "target": "wm_encoder",
+      "targetHandle": "arch"
+    },
+    {
+      "id": "ew_2",
+      "source": "wm_encoder",
+      "sourceHandle": "arch",
+      "target": "wm_predictor",
+      "targetHandle": "arch"
+    },
+    {
+      "id": "ew_3",
+      "source": "wm_predictor",
+      "sourceHandle": "arch",
+      "target": "wm_head",
+      "targetHandle": "arch"
+    },
+    {
+      "id": "ew_4",
+      "source": "wm_head",
+      "sourceHandle": "arch",
+      "target": "wm_compile",
+      "targetHandle": "arch"
+    },
+    {
+      "id": "r1",
+      "source": "wm_compile",
+      "sourceHandle": "model",
+      "target": "rl",
+      "targetHandle": "model"
+    },
+    {
+      "id": "r2",
+      "source": "env",
+      "sourceHandle": "environment",
+      "target": "rl",
+      "targetHandle": "environment"
+    },
+    {
+      "id": "r3",
+      "source": "rl",
+      "sourceHandle": "model",
+      "target": "exam",
+      "targetHandle": "model"
+    },
+    {
+      "id": "r4",
+      "source": "env_test",
+      "sourceHandle": "environment",
+      "target": "exam",
+      "targetHandle": "environment"
+    }
+  ]
+}

@@ -26,6 +26,7 @@ class PortType(str, Enum):
     DEVICE = "DEVICE"                # GPU / Multi-GPU compute placement
     MODEL_FILE = "MODEL_FILE"        # A model file on disk, or the pending conversion of one
     METRICS = "METRICS"              # Training telemetry stream
+    ENVIRONMENT = "ENVIRONMENT"      # A simulator / game / robot plugin an agent acts in
     TENSOR = "TENSOR"                # Generic feature/data tensor (Latent/Cond/Pred/Media/Guide only)
     ANY = "ANY"                      # Wildcard port (Reroute / Data Preview / Save to Disk only)
 
@@ -49,6 +50,7 @@ PORT_COLORS: dict[PortType, str] = {
     PortType.NOISE_SCHEDULE: "#22d3ee",  # cyan
     PortType.DEVICE: "#10b981",        # emerald-500
     PortType.METRICS: "#2dd4bf",       # teal
+    PortType.ENVIRONMENT: "#84cc16",   # lime-500 world
     PortType.TENSOR: "#60a5fa",        # blue-400 tensor
     PortType.ANY: "#e2e8f0",           # slate-200 wildcard
 }

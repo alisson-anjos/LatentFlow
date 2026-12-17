@@ -6,16 +6,16 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
-ModalityType = Literal["image_dit", "video_dit", "audio_dit", "omni_av_dit", "llm", "unet", "vae"]
-StemType = Literal["patch_embed_2d", "patch_embed_3d", "patch_embed_1d", "token_embed", "conv_in_2d"]
+ModalityType = Literal["image_dit", "video_dit", "audio_dit", "omni_av_dit", "llm", "unet", "vae", "world_model"]
+StemType = Literal["patch_embed_2d", "patch_embed_3d", "patch_embed_1d", "token_embed", "conv_in_2d", "sensor_embed"]
 PosEncType = Literal["rope_1d", "rope_2d", "rope_3d", "sinusoidal", "learned", "none"]
 BlockType = Literal["dit_block", "mmdit_block", "decoder_block", "hybrid_block", "unet_resblock"]
 AttentionType = Literal["mha", "gqa", "linear_attn", "cross_attn", "none"]
 FFNType = Literal["swiglu", "geglu", "mlp", "moe"]
 NormType = Literal["rmsnorm", "layernorm"]
 ModulationType = Literal["adaln_zero", "cross_attn", "none"]
-HeadType = Literal["unpatchify_2d", "unpatchify_3d", "unpatchify_1d", "lm_head", "conv_out_2d"]
-ObjectiveType = Literal["flow_matching", "v_prediction", "epsilon", "next_token_ce", "reconstruction_l1_mse"]
+HeadType = Literal["unpatchify_2d", "unpatchify_3d", "unpatchify_1d", "lm_head", "conv_out_2d", "latent_predictor"]
+ObjectiveType = Literal["flow_matching", "v_prediction", "epsilon", "next_token_ce", "reconstruction_l1_mse", "jepa_sigreg"]
 
 
 class InputStemSpec(BaseModel):
@@ -35,6 +35,15 @@ class InputStemSpec(BaseModel):
     sample_width: int = 32
     sample_frames: int = 1
     max_seq_len: int = 2048
+    # world_model (agent JEPA) only: named sensor vectors per step, action size, context window, latent size
+    sensors: str = "obs:64"
+    sensor_patch: int = 128
+    action_dim: int = 2
+    context_len: int = 32
+    latent_dim: int = 192
+    plastic_memory: bool = False
+    memory_units: int = 2048
+    reflex_path: bool = True
     frozen: bool = False
 
 
@@ -69,6 +78,10 @@ class OutputHeadSpec(BaseModel):
     audio_patch_size: int = 2
     vocab_size: int = 32768
     objective: ObjectiveType = "flow_matching"
+    # world_model only: prediction horizons, policy head, extra taught targets ('name:dim, ...')
+    pred_horizon: int = 1
+    policy_head: bool = True
+    extra_heads: str = ""
     frozen: bool = False
 
 
@@ -105,8 +118,40 @@ def _ffn_params(hidden: int, mlp_ratio: float, ffn_type: FFNType, num_experts: i
     return total, active
 
 
+def _inspect_world_model(bp: ArchitectureBlueprint) -> dict[str, Any]:
+    """World models are small: build the real module on the meta device and count exactly."""
+    import torch
+    from .world_model import WorldModelArchitecture, parse_sensors
+
+    with torch.device("meta"):
+        m = WorldModelArchitecture(bp)
+    total = sum(p.numel() for p in m.parameters())
+    frozen = 0
+    st = bp.stem
+    sensors = parse_sensors(st.sensors)
+    trace = [f"Sensors {', '.join(f'{s.name}[{s.dim}]' for s in sensors)} -> {m.tokenizer.total_tokens} tokens + CLS, d={st.hidden_size}"]
+    trace.append(f"Encoder {len(m.encoder)} blocks (bidirectional, per step) -> latent z [{st.latent_dim}] (SIGReg)")
+    trace.append(f"Predictor {sum(len(s) for s in m.predictor)} blocks (causal over {st.context_len} steps) + action[{st.action_dim}] -> belief [{m.belief_dim}]")
+    if m.memory is not None:
+        trace.append(f"Plastic memory: {st.memory_units} Kenyon units, fast weights, learned dopamine")
+    trace.append(f"Heads: dynamics -> z[t+1..t+{bp.head.pred_horizon}]" + (f", policy -> action[{st.action_dim}]" if m.policy is not None else "")
+                 + "".join(f", {s.name}[{s.dim}]" for s in m.heads_spec) + f" ({bp.head.objective})")
+    return {
+        "name": bp.name, "modality": bp.modality, "source_preset": bp.source_preset, "total_layers": bp.total_layers(),
+        "total_params": int(total), "total_params_m": round(total / 1e6, 2),
+        "trainable_params": int(total - frozen), "trainable_params_m": round((total - frozen) / 1e6, 2),
+        "frozen_params": int(frozen), "frozen_params_m": 0.0,
+        "active_params": int(total), "active_params_m": round(total / 1e6, 2),
+        "est_vram_train_gb": round(total * 16.0 / (1024 ** 3) + 1.0, 2),
+        "est_vram_infer_gb": round(total * 2.0 / (1024 ** 3) + 0.2, 2),
+        "shape_trace": trace,
+    }
+
+
 def inspect_blueprint(bp: ArchitectureBlueprint) -> dict[str, Any]:
     """Compute exact estimated parameter counts, active MoE params, shape trace, and VRAM budget."""
+    if bp.modality == "world_model":
+        return _inspect_world_model(bp)
     h = bp.stem.hidden_size
     total = 0
     active = 0

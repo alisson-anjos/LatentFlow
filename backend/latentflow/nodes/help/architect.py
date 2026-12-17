@@ -153,3 +153,101 @@ HELP: dict[str, dict[str, dict]] = {
         },
     },
 }
+
+
+# World models (agent JEPA) and settings that had no explanation yet; merged into HELP choice by choice.
+ADDITIONS: dict[str, dict[str, dict]] = {
+    "arch_input_stem": {
+        "params": {
+            "patch_size": "Spatial patch size of the 2D/3D patch embedding: each patch of this many pixels or latent cells becomes one token.",
+            "temporal_patch_size": "Frames merged into one token by the 3D patch embedding (video models).",
+            "audio_channels": "Channels of the audio latent for Audio and Omni AV models.",
+            "audio_patch_size": "Audio latent steps merged into one token.",
+            "sample_audio_len": "Audio latent length used for synthetic batches, the parameter count and previews.",
+            "vocab_size": "Token vocabulary size of an LLM's embedding table.",
+            "sample_height": "Latent height used for synthetic batches, shape tracing and previews.",
+            "sample_width": "Latent width used for synthetic batches, shape tracing and previews.",
+            "sample_frames": "Latent frames used for synthetic batches, shape tracing and previews (video models).",
+            "memory_units": "Kenyon-like units of the plastic memory: more units remember more distinct situations.",
+            "frozen": "Keep this part's weights fixed while the rest trains (model surgery).",
+        },
+        "options": {
+            "modality": {
+                "world_model": "Agent brain trained on recorded episodes: sensors -> latent (JEPA with SIGReg), a causal predictor "
+                               "for what happens next, a movement policy, extra taught heads and an optional plastic memory.",
+            },
+            "stem_type": {
+                "sensor_embed": "Named sensor vectors per step (vision rays, smell, sound, touch, body sense): each is cut into "
+                                "patches and embedded as tokens. Used by world models.",
+            },
+        },
+    },
+    "arch_output_head": {
+        "params": {
+            "out_channels": "Channels predicted by the output head (usually the input latent channels).",
+            "audio_channels": "Channels of the audio output head (Omni AV models).",
+            "patch_size": "Spatial patch size undone by the unpatchify head; match the input stem.",
+            "temporal_patch_size": "Temporal patch size undone by the 3D unpatchify head; match the input stem.",
+            "audio_patch_size": "Audio patch size undone by the 1D/audio head; match the input stem.",
+            "vocab_size": "Vocabulary size of the LM head; match the input stem.",
+            "policy_head": "Add a movement head that learns the imitation target (or the action taken) from the belief.",
+            "frozen": "Keep the head's weights fixed while the rest trains.",
+        },
+        "options": {
+            "head_type": {
+                "unpatchify_2d": "Linear projection back to 2D patches of the image/latent grid.",
+                "unpatchify_3d": "Linear projection back to spatio-temporal patches of a video latent.",
+                "unpatchify_1d": "Linear projection back to 1D audio latent patches.",
+                "lm_head": "Projection to vocabulary logits for next-token prediction.",
+                "conv_out_2d": "3x3 Conv2D output layer for UNets, VAEs and upscalers.",
+                "latent_predictor": "World model heads: future latents (dynamics), movement (policy) and any extra taught targets.",
+            },
+            "objective": {
+                "jepa_sigreg": "Joint-embedding prediction of the next latents plus SIGReg, which keeps the latent an isotropic "
+                               "Gaussian so it cannot collapse (LeJEPA / LeWorldModel). World models only.",
+            },
+        },
+    },
+    "arch_train_scratch": {
+        "params": {
+            "weight_decay": "Decoupled weight decay of the optimizer.",
+            "num_gpus": "GPUs to use with a multi-GPU strategy.",
+            "keep_last_checkpoints": "How many scheduled checkpoints to keep (0 keeps all).",
+            "save_optimizer_state": "Also save optimizer and EMA state for an exact resume (larger files).",
+            "resume_from": "A training-state file saved earlier, to continue from it.",
+            "wm_w_prediction": "World models only: weight of the latent prediction loss.",
+            "wm_w_policy": "World models only: weight of the movement (imitation) loss.",
+            "wm_w_heads": "World models only: weight of the extra taught heads.",
+        },
+        "options": {
+            "optimizer_type": {
+                "AdamW": "Standard AdamW, the safe default.",
+                "AdamW8bit": "AdamW with 8-bit states: less VRAM, nearly the same result.",
+                "Muon": "Orthogonalised (Newton-Schulz) updates for matrices; often faster from scratch.",
+                "CAME": "Confidence-guided factorised optimizer, about half the optimizer memory.",
+                "Lion8bit": "Sign-based Lion with 8-bit state; use a smaller learning rate.",
+                "Adafactor": "Factorised second moments, very low memory.",
+                "Prodigy": "Learning-rate-free adaptive optimizer (set lr to 1).",
+                "Automagic2": "LatentFlow's per-parameter adaptive learning-rate optimizer, version 2.",
+                "Automagic3": "LatentFlow's per-parameter adaptive learning-rate optimizer, version 3.",
+                "Automagic4": "LatentFlow's per-parameter adaptive learning-rate optimizer, version 4.",
+            },
+            "distributed_strategy": {
+                "single": "One GPU.",
+                "block_parallel": "Split the blocks across GPUs to fit a larger model.",
+                "data_parallel": "Run batches on several GPUs at once.",
+            },
+            "precision": {
+                "bf16": "bfloat16 mixed precision: fast and stable on modern GPUs.",
+                "fp16": "float16 mixed precision for GPUs without bfloat16.",
+                "fp32": "Full precision: slowest, for debugging.",
+            },
+        },
+    },
+}
+
+for _node, _entry in ADDITIONS.items():
+    _slot = HELP.setdefault(_node, {"params": {}, "options": {}})
+    _slot.setdefault("params", {}).update(_entry.get("params", {}))
+    for _name, _choices in _entry.get("options", {}).items():
+        _slot.setdefault("options", {}).setdefault(_name, {}).update(_choices)

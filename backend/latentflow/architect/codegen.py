@@ -14,7 +14,7 @@ from .modules import CompiledArchitecture
 
 
 def export_standalone_model(
-    model: CompiledArchitecture,
+    model: CompiledArchitecture | Any,
     output_dir: str | Path,
     dtype: str = "bf16",
     extra_metadata: dict[str, str] | None = None,
@@ -47,6 +47,10 @@ def export_standalone_model(
     config_path.write_text(json.dumps({"blueprint": bp.model_dump(), "summary": summary}, indent=2), encoding="utf-8")
 
     # Clean standalone Python loader (zero diffusers/peft!)
+    if bp.modality == "world_model":
+        model_import, model_cls = "from latentflow.architect.world_model import WorldModelArchitecture", "WorldModelArchitecture"
+    else:
+        model_import, model_cls = "from latentflow.architect.modules import CompiledArchitecture", "CompiledArchitecture"
     code = f'''"""Auto-generated standalone loader for {bp.name} (exported by LatentFlow Model Architect)."""
 
 from pathlib import Path
@@ -54,14 +58,14 @@ import json
 import torch
 from safetensors.torch import load_file
 from latentflow.architect.blueprint import ArchitectureBlueprint
-from latentflow.architect.modules import CompiledArchitecture
+{model_import}
 
 
 def load_model(checkpoint_dir: str | Path = Path(__file__).parent, device: str = "cpu", dtype=torch.bfloat16):
     root = Path(checkpoint_dir)
     cfg = json.loads((root / "config.json").read_text(encoding="utf-8"))
     bp = ArchitectureBlueprint.model_validate(cfg["blueprint"])
-    model = CompiledArchitecture(bp)
+    model = {model_cls}(bp)
     sd = load_file(str(root / "model.safetensors"))
     model.load_state_dict(sd, strict=True)
     return model.to(device=device, dtype=dtype)
@@ -69,7 +73,7 @@ def load_model(checkpoint_dir: str | Path = Path(__file__).parent, device: str =
 
 if __name__ == "__main__":
     m = load_model()
-    print(f"Loaded {{m.blueprint.name}} | params={{m.exact_param_counts()['total_params_m']}}M")
+    print(f"Loaded {{m.blueprint.name}} | params={{m.exact_param_counts()['total_params'] / 1e6:.2f}}M")
 '''
     code_path.write_text(code, encoding="utf-8")
 

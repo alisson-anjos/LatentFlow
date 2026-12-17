@@ -213,5 +213,20 @@
     "name": "VLM 引导的指代分割（Molmo-3 → SAM 3.1）",
     "badge": "VLM → 分割器",
     "desc": "冻结 VLM 的原生 grounding 头（Molmo-3：指点 + 掩码查询，单次前向读取，任意语言，可选参考图像）通过可训练的提示 token 适配器驱动冻结的可提示分割器（SAM 3.1）。仅适配器参与学习。在 RefCOCO / RefCOCO+ / RefCOCOg 训练集上训练，在验证集上评估（cIoU、mIoU、prec@0.5）。"
+  },
+  "model-architect-agent-world-model": {
+    "name": "Model Architect：智能体世界模型（JEPA + 运动 + 可塑记忆）",
+    "badge": "从零开始 · 智能体",
+    "desc": "从录制的回合训练智能体大脑：命名传感器 -> 潜变量（带 SIGReg 的 JEPA，LeWorldModel 风格）-> 预测后续步骤的因果预测器 -> 运动策略（模仿）、额外教授的头、反射捷径，以及在回合中持续学习的可塑记忆（学习到的多巴胺）。世界模型探针测量它知道什么，“在环境中运行”在闭环中为其打分。默认使用内置 ForageArena 的回合，由“智能体：录制回合”模板录制。"
+  },
+  "agent-environment-record-episodes": {
+    "name": "智能体：从环境录制回合（专家或 DAgger）",
+    "badge": "智能体 · 数据",
+    "desc": "运行批量环境插件，录制智能体的感知、动作和得分，供 Episode Dataset 使用。驱动 'expert' 录制示范；切换到 'mix' 并连接已训练的世界模型，可录制 DAgger 回合：模型驱动部分智能体，专家为每一步打标签。默认使用内置 ForageArena（绕过障碍找到目标）；将环境指向你自己的 '文件.py:类' 即可使用任意模拟器或游戏。"
+  },
+  "agent-environment-ppo": {
+    "name": "智能体：在环境中强化学习（基于世界模型的 PPO）",
+    "badge": "智能体 · RL",
+    "desc": "在环境中通过试错改进已训练的世界模型智能体：编码器和预测器冻结，策略、反射和门控用 PPO 学习（GAE、基于信念的价值头、可学习幅度的高斯探索、可选的专家模仿项）。每隔几次迭代评估一次，保存最佳检查点，最后在新种子上进行闭环考试。从“智能体世界模型”模板的模型开始。"
   }
 }

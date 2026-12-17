@@ -17,4 +17,5 @@ from latentflow.execution.nodes import (  # noqa: F401
     schedules,
     segmentation,
     vlm,
+    world_models,
 )

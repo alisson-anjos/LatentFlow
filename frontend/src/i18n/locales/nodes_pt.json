@@ -430,5 +430,25 @@
   "segmentation_loss": {
     "title": "Loss de Segmentação",
     "desc": "Loss para modelos que preveem um conjunto de máscaras com scores: casamento um-para-um da melhor query, focal + dice na máscara, focal nos scores e BCE na presença."
+  },
+  "episode_dataset": {
+    "title": "Dataset de Episódios",
+    "desc": "Carrega episódios de agentes (sensores, ações e o que mais houver por passo) de uma pasta de .safetensors gravados por um simulador, jogo ou robô, separados em treino e validação por arquivo."
+  },
+  "world_model_probe": {
+    "title": "Sonda do Modelo de Mundo",
+    "desc": "Mede o que um modelo de mundo treinado sabe sem treiná-lo: sondas lineares do latente (o que percebe) e da crença (o que lembra e espera), antecipação N passos à frente e se a surpresa sobe quando eventos acontecem."
+  },
+  "environment": {
+    "title": "Ambiente",
+    "desc": "Carrega um simulador, jogo ou robô como plugin em que agentes agem: reset, observe e step em lote e um especialista opcional."
+  },
+  "environment_rollout": {
+    "title": "Rodar no Ambiente",
+    "desc": "Deixa um modelo de mundo (ou o especialista do ambiente, ou uma mistura) agir num ambiente: notas em malha fechada e, se quiser, grava os episódios para o Dataset de Episódios. Gravar o modelo agindo com os rótulos do especialista é DAgger."
+  },
+  "train_policy_in_environment": {
+    "title": "Treinar Política no Ambiente",
+    "desc": "Aprendizado por reforço (PPO) da política e do reflexo de um modelo de mundo com a recompensa do ambiente. Codificador e preditor ficam congelados; um termo opcional de imitação mantém a política perto do especialista."
   }
 }

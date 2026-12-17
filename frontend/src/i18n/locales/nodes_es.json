@@ -430,5 +430,25 @@
   "segmentation_loss": {
     "title": "Pérdida de Segmentación",
     "desc": "Pérdida para modelos que predicen un conjunto de máscaras con puntuaciones: emparejamiento uno a uno de la mejor query, focal + dice en la máscara, focal en las puntuaciones y BCE en la presencia."
+  },
+  "episode_dataset": {
+    "title": "Dataset de Episodios",
+    "desc": "Carga episodios de agentes (sensores, acciones y lo que haya por paso) desde una carpeta de .safetensors grabados por un simulador, juego o robot, separados en entrenamiento y validación por archivo."
+  },
+  "world_model_probe": {
+    "title": "Sonda del Modelo de Mundo",
+    "desc": "Mide lo que sabe un modelo de mundo entrenado sin entrenarlo: sondas lineales del latente (lo que percibe) y de la creencia (lo que recuerda y espera), anticipación N pasos adelante y si la sorpresa sube cuando ocurren eventos."
+  },
+  "environment": {
+    "title": "Entorno",
+    "desc": "Carga un simulador, juego o robot como plugin en el que actúan agentes: reset, observe y step por lotes y un experto opcional."
+  },
+  "environment_rollout": {
+    "title": "Ejecutar en el Entorno",
+    "desc": "Deja que un modelo del mundo (o el experto del entorno, o una mezcla) actúe en un entorno: puntuaciones en lazo cerrado y, opcionalmente, graba los episodios para el Dataset de Episodios. Grabar al modelo actuando con las etiquetas del experto es DAgger."
+  },
+  "train_policy_in_environment": {
+    "title": "Entrenar Política en el Entorno",
+    "desc": "Aprendizaje por refuerzo (PPO) de la política y el reflejo de un modelo del mundo con la recompensa del entorno. El codificador y el predictor quedan congelados; un término opcional de imitación mantiene la política cerca del experto."
   }
 }

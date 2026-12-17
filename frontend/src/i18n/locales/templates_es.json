@@ -213,5 +213,20 @@
     "name": "Segmentación Referencial Guiada por VLM (Molmo-3 → SAM 3.1)",
     "badge": "VLM → Segmentador",
     "desc": "Las cabezas nativas de grounding de un VLM congelado (Molmo-3: señalar + query de máscara, leídas en una sola pasada, cualquier idioma, imágenes de referencia opcionales) guían un segmentador promptable congelado (SAM 3.1) mediante un adaptador entrenable de Tokens de Prompt. Solo aprende el adaptador. Entrena con los splits de entrenamiento de RefCOCO / RefCOCO+ / RefCOCOg y valida con el de validación (cIoU, mIoU, prec@0.5)."
+  },
+  "model-architect-agent-world-model": {
+    "name": "Model Architect: Modelo de Mundo de Agente (JEPA + Movimiento + Memoria Plástica)",
+    "badge": "Desde cero · Agentes",
+    "desc": "Entrena el cerebro de un agente a partir de episodios grabados: sensores con nombre -> latente (JEPA con SIGReg, estilo LeWorldModel) -> predictor causal que anticipa los próximos pasos -> política de movimiento (imitación), cabezas extra enseñadas, atajo reflejo y memoria plástica que sigue aprendiendo durante el episodio (dopamina aprendida). La Sonda del Modelo de Mundo mide lo que sabe, y Ejecutar en el Entorno lo puntúa en lazo cerrado. Los valores por defecto usan los episodios del ForageArena integrado, grabados por la plantilla 'Agente: Grabar Episodios'."
+  },
+  "agent-environment-record-episodes": {
+    "name": "Agente: Grabar Episodios de un Entorno (Experto o DAgger)",
+    "badge": "Agentes · Datos",
+    "desc": "Ejecuta un plugin de entorno por lotes y graba lo que los agentes perciben, hacen y puntúan, para Episode Dataset. El driver 'expert' graba demostraciones; cámbialo a 'mix' y conecta un modelo de mundo entrenado para grabar episodios DAgger, donde el modelo conduce parte de los agentes y el experto etiqueta cada paso. Los valores por defecto usan el ForageArena integrado (encontrar la meta esquivando obstáculos); apunta el Entorno a tu propio 'archivo.py:Clase' para usar cualquier simulador o juego."
+  },
+  "agent-environment-ppo": {
+    "name": "Agente: Aprendizaje por Refuerzo en un Entorno (PPO sobre un Modelo de Mundo)",
+    "badge": "Agentes · RL",
+    "desc": "Mejora un agente de modelo de mundo ya entrenado por prueba y error dentro de un entorno: el codificador y el predictor quedan congelados, y la política, el reflejo y la compuerta aprenden con PPO (GAE, cabeza de valor sobre la creencia, exploración gaussiana con dispersión aprendida, término opcional de imitación del experto). Evalúa cada pocas iteraciones, guarda el mejor checkpoint y termina con un examen en lazo cerrado con semillas nuevas. Empieza con el modelo de la plantilla 'Modelo de Mundo de Agente'."
   }
 }
