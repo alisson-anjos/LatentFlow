@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.39] - 2026-12-17
+
 - **Chain trainings in the queue** ([guide](docs/DATASETS.md#chain-trainings-in-the-queue)): the LoRA node's **Warm-Start LoRA** accepts `@latest:<Output Filename>`, resolved when the training starts to the final LoRA of the newest completed training with that name, so queued passes (high → mid → low, each with its own dataset) chain overnight. When a queued training fails or is stopped, the queued trainings that warm-start from it are skipped instead of starting from an older LoRA.
 - Trainer Engine **Separate Folder Per Run** (on by default): turn it off to write `<Output Filename>.safetensors` straight into the Output Directory, without the run id subfolder. Resume Latest Checkpoint finds checkpoints in both layouts.
 - Assistant: new `enqueue_run`, `list_queue` and `wait_for_run` tools (wait until a run finishes, up to 15 minutes per call, then read the result and start or queue the next one) and a recipe for multi-pass trainings.

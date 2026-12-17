@@ -1,5 +1,5 @@
 {
-  "version": "1.0.38",
+  "version": "1.0.39",
   "node_count": 113,
   "template_count": 46,
   "nodes": [
@@ -12546,7 +12546,7 @@
               "Full (diff)"
             ]
           },
-          "description": "Optional existing LoRA .safetensors to initialize trainable weights from (continue fine-tuning on a new dataset)."
+          "description": "Optional existing LoRA .safetensors to initialize trainable weights from (continue fine-tuning on a new dataset). @latest:<Output Filename> uses the final LoRA of the newest completed training with that name, looked up when this training starts, so queued passes can chain."
         },
         {
           "name": "distillation_adapter_path",
@@ -15398,7 +15398,19 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "Folder that receives a subfolder per run with the LoRA files, samples and logs."
+          "description": "Folder that receives a subfolder per run with the LoRA files, samples and logs (or the files themselves with Separate Folder Per Run off)."
+        },
+        {
+          "name": "per_run_folder",
+          "label": "Separate Folder Per Run",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "On by default: every run gets its own subfolder named after the run id. Turn it off to write <Output Filename>.safetensors straight into the Output Directory, a path you know in advance; the next run with the same name overwrites it. To chain queued trainings you can also keep it on and use @latest:<Output Filename> as the next Warm-Start LoRA."
         },
         {
           "name": "simulation_mode",
