@@ -96,9 +96,11 @@ class LoRAAdapterNode(BaseNode):
                 label="Warm-Start LoRA (.safetensors)",
                 kind="string",
                 default="",
-                placeholder="./workspace/runs/.../previous_lora.safetensors",
+                placeholder="./workspace/runs/.../previous_lora.safetensors or @latest:my_high_pass",
                 visible_when={"adapter_type": list(KINDS)},
-                description="Optional existing LoRA .safetensors to initialize trainable weights from (continue fine-tuning on a new dataset).",
+                description="Optional existing LoRA .safetensors to initialize trainable weights from (continue fine-tuning on a new dataset). "
+                            "@latest:<Output Filename> uses the final LoRA of the newest completed training with that name, "
+                            "looked up when this training starts, so queued passes can chain.",
             ),
             ParamSpec(
                 name="distillation_adapter_path",

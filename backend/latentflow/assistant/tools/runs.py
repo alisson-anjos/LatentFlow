@@ -75,6 +75,15 @@ async def start(tab_id: str) -> Any:
     return await call("POST", "/api/train/start", {**graph, "tab_id": tab_id})
 
 
+async def enqueue(tab_id: str) -> Any:
+    graph = await read_tab(tab_id)
+    return await call("POST", "/api/queue/enqueue", {**graph, "tab_id": tab_id})
+
+
+async def queue() -> Any:
+    return await call("GET", "/api/queue")
+
+
 async def stop(tab_id: str) -> Any:
     return await call("POST", "/api/train/stop", params={"tab_id": tab_id})
 
@@ -87,5 +96,9 @@ RUN_TOOLS = [
          {"run_id": text("Run id")}, review_training_samples, ("run_id",)),
     Tool("start_run", "Run the workflow of a tab (training uses the GPU, may download models and takes time).",
          {"tab_id": text("Tab id")}, start, ("tab_id",), action=True),
+    Tool("enqueue_run", "Add the workflow of a tab to the training queue; queued runs start one after another (chain "
+         "passes with @latest:<output_name> as the next pass's Warm-Start LoRA).",
+         {"tab_id": text("Tab id")}, enqueue, ("tab_id",), action=True),
+    Tool("list_queue", "Runs waiting in the training queue, in order.", {}, queue),
     Tool("stop_run", "Stop the run of a tab.", {"tab_id": text("Tab id")}, stop, ("tab_id",), action=True),
 ]

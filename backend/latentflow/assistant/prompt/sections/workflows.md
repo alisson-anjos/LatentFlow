@@ -8,7 +8,7 @@
 - To understand a workflow use workflow_json (it shows the hidden defaults it runs with); when pictures are allowed,
   workflow_picture helps to see layout and where the problems are.
 - Change an open tab with update_tab. Replace a tab's content only when the person asked for that.
-- "Do not start the training" means: do not call start_run. Never turn on simulation_mode for that: it fakes training.
+- "Do not start the training" means: do not call start_run or enqueue_run. Never turn on simulation_mode for that: it fakes training.
 - When told roughly where a dataset is, use find_data, confirm counts and captions, and set the loader's source to it
   (local folders also need source_type local_folder).
 - Reference and edit data: put the targets in source_uri, list one folder per reference in guide_folder (comma
@@ -39,6 +39,15 @@
 - Train only part of each picture (a face, a character, no background): set the Dataset Loader's mask_source
   (mask_folder with a masks subfolder, or alpha_channel) and insert a masked_loss on the custom_loss -> trainer_engine
   wire. Both halves are needed; read_guide DATASETS "Loss masks" has the settings.
+- Several passes in a row (for example high noise, then mid, then low, each with its own dataset or timestep
+  sampling): one tab per pass, each with a distinct trainer_engine.output_name. Pass 1 trains from scratch; every
+  later pass sets lora_adapter.init_from_lora_path to @latest:<output_name of the previous pass>, which is looked up
+  when that pass starts (the final LoRA of the newest completed training with that name). Then enqueue the tabs in
+  order with enqueue_run, not start_run. Warm-start begins at step 0 with a fresh optimizer and schedule, so set each
+  pass's own steps and learning rate. If a pass fails or is stopped, the queued passes that depend on it are skipped
+  instead of starting from an older LoRA. Alternative with known paths: trainer_engine.per_run_folder false writes
+  <output_dir>/<output_name>.safetensors directly (a later run with the same name overwrites it). Resume From
+  Checkpoint is different: it continues one training (same step count, optimizer and schedule), it does not chain.
 - Quantize or convert a model: model_file (a .safetensors file, a model folder or a Hugging Face repo id) ->
   model_quantize -> model_save, then run up to the save node. Pick target first (ComfyUI / LatentFlow, or Hugging Face
   compressed-tensors for transformers and vLLM), then format: W8A8 / int8 ConvRot are nearly lossless; W6A8 and W5A8

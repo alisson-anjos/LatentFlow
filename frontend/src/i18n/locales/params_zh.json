@@ -574,5 +574,6 @@
   "Evaluate Every (iterations)": "每隔多少次迭代评估",
   "Evaluation Steps": "评估步数",
   "Device": "设备",
-  "Resume": "恢复"
+  "Resume": "恢复",
+  "Separate Folder Per Run": "每次运行单独文件夹"
 }

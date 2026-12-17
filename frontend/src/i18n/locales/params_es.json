@@ -589,5 +589,6 @@
   "Evaluate Every (iterations)": "Evaluar cada (iteraciones)",
   "Evaluation Steps": "Pasos de evaluación",
   "Device": "Dispositivo",
-  "Resume": "Reanudar"
+  "Resume": "Reanudar",
+  "Separate Folder Per Run": "Carpeta Separada por Ejecución"
 }

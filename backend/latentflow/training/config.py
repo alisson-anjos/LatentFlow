@@ -13,6 +13,7 @@ from latentflow.models.common.adapters import KINDS as ADAPTER_KINDS
 from latentflow.streams.base import STREAMS
 from latentflow.training.memory.plan import unsupported_memory
 from latentflow.transforms import OPERATIONS
+from latentflow.training.run_chain import output_root, run_output_folder, safe_output_name
 
 #: node types a real training run honours; any other node is refused instead of silently ignored
 SUPPORTED_NODES = {
@@ -131,6 +132,7 @@ class TrainConfig:
     sampler: dict[str, Any] = field(default_factory=dict)
     kernel: dict[str, Any] = field(default_factory=dict)
     atlas_trace_every: int = 0
+    output_root: Path | None = None  # the Output Directory; output_dir is it, or a run's subfolder of it
 
 
 #: nodes that only configure the training and therefore must be wired into the graph to count
@@ -162,18 +164,15 @@ def _sample_interval(sampler: dict[str, Any], trainer: dict[str, Any]) -> int:
 
 def read_config(plan: CompiledPlan, steps: int, learning_rate: float, loss_formula: str, workspace: Path, run_id: str) -> TrainConfig:
     trainer, loader, dit = _params(plan, "trainer_engine"), _params(plan, "dataset_loader"), _params(plan, "dit_model")
-    out = str(trainer.get("output_dir", "") or "").strip()
-    root = Path(out).expanduser() if out else workspace / "runs"
-    if not root.is_absolute():
-        root = workspace.parent / root
-    name = "".join(c if c.isalnum() or c in "-_." else "_" for c in str(trainer.get("output_name", "") or "lora"))
+    root = output_root(trainer, workspace)
     width, _, height = str(loader.get("resolution", "1024x1024")).partition("x")
     if loader.get("resolution") == "custom":
         width, height = loader.get("custom_width", 1024), loader.get("custom_height", 1024)
     resolution = int((int(width) * int(height or width)) ** 0.5) if str(width).isdigit() else 1024
     return TrainConfig(
         steps=steps, learning_rate=learning_rate, loss_formula=loss_formula,
-        output_dir=root / run_id, output_name=name.removesuffix(".safetensors") or "lora",
+        output_dir=run_output_folder(trainer, run_id, workspace), output_root=root,
+        output_name=safe_output_name(trainer.get("output_name", "")),
         save_every=int(trainer.get("save_every_steps", 0) or 0),
         # the Validation Sampler's own interval decides when it samples; the trainer's is for the x0 preview
         sample_every=_sample_interval(_wired_params(plan, "sample_generator"), trainer),

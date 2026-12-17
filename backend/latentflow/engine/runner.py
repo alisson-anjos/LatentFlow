@@ -43,6 +43,7 @@ from latentflow.engine.dataset_stream import (
     resolve_dataset_selection,
 )
 from latentflow.engine.trackers import ExperimentTracker
+from latentflow.training.run_chain import REFERENCE_PREFIX, graph_output_name, warm_start_reference
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[3] / "workspace"
@@ -216,7 +217,7 @@ class QueuedJob:
     plan: CompiledPlan
     graph_snapshot: dict[str, Any] | None = None
     target_node_id: str | None = None
-    status: str = "queued"  # queued | running | completed | stopped | error
+    status: str = "queued"  # queued | running | completed | stopped | error | skipped
 
 
 class TrainingManager:
@@ -333,8 +334,25 @@ class TrainingManager:
                 except Exception:
                     pass
             next_job.status = sess.status if sess else "completed"
+            if next_job.status != "completed":
+                await self._skip_dependents(next_job)
             self._queue = [j for j in self._queue if j.status == "queued"]
             await self.broadcast({"type": "queue_updated", "queue": self.list_queue()})
+
+    async def _skip_dependents(self, failed: QueuedJob) -> None:
+        """Queued jobs warm-starting from ``@latest:<name>`` of a training that did not complete are skipped, so
+        they never start from an older LoRA with that name (and jobs depending on a skipped one are skipped too)."""
+        missing = {name} if (name := graph_output_name(failed.graph_snapshot)) else set()
+        for job in self._queue:
+            if job.status != "queued" or warm_start_reference(job.graph_snapshot) not in missing:
+                continue
+            job.status = "skipped"
+            message = (f"Skipped: its Warm-Start LoRA is {REFERENCE_PREFIX}{warm_start_reference(job.graph_snapshot)}, "
+                       f"and the training {failed.job_id} that should write it ended as '{failed.status}'.")
+            db_finish_run(job.job_id, status="error", error_message=message)
+            await self.broadcast({"type": "run_error", "tab_id": job.tab_id, "run_id": job.job_id, "message": message})
+            if name := graph_output_name(job.graph_snapshot):
+                missing.add(name)
 
     def add_listener(self, cb: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
         self._listeners.add(cb)

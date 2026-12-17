@@ -207,6 +207,22 @@ Change **Rank** in the LoRA node before resuming to resize a LoRA, DoRA, LoHa, L
 
 Open **Telemetry → Checkpoints** to download or delete individual files. Deletion requires confirmation and an idle engine with no queued runs. Deleting the latest weights means automatic resume can use an older remaining checkpoint. Deleting only the optimizer state leaves the weights available and causes the optimizer to start fresh.
 
+## Chain trainings in the queue
+
+Some recipes train one LoRA in several passes, for example a high noise pass, then a mid pass, then a low pass, each with its own dataset, timestep sampling or learning rate. LatentFlow can run them one after another unattended:
+
+1. Make one tab per pass and give each **Trainer Engine** its own **Output Filename** (for example `char_high`, `char_mid`, `char_low`).
+2. In the first pass, leave **Warm-Start LoRA** empty (or point it at an existing LoRA).
+3. In every later pass, set the LoRA node's **Warm-Start LoRA** to `@latest:<Output Filename of the previous pass>`, for example `@latest:char_high` in the mid pass and `@latest:char_mid` in the low pass.
+4. Add the tabs to the queue in order (**Queue** instead of **Start**).
+
+`@latest:<name>` is looked up only when that training starts: it takes the final LoRA (or, failing that, the newest step checkpoint) of the most recently finished **completed** training whose Output Filename is `<name>`, from any tab. The log shows the file it picked (`[Warm start] @latest:char_high -> …`). If a pass fails or is stopped, the queued passes that warm-start from it, directly or through another skipped pass, are skipped with an error that names the pass they waited for, so no pass ever starts from an older LoRA with the same name. A name that no completed training has written stops the run before any model is loaded.
+
+Warm start is not resume: the pass starts at step 0 with a fresh optimizer and learning rate schedule, so **Max Steps** and the learning rate are that pass's own. Use **Resume From Checkpoint** to continue one training instead.
+
+If you prefer fixed paths, turn off **Separate Folder Per Run** in Trainer Engine: the files are written straight into the **Output Directory** as `<Output Filename>.safetensors` (and `_stepN` checkpoints) instead of a subfolder per run, so the next pass can name the file directly. A later run with the same Output Filename in that folder overwrites the files. **Resume Latest Checkpoint** works with both layouts.
+
+
 In the Telemetry chart, select a step and click its sample thumbnail to open the target and all
 references recorded for that step. Images are shown together, and video and audio have their own
 players. If a batch recorded multiple targets, switch between them in the same modal. The modal

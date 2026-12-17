@@ -574,5 +574,6 @@
   "Evaluate Every (iterations)": "Оценивать каждые (итераций)",
   "Evaluation Steps": "Шагов оценки",
   "Device": "Устройство",
-  "Resume": "Продолжить"
+  "Resume": "Продолжить",
+  "Separate Folder Per Run": "Отдельная папка для каждого запуска"
 }
