@@ -573,5 +573,6 @@
   "Reward Scale": "Масштаб награды",
   "Evaluate Every (iterations)": "Оценивать каждые (итераций)",
   "Evaluation Steps": "Шагов оценки",
-  "Device": "Устройство"
+  "Device": "Устройство",
+  "Resume": "Продолжить"
 }

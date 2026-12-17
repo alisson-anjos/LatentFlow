@@ -588,5 +588,6 @@
   "Reward Scale": "Escala de la recompensa",
   "Evaluate Every (iterations)": "Evaluar cada (iteraciones)",
   "Evaluation Steps": "Pasos de evaluación",
-  "Device": "Dispositivo"
+  "Device": "Dispositivo",
+  "Resume": "Reanudar"
 }

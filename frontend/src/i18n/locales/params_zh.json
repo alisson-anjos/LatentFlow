@@ -573,5 +573,6 @@
   "Reward Scale": "奖励缩放",
   "Evaluate Every (iterations)": "每隔多少次迭代评估",
   "Evaluation Steps": "评估步数",
-  "Device": "设备"
+  "Device": "设备",
+  "Resume": "恢复"
 }

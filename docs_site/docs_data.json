@@ -1,5 +1,5 @@
 {
-  "version": "1.0.37",
+  "version": "1.0.38",
   "node_count": 113,
   "template_count": 46,
   "nodes": [
@@ -11303,7 +11303,27 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "Where the final and best models are saved (standard world-model files plus value_head.safetensors)."
+          "description": "Where the final and best models are saved (standard world-model files plus value_head.safetensors). After every iteration the run is also saved to checkpoints/last, so a stop loses at most the iteration in progress."
+        },
+        {
+          "name": "resume",
+          "label": "Resume",
+          "kind": "select",
+          "default": "no",
+          "options": [
+            "no",
+            "last",
+            "best"
+          ],
+          "option_help": {
+            "no": "Start a new run from the connected model.",
+            "last": "Continue from the last finished iteration (checkpoints/last).",
+            "best": "Continue from the best evaluation so far (checkpoints/best)."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Continue a stopped run saved in the output folder."
         }
       ]
     },

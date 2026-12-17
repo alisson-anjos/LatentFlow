@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.38] - 2026-12-17
+
+- **Train Policy in Environment** can stop and resume: after every iteration the run is saved to `checkpoints/last` with the value head and `rl_state.pt` (exploration spread, optimizer state, iteration, best score, charts). The new **Resume** setting (`no` / `last` / `best`) continues a stopped run from the output folder; Iterations is the total to reach.
+
 ## [1.0.37] - 2026-12-17
 
 - **Agent world models (JEPA) from generic nodes** (templates `44_model_architect_agent_world_model.json`, `45_agent_environment_record_episodes.json`, `46_agent_environment_ppo.json`; guide in [Model Architect](docs/MODEL_ARCHITECT.md#world-models-for-agents-jepa)):

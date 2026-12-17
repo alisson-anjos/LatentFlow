@@ -77,7 +77,10 @@ class MyEnv:
 - **Train Policy in Environment** is PPO on the frozen belief: the encoder and predictor stay fixed, the policy,
   reflex and a new value head learn from reward (with optional imitation of the expert). It evaluates the
   noise-free policy on other seeds every `eval_every` iterations and keeps the best checkpoint; the value head is
-  saved as `value_head.safetensors` beside the standard model files.
+  saved as `value_head.safetensors` beside the standard model files. After every iteration the run is also saved to
+  `checkpoints/last` (model, value head and `rl_state.pt`: exploration spread, optimizer, iteration, best score,
+  charts), so stopping loses at most the iteration in progress. To continue, run the same graph with **Resume** =
+  `last` (or `best`) and **Iterations** set to the new total.
 
 **Built-in example.** `latentflow.environments.forage:ForageArena` (the Environment node's default) is a small
 batched 2D world: each agent sees a fan of rays (`vision`: goal channel + obstacle channel, `2 x rays` values) and its

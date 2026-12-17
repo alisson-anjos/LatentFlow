@@ -335,7 +335,7 @@ async def train_policy_in_environment(node: GraphNode, inputs: dict[str, Any], c
         minibatch=int(p.get("minibatch") or 4096), clip=num("clip", 0.2), lr=num("lr", 1e-4), value_lr=num("value_lr", 1e-3),
         entropy=num("entropy", 0.0), init_log_std=num("init_log_std", -1.0), imitation_weight=num("imitation_weight", 0.0),
         reward_scale=num("reward_scale", 1.0), eval_every=int(p.get("eval_every") if p.get("eval_every") is not None else 25),
-        eval_steps=int(p.get("eval_steps") or 600), seed=int(factory.seed),
+        eval_steps=int(p.get("eval_steps") or 600), seed=int(factory.seed), resume=str(p.get("resume") or "no"),
         on_metrics=on_metrics, on_sample=on_sample, on_checkpoint=on_checkpoint, should_stop=ctx.should_stop))
     preview = None
     if summary.get("samples"):

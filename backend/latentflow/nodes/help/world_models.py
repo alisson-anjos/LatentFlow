@@ -75,7 +75,15 @@ HELP: dict[str, dict[str, dict]] = {
             "reward_scale": "Multiplies the reward before learning, for rewards that are very small or very large.",
             "eval_every": "Every N iterations, test the noise-free policy on seeds not used for training, chart it and keep the best checkpoint (0 = only at the end).",
             "eval_steps": "Steps of each evaluation.",
-            "output_dir": "Where the final and best models are saved (standard world-model files plus value_head.safetensors).",
+            "output_dir": "Where the final and best models are saved (standard world-model files plus value_head.safetensors). After every iteration the run is also saved to checkpoints/last, so a stop loses at most the iteration in progress.",
+            "resume": "Continue a stopped run from this output folder instead of starting over: the policy, value head, exploration spread, optimizer state, iteration count, best score and charts come back. Iterations is the total to reach, so set it above the iterations already done.",
+        },
+        "options": {
+            "resume": {
+                "no": "Start a new run from the connected model.",
+                "last": "Continue from the last finished iteration (checkpoints/last).",
+                "best": "Continue from the best evaluation so far (checkpoints/best).",
+            },
         },
     },
 }

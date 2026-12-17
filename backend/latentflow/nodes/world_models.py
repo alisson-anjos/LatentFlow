@@ -173,5 +173,7 @@ class TrainPolicyInEnvironmentNode(BaseNode):
             ParamSpec(name="eval_every", label="Evaluate Every (iterations)", kind="integer", default=25, min=0, max=100000),
             ParamSpec(name="eval_steps", label="Evaluation Steps", kind="integer", default=600, min=10, max=1000000),
             ParamSpec(name="output_dir", label="Output Folder", kind="string", default="./workspace/models/policy_rl"),
+            ParamSpec(name="resume", label="Resume", kind="select", default="no", options=["no", "last", "best"],
+                      description="Continue a stopped run saved in the output folder."),
         ],
     )

@@ -1598,7 +1598,7 @@ Load a simulator, game or robot rig as a plugin class that agents act in: batche
 
 | Setting | Default | What it does |
 | :--- | :--- | :--- |
-| Plugin (file.py:Class or module:Class) `plugin` | `` | The environment class to load. |
+| Plugin (file.py:Class or module:Class) `plugin` | `latentflow.environments.forage:ForageAre` | The environment class to load. |
 | Options (JSON) `options` | `{}` | Keyword arguments given to the class, as a JSON object. |
 | Parallel Agents `batch` | `64` | How many agents act in parallel (rows of every tensor). |
 | Seed `seed` | `0` | Seed given to the environment; Run in Environment and Train Policy in Environment derive their own seeds from it. |
@@ -1720,7 +1720,8 @@ Reinforcement learning (PPO) of a world model's policy and reflex from the envir
 | Reward Scale `reward_scale` | `1.0` | Multiplies the reward before learning, for rewards that are very small or very large. |
 | Evaluate Every (iterations) `eval_every` | `25` | Every N iterations, test the noise-free policy on seeds not used for training, chart it and keep the best checkpoint (0 = only at the end). |
 | Evaluation Steps `eval_steps` | `600` | Steps of each evaluation. |
-| Output Folder `output_dir` | `./workspace/models/policy_rl` | Where the final and best models are saved (standard world-model files plus value_head.safetensors). |
+| Output Folder `output_dir` | `./workspace/models/policy_rl` | Where the final and best models are saved (standard world-model files plus value_head.safetensors). After every iteration the run is also saved to checkpoints/last, so a stop loses at most the iteration in progress. |
+| Resume `resume` | `no` | Continue a stopped run saved in the output folder.<br>• **no**: Start a new run from the connected model.<br>• **last**: Continue from the last finished iteration (checkpoints/last).<br>• **best**: Continue from the best evaluation so far (checkpoints/best). |
 
 <a id="world_model_probe"></a>
 ### World Model Probe (`world_model_probe`)
