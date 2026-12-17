@@ -48,6 +48,11 @@
   instead of starting from an older LoRA. Alternative with known paths: trainer_engine.per_run_folder false writes
   <output_dir>/<output_name>.safetensors directly (a later run with the same name overwrites it). Resume From
   Checkpoint is different: it continues one training (same step count, optimizer and schedule), it does not chain.
+- Waiting for a run: wait_for_run (run_id from start_run, or job_id from enqueue_run) returns when the run finishes,
+  or its progress after the timeout (call it again to keep waiting). Use it when the next step depends on the result:
+  read the loss and samples (get_run, review_training_samples), pick or fix settings, then start or enqueue the next
+  run. For passes that need no decision in between, prefer the queue with @latest: (it keeps going when nobody is
+  there to approve the next start). While waiting the conversation is busy, so tell the person what you wait for.
 - Quantize or convert a model: model_file (a .safetensors file, a model folder or a Hugging Face repo id) ->
   model_quantize -> model_save, then run up to the save node. Pick target first (ComfyUI / LatentFlow, or Hugging Face
   compressed-tensors for transformers and vLLM), then format: W8A8 / int8 ConvRot are nearly lossless; W6A8 and W5A8

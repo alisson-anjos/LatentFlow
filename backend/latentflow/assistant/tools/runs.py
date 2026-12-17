@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
 from typing import Any
 
 from latentflow.assistant.tools.base import Tool, text
@@ -84,6 +86,33 @@ async def queue() -> Any:
     return await call("GET", "/api/queue")
 
 
+FINISHED = ("completed", "stopped", "error")
+WAIT_LIMIT = 900  # seconds; the conversation is busy while it waits, so long waits are done in several calls
+POLL_SECONDS = 10.0
+
+
+async def wait(run_id: str = "", tab_id: str = "", timeout_seconds: int = 300) -> Any:
+    """Wait until a run (or the run of a tab) finishes, or until the timeout."""
+    run_id = str(run_id or "").strip()
+    if not run_id:
+        live = (await call("GET", "/api/runs")).get(str(tab_id or "").strip())
+        if not live:
+            raise RuntimeError("Give run_id (start_run and enqueue_run return it) or the tab_id of a tab with a run.")
+        run_id = str(live.get("run_id") or "")
+    limit = min(WAIT_LIMIT, max(10, int(timeout_seconds or 300)))
+    deadline = time.monotonic() + limit
+    while True:
+        run = await call("GET", f"/api/runs/{run_id}")
+        status = str(run.get("status") or "")
+        if status in FINISHED:
+            return {"finished": True, **summarise(run)}
+        if time.monotonic() >= deadline:
+            return {"finished": False, "run_id": run_id, "status": status, "current_step": run.get("current_step"),
+                    "max_steps": run.get("max_steps"), "waited_seconds": limit,
+                    "note": "Still running. Call wait_for_run again to keep waiting, or tell the person to come back later."}
+        await asyncio.sleep(min(POLL_SECONDS, max(0.0, deadline - time.monotonic())))
+
+
 async def stop(tab_id: str) -> Any:
     return await call("POST", "/api/train/stop", params={"tab_id": tab_id})
 
@@ -97,8 +126,14 @@ RUN_TOOLS = [
     Tool("start_run", "Run the workflow of a tab (training uses the GPU, may download models and takes time).",
          {"tab_id": text("Tab id")}, start, ("tab_id",), action=True),
     Tool("enqueue_run", "Add the workflow of a tab to the training queue; queued runs start one after another (chain "
-         "passes with @latest:<output_name> as the next pass's Warm-Start LoRA).",
+         "passes with @latest:<output_name> as the next pass's Warm-Start LoRA). The returned job_id is the run id.",
          {"tab_id": text("Tab id")}, enqueue, ("tab_id",), action=True),
     Tool("list_queue", "Runs waiting in the training queue, in order.", {}, queue),
+    Tool("wait_for_run", f"Wait until a run finishes (completed, stopped or error) and return its result, or return its "
+         f"progress after timeout_seconds (at most {WAIT_LIMIT}; call again to keep waiting). Works for queued runs too.",
+         {"run_id": text("Run id from start_run / enqueue_run (or give tab_id)"),
+          "tab_id": text("Tab whose current run to wait for"),
+          "timeout_seconds": {"type": "integer", "description": f"How long to wait, 10 to {WAIT_LIMIT} (default 300)"}},
+         wait),
     Tool("stop_run", "Stop the run of a tab.", {"tab_id": text("Tab id")}, stop, ("tab_id",), action=True),
 ]

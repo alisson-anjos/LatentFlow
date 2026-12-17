@@ -129,3 +129,26 @@ def test_a_failed_pass_skips_the_queued_passes_that_depend_on_it(tmp_path: Path)
     assert db_get_run_detail("mid")["status"] == "error" and "@latest:high" in db_get_run_detail("mid")["error_message"]
     assert db_get_run_detail("solo")["status"] == "queued"
     assert {e["run_id"] for e in events if e["type"] == "run_error"} == {"mid", "low"}
+
+
+def test_the_assistant_waits_for_a_run_and_reports_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    from latentflow.assistant.tools import runs
+
+    statuses = iter(["queued", "running", "completed"])
+
+    async def fake_call(method: str, path: str, body=None, params=None):
+        if path == "/api/runs":
+            return {"tab1": {"run_id": "r9", "status": "running"}}
+        if path == "/api/runs/r9":
+            return {"run_id": "r9", "status": next(statuses), "metrics": [{"step": 1, "loss": 0.5}], "logs": []}
+        return {"run_id": "slow", "status": "running", "current_step": 3, "max_steps": 10}
+
+    monkeypatch.setattr(runs, "call", fake_call)
+    monkeypatch.setattr(runs, "POLL_SECONDS", 0.0)
+    done = asyncio.run(runs.wait(tab_id="tab1", timeout_seconds=60))
+    assert done["finished"] is True and done["status"] == "completed" and done["run_id"] == "r9"
+    monkeypatch.setattr(runs, "WAIT_LIMIT", 0)
+    late = asyncio.run(runs.wait(run_id="slow", timeout_seconds=1))
+    assert late["finished"] is False and late["current_step"] == 3
+    with pytest.raises(RuntimeError, match="run_id"):
+        asyncio.run(runs.wait(tab_id="nobody"))
