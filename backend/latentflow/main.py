@@ -210,11 +210,9 @@ def architect_presets(scale: str = "full") -> list[dict]:
 
 @app.post("/api/architect/inspect")
 def architect_inspect(payload: dict) -> dict:
-    from latentflow.architect.graph_inspect import resolve_graph_blueprints
+    from latentflow.architect.graph_inspect import inspect_graph
 
-    nodes = payload.get("nodes") or []
-    edges = payload.get("edges") or []
-    return {"architectures": resolve_graph_blueprints(nodes, edges)}
+    return inspect_graph(payload.get("nodes") or [], payload.get("edges") or [])
 
 
 @app.post("/api/architect/inspect-file")

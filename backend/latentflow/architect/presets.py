@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -489,6 +490,28 @@ def infer_blueprint_from_safetensors(path: str | Path, scale: str = "full") -> A
         )
         return _scale_blueprint(bp, scale)
 
+    convs = {k: sh for k, sh in shapes.items() if len(sh) == 4}
+    has_attention = any(t in k for k in keys for t in ("q_proj", "to_q", "qkv", "attn", "attention"))
+    if convs and not has_attention:
+        # a plain convolutional network (ResNet / ConvNeXt style, for example a keypoint or motion extractor):
+        # no exact block type, so the closest editable layout is convolutional residual blocks of its widest width
+        first = next(iter(convs.values()))
+        width = max(sh[0] for sh in convs.values() if sh[1] > 1) if any(sh[1] > 1 for sh in convs.values()) else int(first[0])
+        blocks = {m.group(1) for k in convs for m in [re.match(r"^(.*\.\d+\.\d+)\.", k)] if m}
+        bp = ArchitectureBlueprint(
+            name=f"{p.stem}_clone",
+            source_preset=f"safetensors:{p.name}",
+            modality="unet",
+            stem=InputStemSpec(stem_type="conv_in_2d", in_channels=int(first[1]), hidden_size=int(width), cond_dim=0,
+                               pos_encoding="none"),
+            stacks=[BlockStackSpec(name="conv_blocks", block_type="unet_resblock", num_layers=max(1, len(blocks) or n_layers),
+                                   hidden_size=int(width), attention_type="none", ffn_type="mlp", norm_type="layernorm",
+                                   qk_norm=False, modulation="none")],
+            head=OutputHeadSpec(head_type="conv_out_2d", out_channels=int(first[1]), objective="reconstruction_l1_mse"),
+        )
+        bp = _fit_width_to_params(bp, sum(math.prod(sh) for sh in shapes.values()), int(width))
+        return _scale_blueprint(bp, scale)
+
     bp = ArchitectureBlueprint(
         name=f"{p.stem}_clone",
         source_preset=f"safetensors:{p.name}",
@@ -527,3 +550,36 @@ def infer_blueprint_from_safetensors(path: str | Path, scale: str = "full") -> A
         ),
     )
     return _scale_blueprint(bp, scale)
+
+
+def _fit_width_to_params(bp: ArchitectureBlueprint, real_params: int, widest: int) -> ArchitectureBlueprint:
+    """The width (a multiple of 64, at most the widest layer) whose estimated size is closest to the file's."""
+    from .blueprint import inspect_blueprint
+
+    best, best_gap = bp, None
+    for width in range(64, max(64, widest) + 1, 64):
+        trial = bp.model_copy(deep=True)
+        trial.stem.hidden_size = width
+        trial.stacks[0].hidden_size = width
+        gap = abs(inspect_blueprint(trial)["total_params_m"] * 1e6 - real_params)
+        if best_gap is None or gap < best_gap:
+            best, best_gap = trial, gap
+    return best
+
+
+def describe_safetensors(path: str | Path) -> dict[str, Any]:
+    """What the file really holds (header only, zero VRAM): tensor count, parameter count, and whether it carries an
+    exact LatentFlow blueprint. Anything else is inferred from tensor names and shapes, so its layout is approximate."""
+    from safetensors import safe_open
+
+    p = Path(path)
+    total = 0
+    with safe_open(str(p), framework="pt", device="cpu") as sf:
+        exact = "lf_architect_blueprint" in (sf.metadata() or {})
+        keys = list(sf.keys())
+        for k in keys:
+            count = 1
+            for dim in sf.get_slice(k).get_shape():
+                count *= int(dim)
+            total += count
+    return {"file": p.name, "tensors": len(keys), "params_m": round(total / 1e6, 2), "exact": exact}

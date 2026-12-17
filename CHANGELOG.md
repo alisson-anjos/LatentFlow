@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Fix (#7): Clone Existing Architecture from a `.safetensors` file** now drives the live Model Architect view (top bar badge, Live Blueprint, Compare, X-Ray), which used to show the default FLUX preset. The view notes what the file really holds (tensors, parameters) and whether the diagram is exact (LatentFlow export) or inferred; a missing file is reported instead of a stand-in preset. Plain convolutional networks (ResNet / ConvNeXt style, no attention) are inferred as convolutional residual blocks sized to the file's parameter count instead of a DiT. Translated in en / pt / es / ru / zh.
+
 ## [1.0.39] - 2026-12-17
 
 - **Chain trainings in the queue** ([guide](docs/DATASETS.md#chain-trainings-in-the-queue)): the LoRA node's **Warm-Start LoRA** accepts `@latest:<Output Filename>`, resolved when the training starts to the final LoRA of the newest completed training with that name, so queued passes (high → mid → low, each with its own dataset) chain overnight. When a queued training fails or is stopped, the queued trainings that warm-start from it are skipped instead of starting from an older LoRA.

@@ -32,7 +32,7 @@ import { NoteNode } from './components/NoteNode';
 import type { DbInfo, PendingQueueItem, PersistedRunItem } from './components/QueuePopover';
 import { SavedWorkflowsModal, type SavedWorkflowItem } from './components/SavedWorkflowsModal';
 import { SettingsModal } from './components/SettingsModal';
-import { ArchitectVisualizerModal, type InspectedArchitecture } from './components/ArchitectVisualizerModal';
+import { ArchitectVisualizerModal, type ArchitectureIssue, type InspectedArchitecture } from './components/ArchitectVisualizerModal';
 import { TabBar } from './components/TabBar';
 import { TelemetryDock } from './components/TelemetryDock';
 import { TemplateGallery } from './components/TemplateGallery';
@@ -270,6 +270,7 @@ function StudioCanvas() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [architectModalOpen, setArchitectModalOpen] = useState(false);
   const [liveArchitectures, setLiveArchitectures] = useState<InspectedArchitecture[]>([]);
+  const [liveArchitectureIssues, setLiveArchitectureIssues] = useState<ArchitectureIssue[]>([]);
 
   useEffect(() => {
     const hasArch = nodes.some((n) => typeof (n.data as { spec?: { type?: string } })?.spec?.type === 'string' && ((n.data as { spec?: { type?: string } }).spec!.type!).startsWith('arch_'));
@@ -303,6 +304,7 @@ function StudioCanvas() {
           if (Array.isArray(d?.architectures)) {
             setLiveArchitectures(d.architectures);
           }
+          setLiveArchitectureIssues(Array.isArray(d?.issues) ? d.issues : []);
         })
         .catch(() => {});
     }, 220);
@@ -2672,11 +2674,15 @@ function StudioCanvas() {
         onOpenIntegrations={() => { setIntegrationsTab(undefined); setIntegrationsOpen(true); }}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenSummary={() => setSummaryOpen(true)}
-        onOpenArchitect={liveArchitectures.length > 0 ? () => setArchitectModalOpen(true) : undefined}
+        onOpenArchitect={
+          liveArchitectures.length > 0 || liveArchitectureIssues.length > 0 ? () => setArchitectModalOpen(true) : undefined
+        }
         architectSummary={
           liveArchitectures.length > 0
             ? `${liveArchitectures[0].summary.total_params_m}M · ${liveArchitectures[0].summary.total_layers}L`
-            : undefined
+            : liveArchitectureIssues.length > 0
+              ? t('arch.badge_issue')
+              : undefined
         }
         onOpenFileManager={() => openFileManagerAt('')}
         onOpenSavedWorkflows={() => setSavedWorkflowsOpen(true)}
@@ -3218,6 +3224,7 @@ function StudioCanvas() {
         open={architectModalOpen}
         onClose={() => setArchitectModalOpen(false)}
         architectures={liveArchitectures}
+        issues={liveArchitectureIssues}
         onExpandToCanvas={(arch, warmStartPath) => {
           const bp = arch.blueprint;
           const uid = Date.now().toString(36);

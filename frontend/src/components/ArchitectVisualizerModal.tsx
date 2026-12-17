@@ -75,17 +75,59 @@ interface SummaryData {
   shape_trace: string[];
 }
 
+export interface ArchitectureSourceFile {
+  file: string;
+  tensors: number;
+  params_m: number;
+  exact: boolean;
+  edited?: boolean;
+}
+
 export interface InspectedArchitecture {
   node_id?: string;
   preset?: string;
   blueprint: BlueprintData;
   summary: SummaryData;
+  source_file?: ArchitectureSourceFile;
+}
+
+export interface ArchitectureIssue {
+  node_id: string;
+  message: string;
+}
+
+/** Where an architecture inferred from a .safetensors file comes from, and how close the diagram is to it. */
+function SourceFileNotice({
+  source,
+  diagramParamsM,
+  t,
+}: {
+  source: ArchitectureSourceFile;
+  diagramParamsM: number;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+}) {
+  return (
+    <div
+      className={`mb-4 rounded-xl border px-3.5 py-2.5 text-[11px] leading-relaxed ${
+        source.exact ? 'border-sky-500/35 bg-sky-500/10 text-sky-100' : 'border-amber-500/35 bg-amber-500/10 text-amber-100'
+      }`}
+    >
+      <div className="font-semibold">
+        {t('arch.source_file', { file: source.file, tensors: source.tensors, params: source.params_m })}
+      </div>
+      <div className="text-slate-300">
+        {source.exact ? t('arch.source_exact') : t('arch.source_inferred', { diagram: diagramParamsM, params: source.params_m })}
+        {source.edited ? ` ${t('arch.source_edited')}` : ''}
+      </div>
+    </div>
+  );
 }
 
 interface Props {
   open: boolean;
   onClose: () => void;
   architectures: InspectedArchitecture[];
+  issues?: ArchitectureIssue[];
   onExpandToCanvas?: (arch: InspectedArchitecture, warmStartPath?: string) => void;
 }
 
@@ -645,7 +687,7 @@ function ArchitectureCard({
   );
 }
 
-export function ArchitectVisualizerModal({ open, onClose, architectures, onExpandToCanvas }: Props) {
+export function ArchitectVisualizerModal({ open, onClose, architectures, issues = [], onExpandToCanvas }: Props) {
   const { t, locale } = useI18n();
   const [tab, setTab] = useState<'live' | 'compare' | 'xray'>('live');
   const [xrayBlock, setXrayBlock] = useState<XRayArchId>('live_blueprint');
@@ -783,6 +825,17 @@ export function ArchitectVisualizerModal({ open, onClose, architectures, onExpan
 
         {/* Body */}
         <div className="p-5 overflow-y-auto flex-1">
+          {issues.map((issue) => (
+            <div
+              key={issue.node_id}
+              className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-rose-100"
+            >
+              {issue.message}
+            </div>
+          ))}
+          {current?.source_file && (
+            <SourceFileNotice source={current.source_file} diagramParamsM={current.summary.total_params_m} t={t} />
+          )}
           {!current ? (
             <div className="text-center py-12 text-slate-400 text-sm">{t('arch.empty_hint')}</div>
           ) : tab === 'live' ? (
