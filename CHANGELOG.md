@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 - **Fix (#7): Clone Existing Architecture from a `.safetensors` file** now drives the live Model Architect view (top bar badge, Live Blueprint, Compare, X-Ray), which used to show the default FLUX preset. The view notes what the file really holds (tensors, parameters) and whether the diagram is exact (LatentFlow export) or inferred; a missing file is reported instead of a stand-in preset. Plain convolutional networks (ResNet / ConvNeXt style, no attention) are inferred as convolutional residual blocks sized to the file's parameter count instead of a DiT. Translated in en / pt / es / ru / zh.
+- **Exact checkpoint structure for any architecture**: the Model Architect lists the real module tree of any `.safetensors` file (every module, tensor shapes, parameter counts and shares, layer kinds, `×N` for repeated blocks), read from the header with no model code. Inferred diagrams now get one block stack per run of repeated blocks (FLUX.2 Klein: 8 MMDiT + 24 single blocks instead of 24 blocks), sized to the real parameter count.
 
 ## [1.0.39] - 2026-12-17
 

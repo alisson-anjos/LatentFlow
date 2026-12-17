@@ -231,8 +231,12 @@ def architect_inspect_file(payload: dict) -> dict:
         p = cand if cand.is_file() else (REPO_ROOT / raw)
     if not p.is_file():
         raise HTTPException(status_code=404, detail=f"File not found: {raw}")
+    from latentflow.architect.module_tree import checkpoint_structure
+    from latentflow.architect.presets import describe_safetensors
+
     bp = infer_blueprint_from_safetensors(p, scale=scale)
-    return {"preset": p.name, "path": str(p), "scale": scale, "blueprint": bp.model_dump(), "summary": inspect_blueprint(bp)}
+    return {"preset": p.name, "path": str(p), "scale": scale, "blueprint": bp.model_dump(), "summary": inspect_blueprint(bp),
+            "source_file": {**describe_safetensors(p), "structure": checkpoint_structure(p)}}
 
 
 @app.get("/api/templates")

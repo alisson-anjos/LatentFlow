@@ -549,7 +549,71 @@ def infer_blueprint_from_safetensors(path: str | Path, scale: str = "full") -> A
             objective="flow_matching",
         ),
     )
+    stacks = _stacks_from_structure(bp, shapes, is_mmdit, is_moe)
+    if stacks:
+        # only when the runs of repeated blocks are most of the model; otherwise the old single stack stays
+        base = bp.model_copy(deep=True)
+        base.stacks = stacks
+        from .blueprint import inspect_blueprint
+
+        real = sum(math.prod(sh) for sh in shapes.values())
+        if abs(inspect_blueprint(base)["total_params"] - real) < abs(inspect_blueprint(bp)["total_params"] - real) \
+                and inspect_blueprint(base)["total_params"] >= 0.5 * real:
+            bp.stacks = stacks
     return _scale_blueprint(bp, scale)
+
+
+def _repeat_groups(node: dict[str, Any]) -> list[dict[str, Any]]:
+    """The outermost runs of identical numbered blocks in an exact module tree, in model order."""
+    if node.get("repeat", 1) > 1:
+        return [node]
+    found: list[dict[str, Any]] = []
+    for child in node.get("children", []):
+        found.extend(_repeat_groups(child))
+    return found
+
+
+def _stacks_from_structure(bp: ArchitectureBlueprint, shapes: dict[str, tuple[int, ...]], is_mmdit: bool,
+                           is_moe: bool) -> list[BlockStackSpec]:
+    """One block stack per run of repeated blocks in the file (for example FLUX's double and single blocks), with the
+    width of its linear layers and the MLP ratio whose estimate is closest to the run's real parameter count."""
+    from collections import Counter
+
+    from .blueprint import inspect_blueprint
+    from .module_tree import build_tree
+
+    stacks: list[BlockStackSpec] = []
+    base = bp.model_copy(deep=True)
+    base.stacks = []
+    empty = inspect_blueprint(base)["total_params"]
+    for group in _repeat_groups(build_tree(shapes)):
+        if group["params"] <= 0:
+            continue
+        prefix = group["path"].rsplit(".", 1)[0] + "."
+        index = group["name"].split("–")[0]
+        own = {k[len(prefix):]: sh for k, sh in shapes.items() if k.startswith(f"{prefix}{index}.")}
+        widths = Counter(int(sh[1]) for sh in own.values() if len(sh) == 2)
+        if not widths:
+            continue
+        hidden = widths.most_common(1)[0][0]
+        names = " ".join(own).lower()
+        double = is_mmdit and ("double" in prefix.lower() or ("img" in names and "txt" in names))
+        has_attention = any(t in names for t in ("attn", "attention", "q_proj", "to_q", "qkv"))
+        stack = BlockStackSpec(
+            name=prefix.rstrip(".").rsplit(".", 1)[-1], block_type="mmdit_block" if double else "dit_block",
+            num_layers=int(group["repeat"]), hidden_size=hidden, num_heads=max(1, hidden // 128),
+            num_kv_heads=max(1, hidden // 128), attention_type="mha" if has_attention else "none",
+            ffn_type="moe" if is_moe else "swiglu",
+            modulation="adaln_zero" if any(t in names for t in ("modulation", "adaln", "ada_ln")) else "none")
+        best, best_gap = stack, None
+        for step in range(1, 33):  # MLP ratio 0.25 … 8
+            trial = stack.model_copy(update={"mlp_ratio": step / 4})
+            base.stacks = [trial]
+            gap = abs(inspect_blueprint(base)["total_params"] - empty - group["params"] * group["repeat"])
+            if best_gap is None or gap < best_gap:
+                best, best_gap = trial, gap
+        stacks.append(best)
+    return stacks
 
 
 def _fit_width_to_params(bp: ArchitectureBlueprint, real_params: int, widest: int) -> ArchitectureBlueprint:

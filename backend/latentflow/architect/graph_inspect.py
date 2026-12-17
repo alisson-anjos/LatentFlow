@@ -34,7 +34,10 @@ def resolve_checkpoint_path(raw: str, project_root: Path = _PROJECT_ROOT) -> Pat
 @lru_cache(maxsize=32)
 def _inferred(path: str, mtime_ns: int, size: int, scale: str) -> tuple[str, dict[str, Any]]:
     # keyed on the file's modification time and size: the canvas asks again on every edit
-    return infer_blueprint_from_safetensors(path, scale=scale).model_dump_json(), describe_safetensors(path)
+    from .module_tree import checkpoint_structure
+
+    return (infer_blueprint_from_safetensors(path, scale=scale).model_dump_json(),
+            {**describe_safetensors(path), "structure": checkpoint_structure(path)})
 
 
 def clone_from_file(raw: str, scale: str, project_root: Path = _PROJECT_ROOT) -> tuple[ArchitectureBlueprint, dict[str, Any]]:

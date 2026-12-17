@@ -45,7 +45,8 @@ def test_the_live_view_uses_the_file_and_reports_what_it_really_holds(tmp_path: 
     assert arch["node_id"] == "compile" and arch["blueprint"]["name"] == "Mine"
     assert arch["blueprint"]["source_preset"] == "safetensors:extractor.safetensors"
     assert arch["blueprint"]["modality"] == "unet" and arch["blueprint"]["stem"]["in_channels"] == 3
-    assert arch["source_file"] == {"file": "extractor.safetensors", "tensors": 15, "params_m": round(real / 1e6, 2),
+    assert arch["source_file"]["structure"]["total_params"] == real
+    assert {k: v for k, v in arch["source_file"].items() if k != "structure"} == {"file": "extractor.safetensors", "tensors": 15, "params_m": round(real / 1e6, 2),
                                    "exact": False}
     flux = inspect_blueprint(clone_preset_blueprint(CLONE_PRESET_NAMES[0], scale="full"))["total_params_m"]
     assert arch["summary"]["total_params_m"] != flux
@@ -84,3 +85,51 @@ def test_a_latentflow_export_is_exact(tmp_path: Path) -> None:
     assert describe_safetensors(file)["exact"] is True
     arch = inspect_graph(_clone(str(file)), EDGES)["architectures"][0]
     assert arch["source_file"]["exact"] is True and arch["blueprint"]["stacks"] == bp.model_dump()["stacks"]
+
+
+def test_the_exact_structure_lists_every_module_and_folds_repeats(tmp_path: Path) -> None:
+    from latentflow.architect.module_tree import checkpoint_structure
+
+    tensors = {"embed.weight": torch.zeros(100, 8), "norm.scale": torch.zeros(8), "head.weight": torch.zeros(4, 8),
+               "head.bias": torch.zeros(4)}
+    for i in range(12):  # header order is textual (0, 1, 10, 11, 2, …): folding must use numeric order
+        tensors[f"blocks.{i}.attn.qkv.weight"] = torch.zeros(24, 8)
+        tensors[f"blocks.{i}.norm.weight"] = torch.zeros(8)
+        tensors[f"blocks.{i}.conv.weight"] = torch.zeros(8, 1, 3, 3)
+    tensors["blocks.12.attn.qkv.weight"] = torch.zeros(48, 8)  # a different last block is not folded in
+    file = tmp_path / "any.safetensors"
+    save_file(tensors, str(file))
+    s = checkpoint_structure(file)
+    assert s["total_params"] == sum(t.numel() for t in tensors.values()) and s["tensors"] == len(tensors)
+    by_name = {c["name"]: c for c in s["tree"]["children"]}
+    assert by_name["embed"]["kind"] == "embedding" and by_name["head"]["kind"] == "linear"
+    assert by_name["norm"]["kind"] == "rms_norm"
+    blocks = by_name["blocks"]["children"]
+    assert [(b["name"], b.get("repeat")) for b in blocks] == [("0–11", 12), ("12", None)]
+    inner = {c["name"]: c for c in blocks[0]["children"]}
+    assert inner["conv"]["kind"] == "depthwise_conv2d" and inner["norm"]["kind"] == "rms_norm"
+    assert by_name["blocks"]["params"] == 12 * blocks[0]["params"] + blocks[1]["params"]
+    assert s["layer_kinds"]["depthwise_conv2d"] == 12
+    arch = inspect_graph(_clone(str(file)), EDGES)["architectures"][0]
+    assert arch["source_file"]["structure"]["total_params"] == s["total_params"]
+
+
+def test_each_run_of_repeated_blocks_becomes_a_stack(tmp_path: Path) -> None:
+    from latentflow.architect.presets import infer_blueprint_from_safetensors
+
+    h = 256
+    t = {"img_in.weight": torch.zeros(h, 64), "final_layer.linear.weight": torch.zeros(64, h)}
+    for i in range(3):
+        for side in ("img", "txt"):
+            t[f"double_blocks.{i}.{side}_attn.qkv.weight"] = torch.zeros(3 * h, h)
+            t[f"double_blocks.{i}.{side}_attn.proj.weight"] = torch.zeros(h, h)
+            t[f"double_blocks.{i}.{side}_mlp.0.weight"] = torch.zeros(6 * h, h)
+            t[f"double_blocks.{i}.{side}_mlp.2.weight"] = torch.zeros(h, 3 * h)
+    for i in range(5):
+        t[f"single_blocks.{i}.linear1.weight"] = torch.zeros(3 * h + 6 * h, h)
+        t[f"single_blocks.{i}.linear2.weight"] = torch.zeros(h, h + 3 * h)
+    file = tmp_path / "mmdit.safetensors"
+    save_file(t, str(file))
+    bp = infer_blueprint_from_safetensors(file)
+    assert [(s.name, s.block_type, s.num_layers, s.hidden_size) for s in bp.stacks] == [
+        ("double_blocks", "mmdit_block", 3, h), ("single_blocks", "dit_block", 5, h)]
