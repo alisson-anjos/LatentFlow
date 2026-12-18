@@ -241,5 +241,10 @@ def test_browse_opens_the_folder_a_field_points_at(tmp_path, monkeypatch) -> Non
     assert shown("./workspace/models/a.safetensors") == "models"  # the folder of a file
     assert shown("./workspace/models/converted/new/model.safetensors") == "models/converted"  # not written yet
     assert shown(str(workspace / "models" / "a.safetensors")) == "models"  # absolute, inside the workspace
-    assert shown(str(tmp_path / "elsewhere" / "x.safetensors")) == ""  # absolute, outside: the workspace root
+    # absolute, outside: the nearest folder that exists, read-only (any folder of the machine can be browsed) ...
+    assert shown(str(tmp_path / "elsewhere" / "x.safetensors")) == str(tmp_path)
+    # ... and the workspace root when that is turned off, as before
+    monkeypatch.setenv("LATENTFLOW_BROWSE_COMPUTER", "false")
+    assert shown(str(tmp_path / "elsewhere" / "x.safetensors")) == ""
+    monkeypatch.delenv("LATENTFLOW_BROWSE_COMPUTER")
     assert client.get("/api/fs/browse", params={"path": "../../etc"}).status_code == 403

@@ -14,6 +14,7 @@ import base64
 import io
 import hashlib
 import json
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -88,6 +89,27 @@ class ExecutionContext:
         """Long running nodes report every processed item."""
         if self.on_progress:
             await self.on_progress(node_id, done, total, preview)
+
+    def thread_progress(self, node_id: str, every: float = 0.4) -> Callable[[int, int], None]:
+        """A ``(done, total)`` callback for work running in a thread (``in_thread``): it hands the progress to the event
+        loop, at most every ``every`` seconds plus the last item, so a node that reads a big dataset in the
+        background still moves on screen."""
+        if self.on_progress is None:
+            return lambda done, total: None
+        loop = asyncio.get_running_loop()
+        last = [0.0]
+
+        def report(done: int, total: int) -> None:
+            now = time.monotonic()
+            if done < total and now - last[0] < every:
+                return
+            last[0] = now
+            try:
+                asyncio.run_coroutine_threadsafe(self.progress(node_id, done, total), loop)
+            except RuntimeError:  # the loop is closing
+                pass
+
+        return report
 
     async def emit(self, event: dict[str, Any]) -> None:
         """Send a UI event (for example an alert sound)."""

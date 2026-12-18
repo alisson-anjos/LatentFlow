@@ -109,15 +109,18 @@ async def vae_encoder(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCon
     cached_map: dict[int, Encoded] = {}
     missing_indices: list[int] = []
     if use_cache:
-        for idx, it in enumerate(bucketed_items[:MAX_ITEMS]):
-            cp = _cache_path(it)
-            if cp.is_file():
-                try:
-                    cached_map[idx] = Encoded(it, dict(load_file(str(cp))))
-                    continue
-                except Exception:
-                    pass
-            missing_indices.append(idx)
+        def read_cache() -> None:  # many cache files: off the event loop
+            for idx, it in enumerate(bucketed_items[:MAX_ITEMS]):
+                cp = _cache_path(it)
+                if cp.is_file():
+                    try:
+                        cached_map[idx] = Encoded(it, dict(load_file(str(cp))))
+                        continue
+                    except Exception:
+                        pass
+                missing_indices.append(idx)
+
+        await in_thread(read_cache)
     else:
         missing_indices = list(range(len(bucketed_items[:MAX_ITEMS])))
 
@@ -230,9 +233,12 @@ async def latent_cache(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCo
     merged: dict[Path, dict[str, Any]] = {}
     for sample in [*latents, *conditioning]:
         merged.setdefault(sample.item.path, {}).update(sample.tensors)
-    for path, tensors in merged.items():
-        key = hashlib.sha1(str(path.resolve()).encode()).hexdigest()[:10]
-        save_file({k: v.contiguous() for k, v in tensors.items()}, str(folder / f"{path.stem}_{key}.safetensors"))
+    def write_cache() -> None:  # one file per sample: off the event loop
+        for path, tensors in merged.items():
+            key = hashlib.sha1(str(path.resolve()).encode()).hexdigest()[:10]
+            save_file({k: v.contiguous() for k, v in tensors.items()}, str(folder / f"{path.stem}_{key}.safetensors"))
+
+    await in_thread(write_cache)
     return NodeResult(values={"latent": latents, "conditioning": conditioning}, label="Cached",
                       value=f"{len(merged)} file(s)", details={"folder": str(folder)})
 

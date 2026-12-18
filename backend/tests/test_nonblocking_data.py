@@ -12,7 +12,7 @@ import pytest
 from PIL import Image
 
 import latentflow.nodes  # noqa: F401  (registers the node types)
-from latentflow.core import GraphCompiler, GraphNode, GraphPayload
+from latentflow.core import GraphCompiler, GraphEdge, GraphNode, GraphPayload
 from latentflow.engine import data_pipeline
 from latentflow.execution import ExecutionContext
 from latentflow.execution.nodes import data_sources
@@ -111,3 +111,57 @@ def test_clips_are_counted_from_packets_once(tmp_path: Path, monkeypatch: pytest
     os.utime(clip, ns=(time.time_ns(), time.time_ns() + 1_000_000))
     data_pipeline.probe_video(clip)
     assert len(opened) == 1  # a changed file is measured again
+
+
+def test_long_data_steps_report_progress(tmp_path: Path) -> None:
+    """While they work in the background, the Dataset Loader and the stream nodes move their card and the training
+    start reports how much of the dataset is measured."""
+    for i in range(130):
+        Image.new("RGB", (64, 64), "red").save(tmp_path / f"{i:03d}.png")
+        (tmp_path / f"{i:03d}.txt").write_text("a red square", encoding="utf-8")
+    plan = GraphCompiler.compile(GraphPayload(name="t", nodes=[
+        GraphNode(id="ds", type="dataset_loader",
+                  params={"source_type": "local_folder", "source_uri": str(tmp_path), "modality": "image"}),
+        GraphNode(id="bp", type="bucket_planner", params={"target_resolutions": "64", "bucket_step": "16",
+                                                          "min_bucket_reso": 32}),
+        GraphNode(id="vae", type="vae_encoder"),
+    ], edges=[
+        GraphEdge(id="a", source="ds", source_handle="media", target="bp", target_handle="media"),
+        GraphEdge(id="b", source="bp", source_handle="media", target="vae", target_handle="media"),
+    ]))
+    cards: list[tuple[str, int, int]] = []
+    measured: list[tuple[int, int]] = []
+
+    async def on_progress(node_id: str, done: int, total: int, preview) -> None:
+        cards.append((node_id, done, total))
+
+    items = asyncio.run(collect_items(
+        plan, lambda sub: ExecutionContext(plan=sub, workspace=tmp_path, log=_log, on_progress=on_progress),
+        64, 16, progress=lambda done, total: measured.append((done, total))))
+    assert len(items) == 130
+    for node_id in ("ds", "bp"):
+        seen = [(done, total) for nid, done, total in cards if nid == node_id]
+        assert seen and seen[-1][0] == seen[-1][1] == 130, (node_id, seen)  # it ends on "130/130"
+    assert measured == []  # every item already had its bucket: nothing left to measure
+
+
+def test_measuring_clips_reports_each_one(tmp_path: Path) -> None:
+    from latentflow.engine.data_pipeline import Item
+
+    clips = []
+    for n in range(3):
+        clip = tmp_path / f"c{n}.mp4"
+        with av.open(str(clip), "w") as container:
+            stream = container.add_stream("libx264", rate=8)
+            stream.width, stream.height, stream.pix_fmt = 64, 64, "yuv420p"
+            for i in range(9):
+                frame = av.VideoFrame.from_ndarray(np.full((64, 64, 3), i * 20, dtype=np.uint8), format="rgb24")
+                for packet in stream.encode(frame):
+                    container.mux(packet)
+            for packet in stream.encode():
+                container.mux(packet)
+        clips.append(Item(path=clip, bucket=(64, 64)))
+    measured: list[tuple[int, int]] = []
+    out = training_data._sized_items(clips, 64, 16, 9, None, lambda done, total: measured.append((done, total)))
+    assert [i.frames for i in out] == [9, 9, 9]
+    assert measured[-1] == (3, 3) and [d for d, _ in measured[:3]] == [1, 2, 3]

@@ -113,3 +113,24 @@ def test_workspace_paths_keep_the_workspace_browser(client: TestClient) -> None:
     (main.WORKSPACE_DIR / "datasets" / "mine").mkdir(parents=True)
     body = client.get("/api/fs/browse", params={"path": str(main.WORKSPACE_DIR / "datasets" / "mine")}).json()
     assert not body.get("read_only") and body["current_rel"] == "datasets/mine" and "notice" not in body
+
+
+def test_climbing_out_of_the_workspace_by_dots_is_still_refused(client: TestClient) -> None:
+    """A relative path with ".." must not reach the rest of the machine through the workspace browser."""
+    for path in ("../../etc", "../..", "./workspace/../../", "datasets/../../.."):
+        assert client.get("/api/fs/browse", params={"path": path}).status_code == 403, path
+
+
+def test_model_files_outside_the_workspace_can_be_inspected(client: TestClient, dataset: Path) -> None:
+    import torch
+    from safetensors.torch import save_file
+
+    weights = dataset.parent / "models" / "vae.safetensors"
+    weights.parent.mkdir()
+    save_file({"decoder.conv.weight": torch.zeros(4, 4, 3, 3)}, str(weights))
+    body = client.get("/api/model-files/inspect", params={"path": str(weights)})
+    assert body.status_code == 200 and "decoder.conv.weight" in body.text
+    hidden = dataset / ".hidden" / "x.safetensors"
+    save_file({"w": torch.zeros(1)}, str(hidden))
+    assert client.get("/api/model-files/inspect", params={"path": str(hidden)}).status_code == 404
+    assert client.get("/api/model-files/inspect", params={"path": str(dataset / "001.txt")}).status_code == 404

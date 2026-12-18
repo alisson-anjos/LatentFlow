@@ -834,13 +834,17 @@ class TrainingManager:
             if ds_selection and ds_selection.files:
                 file_idx = ((step - 1) * ds_selection.batch_size) % len(ds_selection.files)
                 src_file = ds_selection.files[file_idx]
-                real_preview, file_meta = load_preview_for_file(src_file)
+                # reading the file and writing the forged copy touch the disk: in a thread
+                real_preview, file_meta = await asyncio.to_thread(load_preview_for_file, src_file)
                 if save_node is not None:
-                    try:
-                        item = items_from_files([src_file])[0]
+                    def forge(src=src_file, number=forged_count) -> None:
+                        item = items_from_files([src])[0]
                         if aug_node:
                             item = item.augmented(dict(aug_node.params), dataset_target_size(ds_node.params if ds_node else None))
-                        export_forged_item(item, save_node.params, ds_node.params if ds_node else None, forged_count)
+                        export_forged_item(item, save_node.params, ds_node.params if ds_node else None, number)
+
+                    try:
+                        await asyncio.to_thread(forge)
                         forged_count += 1
                     except Exception as exc:
                         await self._emit_log(session, "warn", f"[DatasetForge] Skipped {src_file.name}: {exc}")

@@ -31,7 +31,9 @@ async def _stream_node(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCo
     items = _inputs(inputs)
     if not items:
         raise RuntimeError(f"{node.type}: no input items. Connect a media source.")
-    out, report = await in_thread(run_data_node, node.type, items, dict(node.params), ctx.workspace / "cache" / "frames")
+    # the node's card counts the items while it works in the background (a big folder of clips takes a while)
+    out, report = await in_thread(run_data_node, node.type, items, dict(node.params), ctx.workspace / "cache" / "frames",
+                                  ctx.thread_progress(node.id))
     await ctx.log("info", f"[{node.type}] {report}")
     if not out:
         raise RuntimeError(f"{node.type}: no items left ({report}).")

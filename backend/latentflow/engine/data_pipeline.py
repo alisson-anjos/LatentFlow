@@ -14,7 +14,7 @@ import random
 import zlib
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -23,6 +23,7 @@ from latentflow.engine.dataset_forge import apply_dataset_augment
 from latentflow.engine.dataset_stream import IMAGE_EXTS, VIDEO_EXTS
 from latentflow.transforms.base import AppliedOp, apply_ops, output_size
 
+Progress = Callable[[int, int], None]  # (done, total), called from the worker thread a node runs in
 DATA_STREAM_NODES = ("video_frame_extractor", "dataset_filter", "bucket_planner")
 
 
@@ -188,13 +189,15 @@ def representative_frame(path: Path) -> Image.Image:
 
 # --- dataset filter -------------------------------------------------------------
 
-def filter_items(items: list[Item], params: dict[str, Any]) -> tuple[list[Item], str]:
+def filter_items(items: list[Item], params: dict[str, Any], progress: Progress | None = None) -> tuple[list[Item], str]:
     min_side = int(params.get("min_resolution", 512))
     dedup = bool(params.get("deduplicate", True))
     kept: list[Item] = []
     seen: list[tuple[int, np.ndarray]] = []
     small = dupes = broken = 0
-    for item in items:
+    for position, item in enumerate(items, start=1):
+        if progress is not None:
+            progress(position, len(items))
         try:
             if min(item_size(item)) < min_side:
                 small += 1
@@ -251,7 +254,7 @@ def resolution_buckets(base: int, step: int, min_side: int, max_side: int, max_a
     return sorted(out)
 
 
-def plan_buckets(items: list[Item], params: dict[str, Any]) -> tuple[list[Item], str]:
+def plan_buckets(items: list[Item], params: dict[str, Any], progress: Progress | None = None) -> tuple[list[Item], str]:
     spatial = bool(params.get("enable_resolution_buckets", True))
     temporal = bool(params.get("enable_temporal_buckets", False))
     bases = _base_list(params.get("target_resolutions"), [512, 768, 1024])
@@ -268,7 +271,9 @@ def plan_buckets(items: list[Item], params: dict[str, Any]) -> tuple[list[Item],
     out: list[Item] = []
     counts: dict[str, int] = {}
     skipped = 0
-    for item in items:
+    for position, item in enumerate(items, start=1):
+        if progress is not None:
+            progress(position, len(items))
         is_video = item.path.suffix.lower() in VIDEO_EXTS
         changes: dict[str, Any] = {}
         buckets: list[tuple[int, int] | None] = [None]
@@ -344,13 +349,16 @@ def _select_indices(frames: list[Image.Image], fps: float, params: dict[str, Any
     return picked
 
 
-def extract_frames(items: list[Item], params: dict[str, Any], out_root: Path) -> tuple[list[Item], str]:
+def extract_frames(items: list[Item], params: dict[str, Any], out_root: Path,
+                   progress: Progress | None = None) -> tuple[list[Item], str]:
     limit = max(1, int(params.get("max_frames_per_video", 8)))
     drop_blurry = bool(params.get("drop_blurry_frames", True))
     dedup = bool(params.get("dedup_similar_frames", True))
     out: list[Item] = []
     videos = written = 0
-    for item in items:
+    for position, item in enumerate(items, start=1):
+        if progress is not None:
+            progress(position, len(items))
         if item.path.suffix.lower() not in VIDEO_EXTS:
             out.append(item)
             continue
@@ -389,11 +397,13 @@ def extract_frames(items: list[Item], params: dict[str, Any], out_root: Path) ->
     return out, f"{written} frames from {videos} video(s) -> {out_root}"
 
 
-def run_data_node(node_type: str, items: list[Item], params: dict[str, Any], frames_dir: Path) -> tuple[list[Item], str]:
+def run_data_node(node_type: str, items: list[Item], params: dict[str, Any], frames_dir: Path,
+                  progress: Progress | None = None) -> tuple[list[Item], str]:
+    """`progress(done, total)` is called once per item, from the thread the node runs in."""
     if node_type == "dataset_filter":
-        return filter_items(items, params)
+        return filter_items(items, params, progress)
     if node_type == "bucket_planner":
-        return plan_buckets(items, params)
+        return plan_buckets(items, params, progress)
     if node_type == "video_frame_extractor":
-        return extract_frames(items, params, frames_dir)
+        return extract_frames(items, params, frames_dir, progress)
     raise ValueError(f"Not a data stream node: {node_type}")

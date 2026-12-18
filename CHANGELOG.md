@@ -7,6 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.42] - 2026-12-18
+
+- **More work off the Studio's event loop**: node validation (it walks the dataset folder and may query the GPU), dataset and workspace uploads (copying and unzipping big archives), the training's first target preview (decoding a 4K clip), the per-step file work of dataset-forging runs, the Latent Cache reads and writes, and the size count after a Hugging Face download now run in threads, so none of them freezes the page.
+- **Live progress for long data steps**: the Dataset Loader, Bucket Planner, Dataset Filter and Video Frame Extractor move their node card (`x/N`) while they work in the background, and the start of a training shows **Measuring the dataset x/N** in the phase bar and the console while it opens every clip, instead of a silent wait.
+- **Fix:** clicking a model file (`.safetensors`, `.gguf`, `.ckpt`, ...) in a folder opened outside the workspace showed "Model file not found in the workspace"; it is inspected like in a model location (headers only, read-only).
+- **Fix:** a relative path that climbs out of the workspace (`../../etc`) is refused again by the file browser; since 1.0.40 it could reach the read-only browsing of the rest of the machine (system and hidden folders stayed refused).
+
 ## [1.0.41] - 2026-12-18
 
 - **Fix: the Studio no longer freezes while a big dataset is read.** Starting a training listed the dataset folder, read captions, paired references and masks, and measured every clip on the server's event loop, so the page stopped answering (and a reload spun) until it was done; this now runs in background threads. Clips are also measured about 10x faster: frames are counted from the clip's packets instead of decoding it (a 4K clip took about a second), and each file is measured once per change instead of at every step that asks.
