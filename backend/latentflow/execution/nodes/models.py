@@ -14,6 +14,7 @@ from latentflow.core.types import GraphNode
 from latentflow.engine.data_pipeline import Item, plan_buckets
 from latentflow.execution.core import Encoded, ExecutionContext, NodeResult, executor, image_data_url, in_thread, stream
 from latentflow.execution.gallery import gallery_entry
+from latentflow.models.common.text_encoder_source import training_text_encoder_params, with_local_text_encoder
 from latentflow.models.common.vae_source import with_local_vae
 from latentflow.training.backends import FAMILIES, create_backend
 
@@ -67,6 +68,8 @@ async def _encode_each(node: GraphNode, ctx: ExecutionContext, family: str, item
     params = dict(dit.params if dit else node.params)
     if node.type == "vae_encoder":
         params = with_local_vae(params, node.params.get("vae_repo_or_path"), ctx.workspace)
+    if node.type == "text_encoder":
+        params = with_local_text_encoder(params, node.params.get("model_repo_or_path"), ctx.workspace)
     backend = create_backend(family, params)
     out: list[Encoded] = []
     try:
@@ -316,6 +319,7 @@ async def sample_generator(node: GraphNode, inputs: dict[str, Any], ctx: Executi
         if not isinstance(vae, Path) or vae.suffix.lower() != ".safetensors" or not vae.is_file():
             raise RuntimeError("Validation Sampler: VAE Weights needs a Model File with a compatible .safetensors.")
         backend_params["sampling_vae_path"] = str(vae.absolute())
+    backend_params = training_text_encoder_params(ctx.plan, backend_params, ctx.workspace)  # prompts: the graph's encoder file
     backend = create_backend(_family(dit, "architecture"), backend_params)
 
     cache = ctx.workspace / "samples" / node.id

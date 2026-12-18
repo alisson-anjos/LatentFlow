@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.43] - 2026-12-18
+
+- **Fix:** a local `.safetensors` file set in **HF Repo / Local Path** of the LLM / VLM / Text Encoder node is now what training, the node itself and the Validation Sampler load for MiniMax-H3 (Image and Video), int8 or NVFP4 (ComfyUI files); before, the 27 GB default encoder was downloaded anyway.
+
 ## [1.0.42] - 2026-12-18
 
 - **More work off the Studio's event loop**: node validation (it walks the dataset folder and may query the GPU), dataset and workspace uploads (copying and unzipping big archives), the training's first target preview (decoding a 4K clip), the per-step file work of dataset-forging runs, the Latent Cache reads and writes, and the size count after a Hugging Face download now run in threads, so none of them freezes the page.
