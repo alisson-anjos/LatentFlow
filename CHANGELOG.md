@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **`.env.example`** lists every `LATENTFLOW_*` setting the Studio reads (database and models folders, local files map, model locations and their lock, read-only computer browsing, CORS origins, custom modules, the MCP server URL), commented out with their defaults.
+
 - **Releases**: every version tag now gets its GitHub Release automatically, with that version's section of this file as the notes (`.github/workflows/release.yml`, `scripts/release_notes.py`).
 
 ## [1.0.44] - 2026-12-18
