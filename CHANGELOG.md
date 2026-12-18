@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Big folders open at once**: the file manager and the folder picker load folders in pages of 500 as the list scrolls (a folder of 40 000 files opens in about 0.2 s instead of about 19 s), and search and sort run on the server over the whole folder. Before, only the first 200 folders and 300 files of a folder could be seen, and the Training data panel counted at most 300 files and filled at most 200 reference folders; counts now cover the whole folder. List thumbnails are small WebPs instead of the full pictures. `/api/fs/browse` takes `offset`, `limit`, `q`, `sort`, `order` and `only`, and every answer carries `total_dirs`, `total_files` and `counts`; without `limit` it answers as before.
+
 ## [1.0.40] - 2026-12-18
 
 - **Fix (#7): Clone Existing Architecture from a `.safetensors` file** now drives the live Model Architect view (top bar badge, Live Blueprint, Compare, X-Ray), which used to show the default FLUX preset. The view notes what the file really holds (tensors, parameters) and whether the diagram is exact (LatentFlow export) or inferred; a missing file is reported instead of a stand-in preset. Plain convolutional networks (ResNet / ConvNeXt style, no attention) are inferred as convolutional residual blocks sized to the file's parameter count instead of a DiT. Translated in en / pt / es / ru / zh.

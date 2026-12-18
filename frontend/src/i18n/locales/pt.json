@@ -814,6 +814,7 @@
   "fs.path_placeholder": "Digite ou cole o caminho de qualquer pasta, ex.: /data/meu_dataset ou D:\\datasets",
   "fs.path_hint": "Abre qualquer pasta da máquina que roda o LatentFlow. Pastas fora do workspace são somente leitura: escolha-as como estão, nada é copiado. Pastas do sistema e ocultas não aparecem.",
   "fs.path_go": "Abrir",
+  "fs.showing": "Mostrando {shown} de {total} — role para ver mais",
   "fs.read_only_computer": "Somente leitura · este computador",
   "fs.read_only_computer_hint": "Uma pasta fora do workspace: os arquivos podem ser vistos e escolhidos, mas nada aqui pode ser alterado. O treino lê a pasta onde ela está.",
   "fp.output_in_location": "Esta configuração é gravada, e os locais de modelos são somente leitura: escolha um lugar no workspace.",

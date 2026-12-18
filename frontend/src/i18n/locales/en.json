@@ -814,6 +814,7 @@
   "fs.path_placeholder": "Type or paste any folder path, e.g. /data/my_dataset or D:\\datasets",
   "fs.path_hint": "Opens any folder on the machine that runs LatentFlow. Folders outside the workspace are read-only: pick them as they are, nothing is copied. System and hidden folders are not shown.",
   "fs.path_go": "Open",
+  "fs.showing": "Showing {shown} of {total} — scroll for more",
   "fs.read_only_computer": "Read-only · this computer",
   "fs.read_only_computer_hint": "A folder outside the workspace: files can be viewed and picked, but nothing here can be changed. Training reads it where it is.",
   "fp.output_in_location": "This setting is written to, and model locations are read-only: choose a place in the workspace.",
