@@ -39,6 +39,7 @@ from latentflow.core.database import (
     init_db,
     recover_interrupted_runs,
 )
+from latentflow.core import computer_browse
 from latentflow.core.model_locations import is_location_path, resolve_readable
 from latentflow.core.node_validator import IMAGE_EXTS, VIDEO_EXTS, validate_node_config
 from latentflow.core.setup_check import setup_issues
@@ -1066,7 +1067,9 @@ def browse_workspace_fs(path: str = "") -> dict[str, Any]:
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to list directory: {exc}")
 
+    notice = computer_browse.explain(path)  # an absolute path outside that could not be opened
     return {
+        **({"notice": notice} if notice else {}),
         "current_rel": rel_curr,
         "workspace_path": "./workspace" if not rel_curr else f"./workspace/{rel_curr}",
         "parent_rel": parent_rel,
@@ -1161,9 +1164,14 @@ def move_workspace_entries(req: MoveEntriesRequest) -> dict[str, Any]:
 
 @app.get("/api/fs/preview")
 def preview_workspace_file(path: str):
-    """Preview an image/video/audio (streamed binary) or text/caption/JSON file inside WORKSPACE_DIR or a model location."""
+    """Preview an image/video/audio (streamed binary) or text/caption/JSON file inside WORKSPACE_DIR, a model location
+    or, read-only, any other folder of the machine that may be browsed."""
     ws_root = WORKSPACE_DIR.resolve()
-    external = resolve_readable(path)  # read-only; its name and suffix come from the path asked for (HF blobs have none)
+    # read-only; its name and suffix come from the path asked for (HF blobs have none)
+    external = resolve_readable(path)
+    if external is None:  # elsewhere on the machine only dataset media and captions open
+        computer = computer_browse.resolve(path)
+        external = computer if computer and computer_browse.readable_file(computer.requested) else None
     target = external.resolved if external else _resolve_workspace_subpath(path)
     if not target.exists() or not target.is_file() or not (external or target.is_relative_to(ws_root)):
         raise HTTPException(status_code=404, detail="File not found.")

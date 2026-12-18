@@ -47,6 +47,14 @@ const toRel = (path: string) => {
 const toWorkspace = (rel: string) => (isAbsolute(rel) ? rel : rel ? `./workspace/${rel}` : './workspace');
 const lastName = (path: string) => toRel(path).split(/[\\/]/).pop() || path;
 const isGuide = (path: string) => /^guide/i.test(lastName(path));
+/** The folder that holds a path, written the way it came (workspace or absolute). */
+const parentOf = (path: string) => {
+  const rel = toRel(path);
+  const cut = Math.max(rel.lastIndexOf('/'), rel.lastIndexOf('\\'));
+  if (cut < 0) return './workspace/datasets';
+  const parent = cut === 0 ? rel.slice(0, 1) : rel.slice(0, cut);
+  return toWorkspace(/^[A-Za-z]:$/.test(parent) ? `${parent}\\` : parent);
+};
 
 interface FolderInfo {
   kind: Kind | null;
@@ -119,6 +127,8 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
   const rawSource = String(params.source_type ?? 'local_folder');
   const source = rawSource === 'local' || rawSource === 'local_file' || rawSource === 'disk' ? 'local_folder' : rawSource;
   const target = String(params.source_uri ?? '');
+  // "Fill from a folder" opens where the last fill came from: the folder that holds the target
+  const fillStart = target.trim() ? parentOf(target) : './workspace/datasets';
   const mode = String(params.guide_mode ?? 'none');
   const refs = useMemo(
     () => (mode === 'none' || mode === 'first_last_video_frames' ? [] : String(params.guide_folder ?? '').split(',').map((p) => p.trim()).filter(Boolean)),
@@ -412,7 +422,7 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
               <button
                 type="button"
                 disabled={scanning}
-                onClick={() => pickFolder('./workspace/datasets', (root) => void fillFrom(root))}
+                onClick={() => pickFolder(fillStart, (root) => void fillFrom(root))}
                 className="inline-flex items-center gap-1 text-[10.5px] text-violet-300 hover:text-violet-100 cursor-pointer disabled:opacity-50"
                 title={t('layout.fill_hint')}
               >

@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 from PIL import Image
 
+from latentflow.core import computer_browse
 from latentflow.core.model_locations import resolve_readable
 from latentflow.engine.media import media_kind, still_image
 
@@ -21,10 +22,13 @@ _DATASETS_ROOT = (_REPO_ROOT / "datasets").resolve()
 
 
 def _is_allowed_dataset_path(resolved: Path) -> bool:
-    """Allow files strictly inside workspace/, datasets/, or an enabled read-only model location."""
+    """Allow files strictly inside workspace/, datasets/, an enabled read-only model location or another folder of
+    the machine that may be browsed."""
     if resolved.is_relative_to(_WORKSPACE_ROOT) or resolved.is_relative_to(_DATASETS_ROOT):
         return True
-    return resolve_readable(str(resolved)) is not None
+    if resolve_readable(str(resolved)) is not None:
+        return True
+    return computer_browse.resolve(str(resolved)) is not None and computer_browse.readable_file(resolved)
 
 
 def _existing(path: str, kinds: tuple[str, ...]) -> Path:

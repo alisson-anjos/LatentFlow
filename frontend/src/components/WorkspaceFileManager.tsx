@@ -37,6 +37,7 @@ import { uploadFile } from '../lib/upload';
 import { useI18n } from '../i18n';
 import { MODEL_FILES, ModelFileView } from './ModelFileView';
 import { ModelCacheModal } from './ModelCacheModal';
+import { PathJumpBar } from './PathJumpBar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 interface FsDir {
@@ -64,7 +65,10 @@ interface BrowseResponse {
   /** set inside a model location: every path is absolute and nothing can be changed */
   read_only?: boolean;
   location_name?: string;
+  location_id?: string;
   location_root?: string;
+  /** why an absolute path asked for could not be opened (the workspace is shown instead) */
+  notice?: string;
 }
 
 interface WorkspaceFileManagerProps {
@@ -610,6 +614,12 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
   if (!open) return null;
 
   const readOnly = Boolean(data?.read_only);
+  // a folder elsewhere on the machine reads as such, not as a model location
+  const onComputer = data?.location_id === 'computer';
+  const roLabel = onComputer
+    ? t('fs.read_only_computer')
+    : `${t('fs.read_only')}${data?.location_name ? ` · ${data.location_name}` : ''}`;
+  const roHint = onComputer ? t('fs.read_only_computer_hint') : t('fs.read_only_hint');
   // inside a model location the crumbs start at the location's root, written with its own separator
   const locationRoot = readOnly ? data?.location_root || '' : '';
   const sep = locationRoot.includes('\\') && !locationRoot.includes('/') ? '\\' : '/';
@@ -651,9 +661,9 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                 {data?.workspace_path || './workspace'}
               </div>
               {readOnly && (
-                <div className="inline-flex items-center gap-1 text-[10.5px] text-cyan-300" title={t('fs.read_only_hint')}>
+                <div className="inline-flex items-center gap-1 text-[10.5px] text-cyan-300" title={roHint}>
                   <Lock className="w-3 h-3" />
-                  <span>{t('fs.read_only')}{data?.location_name ? ` · ${data.location_name}` : ''}</span>
+                  <span>{roLabel}</span>
                 </div>
               )}
             </div>
@@ -815,7 +825,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
               {readOnly ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-[11px] text-cyan-200">
                   <Lock className="w-3.5 h-3.5" />
-                  <span>{t('fs.read_only_hint')}</span>
+                  <span>{roHint}</span>
                 </span>
               ) : (
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -903,6 +913,8 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                 <span className="w-full text-[10.5px] text-slate-500">{t('fm.from_url_note')}</span>
               </form>
             )}
+
+            <PathJumpBar current={data?.workspace_path || './workspace'} notice={data?.notice} onGo={(path) => void browse(path)} />
 
             {/* Search + Sort + View Toggle Row */}
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1797,7 +1809,7 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                     </div>
                     {MODEL_FILES.test(activeFile.name) && <ModelFileView key={activeFile.rel_path} path={activeFile.rel_path} />}
                     <p className="text-[11px] text-slate-500">
-                      {activeReadOnly ? t('fs.read_only_hint') : (
+                      {activeReadOnly ? roHint : (
                         <>{t('fm.binary_hint_prefix')}<strong>{t('fm.copy_path')}</strong>{t('fm.binary_hint_mid')}<strong>{t('fm.download')}</strong>{t('fm.binary_hint_suffix')}</>
                       )}
                     </p>

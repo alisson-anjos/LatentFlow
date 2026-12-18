@@ -138,6 +138,13 @@ does not combine with native data parallel training yet.
   It stops if the page is closed.
 - **From URL** (file manager): the server downloads a direct link or a Hugging Face repository (`hf:user/name`)
   into the open folder. It keeps going when the page reloads or closes, which suits large datasets on a cloud GPU.
+- **Already somewhere on the machine:** type or paste the folder's path in the path field of the folder picker or
+  the file manager (`/data/my_dataset`, `D:\datasets\set1`, `/mnt/d/datasets` on WSL), or start from the **Home**
+  and **Computer** shortcuts (each drive on Windows, **Windows drives** on WSL). Folders outside the workspace are
+  read-only: pick them as they are and training reads them in place, nothing is copied. Names of every file are
+  listed, but only media and `.txt` / `.caption` captions can be opened. System folders, hidden folders and
+  LatentFlow's own folder are refused, with the reason shown. Clicking a chosen folder opens the picker in it, and
+  **Fill from a folder** opens where the target's folder is.
 
 ## How captions name the inputs
 

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
+import { PathJumpBar } from './PathJumpBar';
 
 export type PickerMode = 'file' | 'folder' | 'any';
 
@@ -46,7 +47,10 @@ interface FsBrowseResponse {
   files: FsFile[];
   /** set inside a model location: paths are absolute and nothing can be changed */
   read_only?: boolean;
+  /** why an absolute path asked for could not be opened (the workspace is shown instead) */
+  notice?: string;
   location_name?: string;
+  location_id?: string;
 }
 
 interface WorkspaceFilePickerModalProps {
@@ -241,6 +245,12 @@ export function WorkspaceFilePickerModal({
   if (!open) return null;
 
   const readOnly = Boolean(data?.read_only);
+  // a folder elsewhere on the machine reads as such, not as a model location
+  const onComputer = data?.location_id === 'computer';
+  const roLabel = onComputer
+    ? t('fs.read_only_computer')
+    : `${t('fs.read_only')}${data?.location_name ? ` · ${data.location_name}` : ''}`;
+  const roHint = onComputer ? t('fs.read_only_computer_hint') : t('fs.read_only_hint');
   const canPick = !(readOnly && forOutput);
 
   const openCachedWeights = async () => {
@@ -395,9 +405,9 @@ export function WorkspaceFilePickerModal({
                 {data?.workspace_path || './workspace'}
               </p>
               {readOnly && !cachedView && (
-                <p className="inline-flex items-center gap-1 text-[10.5px] text-cyan-300" title={t('fs.read_only_hint')}>
+                <p className="inline-flex items-center gap-1 text-[10.5px] text-cyan-300" title={roHint}>
                   <Lock className="w-3 h-3" />
-                  <span>{t('fs.read_only')}{data?.location_name ? ` · ${data.location_name}` : ''}</span>
+                  <span>{roLabel}</span>
                 </p>
               )}
             </div>
@@ -449,6 +459,9 @@ export function WorkspaceFilePickerModal({
           </div>
 
           <div hidden={cachedView}>
+          <div className="mb-2">
+            <PathJumpBar current={data?.workspace_path || './workspace'} notice={data?.notice} onGo={(path) => void browse(path)} />
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               {data && data.parent_rel !== null && (
@@ -484,7 +497,7 @@ export function WorkspaceFilePickerModal({
             {readOnly ? (
               <span className="inline-flex items-center gap-1 text-[10.5px] text-cyan-300">
                 <Lock className="w-3 h-3" />
-                <span>{t('fs.read_only_hint')}</span>
+                <span>{roHint}</span>
               </span>
             ) : (
             <div className="flex items-center gap-2">
