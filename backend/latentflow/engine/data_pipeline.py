@@ -2,11 +2,12 @@
 
 Each function takes the list of items arriving at a node and returns the items leaving it
 plus a short human readable report. Nothing here is estimated: every number comes from
-decoding the files.
+the files themselves (frame counts from a clip's packets).
 """
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import math
 import random
@@ -108,12 +109,29 @@ def _open_video(path: Path):
 
 
 def probe_video(path: Path) -> tuple[int, int, int, float]:
-    """(width, height, frame_count, fps) measured by decoding the clip."""
-    with _open_video(path) as container:
+    """(width, height, frame_count, fps) of a clip. The frames are counted from its packets (one per frame), which
+    reads the file without decoding it: a 4K clip takes a fraction of the time decoding it took. A clip whose
+    packets cannot be read is decoded. The answer is kept per file (path, size, modification time), so the several
+    steps that ask for it (buckets, sizing, the model) measure a clip once."""
+    path = Path(path)
+    st = path.stat()
+    return _probe_video(str(path), st.st_size, st.st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=16384)
+def _probe_video(path: str, size: int, mtime_ns: int) -> tuple[int, int, int, float]:
+    with _open_video(Path(path)) as container:
         stream = container.streams.video[0]
         fps = float(stream.average_rate or 0) or 24.0
-        count = sum(1 for _ in container.decode(stream))
-        return stream.codec_context.width, stream.codec_context.height, count, fps
+        width, height = stream.codec_context.width, stream.codec_context.height
+        try:
+            count = sum(1 for packet in container.demux(stream) if packet.size)
+        except Exception:
+            count = 0
+    if not count:
+        with _open_video(Path(path)) as container:
+            count = sum(1 for _ in container.decode(container.streams.video[0]))
+    return width, height, count, fps
 
 
 def item_size(item: "Item") -> tuple[int, int]:

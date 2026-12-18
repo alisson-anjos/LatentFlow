@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from pathlib import Path
 
@@ -58,11 +59,27 @@ async def collect_items(plan: CompiledPlan, ctx_factory, resolution: int, multip
     videos = [i for i in items if i.path.suffix.lower() not in IMAGE_EXTS]
     if videos and not video_frames:
         raise RuntimeError("This backend trains on images only; add a Video Frame Extractor before training on video.")
-    if any(
+    preserve_native_grid = any(
         n.type == "dit_model" and n.params.get("h3_local_residual")
         and n.params.get("architecture") == "MiniMax-H3-Video-Ref2VA"
         for n in plan.nodes_by_id.values()
-    ):
+    )
+    # sizing reads every clip: in a thread, so the Studio keeps answering while a big dataset is measured
+    return await asyncio.to_thread(
+        _sized_items, items, resolution, multiple, video_frames, fit_frames, preserve_native_grid
+    )
+
+
+def _sized_items(
+    items: list[Item],
+    resolution: int,
+    multiple: int,
+    video_frames: int,
+    fit_frames,
+    preserve_native_grid: bool = False,
+) -> list[Item]:
+    """Buckets for items without one, and frame counts for clips; blocking work (files are opened)."""
+    if preserve_native_grid:
         # Tracks are precomputed on the exact video grid. Never rebucket them.
         items = [
             replace(i, bucket=probe_video(i.path)[:2]) if i.bucket is None and i.path.suffix.lower() not in IMAGE_EXTS else i
@@ -82,8 +99,7 @@ async def collect_items(plan: CompiledPlan, ctx_factory, resolution: int, multip
         sized = []
         for item in items:
             if item.path.suffix.lower() not in IMAGE_EXTS:
-                _, _, count, _ = probe_video(item.path)
-                wanted = item.frames or min(count, video_frames)
+                wanted = item.frames or min(probe_video(item.path)[2], video_frames)
                 item = replace(item, frames=fit_frames(wanted) if fit_frames else (max(wanted, 1) - 1) // 8 * 8 + 1)
             sized.append(item)
         items = sized
