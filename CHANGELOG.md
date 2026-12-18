@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.41] - 2026-12-18
+
 - **Fix: the Studio no longer freezes while a big dataset is read.** Starting a training listed the dataset folder, read captions, paired references and masks, and measured every clip on the server's event loop, so the page stopped answering (and a reload spun) until it was done; this now runs in background threads. Clips are also measured about 10x faster: frames are counted from the clip's packets instead of decoding it (a 4K clip took about a second), and each file is measured once per change instead of at every step that asks.
 
 - **Big folders open at once**: the file manager and the folder picker load folders in pages of 500 as the list scrolls (a folder of 40 000 files opens in about 0.2 s instead of about 19 s), and search and sort run on the server over the whole folder. Before, only the first 200 folders and 300 files of a folder could be seen, and the Training data panel counted at most 300 files and filled at most 200 reference folders; counts now cover the whole folder. List thumbnails are small WebPs instead of the full pictures. `/api/fs/browse` takes `offset`, `limit`, `q`, `sort`, `order` and `only`, and every answer carries `total_dirs`, `total_files` and `counts`; without `limit` it answers as before.
