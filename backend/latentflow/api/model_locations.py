@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import stat
+import os
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from latentflow.core import computer_browse
+from latentflow.core import computer_browse, fs_listing
 from latentflow.core import model_file_fetch as file_fetch
 from latentflow.core import model_file_map as file_map
 from latentflow.core import model_locations as registry
@@ -124,7 +125,8 @@ def download_file(req: DownloadIn) -> dict[str, Any]:
 
 # ---- used by /api/fs/browse in main.py ----
 
-def browse(path: str, workspace_shortcuts: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+def browse(path: str, workspace_shortcuts: list[dict[str, Any]],
+           params: fs_listing.PageParams | None = None) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     """(shortcuts with one per present enabled location, the browse response for an absolute path inside a location
     or None to let the workspace handle it). Paths in that response are absolute; entries whose real target is
     outside every location are skipped."""
@@ -149,37 +151,29 @@ def browse(path: str, workspace_shortcuts: list[dict[str, Any]]) -> tuple[list[d
     folder, root = (hit.requested, hit.root) if computer else (hit.resolved, hit.root)
     while folder != root and not folder.is_dir():
         folder = folder.parent
-    dirs: list[dict[str, Any]] = []
-    files: list[dict[str, Any]] = []
+    if computer:
+        keep = rules.child_check(folder)
+    else:  # a child that is not a link stays inside the location; a link must lead into one
+
+        def keep(entry: os.DirEntry) -> bool:
+            return not entry.is_symlink() or registry.root_of(Path(entry.path).resolve(strict=True), roots) is not None
+
+    def make(entry: os.DirEntry, st: os.stat_result, is_dir: bool) -> dict[str, Any]:
+        item: dict[str, Any] = {"name": entry.name, "rel_path": entry.path, "workspace_path": entry.path,
+                                "abs_path": entry.path, "modified_at": st.st_mtime}
+        return item if is_dir else {**item, "size_mb": round(st.st_size / (1024 * 1024), 2)}
+
     try:
-        for entry in folder.iterdir():
-            if entry.name.startswith(".") or entry.suffix.lower() == ".db":
-                continue
-            try:
-                st = entry.stat()
-                real = entry.resolve(strict=True)
-                inside = (rules.allows(real) and rules.allows(entry)) if computer else registry.root_of(real, roots) is not None
-            except Exception:
-                continue
-            if not inside:
-                continue
-            item: dict[str, Any] = {"name": entry.name, "rel_path": str(entry), "workspace_path": str(entry),
-                                    "abs_path": str(entry), "modified_at": st.st_mtime}
-            if stat.S_ISDIR(st.st_mode):
-                dirs.append(item)
-            elif stat.S_ISREG(st.st_mode):
-                files.append({**item, "size_mb": round(st.st_size / (1024 * 1024), 2)})
+        found_dirs, found_files = fs_listing.scan(folder, keep)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to list directory: {exc}")
-    dirs.sort(key=lambda item: item["name"].lower())
-    files.sort(key=lambda item: item["name"].lower())
+    listing = fs_listing.page(found_dirs, found_files, params or fs_listing.page_params(), make)
     return shortcuts, {
         "current_rel": str(folder),
         "workspace_path": str(folder),
         "parent_rel": None if folder == root or (computer and not rules.allows(folder.parent)) else str(folder.parent),
         "shortcuts": shortcuts,
-        "dirs": dirs[:200],
-        "files": files[:300],
+        **listing,
         "read_only": True,
         "abs_path": str(folder),
         "location_id": hit.location["id"],

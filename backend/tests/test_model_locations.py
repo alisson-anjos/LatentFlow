@@ -393,7 +393,9 @@ def test_no_locations_keeps_workspace_behaviour(tmp_path: Path, client: TestClie
     workspace = main.WORKSPACE_DIR
     (workspace / "notes.txt").write_text("a\r\nb" * 100000)
     body = client.get("/api/fs/browse").json()
-    assert set(body) == {"current_rel", "workspace_path", "parent_rel", "shortcuts", "dirs", "files"}
+    # the old fields, plus the totals and paging fields every listing carries now
+    assert set(body) == {"current_rel", "workspace_path", "parent_rel", "shortcuts", "dirs", "files",
+                         "total_dirs", "total_files", "counts", "offset", "next_offset"}
     assert body["shortcuts"] == [
         {"label": "Workspace", "rel": ""}, {"label": "Models", "rel": "models"},
         {"label": "Datasets", "rel": "datasets"}, {"label": "Runs / LoRAs", "rel": "runs"},

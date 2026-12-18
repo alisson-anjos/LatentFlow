@@ -38,6 +38,7 @@ import { useI18n } from '../i18n';
 import { MODEL_FILES, ModelFileView } from './ModelFileView';
 import { ModelCacheModal } from './ModelCacheModal';
 import { PathJumpBar } from './PathJumpBar';
+import { appendPage, browseUrl, thumbFallback, thumbUrl, useLoadMoreSentinel, type BrowsePaging } from '../lib/fsBrowse';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 interface FsDir {
@@ -55,7 +56,7 @@ interface FsFile {
   modified_at: number;
 }
 
-interface BrowseResponse {
+interface BrowseResponse extends BrowsePaging {
   current_rel: string;
   workspace_path: string;
   parent_rel: string | null;
@@ -123,6 +124,9 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [sortBy, setSortBy] = useState<'name' | 'size' | 'date'>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const queryRef = useRef({ q: '', sort: 'name' as 'name' | 'size' | 'date', order: 'asc' as 'asc' | 'desc' });
+  queryRef.current = { q: search.trim(), sort: sortBy, order: sortDir };
+  const fetchedKeyRef = useRef('');
 
   // Selection & clipboard (move / copy)
   const [checkedRels, setCheckedRels] = useState<Set<string>>(new Set());
@@ -181,7 +185,9 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
     setConfirmDeleteRel(null);
     setRenamingRel(null);
     try {
-      const res = await fetch(`/api/fs/browse?path=${encodeURIComponent(relPath)}`);
+      const query = queryRef.current;
+      fetchedKeyRef.current = `${query.q}|${query.sort}|${query.order}`;
+      const res = await fetch(browseUrl(relPath, query));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as BrowseResponse;
       setData(json);
@@ -191,6 +197,34 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
       setLoading(false);
     }
   }, []);
+
+  // big folders come in pages: the next one loads when the end of the list scrolls into view
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const loadingMoreRef = useRef(false);
+  const loadMore = useCallback(async () => {
+    const current = dataRef.current;
+    if (!current || current.next_offset == null || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    try {
+      const res = await fetch(browseUrl(current.current_rel, { ...queryRef.current, offset: current.next_offset }));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as BrowseResponse;
+      setData((prev) => (prev && prev.current_rel === json.current_rel ? appendPage(prev, json) : prev));
+    } catch (err) {
+      showBanner('err', `Failed to load folder: ${String(err)}`);
+    } finally {
+      loadingMoreRef.current = false;
+    }
+  }, []);
+
+  // the search and the order are applied by the server (to the whole folder, not only the loaded part)
+  useEffect(() => {
+    const current = dataRef.current;
+    if (!open || !current || fetchedKeyRef.current === `${search.trim()}|${sortBy}|${sortDir}`) return;
+    const timer = setTimeout(() => void browse(current.current_rel), 250);
+    return () => clearTimeout(timer);
+  }, [open, search, sortBy, sortDir, browse]);
 
   useEffect(() => {
     if (open) {
@@ -226,6 +260,10 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
       return sortDir === 'asc' ? cmp : -cmp;
     });
   }, [data?.files, search, sortBy, sortDir]);
+
+  const shownCount = (data?.dirs.length || 0) + (data?.files.length || 0);
+  const totalCount = (data?.total_dirs ?? data?.dirs.length ?? 0) + (data?.total_files ?? data?.files.length ?? 0);
+  const sentinelRef = useLoadMoreSentinel(() => void loadMore(), data?.next_offset != null && !loading, shownCount);
 
   const imageFilesInFolder = useMemo(
     () => filteredFiles.filter((f) => getFileKind(f.name) === 'image'),
@@ -738,15 +776,15 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
             <div className="text-[10px] uppercase tracking-wider text-slate-500">{t('fm.current_folder')}</div>
             <div className="flex justify-between">
               <span>{t('fm.folders')}</span>
-              <span className="text-slate-200">{data?.dirs.length ?? 0}</span>
+              <span className="text-slate-200">{data?.counts?.dirs ?? data?.dirs.length ?? 0}</span>
             </div>
             <div className="flex justify-between">
               <span>{t('fm.files')}</span>
-              <span className="text-slate-200">{data?.files.length ?? 0}</span>
+              <span className="text-slate-200">{data?.counts?.files ?? data?.files.length ?? 0}</span>
             </div>
             <div className="flex justify-between">
               <span>{t('fm.total_size')}</span>
-              <span className="text-cyan-300">{formatSize(totalFolderMb)}</span>
+              <span className="text-cyan-300">{formatSize(totalFolderMb)}{data?.next_offset != null ? '+' : ''}</span>
             </div>
           </div>
         </aside>
@@ -1330,7 +1368,8 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                         )}
                         {kind === 'image' ? (
                           <img
-                            src={`/api/fs/preview?path=${encodeURIComponent(f.rel_path)}`}
+                            src={thumbUrl(f.workspace_path, 96)}
+                            onError={(e) => thumbFallback(e.currentTarget, f.rel_path)}
                             alt={f.name}
                             loading="lazy"
                             className="w-8 h-8 rounded-lg object-cover border border-slate-700 shrink-0 bg-slate-950"
@@ -1511,7 +1550,8 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                       <div className="h-28 bg-slate-950 flex items-center justify-center overflow-hidden">
                         {kind === 'image' ? (
                           <img
-                            src={`/api/fs/preview?path=${encodeURIComponent(f.rel_path)}`}
+                            src={thumbUrl(f.workspace_path, 320)}
+                            onError={(e) => thumbFallback(e.currentTarget, f.rel_path)}
                             alt={f.name}
                             loading="lazy"
                             className="w-full h-full object-cover"
@@ -1535,6 +1575,12 @@ export function WorkspaceFileManager({ open, onClose, initialPath = '' }: Worksp
                     </div>
                   );
                 })}
+              </div>
+            )}
+            {data && totalCount > shownCount && (
+              <div ref={sentinelRef} className="py-3 flex items-center justify-center gap-2 text-[10.5px] font-mono text-slate-500">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                <span>{t('fs.showing', { shown: shownCount, total: totalCount })}</span>
               </div>
             )}
           </div>

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import logging
 import mimetypes
 import re
@@ -39,7 +40,7 @@ from latentflow.core.database import (
     init_db,
     recover_interrupted_runs,
 )
-from latentflow.core import computer_browse
+from latentflow.core import computer_browse, fs_listing
 from latentflow.core.model_locations import is_location_path, resolve_readable
 from latentflow.core.node_validator import IMAGE_EXTS, VIDEO_EXTS, validate_node_config
 from latentflow.core.setup_check import setup_issues
@@ -1008,8 +1009,13 @@ def _follow_workspace_link(path: str, ws_root: Path) -> str:
 
 
 @app.get("/api/fs/browse")
-def browse_workspace_fs(path: str = "") -> dict[str, Any]:
-    """Browse directories and files inside WORKSPACE_DIR for cloud-friendly path picking."""
+def browse_workspace_fs(path: str = "", offset: int = 0, limit: int | None = None, q: str = "", sort: str = "name",
+                        order: str = "asc", only: str = "") -> dict[str, Any]:
+    """Browse directories and files inside WORKSPACE_DIR, a model location or (read-only) another folder of the
+    machine. With `limit` the listing is paged (folders first, then files; `next_offset` asks for the next page,
+    `q` filters by name, `sort` is name / size / date); without it the first 200 folders and 300 files come back, as
+    they always did. `total_dirs`, `total_files` and `counts` are always for the whole folder."""
+    params = fs_listing.page_params(offset, limit, q, sort, order, only)
     ws_root = WORKSPACE_DIR.resolve()
     # Ensure standard workspace subdirs exist so cloud users always see clean shortcuts
     for std in ("models", "datasets", "runs", "platos_keys", "cache"):
@@ -1024,7 +1030,7 @@ def browse_workspace_fs(path: str = "") -> dict[str, Any]:
         {"label": "Runs / LoRAs", "rel": "runs"},
         {"label": "Plato's Keys", "rel": "platos_keys"},
         {"label": "Cache", "rel": "cache"},
-    ])
+    ], params)
     if external is not None:  # a read-only model location: absolute paths
         return external
     target = _browse_start(path, ws_root)
@@ -1034,38 +1040,25 @@ def browse_workspace_fs(path: str = "") -> dict[str, Any]:
         "" if target.parent == ws_root else str(target.parent.relative_to(ws_root)).replace("\\", "/")
     )
 
-    dirs: list[dict[str, Any]] = []
-    files: list[dict[str, Any]] = []
+    prefix = f"{rel_curr}/" if rel_curr else ""
+
+    def keep(entry: os.DirEntry) -> bool:  # a link must lead to somewhere inside the workspace, as before
+        return not entry.is_symlink() or Path(entry.path).resolve().is_relative_to(ws_root)
+
+    def make(entry: os.DirEntry, st: os.stat_result, is_dir: bool) -> dict[str, Any]:
+        if entry.is_symlink():
+            rel = str(Path(entry.path).resolve().relative_to(ws_root)).replace("\\", "/")
+        else:
+            rel = prefix + entry.name
+        item: dict[str, Any] = {"name": entry.name, "rel_path": rel, "workspace_path": f"./workspace/{rel}",
+                                "modified_at": st.st_mtime}
+        return item if is_dir else {**item, "size_mb": round(st.st_size / (1024 * 1024), 2)}
+
     try:
-        for entry in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
-            if entry.name.startswith(".") or entry.suffix.lower() == ".db":
-                continue
-            try:
-                st = entry.stat()
-                rel = str(entry.resolve().relative_to(ws_root)).replace("\\", "/")
-            except Exception:
-                continue
-            if entry.is_dir():
-                dirs.append(
-                    {
-                        "name": entry.name,
-                        "rel_path": rel,
-                        "workspace_path": f"./workspace/{rel}",
-                        "modified_at": st.st_mtime,
-                    }
-                )
-            elif entry.is_file():
-                files.append(
-                    {
-                        "name": entry.name,
-                        "rel_path": rel,
-                        "workspace_path": f"./workspace/{rel}",
-                        "size_mb": round(st.st_size / (1024 * 1024), 2),
-                        "modified_at": st.st_mtime,
-                    }
-                )
+        found_dirs, found_files = fs_listing.scan(target, keep)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to list directory: {exc}")
+    listing = fs_listing.page(found_dirs, found_files, params, make)
 
     notice = computer_browse.explain(path)  # an absolute path outside that could not be opened
     return {
@@ -1074,8 +1067,7 @@ def browse_workspace_fs(path: str = "") -> dict[str, Any]:
         "workspace_path": "./workspace" if not rel_curr else f"./workspace/{rel_curr}",
         "parent_rel": parent_rel,
         "shortcuts": shortcuts,
-        "dirs": dirs[:200],
-        "files": files[:300],
+        **listing,
     }
 
 

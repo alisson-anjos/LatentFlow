@@ -20,6 +20,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { PathJumpBar } from './PathJumpBar';
+import { appendPage, browseUrl, thumbFallback, thumbUrl, useLoadMoreSentinel, type BrowsePaging } from '../lib/fsBrowse';
 
 export type PickerMode = 'file' | 'folder' | 'any';
 
@@ -38,7 +39,7 @@ interface FsFile {
   modified_at: number;
 }
 
-interface FsBrowseResponse {
+interface FsBrowseResponse extends BrowsePaging {
   current_rel: string;
   workspace_path: string;
   parent_rel: string | null;
@@ -221,7 +222,7 @@ export function WorkspaceFilePickerModal({
     setCheckedRels(new Set());
     setConfirmBulkDelete(false);
     try {
-      const res = await fetch(`/api/fs/browse?path=${encodeURIComponent(relPath)}`);
+      const res = await fetch(browseUrl(relPath));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as FsBrowseResponse;
       setData(json);
@@ -231,6 +232,29 @@ export function WorkspaceFilePickerModal({
       setLoading(false);
     }
   }, []);
+
+  // big folders come in pages: the next one loads when the end of the list scrolls into view
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const loadingMoreRef = useRef(false);
+  const loadMore = useCallback(async () => {
+    const current = dataRef.current;
+    if (!current || current.next_offset == null || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    try {
+      const res = await fetch(browseUrl(current.current_rel, { offset: current.next_offset }));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as FsBrowseResponse;
+      setData((prev) => (prev && prev.current_rel === json.current_rel ? appendPage(prev, json) : prev));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : t('fp.browse_failed'));
+    } finally {
+      loadingMoreRef.current = false;
+    }
+  }, []);
+  const shownCount = (data?.dirs.length || 0) + (data?.files.length || 0);
+  const totalCount = (data?.total_dirs ?? data?.dirs.length ?? 0) + (data?.total_files ?? data?.files.length ?? 0);
+  const sentinelRef = useLoadMoreSentinel(() => void loadMore(), data?.next_offset != null && !loading, shownCount);
 
   useEffect(() => {
     if (open) {
@@ -837,7 +861,8 @@ export function WorkspaceFilePickerModal({
                     >
                       {isImg ? (
                         <img
-                          src={`/api/fs/preview?path=${encodeURIComponent(f.rel_path)}`}
+                          src={thumbUrl(f.workspace_path, 96)}
+                            onError={(e) => thumbFallback(e.currentTarget, f.rel_path)}
                           alt={f.name}
                           loading="lazy"
                           className="w-8 h-8 rounded-md object-cover bg-slate-900 border border-slate-700/80 shrink-0"
@@ -972,6 +997,13 @@ export function WorkspaceFilePickerModal({
                       )}
                     </div>
                   </div>
+                </div>
+              )}
+
+              {data && totalCount > shownCount && (
+                <div ref={sentinelRef} className="py-3 flex items-center justify-center gap-2 text-[10.5px] font-mono text-slate-500">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>{t('fs.showing', { shown: shownCount, total: totalCount })}</span>
                 </div>
               )}
 

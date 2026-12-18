@@ -62,6 +62,32 @@ class Rules:
     def is_workspace(self, resolved: Path) -> bool:
         return registry._inside(resolved, self.rules["workspace"])
 
+    def child_check(self, folder: Path):
+        """A fast test for the entries of an allowed folder. A child of an allowed folder is allowed too, except a
+        link (its target is checked), a database, or a name some rule points at in this very folder (`/etc` in `/`,
+        LatentFlow's folder in its parent): only those get the full, slower check."""
+        fold = self.rules["fold"]
+        folders = {folder, registry._resolved(folder)}
+        names: set[str] = set()
+        prefixes: list[str] = []
+        for entry in [*self.rules["system"], self.rules["repo"], self.rules["workspace"]]:
+            if entry.parent in folders or (fold and registry._fold(entry.parent) in {registry._fold(f) for f in folders}):
+                if entry.name.endswith("*"):
+                    prefixes.append(entry.name[:-1].casefold())
+                else:
+                    names.add(entry.name.casefold())
+        prefixes_t = tuple(prefixes)
+
+        def keep(entry: os.DirEntry) -> bool:
+            if entry.is_symlink():
+                return self.allows(Path(entry.path).resolve(strict=True)) and self.allows(Path(entry.path))
+            name = entry.name.casefold()
+            if name in names or (prefixes_t and name.startswith(prefixes_t)):
+                return self.allows(Path(entry.path))
+            return True
+
+        return keep
+
 
 def resolve(raw: str, rules: Rules | None = None) -> registry.Readable | None:
     """An absolute path anywhere on the machine that may be browsed (both as written and as its real target), as a

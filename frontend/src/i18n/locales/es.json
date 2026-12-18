@@ -792,6 +792,7 @@
   "fs.path_placeholder": "Escribe o pega la ruta de cualquier carpeta, p. ej. /data/mi_dataset o D:\\datasets",
   "fs.path_hint": "Abre cualquier carpeta de la máquina que ejecuta LatentFlow. Las carpetas fuera del workspace son de solo lectura: elígelas tal como están, no se copia nada. Las carpetas del sistema y ocultas no se muestran.",
   "fs.path_go": "Abrir",
+  "fs.showing": "Mostrando {shown} de {total} — desplázate para ver más",
   "fs.read_only_computer": "Solo lectura · este equipo",
   "fs.read_only_computer_hint": "Una carpeta fuera del workspace: los archivos se pueden ver y elegir, pero aquí no se puede cambiar nada. El entrenamiento la lee donde está.",
   "fp.output_in_location": "En este ajuste se escribe, y las ubicaciones de modelos son de solo lectura: elige un lugar en el workspace.",

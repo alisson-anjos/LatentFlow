@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, FolderOpen, Loader2, Plus, Upload, X } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { browseUrl } from '../lib/fsBrowse';
 
 /** Dataset Loader settings this editor writes; the inspector hides them while it shows the editor. */
 export const DATASET_LAYOUT_FIELDS = ['source_type', 'source_uri', 'guide_mode', 'guide_folder', 'caption_mode', 'default_caption', 'modality'];
@@ -34,9 +35,6 @@ const SOURCES = [
   { id: 'huggingface', key: 'layout.source_hf' },
 ] as const;
 
-const IMAGE = /\.(png|jpe?g|webp|bmp|gif|tiff?)$/i;
-const VIDEO = /\.(mp4|webm|mov|mkv|avi)$/i;
-const AUDIO = /\.(wav|mp3|flac|ogg|m4a)$/i;
 /** An absolute path (a model location, or anywhere on the server) is kept as it is. */
 const isAbsolute = (path: string) => /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
 const toRel = (path: string) => {
@@ -66,12 +64,12 @@ interface FolderInfo {
 }
 
 async function inspect(path: string): Promise<FolderInfo> {
-  const body = await fetch(`/api/fs/browse?path=${encodeURIComponent(toRel(path))}`).then((r) => r.json()).catch(() => ({ files: [] }));
-  const names: string[] = (body.files || []).map((f: { name: string }) => f.name);
-  const count = (re: RegExp) => names.filter((n) => re.test(n)).length;
-  const counts: [Kind, number][] = [['Picture', count(IMAGE)], ['Video', count(VIDEO)], ['Audio', count(AUDIO)]];
-  const [kind, files] = counts.sort((a, b) => b[1] - a[1])[0];
-  return { kind: files ? kind : null, files: counts.reduce((sum, [, n]) => sum + n, 0), pictures: count(IMAGE), videos: count(VIDEO), slots: (body.dirs || []).length };
+  // the server counts the whole folder by kind; no entry is listed (limit 0), so a huge folder answers at once
+  const body = await fetch(browseUrl(toRel(path), { limit: 0 })).then((r) => r.json()).catch(() => ({}));
+  const c = body.counts || { dirs: 0, images: 0, videos: 0, audio: 0 };
+  const counts: [Kind, number][] = [['Picture', c.images], ['Video', c.videos], ['Audio', c.audio]];
+  const [kind, files] = [...counts].sort((a, b) => b[1] - a[1])[0];
+  return { kind: files ? kind : null, files: c.images + c.videos + c.audio, pictures: c.images, videos: c.videos, slots: c.dirs };
 }
 
 /**
@@ -200,7 +198,7 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
     setScanning(true);
     setNote(null);
     try {
-      const res = await fetch(`/api/fs/browse?path=${encodeURIComponent(toRel(root))}`);
+      const res = await fetch(browseUrl(toRel(root), { only: 'dirs', limit: 5000 }));
       const body = await res.json();
       if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
       const found = (body.dirs as { name: string; rel_path: string }[]).map((d) => ({ name: d.name, path: toWorkspace(d.rel_path) }));
