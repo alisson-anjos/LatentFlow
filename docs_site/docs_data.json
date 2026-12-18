@@ -1,5 +1,5 @@
 {
-  "version": "1.0.43",
+  "version": "1.0.44",
   "node_count": 113,
   "template_count": 46,
   "nodes": [
@@ -1952,6 +1952,36 @@
             ]
           },
           "description": "Word added to every caption (blank: none)."
+        },
+        {
+          "name": "dataset_task",
+          "label": "Training Task",
+          "kind": "select",
+          "default": "auto",
+          "options": [
+            "auto",
+            "t2i",
+            "r2i",
+            "t2v",
+            "fl2v",
+            "r2v",
+            "v2v",
+            "a2v"
+          ],
+          "option_help": {
+            "auto": "Read back from the folders: clips with only guide folders are V2V, with other folders R2V.",
+            "t2i": "Text to image: pictures and captions.",
+            "r2i": "Edit / reference to image: pictures with reference folders.",
+            "t2v": "Text to video: clips and captions.",
+            "fl2v": "First / last frame to video: the clip's own first and last frames.",
+            "r2v": "Reference to video: clips with reference picture folders.",
+            "v2v": "Video to video: clips with guide clip folders laid on the timeline.",
+            "a2v": "Audio to video: clips with audio folders."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "The task picked in the dataset layout (What are you training?). It only keeps that choice shown; the folders and the settings above decide what is loaded. Auto reads it back from them."
         },
         {
           "name": "guide_mode",

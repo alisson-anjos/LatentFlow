@@ -612,5 +612,6 @@
   "Resume": "Retomar",
   "Separate Folder Per Run": "Pasta Separada por Execução",
   "Train at Every Resolution": "Treinar em Todas as Resoluções",
-  "Train at Every Frame Count": "Treinar em Todas as Contagens de Frames"
+  "Train at Every Frame Count": "Treinar em Todas as Contagens de Frames",
+  "Training Task": "Tarefa de Treino"
 }

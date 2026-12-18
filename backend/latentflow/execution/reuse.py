@@ -77,6 +77,11 @@ class GraphReuse:
         self._entries.move_to_end(slot)
         return entry
 
+    def clear(self) -> None:
+        """Forget every kept result (Free VRAM drops them with everything else kept between runs)."""
+        self._entries.clear()
+        self._size = 0
+
     def _discard(self, slot: tuple[str, str]) -> None:
         entry = self._entries.pop(slot, None)
         if entry is not None:

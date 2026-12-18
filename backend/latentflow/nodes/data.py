@@ -178,6 +178,16 @@ class DatasetLoaderNode(BaseNode):
                 group="Captions",
             ),
             ParamSpec(
+                name="dataset_task",
+                label="Training Task",
+                kind="select",
+                default="auto",
+                options=["auto", "t2i", "r2i", "t2v", "fl2v", "r2v", "v2v", "a2v"],
+                description="The task picked in the dataset layout (What are you training?). It only keeps that choice shown; "
+                            "the folders and the settings above decide what is loaded. Auto reads it back from them.",
+                group="Guide",
+            ),
+            ParamSpec(
                 name="guide_mode",
                 label="Guide / Control Source",
                 kind="select",

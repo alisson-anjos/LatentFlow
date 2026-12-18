@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.44] - 2026-12-18
+
+- **Free VRAM**: the hardware monitor (GPU chip at the top) shows how much GPU memory the Studio itself holds and has a **Free VRAM** button. Starting a training or queueing one while no run is active and the Studio still holds over 1 GB asks first: **Free and start**, **Start anyway** or **Cancel**. Freeing never restarts anything (safe on pods): it drops what is kept between runs, collects garbage and returns PyTorch's cached memory. When memory stays held, the dialog names what holds it (model class and its owner), so a leak can be reported. `POST /api/system/free-vram` (refused while a run is active); `/api/system/live` adds `studio_allocated_mb`, `studio_reserved_mb` and `studio_busy`.
+- **Measuring the dataset** counts each target once per pass ("picture sizes" 1..N, then "frame counts" 1..N); before, the two passes were added up and 100 samples showed as 200.
+- **Fix:** the task picked in the Dataset Loader (*What are you training?*) is saved (`dataset_task`) and kept while the folders still fit it. R2V, V2V and A2V write the same settings, so a V2V choice with a reference folder beside the guide folder used to flip back to R2V. Workflows without a saved task read it back from the folders, as before.
+
 ## [1.0.43] - 2026-12-18
 
 - **Fix:** a local `.safetensors` file set in **HF Repo / Local Path** of the LLM / VLM / Text Encoder node is now what training, the node itself and the Validation Sampler load for MiniMax-H3 (Image and Video), int8 or NVFP4 (ComfyUI files); before, the 27 GB default encoder was downloaded anyway.

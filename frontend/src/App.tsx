@@ -46,6 +46,8 @@ import { THEME_META, useStudioSettings } from './hooks/useStudioSettings';
 import { I18nProvider, useI18n } from './i18n';
 import { TopProgress, TransferProgress } from './components/TopProgress';
 import { WORKFLOW_TEMPLATES } from './templates/workflows';
+import { VramGuardDialog } from './components/VramGuardDialog';
+import { LEFTOVER_MB, studioHeldMb } from './lib/freeVram';
 import type {
   DraggingPortInfo,
   FlowNodeData,
@@ -2349,6 +2351,14 @@ function StudioCanvas() {
     }
   };
 
+  // before a run starts: the Studio may still hold GPU memory from a finished run (asked once per start)
+  const [vramGuard, setVramGuard] = useState<{ heldMb: number; proceed: () => void } | null>(null);
+  const guardVram = (proceed: () => void) => {
+    const held = studioHeldMb(systemStats);
+    if (systemStats && !systemStats.studio_busy && held >= LEFTOVER_MB) setVramGuard({ heldMb: held, proceed });
+    else proceed();
+  };
+
   const handleQueueCurrentTab = async () => {
     const payload = buildPayload();
     const res = await fetch('/api/queue/enqueue', {
@@ -2691,7 +2701,7 @@ function StudioCanvas() {
         pendingQueue={pendingQueue}
         runHistory={runHistory}
         dbInfo={dbInfo}
-        onQueueCurrentTab={handleQueueCurrentTab}
+        onQueueCurrentTab={() => guardVram(() => void handleQueueCurrentTab())}
         onCancelPending={handleCancelPending}
         onFocusTab={(tid) => {
           const match =
@@ -2721,7 +2731,7 @@ function StudioCanvas() {
         onExportJson={handleExportJson}
         onValidate={handleValidate}
         validateState={validateState}
-        onStart={() => handleStart()}
+        onStart={() => guardVram(() => void handleStart())}
         onStop={handleStop}
         onSaveCheckpoint={handleSaveCheckpointNow}
         assistantSlot={isPhone ? <Assistant docked tabId={activeTabId} tabName={assistantTabName} /> : undefined}
@@ -3547,6 +3557,17 @@ function StudioCanvas() {
       />
 
       {/* Right-Click Context Menu (Canvas or Node) */}
+      {vramGuard && (
+        <VramGuardDialog
+          heldMb={vramGuard.heldMb}
+          onCancel={() => setVramGuard(null)}
+          onProceed={() => {
+            const proceed = vramGuard.proceed;
+            setVramGuard(null);
+            proceed();
+          }}
+        />
+      )}
       {contextMenu && (
         <div
           className="fixed z-50 w-68 rounded-2xl bg-[#0e131f]/98 border border-slate-700/80 shadow-2xl backdrop-blur-xl overflow-hidden"

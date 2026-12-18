@@ -60,6 +60,8 @@ from latentflow.training.step_samples import step_samples
 from latentflow.training.telemetry import SampleInfo, gpu_state, node_cards
 
 WORKSPACE = Path(__file__).resolve().parents[3] / "workspace"
+#: the two passes over the targets before encoding (references are read later, with their target)
+MEASURING = {"sizes": "Measuring the dataset: picture sizes", "frames": "Measuring the dataset: frame counts"}
 
 
 class TrainingRun:
@@ -369,8 +371,8 @@ class TrainingRun:
         report = LivePhaseReporter(asyncio.get_running_loop(), self.session, self.broadcast, self._emit)
         items = await collect_items(self.plan, self._context, config.resolution, self.backend.size_multiple,
                                     config.video_frames if self.backend.supports_video else 0, self.backend.fit_frames, self.live,
-                                    lambda done, total: report.report("loading", "Measuring the dataset",
-                                                                      100.0 * done / max(total, 1), f"{done}/{total}"))
+                                    lambda done, total, stage: report.report(
+                                        "loading", MEASURING[stage], 100.0 * done / max(total, 1), f"{done}/{total}"))
         if config.stop_mode == "epochs":
             parallel = config.num_gpus if config.distributed_strategy == "pytorch_data_parallel" else 1
             per_step = config.batch_size * config.grad_accum * parallel

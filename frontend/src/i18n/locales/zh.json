@@ -850,5 +850,18 @@
   "arch.coach_omni_good": "音视频联合模式：3D 视频与 1D 音频 token 在每一层共享联合注意力（MiniMax-H3 风格）。",
   "layout.referring": "标注表",
   "layout.referring_help_local": "选择一个文件夹，其中每个标注集（refcoco、refcocoplus、refcocog）一个子文件夹，各含 data/<split>-*.parquet。在下方选择标注集和图像。",
-  "layout.referring_help_hf": "输入标注数据集仓库，用逗号分隔（如 jxu124/refcoco,jxu124/refcocoplus,jxu124/refcocog）。只下载 parquet 表；每个仓库是一个标注集。在下方选择图像。"
+  "layout.referring_help_hf": "输入标注数据集仓库，用逗号分隔（如 jxu124/refcoco,jxu124/refcocoplus,jxu124/refcocog）。只下载 parquet 表；每个仓库是一个标注集。在下方选择图像。",
+  "sys.studio_held": "Studio 占用",
+  "sys.free_vram": "释放显存",
+  "sys.freeing": "正在释放…",
+  "sys.free_hint": "释放 Studio 在已结束的运行后仍占用的显存。不会重启任何东西。",
+  "sys.free_busy": "有运行正在进行：其模型正在使用。",
+  "sys.free_done": "已释放 {freed} GB。",
+  "sys.free_stuck": "已释放 {freed} GB；仍有 {left} GB 被已结束的运行占用（见下）。重启 Studio 才能释放。",
+  "vram_guard.title": "Studio 仍占用 {held} GB 显存",
+  "vram_guard.body": "已结束的运行把这些显存留在了 GPU 上，新的运行可能会显存不足。开始前先释放吗？不会重启任何东西。",
+  "vram_guard.stuck_hint": "这部分显存仍被引用，无法在此释放：方便时重启 Studio，或直接开始。",
+  "vram_guard.cancel": "取消",
+  "vram_guard.start_anyway": "仍然开始",
+  "vram_guard.free_and_start": "释放并开始"
 }

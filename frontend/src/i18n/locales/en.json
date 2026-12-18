@@ -852,5 +852,18 @@
   "arch.coach_omni_good": "Omni Audio+Video mode: 3D video tokens and 1D audio tokens share joint attention at every layer (MiniMax-H3 style).",
   "layout.referring": "Annotation tables",
   "layout.referring_help_local": "Pick the folder that holds one sub-folder per annotation set (refcoco, refcocoplus, refcocog), each with data/<split>-*.parquet. Choose the sets and the pictures below.",
-  "layout.referring_help_hf": "Type the annotation dataset repos, comma-separated (e.g. jxu124/refcoco,jxu124/refcocoplus,jxu124/refcocog). Only their parquet tables are downloaded; each repo is one annotation set. Choose the pictures below."
+  "layout.referring_help_hf": "Type the annotation dataset repos, comma-separated (e.g. jxu124/refcoco,jxu124/refcocoplus,jxu124/refcocog). Only their parquet tables are downloaded; each repo is one annotation set. Choose the pictures below.",
+  "sys.studio_held": "Held by the Studio",
+  "sys.free_vram": "Free VRAM",
+  "sys.freeing": "Freeing…",
+  "sys.free_hint": "Free the GPU memory the Studio still holds from finished runs. Nothing is restarted.",
+  "sys.free_busy": "A run is active: its models are in use.",
+  "sys.free_done": "Freed {freed} GB.",
+  "sys.free_stuck": "Freed {freed} GB; {left} GB is still held by a finished run (below). Restart the Studio to release it.",
+  "vram_guard.title": "The Studio still holds {held} GB of VRAM",
+  "vram_guard.body": "A finished run left it on the GPU, so the new one may run out of memory. Free it before starting? Nothing is restarted.",
+  "vram_guard.stuck_hint": "This memory is still referenced and cannot be freed here: restart the Studio when you can, or start anyway.",
+  "vram_guard.cancel": "Cancel",
+  "vram_guard.start_anyway": "Start anyway",
+  "vram_guard.free_and_start": "Free and start"
 }

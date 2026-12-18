@@ -25,6 +25,7 @@ from latentflow.core.availability import annotate_template
 from latentflow.ai_loop.integrations import get_public_config, save_config, test_integration
 from latentflow.api import assistant, dataset_media, model_files, model_locations, node_history, workspace_archives, workspace_downloads
 from latentflow.core import GraphCompiler, GraphPayload, NodeRegistry
+from latentflow.core import vram
 from latentflow.core.arch_specs import get_all_architecture_specs
 from latentflow.core.auth import PUBLIC_API_PATHS, cors_origins, get_auth_password, is_auth_enabled, is_origin_allowed, issue_ws_ticket, verify_ws_ticket, verify_credentials, verify_request_auth
 from latentflow.core.database import (
@@ -174,7 +175,23 @@ def system_summary() -> dict:
 
 @app.get("/api/system/live")
 def system_live() -> dict:
-    return get_live_system_stats()
+    stats = get_live_system_stats()
+    studio = {gpu["index"]: gpu for gpu in vram.usage()}
+    for gpu in stats.get("gpus", []):  # the part of the used memory that is the Studio's own
+        own = studio.get(gpu.get("index"))
+        if own:
+            gpu["studio_allocated_mb"], gpu["studio_reserved_mb"] = own["allocated_mb"], own["reserved_mb"]
+    stats["studio_busy"] = trainer.status == "running"
+    return stats
+
+
+@app.post("/api/system/free-vram")
+async def free_vram() -> dict:
+    """Free the GPU memory the Studio still holds from finished runs. Never restarts anything; refused while a
+    run is active (its models are in use)."""
+    if trainer.status == "running":
+        raise HTTPException(status_code=409, detail="A run is active: stop it first.")
+    return await asyncio.to_thread(vram.free, [trainer.release_between_runs])
 
 
 @app.get("/api/nodes")
