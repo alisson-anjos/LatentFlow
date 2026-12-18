@@ -67,3 +67,28 @@ def test_swapped_blocks_work_with_gradient_checkpointing() -> None:
     trainable = inject_lora(net, [r"0"], 4, 4.0, adapter=True, device=device)
     net(torch.randn(2, 8, device=device)).pow(2).mean().backward()
     assert all(p.grad is not None for p in trainable)
+
+
+def test_tensors_of_the_model_itself_follow_it_with_block_swap() -> None:
+    """MiniMax-H3 keeps its time curve on the model itself, outside every block: with block swap it was left on the
+    CPU and the first step failed ("indices should be either on cpu or on the same device")."""
+    import torch
+    from torch import nn
+
+    from latentflow.training.memory.plan import MemoryPlan, apply_memory_plan
+
+    class Model(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.table = nn.Parameter(torch.zeros(4, 2), requires_grad=False)
+            self.register_buffer("scale", torch.ones(2))
+            self.head = nn.Linear(2, 2)
+            self.blocks = nn.ModuleList(nn.Linear(2, 2) for _ in range(3))
+
+    model = Model()
+    swapper = apply_memory_plan(model, model.blocks, MemoryPlan(swapped_blocks=2), torch.device("meta"))
+    assert model.table.device.type == "meta" and model.scale.device.type == "meta"
+    assert isinstance(model.table, nn.Parameter) and "scale" in dict(model.named_buffers())
+    assert model.head.weight.device.type == "meta" and model.blocks[0].weight.device.type == "meta"
+    assert model.blocks[2].weight.device.type == "cpu"  # a swapped block stays on the CPU until it runs
+    assert swapper is not None

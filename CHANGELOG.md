@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.45] - 2026-12-18
+
+- **Fix:** new installs and Docker images failed before encoding with "'tokenizers.Tokenizer' object has no attribute 'no_padding'": tokenizers 1.0 (just released) removed `encode`, `no_padding` and `no_truncation`, which every native text encoder uses. The dependency is pinned below 1 (`tokenizers>=0.20,<1`).
+
+- **Templates use logit-normal timesteps** (μ 0, σ 1, t from 0 to 1): the H3 Video Ref2VA and FL2VA templates sampled them uniformly, and six character / style templates used Clean-End Likeness or Low-Noise focus. Each template keeps its own flow shift; names and descriptions are updated in every language. Templates without a Noise Scheduler already trained with logit-normal (the trainer's default).
+
+- **Fix:** training MiniMax-H3 (Image or Video) with block swap failed at the first step with "indices should be either on cpu or on the same device as the indexed tensor": tensors held by the model itself, outside every block (H3's time curve `adaln_t_table`), stayed on the CPU. They now follow the model to the GPU, for every architecture.
+
 - **`.env.example`** lists every `LATENTFLOW_*` setting the Studio reads (database and models folders, local files map, model locations and their lock, read-only computer browsing, CORS origins, custom modules, the MCP server URL), commented out with their defaults.
 
 - **Releases**: every version tag now gets its GitHub Release automatically, with that version's section of this file as the notes (`.github/workflows/release.yml`, `scripts/release_notes.py`).

@@ -79,4 +79,10 @@ def apply_memory_plan(model: nn.Module, blocks: Sequence[nn.Module], plan: Memor
         for module in children:
             if all(module is not s for s in swapped):
                 module.to(device)
+    # tensors held by the model itself, outside every child (MiniMax-H3's time curve `adaln_t_table`): left on
+    # the CPU they meet indices on the GPU in the first step
+    for name, param in list(model.named_parameters(recurse=False)):
+        setattr(model, name, nn.Parameter(param.detach().to(device), requires_grad=param.requires_grad))
+    for name, buffer in list(model.named_buffers(recurse=False)):
+        setattr(model, name, buffer.to(device))
     return BlockSwapper(swapped, device, plan.pinned) if swapped else None

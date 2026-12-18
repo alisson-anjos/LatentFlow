@@ -6,7 +6,7 @@
   "badge": "9B · Identity Blocks",
   "tags": ["FLUX.2 Klein 9B", "Block Map", "Identity", "Character LoRA", "FP8", "AdamW8bit"],
   "vram": "16-24 GB (FP8 / Auto Ckpt)",
-  "description": "Surgical character identity recipe for FLUX.2 Klein 9B targeting single_blocks:1-16 with Clean-End Likeness curriculum, AdamW8bit, FP8 weights, and Auto Gradient Checkpointing.",
+  "description": "Surgical character identity recipe for FLUX.2 Klein 9B targeting single_blocks:1-16 with logit-normal timestep sampling, AdamW8bit, FP8 weights, and Auto Gradient Checkpointing.",
   "nodes": [
     {
       "id": "ds_fk9c",
@@ -96,10 +96,12 @@
       "type": "noise_scheduler",
       "position": {"x": 1080, "y": 811},
       "params": {
-        "distribution": "clean_end_likeness",
+        "distribution": "logit_normal",
+        "logit_mean": 0.0,
+        "logit_std": 1.0,
         "flow_shift": 1.0,
-        "min_t": 0.05,
-        "max_t": 0.98
+        "min_t": 0.0,
+        "max_t": 1.0
       }
     },
     {

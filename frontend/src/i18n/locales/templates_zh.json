@@ -130,34 +130,34 @@
     "desc": "同时训练 Qwen3-VL 文本编码器 LoRA 与视觉塔 LoRA，并分别校准文本与视觉投影。需要校准文本、两个 Qwen3-VL 模型及至少 4 张视觉校准图片，导出 te_lora.*、vis_lora.*、vision_R 及中心化向量供 ComfyUI-H3-Text-Encoders 使用。"
   },
   "moss_image_character_lora": {
-    "name": "MOSS-Image 角色 LoRA（面部一致性 + Clean-End）",
+    "name": "MOSS-Image 角色 LoRA（面部一致性）",
     "badge": "角色 · 面部相似度",
-    "desc": "MOSS-Image 角色/主体 LoRA 配方：结合 Flow Matching + FaceMesh + DINOv3 感知损失、Clean-End 还原度采样、AdamW8bit、Flash SDPA 与自动梯度检查点。"
+    "desc": "MOSS-Image 角色/主体 LoRA 配方：结合 Flow Matching + FaceMesh + DINOv3 感知损失、logit-normal 时间步采样、AdamW8bit、Flash SDPA 与自动梯度检查点。"
   },
   "moss_image_style_came_lora": {
     "name": "MOSS-Image 风格 LoRA（CAME 5e-5 快速配方）",
     "badge": "风格 · CAME 5e-5",
-    "desc": "MOSS-Image 艺术风格快速预设：使用纯 PyTorch CAME（固定 5e-5 学习率）、Low-Noise 细节纹理聚焦、Flash SDPA 与自动梯度检查点。"
+    "desc": "MOSS-Image 艺术风格快速预设：使用纯 PyTorch CAME（固定 5e-5 学习率）、logit-normal 时间步采样、Flash SDPA 与自动梯度检查点。"
   },
   "flux2_klein_9b_character_blocks": {
     "name": "FLUX.2 Klein 9B 角色 LoRA（身份块 1-16）",
     "badge": "9B · 身份块",
-    "desc": "FLUX.2 Klein 9B 精准身份配方，仅训练 single_blocks:1-16，搭配 Clean-End 还原度采样、AdamW8bit、FP8 权重与自动梯度检查点。"
+    "desc": "FLUX.2 Klein 9B 精准身份配方，仅训练 single_blocks:1-16，搭配 logit-normal 时间步采样、AdamW8bit、FP8 权重与自动梯度检查点。"
   },
   "flux2_klein_9b_style_blocks": {
     "name": "FLUX.2 Klein 9B 风格 LoRA（Double 0-7 + Single 0-1 + CAME）",
     "badge": "9B · 风格块",
-    "desc": "FLUX.2 Klein 9B 风格与构图定向 LoRA，仅训练 double_blocks:0-7 与 single_blocks:0-1，并在高信噪比阶段（t ∈ [0.60, 1.0]）使用 CAME 5e-5。"
+    "desc": "FLUX.2 Klein 9B 风格与构图定向 LoRA，仅训练 double_blocks:0-7 与 single_blocks:0-1，使用 logit-normal 时间步采样与 CAME 5e-5。"
   },
   "h3_image_character_likeness": {
-    "name": "MiniMax-H3-Image 角色与风格 LoRA（CAME + Clean-End）",
+    "name": "MiniMax-H3-Image 角色与风格 LoRA（CAME）",
     "badge": "角色 · 高还原度",
-    "desc": "高还原度 MiniMax-H3-Image LoRA 工作流：在 6 步蒸馏网格上应用 Clean-End 加权采样、CAME 5e-5、Flash SDPA 与可选 V1 去蒸馏适配器。"
+    "desc": "高还原度 MiniMax-H3-Image LoRA 工作流：在 6 步蒸馏网格上应用 logit-normal 采样、CAME 5e-5、Flash SDPA 与可选 V1 去蒸馏适配器。"
   },
   "qwen_image_2_1_character_lora": {
-    "name": "Qwen-Image-2.1 角色与风格 LoRA（CAME + Clean-End）",
+    "name": "Qwen-Image-2.1 角色与风格 LoRA（CAME）",
     "badge": "角色 · 风格",
-    "desc": "Qwen-Image-2.1 开箱即用角色与风格 LoRA 工作流（纯文生图无需参考图文件夹），结合 FP8、CAME 5e-5、Clean-End 采样、Flash SDPA 与自动梯度检查点。"
+    "desc": "Qwen-Image-2.1 开箱即用角色与风格 LoRA 工作流（纯文生图无需参考图文件夹），结合 FP8、CAME 5e-5、logit-normal 时间步采样、Flash SDPA 与自动梯度检查点。"
   },
   "model-architect-from-scratch": {
     "name": "模型架构师：从零构建迷你图像 DiT",

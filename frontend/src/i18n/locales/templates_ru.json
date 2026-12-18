@@ -130,34 +130,34 @@
     "desc": "Обучает LoRA текстового энкодера Qwen3-VL и LoRA Vision Tower с раздельными откалиброванными проекциями текста и зрения. Требует калибровочный текст, оба чекпоинта Qwen3-VL и минимум 4 изображения в папке визуальной калибровки. Экспортирует te_lora.*, vis_lora.*, vision_R и векторы центрирования для ComfyUI-H3-Text-Encoders."
   },
   "moss_image_character_lora": {
-    "name": "MOSS-Image LoRA Персонажа (Идентичность лица + Clean-End)",
+    "name": "MOSS-Image LoRA Персонажа (Идентичность лица)",
     "badge": "Персонаж · Face Sim",
-    "desc": "Рецепт LoRA персонажа для MOSS-Image: Flow Matching + FaceMesh + перцептивная потеря DINOv3, расписание Clean-End Likeness, AdamW8bit, Flash SDPA и автоматический Grad Checkpointing."
+    "desc": "Рецепт LoRA персонажа для MOSS-Image: Flow Matching + FaceMesh + перцептивная потеря DINOv3, logit-normal выборка таймстепов, AdamW8bit, Flash SDPA и автоматический Grad Checkpointing."
   },
   "moss_image_style_came_lora": {
     "name": "MOSS-Image LoRA Стиля (CAME 5e-5 Быстрый)",
     "badge": "Стиль · CAME 5e-5",
-    "desc": "Быстрый пресет для художественного стиля в MOSS-Image с чистым PyTorch CAME (5e-5), фокусом Low-Noise на текстурах, Flash SDPA и автоматическим Grad Checkpointing."
+    "desc": "Быстрый пресет для художественного стиля в MOSS-Image с чистым PyTorch CAME (5e-5), logit-normal выборкой таймстепов, Flash SDPA и автоматическим Grad Checkpointing."
   },
   "flux2_klein_9b_character_blocks": {
     "name": "FLUX.2 Klein 9B LoRA Персонажа (Блоки идентичности 1-16)",
     "badge": "9B · Блоки идентичности",
-    "desc": "Точечный рецепт идентичности для FLUX.2 Klein 9B на single_blocks:1-16 с расписанием Clean-End Likeness, AdamW8bit, FP8 и автоматическим Grad Checkpointing."
+    "desc": "Точечный рецепт идентичности для FLUX.2 Klein 9B на single_blocks:1-16 с logit-normal выборкой таймстепов, AdamW8bit, FP8 и автоматическим Grad Checkpointing."
   },
   "flux2_klein_9b_style_blocks": {
     "name": "FLUX.2 Klein 9B LoRA Стиля (Double 0-7 + Single 0-1 + CAME)",
     "badge": "9B · Блоки стиля",
-    "desc": "LoRA стиля и композиции для FLUX.2 Klein 9B только на double_blocks:0-7 и single_blocks:0-1 на поздних таймстепах (t в [0.60, 1.0]) с CAME 5e-5."
+    "desc": "LoRA стиля и композиции для FLUX.2 Klein 9B только на double_blocks:0-7 и single_blocks:0-1 с logit-normal выборкой таймстепов с CAME 5e-5."
   },
   "h3_image_character_likeness": {
-    "name": "MiniMax-H3-Image LoRA Персонажа и Стиля (CAME + Clean-End)",
+    "name": "MiniMax-H3-Image LoRA Персонажа и Стиля (CAME)",
     "badge": "Персонаж · Сходство",
-    "desc": "Пайплайн высокого портретного сходства для MiniMax-H3-Image с взвешиванием Clean-End по 6-шаговой сетке, CAME 5e-5, Flash SDPA и опциональным адаптером V1."
+    "desc": "Пайплайн высокого портретного сходства для MiniMax-H3-Image с logit-normal выборкой по 6-шаговой сетке, CAME 5e-5, Flash SDPA и опциональным адаптером V1."
   },
   "qwen_image_2_1_character_lora": {
-    "name": "Qwen-Image-2.1 LoRA Персонажа и Стиля (CAME + Clean-End)",
+    "name": "Qwen-Image-2.1 LoRA Персонажа и Стиля (CAME)",
     "badge": "Персонаж · Стиль",
-    "desc": "Готовый LoRA-пайплайн персонажа и стиля для Qwen-Image-2.1 (T2I без папок-гайдов) с FP8, CAME 5e-5, Clean-End Likeness, Flash SDPA и автоматическим Grad Checkpointing."
+    "desc": "Готовый LoRA-пайплайн персонажа и стиля для Qwen-Image-2.1 (T2I без папок-гайдов) с FP8, CAME 5e-5, logit-normal выборка таймстепов, Flash SDPA и автоматическим Grad Checkpointing."
   },
   "model-architect-from-scratch": {
     "name": "Архитектор моделей: Мини Image DiT с нуля",

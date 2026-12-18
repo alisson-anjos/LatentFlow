@@ -1,12 +1,12 @@
 {
   "id": "moss_image_character_lora",
-  "name": "MOSS-Image Character LoRA (Face Identity + Clean-End Curriculum)",
+  "name": "MOSS-Image Character LoRA (Face Identity)",
   "model_family": "MOSS-Image",
   "modality": "image",
   "badge": "Character · Face Sim",
   "tags": ["MOSS-Image", "Character LoRA", "FaceMesh", "DINOv3", "AdamW8bit", "Auto Grad Ckpt"],
   "vram": "16-24 GB (BF16 / Auto Ckpt)",
-  "description": "Character / Subject LoRA recipe for MOSS-Image combining Flow Matching + FaceMesh + DINOv3 perceptual loss, Clean-End Likeness curriculum, AdamW8bit, Flash SDPA, and Auto Gradient Checkpointing.",
+  "description": "Character / Subject LoRA recipe for MOSS-Image combining Flow Matching + FaceMesh + DINOv3 perceptual loss, logit-normal timestep sampling, AdamW8bit, Flash SDPA, and Auto Gradient Checkpointing.",
   "nodes": [
     {
       "id": "ds_mc",
@@ -138,10 +138,12 @@
       "type": "noise_scheduler",
       "position": {"x": 1440, "y": 824},
       "params": {
-        "distribution": "clean_end_likeness",
+        "distribution": "logit_normal",
+        "logit_mean": 0.0,
+        "logit_std": 1.0,
         "flow_shift": 1.5,
-        "min_t": 0.05,
-        "max_t": 0.98
+        "min_t": 0.0,
+        "max_t": 1.0
       }
     },
     {

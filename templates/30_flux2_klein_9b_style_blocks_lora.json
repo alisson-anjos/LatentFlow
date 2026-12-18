@@ -6,7 +6,7 @@
   "badge": "9B · Style Blocks",
   "tags": ["FLUX.2 Klein 9B", "Block Map", "Style LoRA", "CAME", "FP8"],
   "vram": "16-24 GB (FP8 / Auto Ckpt)",
-  "description": "Targeted style & composition LoRA for FLUX.2 Klein 9B focusing exclusively on double_blocks:0-7 and single_blocks:0-1 at late style timesteps (t in [0.60, 1.0]) with CAME @ 5e-5.",
+  "description": "Targeted style & composition LoRA for FLUX.2 Klein 9B focusing exclusively on double_blocks:0-7 and single_blocks:0-1 with logit-normal timestep sampling with CAME @ 5e-5.",
   "nodes": [
     {
       "id": "ds_fk9s",
@@ -96,9 +96,11 @@
       "type": "noise_scheduler",
       "position": {"x": 1080, "y": 811},
       "params": {
-        "distribution": "low_noise_focus",
+        "distribution": "logit_normal",
+        "logit_mean": 0.0,
+        "logit_std": 1.0,
         "flow_shift": 1.0,
-        "min_t": 0.6,
+        "min_t": 0.0,
         "max_t": 1.0
       }
     },

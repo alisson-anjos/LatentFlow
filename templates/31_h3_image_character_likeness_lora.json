@@ -1,12 +1,12 @@
 {
   "id": "h3_image_character_likeness",
-  "name": "MiniMax-H3-Image Character & Style LoRA (CAME + Clean-End Likeness)",
+  "name": "MiniMax-H3-Image Character & Style LoRA (CAME)",
   "model_family": "MiniMax-H3",
   "modality": "image",
   "badge": "Character · Likeness",
-  "tags": ["MiniMax-H3", "Character LoRA", "Clean-End Likeness", "CAME", "Training Adapter V1", "int8convrot"],
+  "tags": ["MiniMax-H3", "Character LoRA", "Logit-Normal", "CAME", "Training Adapter V1", "int8convrot"],
   "vram": "24-48 GB (Int8-ConvRot / Block Parallel)",
-  "description": "High-likeness MiniMax-H3-Image LoRA workflow with Clean-End weighted sampling over the 6-step distilled grid, CAME @ 5e-5, Flash SDPA, and the optional V1 de-distillation adapter.",
+  "description": "High-likeness MiniMax-H3-Image LoRA workflow with logit-normal sampling over the 6-step distilled grid, CAME @ 5e-5, Flash SDPA, and the optional V1 de-distillation adapter.",
   "nodes": [
     {
       "id": "ds_h3l",
@@ -98,10 +98,12 @@
       "type": "noise_scheduler",
       "position": {"x": 1080, "y": 811},
       "params": {
-        "distribution": "clean_end_likeness",
+        "distribution": "logit_normal",
+        "logit_mean": 0.0,
+        "logit_std": 1.0,
         "flow_shift": 1.0,
-        "min_t": 0.01,
-        "max_t": 0.99
+        "min_t": 0.0,
+        "max_t": 1.0
       }
     },
     {
