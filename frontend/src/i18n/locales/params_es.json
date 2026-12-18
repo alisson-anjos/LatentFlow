@@ -590,5 +590,7 @@
   "Evaluation Steps": "Pasos de evaluación",
   "Device": "Dispositivo",
   "Resume": "Reanudar",
-  "Separate Folder Per Run": "Carpeta Separada por Ejecución"
+  "Separate Folder Per Run": "Carpeta Separada por Ejecución",
+  "Train at Every Resolution": "Entrenar en Todas las Resoluciones",
+  "Train at Every Frame Count": "Entrenar en Todos los Números de Fotogramas"
 }

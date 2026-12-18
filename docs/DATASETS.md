@@ -184,6 +184,21 @@ source files as a group, keeping all variants of an image on the same side.
 Connect **Dataset Report** after **Bucket Planner** to see how many samples land in each
 of the most populated spatial or temporal buckets.
 
+### Multi-scale and multi-length buckets
+
+**Bucket Planner → Target Area Resolutions** takes areas separated by commas or semicolons:
+`512, 768, 1024` or `512x512; 1024x1024; 768` (`WxH` counts as its area, so `1344x768` is the area of
+1015x1015; the aspect of each bucket still follows the picture). By default each sample goes to
+one bucket, the largest area it fits. Turn on **Train at Every Resolution** to use every picture once
+per area (three areas give three samples of each picture, like a resolution list in ai-toolkit);
+with **Never Upscale Small Media** a picture only gets the areas it is large enough for.
+
+For video, **Temporal / Frame Buckets** gives each clip the longest **Frame Count Bucket** that fits its
+length at the nearest **FPS Bucket** (the trainer then snaps it to the model's frame grid). Turn on
+**Train at Every Frame Count** to use each clip once per count it is long enough for, so short and
+long clips are learnt from the same video. Both options multiply: 2 areas × 3 counts give 6 samples
+per clip, and an epoch has that many more steps.
+
 ### Run inference with a trained LoRA
 
 In a separate workflow, connect **Generative Backbone → Validation Sampler → Data Preview / Probe**

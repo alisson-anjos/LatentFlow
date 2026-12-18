@@ -224,7 +224,8 @@ Groups Image, Video, or Mixed samples into optimal spatial resolution buckets an
 | Setting | Default | What it does |
 | :--- | :--- | :--- |
 | Spatial Resolution Buckets `enable_resolution_buckets` | `True` | Groups images/videos with similar aspect ratios into discrete resolution buckets to avoid distortion. |
-| Target Area Resolutions `target_resolutions` | `512, 768, 1024` | Comma-separated base resolutions (px) for multi-scale training. Shown when enable_resolution_buckets is True. |
+| Target Area Resolutions `target_resolutions` | `512, 768, 1024` | Bucket areas, separated by commas or semicolons: 768 means the area of 768x768, and 1344x768 the same area as 1015x1015. The aspect of each bucket follows the picture. Each sample goes to the largest area that fits it, unless Train at Every Resolution is on. Shown when enable_resolution_buckets is True. |
+| Train at Every Resolution `multi_scale` | `False` | Multi-scale training: every sample is used once per Target Area Resolution (512, 768 and 1024 give three samples of each picture, each in its own bucket), so an epoch has that many more steps. With Never Upscale Small Media, a picture only gets the areas it is large enough for. Off: one bucket per sample, the largest area that fits. Shown when enable_resolution_buckets is True. |
 | Min Side (px) `min_bucket_reso` | `256` | Minimum allowed bucket width or height. Shown when enable_resolution_buckets is True. |
 | Max Side (px) `max_bucket_reso` | `1536` | Maximum allowed bucket width or height. Shown when enable_resolution_buckets is True. |
 | Divisibility Step (px) `bucket_step` | `32` | Resolution step size matching VAE downsample × DiT patch size (32 or 64 recommended for H3/Flux/LTX-2.5). Shown when enable_resolution_buckets is True.<br>• **16**: Finest aspect steps.<br>• **32**: Usual.<br>• **64**: Fewer, larger buckets. |
@@ -233,6 +234,7 @@ Groups Image, Video, or Mixed samples into optimal spatial resolution buckets an
 | Temporal / Frame Buckets `enable_temporal_buckets` | `False` | Enables duration/frame-count bucketing for Video and Mixed (Image + Video) datasets. |
 | Frame Count Buckets (4n+1) `frame_buckets` | `1, 17, 33, 49, 81` | Allowed temporal lengths per bucket (1 = still image; 4n+1 required by 3D Causal VAEs). Shown when enable_temporal_buckets is True. |
 | FPS Buckets `fps_buckets` | `16, 24` | Target frame rates used to normalize clips of different speeds. Shown when enable_temporal_buckets is True. |
+| Train at Every Frame Count `multi_length` | `False` | Every video is used once per Frame Count Bucket it is long enough for (a 3 s clip at 16 fps with 17, 33, 49 gives three samples), so the model learns short and long clips from the same video and an epoch has more steps. Off: one sample per video, the longest count that fits (like ai-toolkit's auto frame count). Shown when enable_temporal_buckets is True. |
 | Temporal Sampling Mode `temporal_crop_mode` | `random_window` | How long videos are sliced to fit a temporal bucket. Shown when enable_temporal_buckets is True.<br>• **random_window**: A random part of each clip each time.<br>• **head_crop**: Always the start of the clip.<br>• **uniform_stride**: Frames spread over the whole clip. |
 
 <a id="dataset_filter"></a>

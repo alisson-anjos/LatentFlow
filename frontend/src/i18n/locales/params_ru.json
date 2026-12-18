@@ -575,5 +575,7 @@
   "Evaluation Steps": "Шагов оценки",
   "Device": "Устройство",
   "Resume": "Продолжить",
-  "Separate Folder Per Run": "Отдельная папка для каждого запуска"
+  "Separate Folder Per Run": "Отдельная папка для каждого запуска",
+  "Train at Every Resolution": "Обучать во всех разрешениях",
+  "Train at Every Frame Count": "Обучать на всех длинах кадров"
 }

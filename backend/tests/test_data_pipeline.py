@@ -61,9 +61,53 @@ def test_video_frames_are_extracted_to_disk(tmp_path: Path) -> None:
         {"enable_resolution_buckets": False, "enable_temporal_buckets": True, "frame_buckets": "1, 17, 33", "fps_buckets": "8"},
     )
     assert planned[0].frames == 17, report
+    every, report = plan_buckets(  # 24 frames at 8 fps: 1 and 17 fit, 33 does not
+        items_from_files([clip]),
+        {"enable_resolution_buckets": False, "enable_temporal_buckets": True, "frame_buckets": "1, 17, 33",
+         "fps_buckets": "8", "multi_length": True},
+    )
+    assert sorted(i.frames for i in every) == [1, 17] and all(i.fps == 8.0 for i in every), report
+    both, _ = plan_buckets(
+        items_from_files([clip]),
+        {"target_resolutions": "64, 96", "bucket_step": "16", "min_bucket_reso": 32, "enable_temporal_buckets": True,
+         "frame_buckets": "1, 17, 33", "fps_buckets": "8", "multi_length": True, "multi_scale": True},
+    )
+    assert len(both) == 4 and len({(i.bucket, i.frames) for i in both}) == 4  # 2 areas x 2 lengths
 
 
 def test_images_below_the_base_resolution_get_a_smaller_bucket(tmp_path: Path) -> None:
     small = _noise(tmp_path / "small.png", (400, 480), 5)
     out, report = plan_buckets(items_from_files([small]), {"target_resolutions": "512", "bucket_step": "32"})
     assert out and out[0].bucket[0] <= 400 and out[0].bucket[1] <= 480, report
+
+
+def test_every_resolution_gives_one_sample_per_area(tmp_path: Path) -> None:
+    big = _noise(tmp_path / "big.png", (1536, 1024), 5)
+    mid = _noise(tmp_path / "mid.png", (800, 800), 6)
+    params = {"target_resolutions": "512x512; 1024x1024; 768", "bucket_step": "32"}
+
+    one, _ = plan_buckets(items_from_files([big, mid]), params)  # off: the largest area that fits, as before
+    assert [(i.path.name, i.bucket[0] * i.bucket[1] <= 1024 * 1024) for i in one] == [("big.png", True), ("mid.png", True)]
+    assert one == plan_buckets(items_from_files([big, mid]), {**params, "target_resolutions": "512, 1024, 768"})[0]
+
+    every, report = plan_buckets(items_from_files([big, mid]), {**params, "multi_scale": True})
+    names = [i.path.name for i in every]
+    assert names.count("big.png") == 3 and names.count("mid.png") == 2, report  # 800x800 is below 1024's area
+    areas = sorted(i.bucket[0] * i.bucket[1] for i in every if i.path.name == "big.png")
+    assert areas[0] <= 512 * 512 < areas[1] <= 768 * 768 < areas[2] <= 1024 * 1024
+    assert all(i.bucket[0] % 32 == 0 and i.bucket[1] % 32 == 0 for i in every)
+    assert one[0].bucket in [i.bucket for i in every if i.path.name == "big.png"]
+
+    # without Never Upscale every picture gets every area
+    upscaled, _ = plan_buckets(items_from_files([mid]), {**params, "multi_scale": True, "no_upscale": False})
+    assert len(upscaled) == 3
+
+
+def test_target_areas_accept_sizes_and_reject_words(tmp_path: Path) -> None:
+    from latentflow.engine.data_pipeline import _base_list
+
+    assert _base_list("512x512;1024x1024;768", []) == [512, 768, 1024]
+    assert _base_list("1344x768", []) == [1015]
+    assert _base_list("", [512]) == [512]
+    with pytest.raises(ValueError, match="not a size"):
+        _base_list("big", [])

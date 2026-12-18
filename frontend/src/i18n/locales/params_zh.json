@@ -575,5 +575,7 @@
   "Evaluation Steps": "评估步数",
   "Device": "设备",
   "Resume": "恢复",
-  "Separate Folder Per Run": "每次运行单独文件夹"
+  "Separate Folder Per Run": "每次运行单独文件夹",
+  "Train at Every Resolution": "在所有分辨率上训练",
+  "Train at Every Frame Count": "在所有帧数上训练"
 }
