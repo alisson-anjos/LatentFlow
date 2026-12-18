@@ -10,6 +10,7 @@ from torch import Tensor
 
 from latentflow.models.common.convrot import int8_key, int8_markers, use_int8_layers
 from latentflow.models.common.downloads import fetch_file
+from latentflow.models.common.text_encoder_source import text_encoder_file
 from latentflow.models.common.weights import build_and_load, load_vae, vae_weight_files
 from latentflow.models.minimax_h3.image_transformer import ImageTransformer
 from latentflow.models.minimax_h3.image_vae import ImageAutoEncoder
@@ -25,6 +26,7 @@ _NATIVE = ("video_patch_proj.", "final_layer.video_out.", "adaln_t_table", "adal
 class H3ImageFiles:
     def __init__(self, dit_params: dict[str, Any]) -> None:
         self.vae_path = str(dit_params.get("sampling_vae_path") or "")
+        self.params = dit_params
         self.local: Path | None = None
         if str(dit_params.get("model_source")) == "local_safetensors_or_folder":
             path = Path(str(dit_params.get("local_model_path", ""))).expanduser()
@@ -51,4 +53,5 @@ class H3ImageFiles:
                               torch.float32, ignore_unused=("decoder.mask_token",))
 
     def text_encoder(self, device: torch.device, dtype: torch.dtype) -> H3TextEncoder:
-        return load_text_encoder(fetch_file(*TEXT_ENCODER), fetch_file(ORIGINAL, "processor/tokenizer.json"), device, dtype)
+        file = text_encoder_file(self.params, lambda: fetch_file(*TEXT_ENCODER))  # int8 or NVFP4 (ComfyUI files)
+        return load_text_encoder(file, fetch_file(ORIGINAL, "processor/tokenizer.json"), device, dtype)

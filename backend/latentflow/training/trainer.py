@@ -45,6 +45,7 @@ from latentflow.training.atlas_trace import ForwardTrace
 from latentflow.training.stages import StageReporter
 from latentflow.models.common.download_watch import listen
 from latentflow.models.common.adapters import AdapterSpec
+from latentflow.models.common.text_encoder_source import training_text_encoder_params
 from latentflow.models.common.vae_source import training_vae_params
 from latentflow.models.common.lora import load_lora, resume_lora
 from latentflow.training.encode_cache import item_identity
@@ -69,7 +70,8 @@ class TrainingRun:
         self.session, self.plan, self.broadcast, self._emit = session, plan, broadcast, emit_log
         self.config: TrainConfig = read_config(plan, steps, lr, loss_formula, WORKSPACE, session.run_id)
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.backend = backend_cls(training_vae_params(plan, dit_params, WORKSPACE), self.device)
+        params = training_text_encoder_params(plan, training_vae_params(plan, dit_params, WORKSPACE), WORKSPACE)
+        self.backend = backend_cls(params, self.device)
         if self.config.distributed_strategy == "pytorch_block_parallel":
             if not getattr(self.backend, "supports_block_parallel", False):
                 raise RuntimeError(f"Block parallel training is not supported by {self.backend.name}.")
