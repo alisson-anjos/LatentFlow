@@ -40,6 +40,24 @@ def _policy_params(model: WorldModelArchitecture) -> list[nn.Parameter]:
     return ps
 
 
+def _load_resume(out_dir: Path, resume: str, model, value, log_std, opt, dev) -> dict[str, Any] | None:
+    """Continue a stopped run from output_dir/checkpoints/<last|best>: policy weights, value head, exploration
+    spread, optimizer state, iteration count, best score and history."""
+    if resume in ("", "no", None):
+        return None
+    folder = out_dir / "checkpoints" / resume
+    if not (folder / "rl_state.pt").is_file():
+        raise FileNotFoundError(f"nothing to resume in {folder} (needs model.safetensors, value_head.safetensors and rl_state.pt)")
+    from safetensors.torch import load_file
+    model.load_state_dict(load_file(str(folder / "model.safetensors"), device=str(dev)))
+    value.load_state_dict(load_file(str(folder / "value_head.safetensors"), device=str(dev)))
+    state = torch.load(folder / "rl_state.pt", map_location=dev, weights_only=False)
+    with torch.no_grad():
+        log_std.copy_(state["log_std"].to(dev))
+    opt.load_state_dict(state["optimizer"])
+    return state
+
+
 def train_policy_in_environment(
     model: WorldModelArchitecture,
     factory: EnvironmentFactory,
@@ -61,6 +79,7 @@ def train_policy_in_environment(
     eval_every: int = 25,
     eval_steps: int = 600,
     seed: int = 0,
+    resume: str = "no",
     on_metrics: Callable[[dict[str, Any]], None] | None = None,
     on_sample: Callable[[int, Path, Any, str], None] | None = None,
     on_checkpoint: Callable[[int, Path, bool], None] | None = None,
@@ -82,8 +101,10 @@ def train_policy_in_environment(
     log_std = nn.Parameter(torch.full((model.action_dim,), float(init_log_std), device=dev))
     opt = torch.optim.AdamW([{"params": pol + [log_std], "lr": lr},
                              {"params": value.parameters(), "lr": value_lr}], weight_decay=0.0)
+    state = _load_resume(out_dir, resume, model, value, log_std, opt, dev)
+    start = int(state.get("iteration", 0)) if state else 0
 
-    env = factory.make(seed=seed)
+    env = factory.make(seed=seed + start)
     env.reset()
     B = factory.batch
     has_expert = callable(getattr(env, "expert", None))
@@ -95,17 +116,31 @@ def train_policy_in_environment(
     def baseline_eval(tag: int) -> dict[str, Any]:
         return rollout(factory, model, steps=eval_steps, seed=seed + 7919, driver="model")
 
-    history: list[dict[str, float]] = []
-    first_eval = baseline_eval(0)
-    best = first_eval["reward_per_step"]
-    history.append({"step": 0, "eval_reward_per_min": first_eval.get("reward_per_minute", first_eval["reward_per_step"]) or 1e-6,
-                    **{f"eval_{k}": max(v, 1e-6) for k, v in first_eval.get("environment", {}).items()}})
+    if state:
+        history, first_eval, best = state["history"], state["first_eval"], float(state["best"])
+    else:
+        history = []
+        first_eval = baseline_eval(0)
+        best = first_eval["reward_per_step"]
+        history.append({"step": 0, "eval_reward_per_min": first_eval.get("reward_per_minute", first_eval["reward_per_step"]) or 1e-6,
+                        **{f"eval_{k}": max(v, 1e-6) for k, v in first_eval.get("environment", {}).items()}})
+
+    def snapshot(tag: str, iteration: int) -> Path:
+        """Model + value head + PPO state (exploration spread, optimizer, iteration, best, history): resumable."""
+        from safetensors.torch import save_file
+        path = save_checkpoint(model, out_dir, tag, {"rl_iteration": str(iteration)})
+        save_file(value.state_dict(), str(path.parent / "value_head.safetensors"))
+        torch.save({"iteration": iteration, "log_std": log_std.detach().cpu(), "optimizer": opt.state_dict(),
+                    "best": best, "history": history, "first_eval": first_eval}, path.parent / "rl_state.pt")
+        return path
     samples: list[str] = []
     obs = env.observe()
     done = None
     t_start = time.perf_counter()
-    it = 0
-    for it in range(1, iterations + 1):
+    it = start
+    if start >= iterations:
+        raise RuntimeError(f"the resumed run already did {start} iterations; set Iterations above that to continue")
+    for it in range(start + 1, iterations + 1):
         t0 = time.perf_counter()
         buf = {k: [] for k in ("hb", "z", "a", "logp", "r", "v", "done", "exp")}
         with torch.no_grad():
@@ -205,11 +240,10 @@ def train_policy_in_environment(
                 on_sample(it, sp, None, f"eval reward {score:.3f}/min")
             if ev["reward_per_step"] > best:
                 best = ev["reward_per_step"]
-                path = save_checkpoint(model, out_dir, "best", {"rl_iteration": str(it)})
-                from safetensors.torch import save_file
-                save_file(value.state_dict(), str(path.parent / "value_head.safetensors"))
+                path = snapshot("best", it)
                 if on_checkpoint:
                     on_checkpoint(it, path, False)
+        snapshot("last", it)                          # a stop loses at most the iteration in progress
         if should_stop and should_stop():
             break
     for p in model.parameters():

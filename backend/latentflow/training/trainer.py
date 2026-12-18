@@ -52,6 +52,7 @@ from latentflow.training.encoding import Encoders, build_cache
 from latentflow.training.node_history import NodeHistory
 from latentflow.training.loss_weighting import clip_gradients, min_snr_weight, steps_for_epochs
 from latentflow.training.masked_loss import MaskedLoss
+from latentflow.training.run_chain import REFERENCE_PREFIX, resolve_path_reference
 from latentflow.training.resume import find_latest_tab_checkpoint, find_resume_point, load_optimizer, validate_resume_adapter
 from latentflow.training.rl import build_rl_stage
 from latentflow.training.step_samples import step_samples
@@ -345,10 +346,14 @@ class TrainingRun:
         for kind in unwired_nodes(self.plan):
             await self.log(f"[Graph] '{kind}' is not connected to anything, so it is ignored.", "warn")
         warm = str(config.lora.get("init_from_lora_path", "") or "").strip()
+        chained = await in_thread(resolve_path_reference, warm, WORKSPACE)
+        if chained:
+            warm = str(chained[0])
+            await self.log(f"[Warm start] {REFERENCE_PREFIX}{chained[1]} -> {warm}")
         resume = find_resume_point(self._file(config.resume_from)) if config.resume_from else None
         if resume is None and config.resume_latest and not warm:
             backbone = next((node.params for node in self.plan.nodes_by_id.values() if node.type == "dit_model"), {})
-            resume = await in_thread(find_latest_tab_checkpoint, self.session.tab_id, config.output_dir.parent,
+            resume = await in_thread(find_latest_tab_checkpoint, self.session.tab_id, config.output_root or config.output_dir.parent,
                                      config.output_name, backbone)
         if resume:
             await self.log(f"[Resume] selected {resume.weights.name} (step {resume.step})")

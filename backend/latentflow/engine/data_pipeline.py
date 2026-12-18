@@ -203,6 +203,27 @@ def _int_list(raw: Any, default: list[int]) -> list[int]:
     return values or default
 
 
+def _base_list(raw: Any, default: list[int]) -> list[int]:
+    """Bucket areas from a list such as "512, 768, 1024" or "512x512;1024x1024;768": a side is the side of a square
+    area, WxH the side of the square of the same area (1344x768 -> 1015). The aspect of each bucket still follows the
+    picture."""
+    values: set[int] = set()
+    for token in str(raw or "").replace(";", ",").split(","):
+        token = token.strip().lower().replace("×", "x").replace(" ", "")
+        if not token:
+            continue
+        try:
+            if "x" in token:
+                width, height = (int(float(part)) for part in token.split("x", 1))
+                values.add(math.isqrt(width * height))
+            else:
+                values.add(int(float(token)))
+        except ValueError:
+            raise ValueError(f"Target Area Resolutions: '{token}' is not a size; write 512, 768 or 512x512.") from None
+    values = {v for v in values if v > 0}
+    return sorted(values) or default
+
+
 def resolution_buckets(base: int, step: int, min_side: int, max_side: int, max_aspect: float) -> list[tuple[int, int]]:
     out = set()
     for width in range(math.ceil(min_side / step) * step, max_side + 1, step):
@@ -215,7 +236,9 @@ def resolution_buckets(base: int, step: int, min_side: int, max_side: int, max_a
 def plan_buckets(items: list[Item], params: dict[str, Any]) -> tuple[list[Item], str]:
     spatial = bool(params.get("enable_resolution_buckets", True))
     temporal = bool(params.get("enable_temporal_buckets", False))
-    bases = _int_list(params.get("target_resolutions"), [512, 768, 1024])
+    bases = _base_list(params.get("target_resolutions"), [512, 768, 1024])
+    every_scale = bool(params.get("multi_scale", False))
+    every_length = bool(params.get("multi_length", False))
     step = int(params.get("bucket_step", 32))
     min_side = int(params.get("min_bucket_reso", 256))
     max_side = int(params.get("max_bucket_reso", 1536))
@@ -230,20 +253,26 @@ def plan_buckets(items: list[Item], params: dict[str, Any]) -> tuple[list[Item],
     for item in items:
         is_video = item.path.suffix.lower() in VIDEO_EXTS
         changes: dict[str, Any] = {}
+        buckets: list[tuple[int, int] | None] = [None]
         if spatial:
             width, height = item_size(item)
             fitting = [b for b in bases if not no_upscale or b * b <= width * height]
             # without upscaling, an image smaller than every base gets a bucket of its own area
-            base = max(fitting) if fitting else (math.isqrt(width * height) if no_upscale else min(bases))
-            candidates = resolution_buckets(base, step, min_side, max_side, max_aspect)
-            if no_upscale:
-                candidates = [c for c in candidates if c[0] <= width and c[1] <= height]
-            if not candidates:
+            chosen = (fitting if every_scale else [max(fitting)]) if fitting else [
+                math.isqrt(width * height) if no_upscale else min(bases)]
+            aspect = math.log(width / height)
+            buckets = []
+            for base in chosen:
+                candidates = resolution_buckets(base, step, min_side, max_side, max_aspect)
+                if no_upscale:
+                    candidates = [c for c in candidates if c[0] <= width and c[1] <= height]
+                if candidates:  # closest aspect first, then the largest area
+                    bucket = min(candidates, key=lambda c: (round(abs(math.log(c[0] / c[1]) - aspect), 3), -c[0] * c[1]))
+                    if bucket not in buckets:
+                        buckets.append(bucket)
+            if not buckets:
                 skipped += 1
                 continue
-            aspect = math.log(width / height)
-            # closest aspect first, then the largest area
-            changes["bucket"] = min(candidates, key=lambda c: (round(abs(math.log(c[0] / c[1]) - aspect), 3), -c[0] * c[1]))
         if temporal and is_video:
             _, _, count, fps = probe_video(item.path)
             target_fps = min(fps_buckets, key=lambda f: abs(f - fps))
@@ -252,13 +281,20 @@ def plan_buckets(items: list[Item], params: dict[str, Any]) -> tuple[list[Item],
             if not usable:
                 skipped += 1
                 continue
-            changes.update(frames=max(usable), fps=float(target_fps))
-        new = replace(item, **changes)
-        out.append(new)
-        key = f"{new.bucket[0]}x{new.bucket[1]}" if new.bucket else "original"
-        if new.frames:
-            key += f"x{new.frames}f"
-        counts[key] = counts.get(key, 0) + 1
+            lengths = usable if every_length else [max(usable)]
+            changes["fps"] = float(target_fps)
+        else:
+            lengths = [None]
+        # one sample per scale and length with Train at Every Resolution / Frame Count, otherwise one
+        for bucket in buckets:
+            for frames in lengths:
+                new = replace(item, **changes, **({"bucket": bucket} if bucket else {}),
+                              **({"frames": frames} if frames else {}))
+                out.append(new)
+                key = f"{new.bucket[0]}x{new.bucket[1]}" if new.bucket else "original"
+                if new.frames:
+                    key += f"x{new.frames}f"
+                counts[key] = counts.get(key, 0) + 1
     summary = ", ".join(f"{k}: {v}" for k, v in sorted(counts.items())) or "no buckets"
     return out, f"{summary}" + (f" | skipped (too small or short): {skipped}" if skipped else "")
 

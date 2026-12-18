@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -489,6 +490,28 @@ def infer_blueprint_from_safetensors(path: str | Path, scale: str = "full") -> A
         )
         return _scale_blueprint(bp, scale)
 
+    convs = {k: sh for k, sh in shapes.items() if len(sh) == 4}
+    has_attention = any(t in k for k in keys for t in ("q_proj", "to_q", "qkv", "attn", "attention"))
+    if convs and not has_attention:
+        # a plain convolutional network (ResNet / ConvNeXt style, for example a keypoint or motion extractor):
+        # no exact block type, so the closest editable layout is convolutional residual blocks of its widest width
+        first = next(iter(convs.values()))
+        width = max(sh[0] for sh in convs.values() if sh[1] > 1) if any(sh[1] > 1 for sh in convs.values()) else int(first[0])
+        blocks = {m.group(1) for k in convs for m in [re.match(r"^(.*\.\d+\.\d+)\.", k)] if m}
+        bp = ArchitectureBlueprint(
+            name=f"{p.stem}_clone",
+            source_preset=f"safetensors:{p.name}",
+            modality="unet",
+            stem=InputStemSpec(stem_type="conv_in_2d", in_channels=int(first[1]), hidden_size=int(width), cond_dim=0,
+                               pos_encoding="none"),
+            stacks=[BlockStackSpec(name="conv_blocks", block_type="unet_resblock", num_layers=max(1, len(blocks) or n_layers),
+                                   hidden_size=int(width), attention_type="none", ffn_type="mlp", norm_type="layernorm",
+                                   qk_norm=False, modulation="none")],
+            head=OutputHeadSpec(head_type="conv_out_2d", out_channels=int(first[1]), objective="reconstruction_l1_mse"),
+        )
+        bp = _fit_width_to_params(bp, sum(math.prod(sh) for sh in shapes.values()), int(width))
+        return _scale_blueprint(bp, scale)
+
     bp = ArchitectureBlueprint(
         name=f"{p.stem}_clone",
         source_preset=f"safetensors:{p.name}",
@@ -526,4 +549,101 @@ def infer_blueprint_from_safetensors(path: str | Path, scale: str = "full") -> A
             objective="flow_matching",
         ),
     )
+    stacks = _stacks_from_structure(bp, shapes, is_mmdit, is_moe)
+    if stacks:
+        # only when the runs of repeated blocks are most of the model; otherwise the old single stack stays
+        base = bp.model_copy(deep=True)
+        base.stacks = stacks
+        from .blueprint import inspect_blueprint
+
+        real = sum(math.prod(sh) for sh in shapes.values())
+        if abs(inspect_blueprint(base)["total_params"] - real) < abs(inspect_blueprint(bp)["total_params"] - real) \
+                and inspect_blueprint(base)["total_params"] >= 0.5 * real:
+            bp.stacks = stacks
     return _scale_blueprint(bp, scale)
+
+
+def _repeat_groups(node: dict[str, Any]) -> list[dict[str, Any]]:
+    """The outermost runs of identical numbered blocks in an exact module tree, in model order."""
+    if node.get("repeat", 1) > 1:
+        return [node]
+    found: list[dict[str, Any]] = []
+    for child in node.get("children", []):
+        found.extend(_repeat_groups(child))
+    return found
+
+
+def _stacks_from_structure(bp: ArchitectureBlueprint, shapes: dict[str, tuple[int, ...]], is_mmdit: bool,
+                           is_moe: bool) -> list[BlockStackSpec]:
+    """One block stack per run of repeated blocks in the file (for example FLUX's double and single blocks), with the
+    width of its linear layers and the MLP ratio whose estimate is closest to the run's real parameter count."""
+    from collections import Counter
+
+    from .blueprint import inspect_blueprint
+    from .module_tree import build_tree
+
+    stacks: list[BlockStackSpec] = []
+    base = bp.model_copy(deep=True)
+    base.stacks = []
+    empty = inspect_blueprint(base)["total_params"]
+    for group in _repeat_groups(build_tree(shapes)):
+        if group["params"] <= 0:
+            continue
+        prefix = group["path"].rsplit(".", 1)[0] + "."
+        index = group["name"].split("–")[0]
+        own = {k[len(prefix):]: sh for k, sh in shapes.items() if k.startswith(f"{prefix}{index}.")}
+        widths = Counter(int(sh[1]) for sh in own.values() if len(sh) == 2)
+        if not widths:
+            continue
+        hidden = widths.most_common(1)[0][0]
+        names = " ".join(own).lower()
+        double = is_mmdit and ("double" in prefix.lower() or ("img" in names and "txt" in names))
+        has_attention = any(t in names for t in ("attn", "attention", "q_proj", "to_q", "qkv"))
+        stack = BlockStackSpec(
+            name=prefix.rstrip(".").rsplit(".", 1)[-1], block_type="mmdit_block" if double else "dit_block",
+            num_layers=int(group["repeat"]), hidden_size=hidden, num_heads=max(1, hidden // 128),
+            num_kv_heads=max(1, hidden // 128), attention_type="mha" if has_attention else "none",
+            ffn_type="moe" if is_moe else "swiglu",
+            modulation="adaln_zero" if any(t in names for t in ("modulation", "adaln", "ada_ln")) else "none")
+        best, best_gap = stack, None
+        for step in range(1, 33):  # MLP ratio 0.25 … 8
+            trial = stack.model_copy(update={"mlp_ratio": step / 4})
+            base.stacks = [trial]
+            gap = abs(inspect_blueprint(base)["total_params"] - empty - group["params"] * group["repeat"])
+            if best_gap is None or gap < best_gap:
+                best, best_gap = trial, gap
+        stacks.append(best)
+    return stacks
+
+
+def _fit_width_to_params(bp: ArchitectureBlueprint, real_params: int, widest: int) -> ArchitectureBlueprint:
+    """The width (a multiple of 64, at most the widest layer) whose estimated size is closest to the file's."""
+    from .blueprint import inspect_blueprint
+
+    best, best_gap = bp, None
+    for width in range(64, max(64, widest) + 1, 64):
+        trial = bp.model_copy(deep=True)
+        trial.stem.hidden_size = width
+        trial.stacks[0].hidden_size = width
+        gap = abs(inspect_blueprint(trial)["total_params_m"] * 1e6 - real_params)
+        if best_gap is None or gap < best_gap:
+            best, best_gap = trial, gap
+    return best
+
+
+def describe_safetensors(path: str | Path) -> dict[str, Any]:
+    """What the file really holds (header only, zero VRAM): tensor count, parameter count, and whether it carries an
+    exact LatentFlow blueprint. Anything else is inferred from tensor names and shapes, so its layout is approximate."""
+    from safetensors import safe_open
+
+    p = Path(path)
+    total = 0
+    with safe_open(str(p), framework="pt", device="cpu") as sf:
+        exact = "lf_architect_blueprint" in (sf.metadata() or {})
+        keys = list(sf.keys())
+        for k in keys:
+            count = 1
+            for dim in sf.get_slice(k).get_shape():
+                count *= int(dim)
+            total += count
+    return {"file": p.name, "tensors": len(keys), "params_m": round(total / 1e6, 2), "exact": exact}

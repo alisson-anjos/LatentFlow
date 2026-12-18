@@ -54,7 +54,8 @@ async def write_file(path: str, content: str) -> Any:
 FILE_TOOLS = [
     Tool("find_data", "Find dataset folders in the workspace by words of their name or path; says how many images, videos and captions.",
          {"query": text("Words describing the folder; empty lists the biggest")}, find_data),
-    Tool("browse_files", "List one folder of the workspace.", {"path": text("Path relative to the workspace")}, browse),
+    Tool("browse_files", "List one folder of the workspace, or read-only any folder of the machine by its absolute path.",
+         {"path": text("Path relative to the workspace, or an absolute path")}, browse),
     Tool("read_file", "Read a text file of the workspace (captions, configs).", {"path": text("Path relative to the workspace")},
          read_file, ("path",)),
     Tool("write_file", "Create or overwrite a text file of the workspace.",

@@ -75,17 +75,180 @@ interface SummaryData {
   shape_trace: string[];
 }
 
+export interface StructureNode {
+  name: string;
+  path: string;
+  params: number;
+  kind?: string;
+  repeat?: number;
+  tensors?: Record<string, number[]>;
+  children?: StructureNode[];
+  truncated?: boolean;
+}
+
+export interface CheckpointStructureData {
+  tree: StructureNode;
+  total_params: number;
+  tensors: number;
+  modules: number;
+  layer_kinds: Record<string, number>;
+  dtypes: Record<string, number>;
+  truncated: boolean;
+}
+
+export interface ArchitectureSourceFile {
+  file: string;
+  tensors: number;
+  params_m: number;
+  exact: boolean;
+  edited?: boolean;
+  structure?: CheckpointStructureData;
+}
+
+function formatParams(n: number): string {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return String(n);
+}
+
+function StructureRow({ node, depth, total }: { node: StructureNode; depth: number; total: number }) {
+  const [open, setOpen] = useState(depth < 2);
+  const hasChildren = Boolean(node.children && node.children.length);
+  const shapes = node.tensors
+    ? Object.entries(node.tensors).map(([k, v]) => `${k} [${v.join(', ')}]`).join('\n')
+    : '';
+  const share = total > 0 ? (node.params * (node.repeat || 1)) / total : 0;
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => hasChildren && setOpen(!open)}
+        title={shapes || node.path}
+        className={`w-full flex items-center gap-2 py-0.5 pr-2 text-left font-mono text-[11px] rounded hover:bg-slate-800/60 ${
+          hasChildren ? 'cursor-pointer' : 'cursor-default'
+        }`}
+        style={{ paddingLeft: depth * 14 + 4 }}
+      >
+        <span className="w-3 text-slate-500 shrink-0">{hasChildren ? (open ? '▾' : '▸') : '·'}</span>
+        <span className="text-slate-200 truncate">{node.name}</span>
+        {node.repeat && node.repeat > 1 && <span className="text-pink-300 shrink-0">×{node.repeat}</span>}
+        {node.kind && <span className="px-1.5 rounded bg-slate-800 text-sky-300 shrink-0">{node.kind}</span>}
+        {node.tensors && !hasChildren && (
+          <span className="text-slate-500 truncate">{Object.values(node.tensors)[0]?.join('×')}</span>
+        )}
+        <span className="ml-auto flex items-center gap-2 shrink-0">
+          <span className="h-1.5 w-16 rounded bg-slate-800 overflow-hidden">
+            <span className="block h-full bg-pink-500/70" style={{ width: `${Math.min(100, share * 100)}%` }} />
+          </span>
+          <span className="w-16 text-right text-slate-400">
+            {formatParams(node.params)}
+            {node.repeat && node.repeat > 1 ? ' ea' : ''}
+          </span>
+        </span>
+      </button>
+      {open && hasChildren && (
+        <div>
+          {node.children!.map((child) => (
+            <StructureRow key={child.path + child.name} node={child} depth={depth + 1} total={total} />
+          ))}
+          {node.truncated && <div className="pl-8 text-[11px] text-slate-500">…</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The exact module tree read from the checkpoint header: what the file really holds, layer by layer. */
+function CheckpointStructure({
+  structure,
+  t,
+}: {
+  structure: CheckpointStructureData;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+}) {
+  const [shown, setShown] = useState(true);
+  return (
+    <div className="mb-4 rounded-xl border border-slate-700/70 bg-slate-950/60">
+      <button
+        type="button"
+        onClick={() => setShown(!shown)}
+        className="w-full flex flex-wrap items-center gap-2 px-3.5 py-2 text-left cursor-pointer"
+      >
+        <span className="text-[11px] font-semibold text-slate-100">{shown ? '▾' : '▸'} {t('arch.structure_title')}</span>
+        <span className="text-[11px] text-slate-400">
+          {t('arch.structure_counts', {
+            modules: structure.modules,
+            tensors: structure.tensors,
+            params: formatParams(structure.total_params),
+          })}
+        </span>
+        <span className="ml-auto flex flex-wrap gap-1">
+          {Object.entries(structure.layer_kinds).map(([kind, count]) => (
+            <span key={kind} className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-sky-300">
+              {count}× {kind}
+            </span>
+          ))}
+        </span>
+      </button>
+      {shown && (
+        <div className="max-h-80 overflow-y-auto border-t border-slate-800 px-1.5 py-1.5">
+          <StructureRow node={structure.tree} depth={0} total={structure.total_params} />
+          <p className="px-2 pt-1.5 text-[10px] text-slate-500">
+            {t('arch.structure_hint')}
+            {structure.truncated ? ` ${t('arch.structure_truncated')}` : ''}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export interface InspectedArchitecture {
   node_id?: string;
   preset?: string;
   blueprint: BlueprintData;
   summary: SummaryData;
+  source_file?: ArchitectureSourceFile;
+}
+
+export interface ArchitectureIssue {
+  node_id: string;
+  message: string;
+}
+
+/** Where an architecture inferred from a .safetensors file comes from, and how close the diagram is to it. */
+function SourceFileNotice({
+  source,
+  diagramParamsM,
+  t,
+}: {
+  source: ArchitectureSourceFile;
+  diagramParamsM: number;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+}) {
+  return (
+    <div
+      className={`mb-4 rounded-xl border px-3.5 py-2.5 text-[11px] leading-relaxed ${
+        source.exact ? 'border-sky-500/35 bg-sky-500/10 text-sky-100' : 'border-amber-500/35 bg-amber-500/10 text-amber-100'
+      }`}
+    >
+      <div className="font-semibold">
+        {t('arch.source_file', { file: source.file, tensors: source.tensors, params: source.params_m })}
+      </div>
+      <div className="text-slate-300">
+        {source.exact ? t('arch.source_exact') : t('arch.source_inferred', { diagram: diagramParamsM, params: source.params_m })}
+        {source.edited ? ` ${t('arch.source_edited')}` : ''}
+      </div>
+    </div>
+  );
 }
 
 interface Props {
   open: boolean;
   onClose: () => void;
   architectures: InspectedArchitecture[];
+  issues?: ArchitectureIssue[];
   onExpandToCanvas?: (arch: InspectedArchitecture, warmStartPath?: string) => void;
 }
 
@@ -645,7 +808,7 @@ function ArchitectureCard({
   );
 }
 
-export function ArchitectVisualizerModal({ open, onClose, architectures, onExpandToCanvas }: Props) {
+export function ArchitectVisualizerModal({ open, onClose, architectures, issues = [], onExpandToCanvas }: Props) {
   const { t, locale } = useI18n();
   const [tab, setTab] = useState<'live' | 'compare' | 'xray'>('live');
   const [xrayBlock, setXrayBlock] = useState<XRayArchId>('live_blueprint');
@@ -783,6 +946,18 @@ export function ArchitectVisualizerModal({ open, onClose, architectures, onExpan
 
         {/* Body */}
         <div className="p-5 overflow-y-auto flex-1">
+          {issues.map((issue) => (
+            <div
+              key={issue.node_id}
+              className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-rose-100"
+            >
+              {issue.message}
+            </div>
+          ))}
+          {current?.source_file && (
+            <SourceFileNotice source={current.source_file} diagramParamsM={current.summary.total_params_m} t={t} />
+          )}
+          {current?.source_file?.structure && <CheckpointStructure structure={current.source_file.structure} t={t} />}
           {!current ? (
             <div className="text-center py-12 text-slate-400 text-sm">{t('arch.empty_hint')}</div>
           ) : tab === 'live' ? (

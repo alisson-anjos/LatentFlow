@@ -255,6 +255,34 @@ def test_ppo_trains_policy_on_frozen_world_model(tmp_path):
     again.load_state_dict(load_file(out["weights_path"]))                          # standard world-model files
 
 
+def test_ppo_stop_and_resume_continues_the_run(tmp_path):
+    from safetensors.torch import load_file
+
+    from latentflow.architect.world_model_rl import train_policy_in_environment
+
+    fac = _toy_factory(tmp_path, batch=16)
+    kw = dict(rollout_steps=16, minibatch=64, ppo_epochs=1, eval_every=2, eval_steps=20)
+    calls = {"n": 0}
+
+    def stop_after_two():
+        calls["n"] += 1
+        return calls["n"] >= 2
+    model = WorldModelArchitecture(_blueprint())
+    first = train_policy_in_environment(model, fac, tmp_path / "rl", iterations=10, should_stop=stop_after_two, **kw)
+    assert first["iterations"] == 2
+    last = tmp_path / "rl" / "checkpoints" / "last"
+    assert (last / "rl_state.pt").exists() and (last / "value_head.safetensors").exists()
+    saved_policy = {k: v for k, v in load_file(str(last / "model.safetensors")).items() if k.startswith("policy")}
+    fresh = WorldModelArchitecture(_blueprint())                       # a new model: resume brings the weights back
+    seen = []
+    out = train_policy_in_environment(fresh, fac, tmp_path / "rl", iterations=4, resume="last",
+                                      on_metrics=lambda m: seen.append(m["step"]), **kw)
+    assert out["iterations"] == 4 and seen[0] == 3                     # counting continues
+    assert saved_policy and any(not torch.equal(v, fresh.state_dict()[k].cpu()) for k, v in saved_policy.items())
+    with pytest.raises(RuntimeError):
+        train_policy_in_environment(WorldModelArchitecture(_blueprint()), fac, tmp_path / "rl", iterations=4, resume="last", **kw)
+
+
 def test_builtin_forage_arena_expert_beats_random():
     import torch
 

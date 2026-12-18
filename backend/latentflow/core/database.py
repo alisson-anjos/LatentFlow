@@ -360,6 +360,16 @@ def db_previous_training_graphs(tab_id: str) -> list[tuple[str, dict[str, Any]]]
     return [(row["run_id"], json.loads(row["graph_json"] or "{}")) for row in rows]
 
 
+def db_completed_training_graphs() -> list[tuple[str, dict[str, Any]]]:
+    """Completed full trainings of every tab, the most recently finished first (``@latest:`` references)."""
+    with _DB_LOCK, _connect() as conn:
+        rows = conn.execute(
+            """SELECT run_id, graph_json FROM runs WHERE target_node_id IS NULL AND status = 'completed'
+               ORDER BY COALESCE(finished_at, created_at) DESC""",
+        ).fetchall()
+    return [(row["run_id"], json.loads(row["graph_json"] or "{}")) for row in rows]
+
+
 def db_get_run_artifact_scope(run_id: str) -> dict[str, Any] | None:
     with _DB_LOCK, _connect() as conn:
         row = conn.execute(

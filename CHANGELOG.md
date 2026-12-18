@@ -7,6 +7,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.40] - 2026-12-18
+
+- **Fix (#7): Clone Existing Architecture from a `.safetensors` file** now drives the live Model Architect view (top bar badge, Live Blueprint, Compare, X-Ray), which used to show the default FLUX preset. The view notes what the file really holds (tensors, parameters) and whether the diagram is exact (LatentFlow export) or inferred; a missing file is reported instead of a stand-in preset. Plain convolutional networks (ResNet / ConvNeXt style, no attention) are inferred as convolutional residual blocks sized to the file's parameter count instead of a DiT. Translated in en / pt / es / ru / zh.
+- **Exact checkpoint structure for any architecture**: the Model Architect lists the real module tree of any `.safetensors` file (every module, tensor shapes, parameter counts and shares, layer kinds, `×N` for repeated blocks), read from the header with no model code. Inferred diagrams now get one block stack per run of repeated blocks (FLUX.2 Klein: 8 MMDiT + 24 single blocks instead of 24 blocks), sized to the real parameter count.
+- **Datasets in any folder** ([guide](docs/DATASETS.md#getting-the-data-onto-the-machine)): the folder picker and the file manager open any folder of the machine, read-only, through a new path field (type or paste a path) and **Home** / **Computer** shortcuts (drives on Windows, **Windows drives** on WSL). The folder is used where it is, nothing is copied. System folders, hidden folders and LatentFlow's own folder are refused with the reason shown; outside the workspace only media and `.txt` / `.caption` captions can be opened. `LATENTFLOW_BROWSE_COMPUTER=false` turns it off (off by default with `LATENTFLOW_MODEL_LOCATIONS_LOCKED=true`). Clicking a chosen folder opens the picker in it, and **Fill from a folder** opens at the target's parent folder. Translated in en / pt / es / ru / zh.
+- **Multi-scale and multi-length buckets** ([guide](docs/DATASETS.md#multi-scale-and-multi-length-buckets)): Bucket Planner **Train at Every Resolution** uses every picture once per Target Area Resolution, and **Train at Every Frame Count** uses every clip once per Frame Count Bucket it is long enough for; both off by default (one bucket per sample, as before). Target Area Resolutions also accepts `WxH` sizes and `;` (`512x512; 1024x1024; 768`), which used to stop the planner, and a word in the list is reported instead of crashing.
+
+## [1.0.39] - 2026-12-17
+
+- **Chain trainings in the queue** ([guide](docs/DATASETS.md#chain-trainings-in-the-queue)): the LoRA node's **Warm-Start LoRA** accepts `@latest:<Output Filename>`, resolved when the training starts to the final LoRA of the newest completed training with that name, so queued passes (high → mid → low, each with its own dataset) chain overnight. When a queued training fails or is stopped, the queued trainings that warm-start from it are skipped instead of starting from an older LoRA.
+- Trainer Engine **Separate Folder Per Run** (on by default): turn it off to write `<Output Filename>.safetensors` straight into the Output Directory, without the run id subfolder. Resume Latest Checkpoint finds checkpoints in both layouts.
+- Assistant: new `enqueue_run`, `list_queue` and `wait_for_run` tools (wait until a run finishes, up to 15 minutes per call, then read the result and start or queue the next one) and a recipe for multi-pass trainings.
+
+## [1.0.38] - 2026-12-17
+
+- **Train Policy in Environment** can stop and resume: after every iteration the run is saved to `checkpoints/last` with the value head and `rl_state.pt` (exploration spread, optimizer state, iteration, best score, charts). The new **Resume** setting (`no` / `last` / `best`) continues a stopped run from the output folder; Iterations is the total to reach.
+
 ## [1.0.37] - 2026-12-17
 
 - **Agent world models (JEPA) from generic nodes** (templates `44_model_architect_agent_world_model.json`, `45_agent_environment_record_episodes.json`, `46_agent_environment_ppo.json`; guide in [Model Architect](docs/MODEL_ARCHITECT.md#world-models-for-agents-jepa)):

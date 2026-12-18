@@ -9,6 +9,8 @@ from pathlib import Path
 
 import torch
 
+from latentflow.training.run_chain import per_run_folder
+
 _STATE = "latest_optimizer_state.pt"
 _STEP_NAME = re.compile(r"_step(\d+)\.safetensors$")
 
@@ -74,7 +76,8 @@ def find_latest_tab_checkpoint(tab_id: str, output_root: Path, output_name: str,
         model = next((node.get("params", {}) for node in nodes if node.get("type") == "dit_model"), {})
         if any(model.get(key) != backbone.get(key) for key in identity):
             continue
-        folder = output_root / run_id
+        trainer = next((node.get("params", {}) or {} for node in nodes if node.get("type") == "trainer_engine"), {})
+        folder = output_root / run_id if per_run_folder(trainer) else output_root
         candidates = [
             (step, file) for file in folder.glob("*.safetensors")
             if (file.name == f"{output_name}.safetensors" or numbered.fullmatch(file.name))

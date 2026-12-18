@@ -23,7 +23,9 @@ Chain as many `Architecture Block Stack` nodes as you want (changing `hidden_siz
 
 ## Node Reference
 
-1. **`Clone Existing Architecture` (`arch_clone`)** — Clone any of 11 built-in reference models (*FLUX.2/FLUX.1 MMDiT*, *Z-Image DiT*, *MiniMax-H3 Omni Video+Audio*, *MiniMax-H3 Video*, *Wan 2.2*, *Head-Swap Edit DiT*, *Mini Audio DiT*, *Qwen4 Hybrid MoE*, *Qwen3*, *SDXL UNet*, *Conv2D VAE*) **or** inspect any local `.safetensors` file header (zero VRAM) and scale down (`nano ~5M`, `micro ~25M`, `small ~100M`, `medium ~300M`, `full`).
+1. **`Clone Existing Architecture` (`arch_clone`)** — Clone any of 11 built-in reference models (*FLUX.2/FLUX.1 MMDiT*, *Z-Image DiT*, *MiniMax-H3 Omni Video+Audio*, *MiniMax-H3 Video*, *Wan 2.2*, *Head-Swap Edit DiT*, *Mini Audio DiT*, *Qwen4 Hybrid MoE*, *Qwen3*, *SDXL UNet*, *Conv2D VAE*) **or** inspect any local `.safetensors` file header (zero VRAM) and scale down (`nano ~5M`, `micro ~25M`, `small ~100M`, `medium ~300M`, `full`). With **Clone Source = safetensors file**, the live Model Architect view (top bar badge, Live Blueprint, Compare, X-Ray) shows the architecture inferred from that file and a note with what the file really holds (tensor count and parameter count). A file saved by LatentFlow carries its blueprint and is shown exactly; any other file is inferred from tensor names and shapes, so its diagram is the closest editable layout (plain convolutional networks such as ConvNeXt become convolutional residual blocks sized to the file's parameter count). A missing or unreadable file is reported instead of a stand-in preset.
+
+   **Exact checkpoint structure.** Above the diagram, the Model Architect lists what any `.safetensors` file really is, read from its header with no model code and zero VRAM (`architect/module_tree.py`): every module with its tensors (hover for shapes), parameter count and share of the model, and runs of identical numbered blocks folded as `×N` (for example FLUX.2 Klein's `double_blocks 0–7 ×8` and `single_blocks 0–23 ×24`). Layer kinds (linear, conv 1d/2d/3d, depthwise conv, embedding, layer / RMS / group / batch norm, global response norm) are read from parameter names and shapes. This works for any architecture; the editable diagram below is derived from it: each run of repeated blocks becomes a block stack with the width of its linear layers and the MLP ratio closest to its real parameter count. The **Browse .safetensors** reference in Compare returns the same structure.
 2. **`Architecture Input Stem` (`arch_input_stem`)** — Start a brand-new architecture from scratch. Set `guide_channels > 0` (e.g. `16`) for Head Swap / Image Edit / Control models.
 3. **`Architecture Block Stack` (`arch_block_stack`)** — Append or replace repeatable macro-block stages.
 4. **`Architecture Output Head` (`arch_output_head`)** — Attach output projection and training loss objective.
@@ -77,7 +79,10 @@ class MyEnv:
 - **Train Policy in Environment** is PPO on the frozen belief: the encoder and predictor stay fixed, the policy,
   reflex and a new value head learn from reward (with optional imitation of the expert). It evaluates the
   noise-free policy on other seeds every `eval_every` iterations and keeps the best checkpoint; the value head is
-  saved as `value_head.safetensors` beside the standard model files.
+  saved as `value_head.safetensors` beside the standard model files. After every iteration the run is also saved to
+  `checkpoints/last` (model, value head and `rl_state.pt`: exploration spread, optimizer, iteration, best score,
+  charts), so stopping loses at most the iteration in progress. To continue, run the same graph with **Resume** =
+  `last` (or `best`) and **Iterations** set to the new total.
 
 **Built-in example.** `latentflow.environments.forage:ForageArena` (the Environment node's default) is a small
 batched 2D world: each agent sees a fan of rays (`vision`: goal channel + obstacle channel, `2 x rays` values) and its

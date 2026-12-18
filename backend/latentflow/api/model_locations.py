@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from latentflow.core import computer_browse
 from latentflow.core import model_file_fetch as file_fetch
 from latentflow.core import model_file_map as file_map
 from latentflow.core import model_locations as registry
@@ -130,13 +131,22 @@ def browse(path: str, workspace_shortcuts: list[dict[str, Any]]) -> tuple[list[d
     roots = registry.readable_roots()
     shortcuts = workspace_shortcuts + [
         {"label": loc["name"], "rel": str(root), "location_id": loc["id"], "read_only": True}
-        for root, loc in sorted(roots, key=lambda pair: pair[1]["name"].casefold())]
+        for root, loc in sorted(roots, key=lambda pair: pair[1]["name"].casefold())] + computer_browse.shortcuts()
+    rules = computer_browse.Rules()
     hit = registry.resolve_readable(path, roots)
-    if hit is None:
-        return shortcuts, None
+    if hit is None:  # anywhere else on the machine, read-only, when allowed
+        hit = computer_browse.resolve(path, rules)
+        if hit is None:
+            return shortcuts, None
+        while not hit.resolved.is_dir():  # a file, or a path not written yet: the nearest folder above it
+            parent = computer_browse.resolve(str(hit.requested.parent), rules)
+            if parent is None or parent.requested == hit.requested:
+                return shortcuts, None
+            hit = parent
     if not hit.resolved.is_dir():  # a file: open the folder it is listed in (an HF snapshot, not blobs/)
         hit = registry.resolve_readable(str(hit.requested.parent), roots) or hit
-    folder, root = hit.resolved, hit.root
+    computer = hit.location is computer_browse.LOCATION
+    folder, root = (hit.requested, hit.root) if computer else (hit.resolved, hit.root)
     while folder != root and not folder.is_dir():
         folder = folder.parent
     dirs: list[dict[str, Any]] = []
@@ -147,7 +157,8 @@ def browse(path: str, workspace_shortcuts: list[dict[str, Any]]) -> tuple[list[d
                 continue
             try:
                 st = entry.stat()
-                inside = registry.root_of(entry.resolve(strict=True), roots) is not None
+                real = entry.resolve(strict=True)
+                inside = (rules.allows(real) and rules.allows(entry)) if computer else registry.root_of(real, roots) is not None
             except Exception:
                 continue
             if not inside:
@@ -165,7 +176,7 @@ def browse(path: str, workspace_shortcuts: list[dict[str, Any]]) -> tuple[list[d
     return shortcuts, {
         "current_rel": str(folder),
         "workspace_path": str(folder),
-        "parent_rel": None if folder == root else str(folder.parent),
+        "parent_rel": None if folder == root or (computer and not rules.allows(folder.parent)) else str(folder.parent),
         "shortcuts": shortcuts,
         "dirs": dirs[:200],
         "files": files[:300],

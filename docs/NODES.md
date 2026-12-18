@@ -224,7 +224,8 @@ Groups Image, Video, or Mixed samples into optimal spatial resolution buckets an
 | Setting | Default | What it does |
 | :--- | :--- | :--- |
 | Spatial Resolution Buckets `enable_resolution_buckets` | `True` | Groups images/videos with similar aspect ratios into discrete resolution buckets to avoid distortion. |
-| Target Area Resolutions `target_resolutions` | `512, 768, 1024` | Comma-separated base resolutions (px) for multi-scale training. Shown when enable_resolution_buckets is True. |
+| Target Area Resolutions `target_resolutions` | `512, 768, 1024` | Bucket areas, separated by commas or semicolons: 768 means the area of 768x768, and 1344x768 the same area as 1015x1015. The aspect of each bucket follows the picture. Each sample goes to the largest area that fits it, unless Train at Every Resolution is on. Shown when enable_resolution_buckets is True. |
+| Train at Every Resolution `multi_scale` | `False` | Multi-scale training: every sample is used once per Target Area Resolution (512, 768 and 1024 give three samples of each picture, each in its own bucket), so an epoch has that many more steps. With Never Upscale Small Media, a picture only gets the areas it is large enough for. Off: one bucket per sample, the largest area that fits. Shown when enable_resolution_buckets is True. |
 | Min Side (px) `min_bucket_reso` | `256` | Minimum allowed bucket width or height. Shown when enable_resolution_buckets is True. |
 | Max Side (px) `max_bucket_reso` | `1536` | Maximum allowed bucket width or height. Shown when enable_resolution_buckets is True. |
 | Divisibility Step (px) `bucket_step` | `32` | Resolution step size matching VAE downsample × DiT patch size (32 or 64 recommended for H3/Flux/LTX-2.5). Shown when enable_resolution_buckets is True.<br>• **16**: Finest aspect steps.<br>• **32**: Usual.<br>• **64**: Fewer, larger buckets. |
@@ -233,6 +234,7 @@ Groups Image, Video, or Mixed samples into optimal spatial resolution buckets an
 | Temporal / Frame Buckets `enable_temporal_buckets` | `False` | Enables duration/frame-count bucketing for Video and Mixed (Image + Video) datasets. |
 | Frame Count Buckets (4n+1) `frame_buckets` | `1, 17, 33, 49, 81` | Allowed temporal lengths per bucket (1 = still image; 4n+1 required by 3D Causal VAEs). Shown when enable_temporal_buckets is True. |
 | FPS Buckets `fps_buckets` | `16, 24` | Target frame rates used to normalize clips of different speeds. Shown when enable_temporal_buckets is True. |
+| Train at Every Frame Count `multi_length` | `False` | Every video is used once per Frame Count Bucket it is long enough for (a 3 s clip at 16 fps with 17, 33, 49 gives three samples), so the model learns short and long clips from the same video and an epoch has more steps. Off: one sample per video, the longest count that fits (like ai-toolkit's auto frame count). Shown when enable_temporal_buckets is True. |
 | Temporal Sampling Mode `temporal_crop_mode` | `random_window` | How long videos are sliced to fit a temporal bucket. Shown when enable_temporal_buckets is True.<br>• **random_window**: A random part of each clip each time.<br>• **head_crop**: Always the start of the clip.<br>• **uniform_stride**: Frames spread over the whole clip. |
 
 <a id="dataset_filter"></a>
@@ -1160,7 +1162,7 @@ Adds trainable adapters to DiT or Unified MoE blocks: LoRA, DoRA and the LyCORIS
 | Weight Decomposition (DoRA) `weight_decompose` | `False` | Train the weight lengths apart from their direction, as DoRA does (DoHa, DoKr). Shown when adapter_type is LoHa, LoKr. |
 | Target Modules (auto if blank) `target_modules` | `to_q,to_k,to_v,to_out.0,ffn.w1,ffn.w2,ff` | Comma-separated linear layers for adapter injection. Shown when adapter_type is LoRA, DoRA, LoHa, LoKr, GLoRA, OFT, Full (diff). |
 | Target Blocks (optional) `target_blocks` | `` | Optional block range filter for surgical Identity / Style / Detail LoRAs. Leave blank to train all blocks. Shown when adapter_type is LoRA, DoRA, LoHa, LoKr, GLoRA, OFT, Full (diff). |
-| Warm-Start LoRA (.safetensors) `init_from_lora_path` | `` | Optional existing LoRA .safetensors to initialize trainable weights from (continue fine-tuning on a new dataset). Shown when adapter_type is LoRA, DoRA, LoHa, LoKr, GLoRA, OFT, Full (diff). |
+| Warm-Start LoRA (.safetensors) `init_from_lora_path` | `` | Optional existing LoRA .safetensors to initialize trainable weights from (continue fine-tuning on a new dataset). @latest:<Output Filename> uses the final LoRA of the newest completed training with that name, looked up when this training starts, so queued passes can chain. Shown when adapter_type is LoRA, DoRA, LoHa, LoKr, GLoRA, OFT, Full (diff). |
 | Distillation / Assistant Adapter `distillation_adapter_path` | `` | Optional (De-distillation / Context LoRA): a frozen adapter active while training, off in samples and not exported. Use de-distillation adapters (ostris/minimax_h3_training_adapter, ostris/ideogram_4_training_adapter, ShootTheSound/Fizgig-MiniMax-H3-Image-Training-Adapter, ShootTheSound/Fizgig-Qwen-Image-2.1-Training-Adapter) or any frozen Context LoRA (character/style) on MOSS-Image, FLUX.2 Klein, Qwen-Image-2.1, MiniMax-H3, Ideogram-4.6, or LTX-2.5. Set to 'none' to disable. Shown when adapter_type is LoRA, LoHa, LoKr, GLoRA, Full (diff). |
 | Distillation Adapter Weight `distillation_adapter_weight` | `1.0` | Scaling strength of the frozen Distillation / Assistant adapter (1.0 default; negative values can de-distill). Shown when adapter_type is LoRA, LoHa, LoKr, GLoRA, Full (diff). |
 | EMA Decay (Full FT) `ema_decay` | `0.999` | Exponential Moving Average decay for stabilizing full-weight fine-tuning (0 disables EMA). Shown when adapter_type is Full Fine-Tune. |
@@ -1385,7 +1387,8 @@ Orchestrates forward/backward steps, mixed precision, checkpointing, and Multi-G
 | Duration Mode `stop_mode` | `steps` | How the length of the run is counted.<br>• **steps**: Stop after Max Steps optimiser steps.<br>• **epochs**: Stop after Max Epochs passes over the data (batch, accumulation and data parallel GPUs included). |
 | Max Steps `max_steps` | `100` | Total optimiser steps, including steps already done when resuming. |
 | Max Epochs `max_epochs` | `10` | Passes over the dataset when Duration Mode is epochs; the step count is worked out from the dataset size. |
-| Output Directory `output_dir` | `./workspace/runs` | Folder that receives a subfolder per run with the LoRA files, samples and logs. |
+| Output Directory `output_dir` | `./workspace/runs` | Folder that receives a subfolder per run with the LoRA files, samples and logs (or the files themselves with Separate Folder Per Run off). |
+| Separate Folder Per Run `per_run_folder` | `True` | On by default: every run gets its own subfolder named after the run id. Turn it off to write <Output Filename>.safetensors straight into the Output Directory, a path you know in advance; the next run with the same name overwrites it. To chain queued trainings you can also keep it on and use @latest:<Output Filename> as the next Warm-Start LoRA. |
 | Simulation Mode (no real training) `simulation_mode` | `False` | Runs the graph, charts and samples with a fake loss and never writes a checkpoint. For demos and checking a workflow; it trains nothing. |
 | Output Filename `output_name` | `latentflow_lora` | File name of the saved adapter (step checkpoints get _stepN appended). |
 | Save Every N Steps `save_every_steps` | `500` | Writes a checkpoint every N steps (0: only at the end). |
@@ -1599,7 +1602,7 @@ Load a simulator, game or robot rig as a plugin class that agents act in: batche
 
 | Setting | Default | What it does |
 | :--- | :--- | :--- |
-| Plugin (file.py:Class or module:Class) `plugin` | `` | The environment class to load. |
+| Plugin (file.py:Class or module:Class) `plugin` | `latentflow.environments.forage:ForageAre` | The environment class to load. |
 | Options (JSON) `options` | `{}` | Keyword arguments given to the class, as a JSON object. |
 | Parallel Agents `batch` | `64` | How many agents act in parallel (rows of every tensor). |
 | Seed `seed` | `0` | Seed given to the environment; Run in Environment and Train Policy in Environment derive their own seeds from it. |
@@ -1721,7 +1724,8 @@ Reinforcement learning (PPO) of a world model's policy and reflex from the envir
 | Reward Scale `reward_scale` | `1.0` | Multiplies the reward before learning, for rewards that are very small or very large. |
 | Evaluate Every (iterations) `eval_every` | `25` | Every N iterations, test the noise-free policy on seeds not used for training, chart it and keep the best checkpoint (0 = only at the end). |
 | Evaluation Steps `eval_steps` | `600` | Steps of each evaluation. |
-| Output Folder `output_dir` | `./workspace/models/policy_rl` | Where the final and best models are saved (standard world-model files plus value_head.safetensors). |
+| Output Folder `output_dir` | `./workspace/models/policy_rl` | Where the final and best models are saved (standard world-model files plus value_head.safetensors). After every iteration the run is also saved to checkpoints/last, so a stop loses at most the iteration in progress. |
+| Resume `resume` | `no` | Continue a stopped run saved in the output folder.<br>• **no**: Start a new run from the connected model.<br>• **last**: Continue from the last finished iteration (checkpoints/last).<br>• **best**: Continue from the best evaluation so far (checkpoints/best). |
 
 <a id="world_model_probe"></a>
 ### World Model Probe (`world_model_probe`)

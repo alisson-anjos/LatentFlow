@@ -138,6 +138,13 @@ does not combine with native data parallel training yet.
   It stops if the page is closed.
 - **From URL** (file manager): the server downloads a direct link or a Hugging Face repository (`hf:user/name`)
   into the open folder. It keeps going when the page reloads or closes, which suits large datasets on a cloud GPU.
+- **Already somewhere on the machine:** type or paste the folder's path in the path field of the folder picker or
+  the file manager (`/data/my_dataset`, `D:\datasets\set1`, `/mnt/d/datasets` on WSL), or start from the **Home**
+  and **Computer** shortcuts (each drive on Windows, **Windows drives** on WSL). Folders outside the workspace are
+  read-only: pick them as they are and training reads them in place, nothing is copied. Names of every file are
+  listed, but only media and `.txt` / `.caption` captions can be opened. System folders, hidden folders and
+  LatentFlow's own folder are refused, with the reason shown. Clicking a chosen folder opens the picker in it, and
+  **Fill from a folder** opens where the target's folder is.
 
 ## How captions name the inputs
 
@@ -177,6 +184,21 @@ source files as a group, keeping all variants of an image on the same side.
 Connect **Dataset Report** after **Bucket Planner** to see how many samples land in each
 of the most populated spatial or temporal buckets.
 
+### Multi-scale and multi-length buckets
+
+**Bucket Planner → Target Area Resolutions** takes areas separated by commas or semicolons:
+`512, 768, 1024` or `512x512; 1024x1024; 768` (`WxH` counts as its area, so `1344x768` is the area of
+1015x1015; the aspect of each bucket still follows the picture). By default each sample goes to
+one bucket, the largest area it fits. Turn on **Train at Every Resolution** to use every picture once
+per area (three areas give three samples of each picture, like a resolution list in ai-toolkit);
+with **Never Upscale Small Media** a picture only gets the areas it is large enough for.
+
+For video, **Temporal / Frame Buckets** gives each clip the longest **Frame Count Bucket** that fits its
+length at the nearest **FPS Bucket** (the trainer then snaps it to the model's frame grid). Turn on
+**Train at Every Frame Count** to use each clip once per count it is long enough for, so short and
+long clips are learnt from the same video. Both options multiply: 2 areas × 3 counts give 6 samples
+per clip, and an epoch has that many more steps.
+
 ### Run inference with a trained LoRA
 
 In a separate workflow, connect **Generative Backbone → Validation Sampler → Data Preview / Probe**
@@ -206,6 +228,22 @@ In **Trainer Engine**, **Resume Latest Checkpoint** is enabled by default. It lo
 Change **Rank** in the LoRA node before resuming to resize a LoRA, DoRA, LoHa, LoKr or GLoRA adapter. Increasing rank preserves the starting weight change, and decreasing it approximates the old factors with SVD. Resizing starts a new optimizer and reports a warning in the log. When the factors are compatible, the optimizer state is restored if its saved step matches. You must keep the adapter type, including its weight decomposition setting. For example, resuming a LoRA checkpoint with LoKr selected stops before caching. OFT and Full (diff) have no adjustable rank.
 
 Open **Telemetry → Checkpoints** to download or delete individual files. Deletion requires confirmation and an idle engine with no queued runs. Deleting the latest weights means automatic resume can use an older remaining checkpoint. Deleting only the optimizer state leaves the weights available and causes the optimizer to start fresh.
+
+## Chain trainings in the queue
+
+Some recipes train one LoRA in several passes, for example a high noise pass, then a mid pass, then a low pass, each with its own dataset, timestep sampling or learning rate. LatentFlow can run them one after another unattended:
+
+1. Make one tab per pass and give each **Trainer Engine** its own **Output Filename** (for example `char_high`, `char_mid`, `char_low`).
+2. In the first pass, leave **Warm-Start LoRA** empty (or point it at an existing LoRA).
+3. In every later pass, set the LoRA node's **Warm-Start LoRA** to `@latest:<Output Filename of the previous pass>`, for example `@latest:char_high` in the mid pass and `@latest:char_mid` in the low pass.
+4. Add the tabs to the queue in order (**Queue** instead of **Start**).
+
+`@latest:<name>` is looked up only when that training starts: it takes the final LoRA (or, failing that, the newest step checkpoint) of the most recently finished **completed** training whose Output Filename is `<name>`, from any tab. The log shows the file it picked (`[Warm start] @latest:char_high -> …`). If a pass fails or is stopped, the queued passes that warm-start from it, directly or through another skipped pass, are skipped with an error that names the pass they waited for, so no pass ever starts from an older LoRA with the same name. A name that no completed training has written stops the run before any model is loaded.
+
+Warm start is not resume: the pass starts at step 0 with a fresh optimizer and learning rate schedule, so **Max Steps** and the learning rate are that pass's own. Use **Resume From Checkpoint** to continue one training instead.
+
+If you prefer fixed paths, turn off **Separate Folder Per Run** in Trainer Engine: the files are written straight into the **Output Directory** as `<Output Filename>.safetensors` (and `_stepN` checkpoints) instead of a subfolder per run, so the next pass can name the file directly. A later run with the same Output Filename in that folder overwrites the files. **Resume Latest Checkpoint** works with both layouts.
+
 
 In the Telemetry chart, select a step and click its sample thumbnail to open the target and all
 references recorded for that step. Images are shown together, and video and audio have their own

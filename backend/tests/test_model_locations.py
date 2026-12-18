@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from safetensors.torch import save_file
 
 from latentflow import main
+from latentflow.core import computer_browse
 from latentflow.core import model_locations as registry
 from latentflow.core.database import init_db
 
@@ -21,6 +22,8 @@ P, W = PurePosixPath, PureWindowsPath
 def _clean_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for key in (registry.ENV_PATHS, registry.ENV_LOCKED, "HF_HOME", "HF_HUB_CACHE"):
         monkeypatch.delenv(key, raising=False)
+    # these tests cover model locations alone; browsing the rest of the machine is in test_computer_browse.py
+    monkeypatch.setenv(computer_browse.ENV, "false")
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     monkeypatch.setattr(main, "WORKSPACE_DIR", workspace)

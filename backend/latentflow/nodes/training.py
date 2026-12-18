@@ -322,6 +322,15 @@ class TrainerEngineNode(BaseNode):
                 help="Folder where LoRA / model .safetensors checkpoints and metadata are saved.",
             ),
             ParamSpec(
+                name="per_run_folder",
+                label="Separate Folder Per Run",
+                kind="boolean",
+                default=True,
+                help="On: each run writes to <Output Directory>/<run id>. Off: files go straight into the Output Directory "
+                     "(<Output Filename>.safetensors), so the path is known before the run starts; a later run with the "
+                     "same Output Filename overwrites them.",
+            ),
+            ParamSpec(
                 name="simulation_mode",
                 label="Simulation Mode (no real training)",
                 kind="boolean",

@@ -396,9 +396,22 @@ class BucketPlannerNode(BaseNode):
                 label="Target Area Resolutions",
                 kind="string",
                 default="512, 768, 1024",
-                placeholder="e.g. 512, 768, 1024",
+                placeholder="e.g. 512, 768, 1024 or 512x512; 1024x1024",
                 visible_when={"enable_resolution_buckets": [True]},
-                description="Comma-separated base resolutions (px) for multi-scale training.",
+                description="Bucket areas, separated by commas or semicolons: 768 means the area of 768x768, and "
+                            "1344x768 the same area as 1015x1015. The aspect of each bucket follows the picture. "
+                            "Each sample goes to the largest area that fits it, unless Train at Every Resolution is on.",
+            ),
+            ParamSpec(
+                name="multi_scale",
+                label="Train at Every Resolution",
+                kind="boolean",
+                default=False,
+                visible_when={"enable_resolution_buckets": [True]},
+                description="Multi-scale training: every sample is used once per Target Area Resolution (512, 768 "
+                            "and 1024 give three samples of each picture, each in its own bucket), so an epoch has "
+                            "that many more steps. With Never Upscale Small Media, a picture only gets the areas it "
+                            "is large enough for. Off: one bucket per sample, the largest area that fits.",
             ),
             ParamSpec(
                 name="min_bucket_reso",
@@ -474,6 +487,17 @@ class BucketPlannerNode(BaseNode):
                 placeholder="16, 24, 30",
                 visible_when={"enable_temporal_buckets": [True]},
                 description="Target frame rates used to normalize clips of different speeds.",
+            ),
+            ParamSpec(
+                name="multi_length",
+                label="Train at Every Frame Count",
+                kind="boolean",
+                default=False,
+                visible_when={"enable_temporal_buckets": [True]},
+                description="Every video is used once per Frame Count Bucket it is long enough for (a 3 s clip at "
+                            "16 fps with 17, 33, 49 gives three samples), so the model learns short and long clips "
+                            "from the same video and an epoch has more steps. Off: one sample per video, the longest "
+                            "count that fits (like ai-toolkit's auto frame count).",
             ),
             ParamSpec(
                 name="temporal_crop_mode",

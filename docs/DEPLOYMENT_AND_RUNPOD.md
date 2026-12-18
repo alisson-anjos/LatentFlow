@@ -50,6 +50,14 @@ point at one of them. A file picked there is stored as its absolute path, which 
     `LATENTFLOW_MODEL_LOCATIONS` folders apply.
 - **Docker:** the folder must be mounted into the container (for example `-v /data/ComfyUI/models:/models/comfyui:ro`)
   and added by its path inside the container.
+
+### Browsing the rest of the machine
+
+The folder picker and the file manager can open any other folder of the server, read-only, so a dataset can be
+used where it is. System folders, hidden folders and LatentFlow's own folder are refused; outside the workspace only
+media and `.txt` / `.caption` files can be opened, and nothing can be written there.
+`LATENTFLOW_BROWSE_COMPUTER=false` turns it off; it is off by default when `LATENTFLOW_MODEL_LOCATIONS_LOCKED=true`
+(set `LATENTFLOW_BROWSE_COMPUTER=true` to keep it on there).
 - **Windows:** no symlinks or junctions are created, so no special privilege is needed. Drive letters and network
   shares (`\\server\share\models`) work, but files on a network share load as slowly as the network allows.
 

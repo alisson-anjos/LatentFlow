@@ -609,5 +609,9 @@
   "Reward Scale": "Escala da recompensa",
   "Evaluate Every (iterations)": "Avaliar a cada (iterações)",
   "Evaluation Steps": "Passos da avaliação",
-  "Device": "Dispositivo"
+  "Device": "Dispositivo",
+  "Resume": "Retomar",
+  "Separate Folder Per Run": "Pasta Separada por Execução",
+  "Train at Every Resolution": "Treinar em Todas as Resoluções",
+  "Train at Every Frame Count": "Treinar em Todas as Contagens de Frames"
 }

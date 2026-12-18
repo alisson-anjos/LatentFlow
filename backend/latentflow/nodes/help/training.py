@@ -6,7 +6,12 @@ HELP = {
             "stop_mode": "How the length of the run is counted.",
             "max_steps": "Total optimiser steps, including steps already done when resuming.",
             "max_epochs": "Passes over the dataset when Duration Mode is epochs; the step count is worked out from the dataset size.",
-            "output_dir": "Folder that receives a subfolder per run with the LoRA files, samples and logs.",
+            "output_dir": "Folder that receives a subfolder per run with the LoRA files, samples and logs "
+                          "(or the files themselves with Separate Folder Per Run off).",
+            "per_run_folder": "On by default: every run gets its own subfolder named after the run id. Turn it off to "
+                              "write <Output Filename>.safetensors straight into the Output Directory, a path you know "
+                              "in advance; the next run with the same name overwrites it. To chain queued trainings "
+                              "you can also keep it on and use @latest:<Output Filename> as the next Warm-Start LoRA.",
             "simulation_mode": "Runs the graph, charts and samples with a fake loss and never writes a checkpoint. "
                                "For demos and checking a workflow; it trains nothing.",
             "output_name": "File name of the saved adapter (step checkpoints get _stepN appended).",
