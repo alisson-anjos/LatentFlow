@@ -518,11 +518,13 @@ class TrainingManager:
                         path = Path(raw).expanduser()
                         return path if path.is_absolute() or path.exists() else WORKSPACE_ROOT.parent / path
 
-                    hidden = non_target_folders(ds_params, resolve, resolve(str(ds_params.get("source_uri") or ".")))
+                    hidden = await asyncio.to_thread(  # it reads the dataset folder: off the event loop
+                        non_target_folders, ds_params, resolve, resolve(str(ds_params.get("source_uri") or ".")))
                     ds_params = {**ds_params, "exclude_folders": [str(f) for f in hidden]}
                 except RuntimeError:
                     pass  # a missing folder is reported by the Dataset Loader itself
-                ds_selection = resolve_dataset_selection(ds_node.id, ds_params)
+                # listing a big dataset (a slow or network drive) must not freeze the Studio
+                ds_selection = await asyncio.to_thread(resolve_dataset_selection, ds_node.id, ds_params)
 
             if has_trainer:
                 max_steps = int(plan.summary.get("steps", 80))

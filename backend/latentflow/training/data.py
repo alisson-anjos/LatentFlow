@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from pathlib import Path
 
@@ -58,6 +59,12 @@ async def collect_items(plan: CompiledPlan, ctx_factory, resolution: int, multip
     videos = [i for i in items if i.path.suffix.lower() not in IMAGE_EXTS]
     if videos and not video_frames:
         raise RuntimeError("This backend trains on images only; add a Video Frame Extractor before training on video.")
+    # sizing reads every clip: in a thread, so the Studio keeps answering while a big dataset is measured
+    return await asyncio.to_thread(_sized_items, items, resolution, multiple, video_frames, fit_frames)
+
+
+def _sized_items(items: list[Item], resolution: int, multiple: int, video_frames: int, fit_frames) -> list[Item]:
+    """Buckets for items without one, and frame counts for clips; blocking work (files are opened)."""
     if any(i.bucket is None for i in items):
         bucketed, _ = plan_buckets(
             [i for i in items if i.bucket is None],
@@ -72,8 +79,7 @@ async def collect_items(plan: CompiledPlan, ctx_factory, resolution: int, multip
         sized = []
         for item in items:
             if item.path.suffix.lower() not in IMAGE_EXTS:
-                _, _, count, _ = probe_video(item.path)
-                wanted = item.frames or min(count, video_frames)
+                wanted = item.frames or min(probe_video(item.path)[2], video_frames)
                 item = replace(item, frames=fit_frames(wanted) if fit_frames else (max(wanted, 1) - 1) // 8 * 8 + 1)
             sized.append(item)
         items = sized

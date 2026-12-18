@@ -1,0 +1,113 @@
+"""Reading a dataset never freezes the Studio: the slow parts run in threads, so the event loop keeps answering."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from pathlib import Path
+
+import av
+import numpy as np
+import pytest
+from PIL import Image
+
+import latentflow.nodes  # noqa: F401  (registers the node types)
+from latentflow.core import GraphCompiler, GraphNode, GraphPayload
+from latentflow.engine import data_pipeline
+from latentflow.execution import ExecutionContext
+from latentflow.execution.nodes import data_sources
+from latentflow.training import data as training_data
+from latentflow.training.data import collect_items
+
+
+async def _log(level: str, message: str) -> None:
+    pass
+
+
+def _ticks_while(work) -> tuple[object, int]:
+    """Runs `work` with a 10 ms ticker beside it: how many times the event loop got to tick."""
+
+    async def main():
+        ticks = 0
+        done = asyncio.Event()
+
+        async def ticker():
+            nonlocal ticks
+            while not done.is_set():
+                ticks += 1
+                await asyncio.sleep(0.01)
+
+        task = asyncio.create_task(ticker())
+        try:
+            return await work(), ticks
+        finally:
+            done.set()
+            await task
+
+    result, ticks = asyncio.run(main())
+    return result, ticks
+
+
+def _plan(folder: Path, **params):
+    return GraphCompiler.compile(GraphPayload(name="t", nodes=[
+        GraphNode(id="ds", type="dataset_loader",
+                  params={"source_type": "local_folder", "source_uri": str(folder), "modality": "image", **params})],
+        edges=[]))
+
+
+def test_reading_the_dataset_folder_leaves_the_loop_free(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    Image.new("RGB", (64, 64), "red").save(tmp_path / "a.png")
+    slow = data_sources.resolve_dataset_selection
+
+    def slow_listing(*args, **kwargs):  # a big folder on a slow drive
+        time.sleep(0.5)
+        return slow(*args, **kwargs)
+
+    monkeypatch.setattr(data_sources, "resolve_dataset_selection", slow_listing)
+    plan = _plan(tmp_path)
+    _, ticks = _ticks_while(lambda: collect_items(
+        plan, lambda sub: ExecutionContext(plan=sub, workspace=tmp_path, log=_log), 64, 16))
+    assert ticks >= 20, ticks  # blocked, the ticker would have run once or twice
+
+
+def test_measuring_clips_leaves_the_loop_free(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    Image.new("RGB", (64, 64), "red").save(tmp_path / "a.png")
+    real = training_data._sized_items
+
+    def slow_sizing(*args):  # measuring many 4K clips
+        time.sleep(0.5)
+        return real(*args)
+
+    monkeypatch.setattr(training_data, "_sized_items", slow_sizing)
+    plan = _plan(tmp_path)
+    _, ticks = _ticks_while(lambda: collect_items(
+        plan, lambda sub: ExecutionContext(plan=sub, workspace=tmp_path, log=_log), 64, 16))
+    assert ticks >= 20, ticks
+
+
+def test_clips_are_counted_from_packets_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    clip = tmp_path / "clip.mp4"
+    with av.open(str(clip), "w") as container:
+        stream = container.add_stream("libx264", rate=24)
+        stream.width, stream.height, stream.pix_fmt = 64, 48, "yuv420p"
+        stream.options = {"bf": "3"}
+        for i in range(37):
+            frame = av.VideoFrame.from_ndarray(np.full((48, 64, 3), i * 6, dtype=np.uint8), format="rgb24")
+            for packet in stream.encode(frame):
+                container.mux(packet)
+        for packet in stream.encode():
+            container.mux(packet)
+    with av.open(str(clip)) as container:
+        decoded = sum(1 for _ in container.decode(video=0))
+    assert data_pipeline.probe_video(clip) == (64, 48, decoded, 24.0) and decoded == 37
+
+    opened = []
+    real_open = data_pipeline._open_video
+    monkeypatch.setattr(data_pipeline, "_open_video", lambda path: opened.append(path) or real_open(path))
+    data_pipeline.probe_video(clip)
+    assert opened == []  # measured once per file
+    clip.touch()
+    import os
+    os.utime(clip, ns=(time.time_ns(), time.time_ns() + 1_000_000))
+    data_pipeline.probe_video(clip)
+    assert len(opened) == 1  # a changed file is measured again

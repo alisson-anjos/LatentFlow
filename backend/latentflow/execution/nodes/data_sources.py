@@ -74,28 +74,15 @@ async def dataset_loader(node: GraphNode, inputs: dict[str, Any], ctx: Execution
     params = await in_thread(prepare_dataset_params, node.params, ctx.workspace / "datasets", ctx.resolve_path, messages.append)
     for message in messages:
         await ctx.log("info", f"[Dataset] {message}")
-    dataset = ctx.resolve_path(str(params.get("source_uri") or "."))
-    folders = guide_folders(node.params, ctx.resolve_path, dataset)
-    masks = mask_folder(node.params, ctx.resolve_path, dataset)
-    hidden = non_target_folders(node.params, ctx.resolve_path, dataset)
-    selection = resolve_dataset_selection(node.id, {**params, "exclude_folders": [str(f) for f in hidden]})
-    if not selection.files:
-        raise RuntimeError(f"Dataset Loader: no matching files in '{node.params.get('source_uri', '')}'.")
-    items = _captioned(items_from_files(selection.files), params, Path(params["source_uri"]))
+    # listing the folder, reading captions and pairing references / masks touch every file: in a thread, so the
+    # Studio keeps answering while a big dataset (or one on a slow drive) is read
+    items, folders, masks, masked, selection = await in_thread(_read_local_dataset, node, params, ctx)
     if folders:
-        items = [replace(item, guides=find_guides(item.path, folders)) for item in items]
         await ctx.log("info", f"[Dataset] {len(folders)} reference(s) per target: {', '.join(f.name for f in folders)}")
-    masked = 0
     if masks is not None:
-        items = [replace(item, mask=find_mask(item.path, masks)) for item in items]
-        masked = sum(1 for item in items if item.mask)
         await ctx.log("info" if masked == len(items) else "warn",
                       f"[Dataset] masks for {masked}/{len(items)} items from {masks}"
                       + ("" if masked == len(items) else "; the others train on the whole picture"))
-    elif str(node.params.get("mask_source", "none")) == "alpha_channel":
-        items = [replace(item, mask=item.path) if item.path.suffix.lower() in IMAGE_EXTS else item for item in items]
-        masked = sum(1 for item in items if item.mask)
-    selection.save_next_cursor(len(items))
     await ctx.log("info", f"[Dataset] mode={selection.iteration_mode} | selected={len(items)}/{selection.total_in_folder} files")
     with_caption = sum(1 for i in items if i.caption)
     result = _stream_result(items, "Items", f"{len(items)}/{selection.total_in_folder}", current_file=items[0].path.name,
@@ -120,6 +107,29 @@ async def dataset_loader(node: GraphNode, inputs: dict[str, Any], ctx: Execution
     elif masked:
         result.details["masks"] = "alpha channel"
     return result
+
+
+def _read_local_dataset(node: GraphNode, params: dict[str, Any], ctx: ExecutionContext):
+    """(items, reference folders, mask folder, masked count, selection) of a local Dataset Loader; blocking."""
+    dataset = ctx.resolve_path(str(params.get("source_uri") or "."))
+    folders = guide_folders(node.params, ctx.resolve_path, dataset)
+    masks = mask_folder(node.params, ctx.resolve_path, dataset)
+    hidden = non_target_folders(node.params, ctx.resolve_path, dataset)
+    selection = resolve_dataset_selection(node.id, {**params, "exclude_folders": [str(f) for f in hidden]})
+    if not selection.files:
+        raise RuntimeError(f"Dataset Loader: no matching files in '{node.params.get('source_uri', '')}'.")
+    items = _captioned(items_from_files(selection.files), params, Path(params["source_uri"]))
+    if folders:
+        items = [replace(item, guides=find_guides(item.path, folders)) for item in items]
+    masked = 0
+    if masks is not None:
+        items = [replace(item, mask=find_mask(item.path, masks)) for item in items]
+        masked = sum(1 for item in items if item.mask)
+    elif str(node.params.get("mask_source", "none")) == "alpha_channel":
+        items = [replace(item, mask=item.path) if item.path.suffix.lower() in IMAGE_EXTS else item for item in items]
+        masked = sum(1 for item in items if item.mask)
+    selection.save_next_cursor(len(items))
+    return items, folders, masks, masked, selection
 
 
 def _single_file(node: GraphNode, ctx: ExecutionContext, param: str, extensions: set[str]) -> Item:
