@@ -13,13 +13,15 @@ fi
 
 echo "==> Installing LatentFlow backend (uv)..."
 cd "${ROOT_DIR}/backend"
-uv venv --allow-existing
-uv pip install --python .venv/bin/python -e ".[dev]"
+uv venv --python 3.12 --allow-existing
+# exact, tested versions (requirements*.lock; scripts/lock_deps.sh regenerates them)
+uv pip install --python .venv/bin/python -r requirements.lock
+uv pip install --python .venv/bin/python --no-deps -e .
 
 if [[ "${INSTALL_GPU}" == "--gpu" ]] || command -v nvidia-smi >/dev/null 2>&1; then
   echo "==> NVIDIA GPU detected (or --gpu passed): installing PyTorch CUDA 12.8 + safetensors..."
-  uv pip install --python .venv/bin/python torch torchvision --index-url https://download.pytorch.org/whl/cu128
-  uv pip install --python .venv/bin/python safetensors hf-xet
+  uv pip install --python .venv/bin/python -r requirements-gpu.lock \
+    --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
 fi
 
 echo "==> Checking Node.js / npm..."

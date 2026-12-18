@@ -1,0 +1,6 @@
+# The GPU stack the Docker image adds on top of the base dependencies. PyTorch is pinned to its CUDA 12.8 build
+# (the +cu128 wheels exist only on that index); raise it here on purpose, then recompile (scripts/lock_deps.sh).
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+safetensors
+hf-xet

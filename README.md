@@ -242,6 +242,7 @@ cd backend && .venv/bin/pytest -q          # backend suite (isolated SQLite)
 cd frontend && npm run build               # type check and production bundle
 ```
 Numerical checks against reference implementations are in `scripts/verify_*.py` and need a GPU.
+Installs use exact versions from `backend/requirements*.lock`; CI tests them daily, along with the newest allowed versions ([Pinned dependencies](docs/DEPLOYMENT_AND_RUNPOD.md#pinned-dependencies-and-the-test-workflows)).
 
 ---
 

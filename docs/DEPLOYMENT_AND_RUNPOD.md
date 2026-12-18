@@ -107,6 +107,16 @@ The repository includes a batteries-included CUDA 12.8 [`Dockerfile`](../Dockerf
 1. Builds and pushes an image when a version tag such as `v1.2.0` is pushed (tags: the version, `latest` and `sha-<short>`), or when started by hand (`sha-<short>` only). Pushes to `main` build nothing.
 2. Runs `actions/delete-package-versions@v5` with `min-versions-to-keep: 3` to automatically prune older GHCR container versions while keeping the 3 most recent builds.
 
+### Pinned dependencies and the test workflows
+The image, `scripts/install.sh`, `scripts/install.ps1` and `scripts/start_pod.sh` install exact versions from `backend/requirements.lock` and `backend/requirements-gpu.lock` (PyTorch `2.11.0+cu128`), so a new release of a package reaches nobody before the tests have run with it. `pyproject.toml` keeps the allowed ranges; `scripts/lock_deps.sh` turns them into the lock files, and `scripts/lock_deps.sh --upgrade` moves every package to its newest allowed version.
+
+- **Tests** ([`.github/workflows/tests.yml`](../.github/workflows/tests.yml)), on every push to `main`, every pull request, every day and before each image build (the image is published only when it passes):
+  - *Locked versions*: checks that the lock files match `pyproject.toml`, installs them (PyTorch on CPU) and runs the backend tests, starting with `tests/test_dependency_api.py`, which exercises every package the Studio uses (tokenizers, safetensors, PyAV, Pillow, pyarrow, huggingface_hub, FastAPI, PyTorch) through the Studio's own code.
+  - *Newest allowed versions* (canary, allowed to fail): the same tests with the newest releases `pyproject.toml` allows. When it turns red, a package's next release breaks something: fix the code, or cap the package in `pyproject.toml` (as `tokenizers<1`).
+- **Dependency update** ([`.github/workflows/deps-update.yml`](../.github/workflows/deps-update.yml)), every Monday: upgrades the locks, runs the tests and opens a pull request when something changed and the tests pass. It needs *Allow GitHub Actions to create and approve pull requests* under Settings → Actions → General.
+
+Tests that already fail on `main` for reasons of their own are listed in `backend/tests/known_failures.txt`; CI skips them until they are fixed.
+
 Local Docker run:
 ```bash
 docker build -t latentflow:latest .

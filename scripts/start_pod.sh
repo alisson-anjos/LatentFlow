@@ -16,9 +16,12 @@ fi
 
 cd "${ROOT_DIR}/backend"
 if [ ! -d ".venv" ]; then
-  uv venv
+  uv venv --python 3.12
 fi
-uv pip install --python .venv/bin/python -e ".[gpu]"
+uv pip install --python .venv/bin/python -r requirements.lock
+uv pip install --python .venv/bin/python -r requirements-gpu.lock \
+    --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
+uv pip install --python .venv/bin/python --no-deps -e .
 
 if [ ! -d "${ROOT_DIR}/frontend/dist" ] && command -v npm >/dev/null 2>&1; then
   cd "${ROOT_DIR}/frontend"

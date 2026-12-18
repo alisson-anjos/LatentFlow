@@ -1,0 +1,58 @@
+name: Dependency update
+
+# Every week: move the locked versions to the newest ones pyproject.toml allows, run the tests with them, and open
+# a pull request when something changed and the tests pass. A failing update stays out of the images and shows up
+# here (and in the "newest" canary of the Tests workflow).
+# Needs "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General).
+on:
+  schedule:
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Upgrade the locks
+        run: scripts/lock_deps.sh --upgrade
+      - name: Anything new?
+        id: diff
+        run: |
+          if git diff --quiet -- backend/requirements.lock backend/requirements-gpu.lock; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff -U0 -- backend/requirements.lock backend/requirements-gpu.lock | grep -E '^[-+][a-z0-9]' | sort -u > /tmp/changes.txt
+          fi
+      - name: Tests with the new versions
+        if: steps.diff.outputs.changed == 'true'
+        working-directory: backend
+        run: |
+          uv venv --python 3.12
+          uv pip install -r requirements.lock
+          sed -e 's/+cu128/+cpu/' -e '/^nvidia-/d' -e '/^triton==/d' requirements-gpu.lock > /tmp/gpu-on-cpu.lock
+          uv pip install -r /tmp/gpu-on-cpu.lock --index-url https://pypi.org/simple \
+            --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+          uv pip install --no-deps -e .
+          .venv/bin/python -m pytest -q -p no:cacheprovider $(grep -v '^#' tests/known_failures.txt | sed 's/^/--deselect /')
+      - name: Open the pull request
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="deps/update-$(date +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add backend/requirements.lock backend/requirements-gpu.lock
+          git commit -m "deps: weekly lock update (tests passed)"
+          git push -f origin "$branch"
+          { echo "Locked versions moved to the newest ones pyproject.toml allows; the backend tests passed with them."; echo; echo '```diff'; cat /tmp/changes.txt; echo '```'; } > /tmp/body.md
+          gh pr create --head "$branch" --title "deps: weekly lock update" --body-file /tmp/body.md || echo "A pull request for $branch already exists."
