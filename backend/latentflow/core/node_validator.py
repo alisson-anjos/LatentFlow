@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import re
 import zipfile
 from pathlib import Path
@@ -29,6 +30,13 @@ def _resolve_local_path(uri: str) -> Path:
 
 
 async def validate_node_config(node_type: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Checks one node's settings. It walks dataset folders, opens archives and may query the GPU, so it runs in a
+    worker thread (with its own event loop for the one network check): validating a big dataset never freezes the
+    Studio."""
+    return await asyncio.to_thread(asyncio.run, _validate_node_config(node_type, params))
+
+
+async def _validate_node_config(node_type: str, params: dict[str, Any]) -> dict[str, Any]:
     """Performs real-time validation of a single node's configuration (paths, URLs, formulas, GPUs)."""
 
     if node_type in ("load_image", "load_video"):

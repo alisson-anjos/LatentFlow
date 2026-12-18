@@ -126,7 +126,7 @@ def download_file(req: DownloadIn) -> dict[str, Any]:
 # ---- used by /api/fs/browse in main.py ----
 
 def browse(path: str, workspace_shortcuts: list[dict[str, Any]],
-           params: fs_listing.PageParams | None = None) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+           params: fs_listing.PageParams | None = None, computer: bool = True) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     """(shortcuts with one per present enabled location, the browse response for an absolute path inside a location
     or None to let the workspace handle it). Paths in that response are absolute; entries whose real target is
     outside every location are skipped."""
@@ -137,7 +137,7 @@ def browse(path: str, workspace_shortcuts: list[dict[str, Any]],
     rules = computer_browse.Rules()
     hit = registry.resolve_readable(path, roots)
     if hit is None:  # anywhere else on the machine, read-only, when allowed
-        hit = computer_browse.resolve(path, rules)
+        hit = computer_browse.resolve(path, rules) if computer else None
         if hit is None:
             return shortcuts, None
         while not hit.resolved.is_dir():  # a file, or a path not written yet: the nearest folder above it

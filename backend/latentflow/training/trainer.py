@@ -363,8 +363,12 @@ class TrainingRun:
                                "(it counts the total, including the steps already done).")
         if not resume and warm and not self._file(warm).is_file():
             raise RuntimeError(f"Warm start: LoRA not found: {warm}")
+        # the phase bar shows the dataset being measured (every clip is opened) before anything is encoded
+        report = LivePhaseReporter(asyncio.get_running_loop(), self.session, self.broadcast, self._emit)
         items = await collect_items(self.plan, self._context, config.resolution, self.backend.size_multiple,
-                                    config.video_frames if self.backend.supports_video else 0, self.backend.fit_frames, self.live)
+                                    config.video_frames if self.backend.supports_video else 0, self.backend.fit_frames, self.live,
+                                    lambda done, total: report.report("loading", "Measuring the dataset",
+                                                                      100.0 * done / max(total, 1), f"{done}/{total}"))
         if config.stop_mode == "epochs":
             parallel = config.num_gpus if config.distributed_strategy == "pytorch_data_parallel" else 1
             per_step = config.batch_size * config.grad_accum * parallel
@@ -378,16 +382,18 @@ class TrainingRun:
         if config.snr_gamma:
             await self.log(f"[Loss] Min-SNR weighting, gamma {config.snr_gamma:g}")
         await self.log(f"[{self.backend.name}] {len(items)} training images | {config.steps} steps | output {config.output_dir}")
-        # show a real training image as the target
-        if items[0].path.suffix.lower() in IMAGE_EXTS:
-            first, _ = items[0].render()
-        else:
-            first = load_clip(items[0].path, items[0].bucket, 1, None, items[0].start, items[0].operated)[0]
-        self.session.target_image = image_data_url(first)
+        # show a real training image as the target (decoding a 4K clip takes a while: in a thread)
+        def target_preview() -> str:
+            if items[0].path.suffix.lower() in IMAGE_EXTS:
+                first, _ = items[0].render()
+            else:
+                first = load_clip(items[0].path, items[0].bucket, 1, None, items[0].start, items[0].operated)[0]
+            return image_data_url(first)
+
+        self.session.target_image = await in_thread(target_preview)
         await self.broadcast({"type": "target_preview", "tab_id": self.session.tab_id, "run_id": self.session.run_id,
                               "image": self.session.target_image})
         self.stages = StageReporter(asyncio.get_running_loop(), self.plan, self.session, self.broadcast)
-        report = LivePhaseReporter(asyncio.get_running_loop(), self.session, self.broadcast, self._emit)
         listen(lambda repo, done, total: report.report(  # the bar moves while a model downloads
             "downloading", f"Downloading {repo}", 100.0 * done / total, f"{done / 1e9:.1f} / {total / 1e9:.1f} GB"))
         prompts = self._prompts() if config.sampler else []

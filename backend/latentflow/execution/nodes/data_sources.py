@@ -76,7 +76,8 @@ async def dataset_loader(node: GraphNode, inputs: dict[str, Any], ctx: Execution
         await ctx.log("info", f"[Dataset] {message}")
     # listing the folder, reading captions and pairing references / masks touch every file: in a thread, so the
     # Studio keeps answering while a big dataset (or one on a slow drive) is read
-    items, folders, masks, masked, selection = await in_thread(_read_local_dataset, node, params, ctx)
+    items, folders, masks, masked, selection = await in_thread(_read_local_dataset, node, params, ctx,
+                                                               ctx.thread_progress(node.id))
     if folders:
         await ctx.log("info", f"[Dataset] {len(folders)} reference(s) per target: {', '.join(f.name for f in folders)}")
     if masks is not None:
@@ -109,8 +110,10 @@ async def dataset_loader(node: GraphNode, inputs: dict[str, Any], ctx: Execution
     return result
 
 
-def _read_local_dataset(node: GraphNode, params: dict[str, Any], ctx: ExecutionContext):
-    """(items, reference folders, mask folder, masked count, selection) of a local Dataset Loader; blocking."""
+def _read_local_dataset(node: GraphNode, params: dict[str, Any], ctx: ExecutionContext,
+                        progress=lambda done, total: None):
+    """(items, reference folders, mask folder, masked count, selection) of a local Dataset Loader; blocking.
+    `progress(done, total)` counts the files read (captions), then paired (references, masks)."""
     dataset = ctx.resolve_path(str(params.get("source_uri") or "."))
     folders = guide_folders(node.params, ctx.resolve_path, dataset)
     masks = mask_folder(node.params, ctx.resolve_path, dataset)
@@ -118,12 +121,30 @@ def _read_local_dataset(node: GraphNode, params: dict[str, Any], ctx: ExecutionC
     selection = resolve_dataset_selection(node.id, {**params, "exclude_folders": [str(f) for f in hidden]})
     if not selection.files:
         raise RuntimeError(f"Dataset Loader: no matching files in '{node.params.get('source_uri', '')}'.")
-    items = _captioned(items_from_files(selection.files), params, Path(params["source_uri"]))
+    files = list(selection.files)
+    total = len(files) * (1 + bool(folders) + (masks is not None))
+    progress(0, total)
+    read: list[Item] = []
+    for start in range(0, len(files), 64):  # captions are read with the files: report as they come
+        read += items_from_files(files[start:start + 64])
+        progress(len(read), total)
+    items = _captioned(read, params, Path(params["source_uri"]))
+    done = len(items)
     if folders:
-        items = [replace(item, guides=find_guides(item.path, folders)) for item in items]
+        paired = []
+        for item in items:
+            paired.append(replace(item, guides=find_guides(item.path, folders)))
+            done += 1
+            progress(done, total)
+        items = paired
     masked = 0
     if masks is not None:
-        items = [replace(item, mask=find_mask(item.path, masks)) for item in items]
+        with_masks = []
+        for item in items:
+            with_masks.append(replace(item, mask=find_mask(item.path, masks)))
+            done += 1
+            progress(done, total)
+        items = with_masks
         masked = sum(1 for item in items if item.mask)
     elif str(node.params.get("mask_source", "none")) == "alpha_channel":
         items = [replace(item, mask=item.path) if item.path.suffix.lower() in IMAGE_EXTS else item for item in items]

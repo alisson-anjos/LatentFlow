@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import logging
@@ -292,32 +293,36 @@ async def upload_dataset(
     target_dir = DATASETS_DIR / safe_name
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    saved_files = 0
-    for uf in files:
-        fname = Path(uf.filename or "file").name
-        dest = target_dir / fname
-        with dest.open("wb") as out:
-            shutil.copyfileobj(uf.file, out)
+    def save_and_count() -> tuple[int, int, int, int]:  # copies, unzips and counts: off the event loop
+        saved_files = 0
+        for uf in files:
+            fname = Path(uf.filename or "file").name
+            dest = target_dir / fname
+            with dest.open("wb") as out:
+                shutil.copyfileobj(uf.file, out)
 
-        if dest.suffix.lower() == ".zip" and zipfile.is_zipfile(dest):
-            with zipfile.ZipFile(dest, "r") as zf:
-                for member in zf.namelist():
-                    # Prevent path traversal
-                    member_path = Path(member)
-                    if member_path.is_absolute() or ".." in member_path.parts:
-                        continue
-                    if not member.endswith("/"):
-                        out_file = target_dir / member_path.name
-                        with zf.open(member) as src, out_file.open("wb") as dst:
-                            shutil.copyfileobj(src, dst)
-                            saved_files += 1
-            dest.unlink(missing_ok=True)
-        else:
-            saved_files += 1
+            if dest.suffix.lower() == ".zip" and zipfile.is_zipfile(dest):
+                with zipfile.ZipFile(dest, "r") as zf:
+                    for member in zf.namelist():
+                        # Prevent path traversal
+                        member_path = Path(member)
+                        if member_path.is_absolute() or ".." in member_path.parts:
+                            continue
+                        if not member.endswith("/"):
+                            out_file = target_dir / member_path.name
+                            with zf.open(member) as src, out_file.open("wb") as dst:
+                                shutil.copyfileobj(src, dst)
+                                saved_files += 1
+                dest.unlink(missing_ok=True)
+            else:
+                saved_files += 1
 
-    imgs = sum(1 for f in target_dir.rglob("*") if f.is_file() and f.suffix.lower() in IMAGE_EXTS)
-    vids = sum(1 for f in target_dir.rglob("*") if f.is_file() and f.suffix.lower() in VIDEO_EXTS)
-    txts = sum(1 for f in target_dir.rglob("*.txt") if f.is_file())
+        imgs = sum(1 for f in target_dir.rglob("*") if f.is_file() and f.suffix.lower() in IMAGE_EXTS)
+        vids = sum(1 for f in target_dir.rglob("*") if f.is_file() and f.suffix.lower() in VIDEO_EXTS)
+        txts = sum(1 for f in target_dir.rglob("*.txt") if f.is_file())
+        return saved_files, imgs, vids, txts
+
+    saved_files, imgs, vids, txts = await asyncio.to_thread(save_and_count)
 
     return {
         "ok": True,
@@ -1001,11 +1006,21 @@ def _follow_workspace_link(path: str, ws_root: Path) -> str:
         if raw.startswith(prefix):
             raw = raw[len(prefix):]
             break
+    if ".." in Path(raw).parts:  # climbing out by "..": refused by the workspace browser, never followed
+        return path
     try:
         target = (ws_root / raw.lstrip("/")).resolve()
     except (OSError, RuntimeError, ValueError):
         return path
     return path if target == ws_root or target.is_relative_to(ws_root) else str(target)
+
+
+def _resolved_inside(path: Path, root: Path) -> bool:
+    try:
+        resolved = path.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return resolved == root or resolved.is_relative_to(root)
 
 
 @app.get("/api/fs/browse")
@@ -1023,6 +1038,10 @@ def browse_workspace_fs(path: str = "", offset: int = 0, limit: int | None = Non
         if not std_path.is_symlink():
             std_path.mkdir(parents=True, exist_ok=True)
 
+    # the rest of the machine opens only for an absolute path typed or picked outside the workspace; a workspace path
+    # (even one that is a link) is never turned into it
+    typed = Path((path or "").strip()).expanduser()
+    outside = typed.is_absolute() and not _resolved_inside(typed, ws_root)
     shortcuts, external = model_locations.browse(_follow_workspace_link(path, ws_root), [
         {"label": "Workspace", "rel": ""},
         {"label": "Models", "rel": "models"},
@@ -1030,7 +1049,7 @@ def browse_workspace_fs(path: str = "", offset: int = 0, limit: int | None = Non
         {"label": "Runs / LoRAs", "rel": "runs"},
         {"label": "Plato's Keys", "rel": "platos_keys"},
         {"label": "Cache", "rel": "cache"},
-    ], params)
+    ], params, computer=outside)
     if external is not None:  # a read-only model location: absolute paths
         return external
     target = _browse_start(path, ws_root)
@@ -1442,6 +1461,26 @@ def delete_saved_workflow(workflow_id: str) -> dict[str, Any]:
     return {"status": "deleted", "id": safe_id}
 
 
+def _extract_zip_into(archive: Path, dest_dir: Path) -> int:
+    """Unpack an uploaded .zip into its folder (members that would land outside it are skipped) and delete it; the
+    number of files written. Blocking: callers run it in a thread so a big archive does not freeze the Studio."""
+    extracted = 0
+    root = dest_dir.resolve()
+    with zipfile.ZipFile(archive, "r") as zf:
+        for member in zf.infolist():
+            if member.is_dir():
+                continue
+            member_dst = (dest_dir / member.filename).resolve()
+            if not member_dst.is_relative_to(root):
+                continue
+            member_dst.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(member, "r") as src_f, member_dst.open("wb") as dst_f:
+                shutil.copyfileobj(src_f, dst_f)
+            extracted += 1
+    archive.unlink(missing_ok=True)
+    return extracted
+
+
 @app.post("/api/fs/upload")
 async def upload_workspace_files(
     target_dir: str = Form(""),
@@ -1476,18 +1515,7 @@ async def upload_workspace_files(
 
         if extract_zip and dst.suffix.lower() == ".zip":
             try:
-                with zipfile.ZipFile(dst, "r") as zf:
-                    for member in zf.infolist():
-                        if member.is_dir():
-                            continue
-                        member_dst = (dest_dir / member.filename).resolve()
-                        if not member_dst.is_relative_to(dest_dir.resolve()):
-                            continue
-                        member_dst.parent.mkdir(parents=True, exist_ok=True)
-                        with zf.open(member, "r") as src_f, member_dst.open("wb") as dst_f:
-                            shutil.copyfileobj(src_f, dst_f)
-                        extracted_count += 1
-                dst.unlink(missing_ok=True)
+                extracted_count += await asyncio.to_thread(_extract_zip_into, dst, dest_dir)
             except Exception as exc:
                 raise HTTPException(status_code=400, detail=f"Failed to extract zip {safe_name}: {exc}")
         else:
@@ -1560,18 +1588,7 @@ async def upload_workspace_chunk(
 
     if extract_zip and dst.suffix.lower() == ".zip":
         try:
-            with zipfile.ZipFile(dst, "r") as zf:
-                for member in zf.infolist():
-                    if member.is_dir():
-                        continue
-                    member_dst = (dest_dir / member.filename).resolve()
-                    if not member_dst.is_relative_to(dest_dir.resolve()):
-                        continue
-                    member_dst.parent.mkdir(parents=True, exist_ok=True)
-                    with zf.open(member, "r") as src_f, member_dst.open("wb") as dst_f:
-                        shutil.copyfileobj(src_f, dst_f)
-                    extracted_count += 1
-            dst.unlink(missing_ok=True)
+            extracted_count = await asyncio.to_thread(_extract_zip_into, dst, dest_dir)
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Failed to extract zip {safe_name}: {exc}")
     else:
