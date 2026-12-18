@@ -23,6 +23,11 @@ def pairs(path: Path, limit: int):
             raise ValueError("Each pair needs a fit or validation split")
         if not all(row.get(k, "").strip() for k in ("old", "new")) or row["old"].casefold() == row["new"].casefold():
             raise ValueError("Specify different source and replacement descriptions")
+        if "independent_reference" in row:
+            picture = row["independent_reference"]
+            if not isinstance(picture, str) or not picture.strip():
+                raise ValueError("An independent object picture is required for this row")
+            row["reference"] = picture
         for key in ("video", "reference"):
             file = (path.parent / row[key]).resolve()
             if not file.is_file():
@@ -30,6 +35,10 @@ def pairs(path: Path, limit: int):
             if videos.setdefault(file, row["split"]) != row["split"]:
                 raise ValueError("A video crosses the fit/validation split")
             row[key] = file
+        if "independent_reference" in row:
+            if row["reference"] == row["video"] or row["reference"].suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
+                raise ValueError("Expected an independent still image")
+            row["independent_reference"] = row["reference"]
         rows.append(row)
     if len(rows) > limit:
         raise ValueError(f"Increase Max Prompts to at least {len(rows)} to preserve all video groups")

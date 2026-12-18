@@ -152,8 +152,10 @@ class TrainingRun:
             self.stages.enter("augment" if item.augment else "load_data")
             if self.backend.owns_samples:
                 caption = self._caption(item)
-                latent, conditioning, references, shown = self._cached(
-                    ("clip", item_identity(item), caption), lambda: self._encode_clip(item, caption))
+                key = ("clip", item_identity(item), caption)
+                if getattr(self.backend, "local_mode", False):
+                    key += ("lf_h3_local_v1", item.path.parent / "track" / (item.path.stem + ".safetensors"))
+                latent, conditioning, references, shown = self._cached(key, lambda: self._encode_clip(item, caption))
                 picture = Image.fromarray(shown.numpy())
                 samples.append((latent, conditioning, references))
                 mask_card = self._mask(item, latent.shape)
@@ -293,7 +295,8 @@ class TrainingRun:
         if self.config.save_optimizer_state and self.optimizer is not None:
             state = path.parent / "latest_optimizer_state.pt"
             await in_thread(torch.save, {"step": step, "optimizer_state_dict": self.optimizer.state_dict()}, state)
-        await self.log(f"[Checkpoint] LoRA saved ({path.stat().st_size / 1024**2:.1f} MB) -> {path}")
+        kind = "H3 local residual" if getattr(self.backend, "local_mode", False) else "LoRA"
+        await self.log(f"[Checkpoint] {kind} saved ({path.stat().st_size / 1024**2:.1f} MB) -> {path}")
         if manual:
             await self.log(f"[Checkpoint] Manual save completed at step {step}.")
         await self.sync.sync_checkpoint(path, is_final=final)
@@ -761,6 +764,8 @@ class TrainingRun:
         }
         if getattr(self.session, "atlas_trace", None) is not None:
             event["atlas_step"] = self.session.atlas_trace["step"]
+            if event["atlas_step"] == step:
+                self.session.atlas_replay.append(self.session.atlas_trace, event)
         self.history.record(step, nodes)
         # thumbnails are heavy: only the newest event in history keeps its cards
         if self.session.metrics:

@@ -57,7 +57,7 @@ class VideoTransformer(nn.Module):
         self.adaln_t_table = nn.Parameter(torch.empty(c.time_grid, c.time_coordinates), requires_grad=False)
 
     def forward(self, video: Tensor, audio: Tensor, text: Tensor, layout: Layout, times: Tensor,
-                time_index: Tensor) -> tuple[Tensor, Tensor]:
+                time_index: Tensor, local=None) -> tuple[Tensor, Tensor]:
         """``video``: (visual rows, 96), conditions first; ``audio``: (audio rows, 32), conditions first;
         ``text``: (text rows, 5120); ``times``: distinct time values in [0, 1] (1 is clean) and ``time_index``
         which one each row of the sequence uses. Returns velocities towards the data for all visual and audio rows."""
@@ -75,10 +75,13 @@ class VideoTransformer(nn.Module):
         limit = self.gradient_checkpoint_blocks
         for idx, block in enumerate(self.blocks):
             call = block if self.block_runner is None else (lambda *a, block=block: self.block_runner(block, *a))
+            args = (x, time, rows, cos, sin)
+            if local is not None and hasattr(block, "local_residual"):
+                args += (local,)
             if self.gradient_checkpointing and torch.is_grad_enabled() and (limit is None or idx < limit):
-                x = checkpoint(call, x, time, rows, cos, sin, use_reentrant=False)
+                x = checkpoint(call, *args, use_reentrant=False)
             else:
-                x = call(x, time, rows, cos, sin)
+                x = call(*args)
         final = self.final_layer
         shift, scale = final.adaln_proj(time)
         x = modulate(final.norm(x), shift, scale, time_index)

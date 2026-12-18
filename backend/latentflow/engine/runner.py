@@ -15,6 +15,7 @@ from typing import Any, Callable, Awaitable
 import numpy as np
 from PIL import Image
 
+from latentflow.training.atlas_replay import ReplayHistory
 from latentflow.core import cancel
 from latentflow.core.database import (
     db_create_run,
@@ -187,6 +188,7 @@ class RunSession:
     task: asyncio.Task | None = None
     live: LiveState = field(default_factory=LiveState)
 
+    atlas_replay: ReplayHistory = field(default_factory=ReplayHistory, repr=False)
     atlas_interval: int | None = None
     atlas_trace: dict[str, Any] | None = field(default=None, repr=False)
     model_atlas: list[dict[str, Any]] | None = field(default=None, repr=False)

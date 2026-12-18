@@ -14,7 +14,7 @@ import {I18nProvider} from './src/i18n/index'
 function Preview(){
  const ref=useRef(null)
  useEffect(()=>{ref.current.querySelector('button').click()},[])
- return h('div',{ref},h(ModelAtlas,{metrics:[]}))
+ return h('div',{ref},h(ModelAtlas,{metrics:[],initialMode:location.hash==='#flight'?'flight':location.hash==='#grid'?'grid':'model'}))
 }
 createRoot(document.getElementById('root')).render(h(I18nProvider,null,h(Preview)))
 </script></body></html>

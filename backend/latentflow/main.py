@@ -424,6 +424,15 @@ async def atlas_sampling(run_id: str, request: Request, settings: AtlasSampling 
     return {"interval": session.atlas_interval}
 
 
+@app.get("/api/runs/{run_id}/atlas/replay")
+async def get_atlas_replay(run_id: str, after: int = 0) -> Response:
+    session = next((s for s in trainer._sessions.values() if s.run_id == run_id), None)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Run unavailable")
+    return Response(session.atlas_replay.since(after), media_type="application/json",
+                    headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/runs/{run_id}/atlas/trace")
 async def get_atlas_trace(run_id: str) -> dict:
     session = next((s for s in trainer._sessions.values() if s.run_id == run_id), None)

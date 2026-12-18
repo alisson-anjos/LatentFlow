@@ -114,10 +114,13 @@ class Block(nn.Module):
         self.mlp = MLP(width, hidden)
         self.adaln_proj = modulation
 
-    def forward(self, x: Tensor, time: Tensor, rows: Tensor, cos: Tensor, sin: Tensor) -> Tensor:
+    def forward(self, x: Tensor, time: Tensor, rows: Tensor, cos: Tensor, sin: Tensor, local=None) -> Tensor:
         """``rows`` picks the modulation (time step and modality) of every row of the sequence."""
         shift_a, scale_a, gate_a, shift_m, scale_m, gate_m = self.adaln_proj(time)
         h = self.attn(modulate(self.norm1(x), shift_a, scale_a, rows), (cos, sin))
+        if local is not None:
+            start, src, dst, stop, features, visibility = local
+            h = self.local_residual(h, src, dst, stop, h[start:src].mean(0), features, visibility)
         x = (x + gate_a.index_select(0, rows) * h).to(x.dtype)
         h = self.mlp(modulate(self.norm2(x), shift_m, scale_m, rows))
         return (x + gate_m.index_select(0, rows) * h).to(x.dtype)

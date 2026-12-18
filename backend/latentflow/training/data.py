@@ -58,6 +58,16 @@ async def collect_items(plan: CompiledPlan, ctx_factory, resolution: int, multip
     videos = [i for i in items if i.path.suffix.lower() not in IMAGE_EXTS]
     if videos and not video_frames:
         raise RuntimeError("This backend trains on images only; add a Video Frame Extractor before training on video.")
+    if any(
+        n.type == "dit_model" and n.params.get("h3_local_residual")
+        and n.params.get("architecture") == "MiniMax-H3-Video-Ref2VA"
+        for n in plan.nodes_by_id.values()
+    ):
+        # Tracks are precomputed on the exact video grid. Never rebucket them.
+        items = [
+            replace(i, bucket=probe_video(i.path)[:2]) if i.bucket is None and i.path.suffix.lower() not in IMAGE_EXTS else i
+            for i in items
+        ]
     if any(i.bucket is None for i in items):
         bucketed, _ = plan_buckets(
             [i for i in items if i.bucket is None],

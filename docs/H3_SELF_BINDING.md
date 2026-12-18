@@ -9,6 +9,8 @@ One frozen H3 Qwen3-VL encoder supplies both sides of a Plato's Key calibration.
 3. Choose `h3_self_binding`, native backend, ridge, the matching local Target Tokenizer JSON, and a new output filename. Set Calibration Prompts at least as high as the number of manifest rows. The ridge coefficient multiplies the mean diagonal of each centered Gram matrix. The dual solution uses one row per natural instruction. Keep the pilot small because the Gram matrix grows quadratically.
 4. Optionally select an Atlas interval. The sampled pass is the first natural instruction. The raw MSE during extraction is measured before fitting. The final metric is the held-out key MSE. Frozen weights have no block gradients.
 
+For an independent reference, supply `"independent_reference": "objects/book.png"` in place of `reference`. This still image takes priority if both are present. An empty field fails validation. Legacy manifests without this field use the first target frame, which can reveal the intended scene. Do not mix the two protocols in quality comparisons.
+
 Example manifest row:
 
 ~~~json
@@ -28,3 +30,20 @@ The safetensors metadata records raw, mean-shift and key MSE and cosine plus per
 Leave **Evaluation Key** empty to fit a key. To inspect an existing H3 binding key, set this field to its local safetensors path and run the same workflow with the original manifest. Only the validation videos are encoded. The workflow skips fitting and writes no key.
 
 Open **Align** in telemetry after validation. Each label identifies the original object (old), replacement (new) or instruction boundary (end), the swap and the paraphrase number. The three states share a PCA projection. The plot displays up to 156 anchors. Top-1 compares against distinct video and role targets in the displayed set, so both paraphrases can match the same target. Cosine uses the full features. The reported MSE covers the full validation split. These measurements do not measure rendered video quality.
+
+## Experimental single-swap role readout
+
+Choose `h3_swap_roles` in the Plato's Key node, connect the same H3 encoder to both inputs, set the tokenizer JSON, select ridge and use a new key filename. Set Calibration Prompts to at least the number of records. A starting value for the ridge coefficient is 0.005. This variant uses the frozen input embedding table only. It does not encode images, run the full transformer or update diffusion weights.
+
+Use one JSON object per line. Each instruction must contain both distinct, non-overlapping noun phrases once. Keep each unordered source and replacement pair within one split, including paraphrases and reversals.
+
+~~~json
+{"split":"fit","instruction":"Turn the bike into a scooter.","old":"bike","new":"scooter"}
+{"split":"validation","instruction":"Replace the van with the red car.","old":"van","new":"red car"}
+~~~
+
+The CPU calibration averages folded token vectors per word, collects four words of context on each side and fits a ridge readout on linear and fixed nonlinear features. Memory for the normal equations is independent of the number of instructions. The exported `latentflow_h3_swap_roles_v1` safetensors contains the folded vocabulary, projection and readout. Use the same tokenizer and check its SHA-256 against the metadata.
+
+At inference, `h3_swap_roles.infer` estimates the two noun phrases. The fixed `instruction` formatter binds them to the guide and picture **before** Qwen encodes the prompt. This differs from a residual hidden-state key. Use a single positive swap with no extra constraints. Check the detected roles before rendering. The formatter drops other details and does not translate object names. Unsupported or ambiguous input can require manual roles.
+
+Validation counts exact matches of all role labels before inference guards. It measures extraction on the specified instruction distribution. Render separate tests using independent object pictures and unseen videos. Compare identical seeds against the original instruction, manually structured prompts and simple explicit binding. Check each shot for the target, remnants of the old subject, preserved motion, background and cuts.

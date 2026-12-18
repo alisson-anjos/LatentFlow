@@ -22,9 +22,13 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def media(row):
-    # A target frame is a proxy for a reference picture, not an isolated object crop.
-    with _open_video(row["reference"]) as source:
-        target = next(source.decode(video=0)).to_image().convert("RGB")
+    if "independent_reference" in row:
+        with Image.open(row["independent_reference"]) as source:
+            target = source.convert("RGB")
+    else:
+        # Legacy manifests use the first frame from a target video.
+        with _open_video(row["reference"]) as source:
+            target = next(source.decode(video=0)).to_image().convert("RGB")
     target.thumbnail((512, 512), Image.Resampling.LANCZOS)
     frames = []
     with _open_video(row["video"]) as source:

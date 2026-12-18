@@ -124,3 +124,41 @@ def test_cost_uses_only_recent_unsampled_steps(monkeypatch):
     sample = cost.observe(device, 10, True)
     assert sample["delta_ms"] == 4.5 and sample["delta_rss_mib"] == 0
     assert "cuda_mib" not in sample
+
+
+def test_replay_preserves_repeated_calls_and_bounds_step_history():
+    import json
+    from latentflow.training.atlas_replay import ReplayHistory
+
+    shared = nn.ReLU()
+    model = nn.Sequential(shared, nn.Identity(), shared)
+    trace = ForwardTrace(1)
+    trace.predict(SimpleNamespace(transformer=model, predict=model), torch.ones(2))
+    snapshot = trace.snapshot()
+    assert snapshot["order"] == [0, 1, 2, 1]
+    history = ReplayHistory(max_steps=2)
+    for step in (1, 10, 20):
+        metric = dict(step=step, loss=.5, step_ms=123, vram_mb=256)
+        history.append(dict(snapshot, step=step), metric)
+    assert [frame["step"] for frame in json.loads(history.since(0))] == [10, 20]
+    assert json.loads(history.since(10))[0]["order"] == [0, 1, 2, 1]
+    assert history.since(20) == b"[]"
+    bounded = ReplayHistory(max_bytes=len(history.since(10)))
+    for step in (10, 20):
+        bounded.append(dict(snapshot, step=step), dict(metric, step=step))
+    assert bounded.since(0) == history.since(10)
+
+
+def test_replay_skips_invalid_metrics_and_keeps_optional_gradients():
+    import json
+    from latentflow.training.atlas_replay import ReplayHistory
+
+    history = ReplayHistory()
+    trace = dict(step=7, order=[0, 3], partial=True, limited=True)
+    metric = dict(step=7, loss=.5, step_ms=23, vram_mb=12, block_grads=[.01, .02])
+    history.append(trace, dict(metric, step=8))
+    history.append(trace, dict(metric, block_grads=[float("nan")]))
+    assert history.since(0) == b"[]"
+    history.append(trace, metric)
+    record, = json.loads(history.since(0))
+    assert record["grads"] == [.01, .02] and record["limited"]

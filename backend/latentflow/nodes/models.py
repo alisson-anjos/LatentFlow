@@ -334,6 +334,14 @@ class DiTModelNode(BaseNode):
                 description="Preserves the guide image's own aspect ratio on the /32 patch grid instead of cropping/fitting to the target canvas.",
             ),
             ParamSpec(
+                name="h3_local_residual",
+                label="H3 Local Residual (experimental)",
+                description="Train only a block 44 residual from source tracks. Requires a dedicated checkpoint loader.",
+                kind="boolean",
+                default=False,
+                visible_when={"architecture": ["MiniMax-H3-Video-Ref2VA"]},
+            ),
+            ParamSpec(
                 name="align_video_refs",
                 label="Align Video Refs (IC-LoRA RoPE)",
                 kind="boolean",

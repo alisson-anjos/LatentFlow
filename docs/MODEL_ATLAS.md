@@ -20,7 +20,21 @@ Open **Resource usage** in the inspector for the last sampled step. Time covers 
 
 Δ compares the sampled value with the median of up to eight recent unsampled steps collected while tracing was enabled. It is absent until there is a baseline, including runs sampled every step from the start. Warm-up, batch shape and caching can change the result. For a controlled comparison, repeat the same workflow with Off and the chosen interval using identical inputs and compare throughput and peak memory after warm-up.
 
-Capture adds CPU work and temporary metadata in RAM. The tracker keeps weak tensor references and never duplicates model weights. A longer interval reduces average work but can leave peak memory unchanged. Each sampled prediction instruments at most 8,192 modules and allows 65,536 tracking events across hooks, tensor inputs, outputs and dependency paths. A limited trace is labeled as incomplete. This is a record budget, not a byte limit on the model, architecture or process. The session keeps only the latest trace. The browser reduces moving particles and curve detail as visible graphs grow.
+Capture adds CPU work and temporary metadata in RAM. The tracker keeps weak tensor references and never duplicates model weights. A longer interval reduces average work but can leave peak memory unchanged. Each sampled prediction instruments at most 8,192 modules and allows 65,536 tracking events across hooks, tensor inputs, outputs and dependency paths. A limited trace is labeled as incomplete. This is a record budget, not a byte limit on the model, architecture or process. The session keeps the latest detailed trace and a bounded history of call sequences. The browser reduces moving particles and curve detail as visible graphs grow.
+
+## Replay and activity grid
+
+With the Vite development server running, open `/atlas-preview.html#flight` or `/atlas-preview.html#grid` for the illustrated preview.
+
+Choose **Replay** to follow the first sampled prediction of a native training step. The moving point follows module entry hooks in execution order, including repeated calls. Strands visualize that ordering. For tensor dependencies switch to **Observed connections**. Playback speed is illustrative. This view does not measure per-call latency, token IDs or expert routing probabilities.
+
+Use the step selector or upper strip to select a capture, then scrub calls, play through subsequent captures, or use the arrow buttons. **Follow call** keeps the current plate centered. Dragging switches to **Free pan**. Use the wheel or zoom buttons to change scale. During training **Live** returns to the latest capture. Playback pins the selected step while new captures arrive.
+
+**Activity grid** shows one row per registered module. The columns count calls in successive groups starting at the indicated call number. **Compare steps** counts calls across entire sampled predictions. Select a populated cell to inspect the first matching call. An empty cell in a partial capture does not prove a module was inactive. When enabled, the gradient chart uses the recorded block L2 values for the selected step.
+
+The session keeps up to 64 sequences within a 2 MiB serialized history budget. The browser requests updates through `GET /api/runs/{run_id}/atlas/replay?after=N` and retains at most 300,000 call IDs plus any pinned sample. The history contains module IDs and step summaries, without weights or activations. Capture frequency is unchanged. Recordings made before ordered hooks were introduced cannot reconstruct repeated calls.
+
+Use the download button to save the available sequences and model metadata as JSON before stopping the server. Open the file with the folder button in the Atlas header. Files up to 32 MiB are read locally. Switching back to architecture leaves file playback. The example uses registration order and is explicitly marked as a demonstration.
 
 ## Observed connections
 

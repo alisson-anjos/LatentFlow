@@ -87,10 +87,10 @@ def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
     for node in nodes:
         if node.type == "dataset_loader":
             found.append(_dataset(node, calibration))
-        elif node.type == "platos_key" and node.params.get("export_variant") == "h3_self_binding":
+        elif node.type == "platos_key" and node.params.get("export_variant") in {"h3_self_binding", "h3_swap_roles"}:
             key = "binding_tokenizer" if node.params.get("binding_tokenizer") else "precached_tokenizer"
             found.append(_file(node, key, "H3 tokenizer", "model_unset", "model_missing"))
-            if node.params.get("binding_eval_key"):
+            if node.params.get("export_variant") == "h3_self_binding" and node.params.get("binding_eval_key"):
                 found.append(_file(node, "binding_eval_key", "H3 binding key", "model_unset", "model_missing"))
             for enc in nodes:
                 if enc.type == "text_encoder":

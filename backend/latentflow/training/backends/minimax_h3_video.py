@@ -82,6 +82,8 @@ class MiniMaxH3VideoBackend(TrainingBackend):
         self.name = f"MiniMax-H3-Video-{'Ref2VA' if self.mode == 'ref2va' else 'FL2VA'}"
         self.default_assistant = f"{_ADAPTERS}/" + ("minimax_h3_ref2va_training_adapter_v3.safetensors" if self.mode == "ref2va"
                                                     else "minimax_h3_training_adapter_v3.safetensors")
+        self.local_mode = bool(dit_params.get("h3_local_residual")) and self.mode == "ref2va"
+        self.local_block = 44
         self.files = H3VideoFiles(dit_params, self.mode)
         self.vae = self.audio = self.text_encoder = self.transformer = None
         self.lora_targets: list[str] = []
@@ -92,9 +94,14 @@ class MiniMaxH3VideoBackend(TrainingBackend):
 
     def load_vae(self) -> None:
         self.vae = self.files.video_autoencoder(self.device, self.dtype)
-        self.audio = self.files.audio_encoder(self.device)
+        self.audio = None if self.local_mode else self.files.audio_encoder(self.device)
 
     def load_text_encoder(self) -> None:
+        if self.local_mode and self.encoder_params.get("binding_tokenizer"):
+            from latentflow.models.minimax_h3.text_encoder import load_text_encoder
+            self.text_encoder = load_text_encoder(Path(self.encoder_params["model_repo_or_path"]),
+                                                  Path(self.encoder_params["binding_tokenizer"]), self.device, self.dtype)
+            return
         self.text_encoder = self.files.text_encoder(self.device, self.dtype)
 
     def release_text_encoder(self) -> None:
@@ -184,7 +191,7 @@ class MiniMaxH3VideoBackend(TrainingBackend):
         length = fit_frames(min(frames, int(count / rate * FPS)))
         clip = load_clip(path, _fitted(width, height, edge), length, FPS)
         latent = self.encode_frames(clip)
-        wave = load_audio(path, SAMPLE_RATE, 0.0, length / FPS)
+        wave = None if self.local_mode else load_audio(path, SAMPLE_RATE, 0.0, length / FPS)
         sound = None if wave is None else self._sound(wave, round(length / FPS * STEPS_PER_SECOND))
         return (video_text.Shown("video", frames=clip, has_audio=sound is not None),
                 {"ref": sequence.Reference("video", tuple(latent.shape[2:]), 0 if sound is None else sound.shape[-1]),
@@ -200,6 +207,31 @@ class MiniMaxH3VideoBackend(TrainingBackend):
         clip = load_clip(item.path, item.bucket, frames, FPS, item.start, item.operated)
         latent = self.encode_frames(clip)
         steps = round(frames / FPS * STEPS_PER_SECOND)
+        if self.local_mode:
+            from safetensors.torch import load_file
+
+            if len(item.guides) != 2 or item.start or item.ops or item.augment:
+                raise ValueError("Local residual requires a picture and an aligned source without transforms")
+            ordered = sorted(item.guides, key=lambda path: path.suffix.lower() not in IMAGE_EXTS)
+            if ordered[0].suffix.lower() not in IMAGE_EXTS or ordered[1].suffix.lower() in IMAGE_EXTS | AUDIO_EXTS:
+                raise ValueError("Expected picture and video references")
+            for path in (item.path, ordered[1]):
+                width, height, count, rate = probe_video(path)
+                if (width, height) != item.bucket or count < frames or abs(rate - FPS) > 0.01:
+                    raise ValueError(f"{path.name}: expected {item.bucket} at {FPS} fps with at least {frames} frames")
+            shown, refs = zip(*(self._reference(path, item.bucket, frames) for path in ordered))
+            if [r["ref"].kind for r in refs] != ["image", "video"] or refs[1]["ref"].shape != tuple(latent.shape[2:]):
+                raise ValueError("Expected one picture and a source video matching the training grid")
+            track = load_file(str(item.path.parent / "track" / (item.path.stem + ".safetensors")))
+            grid = (latent.size(2), latent.size(3)//2, latent.size(4)//2)
+            if track["visibility"].shape != grid or track["features"].shape != (*grid, 1024) or not track["visibility"].any():
+                raise ValueError("Missing or misaligned source track")
+            if not all(torch.isfinite(track[key]).all() for key in ("features", "visibility")) or not (
+                (track["visibility"] >= 0) & (track["visibility"] <= 1)
+            ).all():
+                raise ValueError("Expected finite features and visibility in [0, 1]")
+            prompt = self._prompt(video_text.reference_segments(caption, list(shown)))
+            return latent, {**prompt, "features": track["features"], "visibility": track["visibility"]}, list(refs), clip[len(clip)//2]
         wave = load_audio(item.path, SAMPLE_RATE, item.start, frames / FPS)
         sound = self._sound(torch.zeros(2, int(round(frames / FPS * SAMPLE_RATE))) if wave is None else wave, steps)
         references: list = []
@@ -243,6 +275,12 @@ class MiniMaxH3VideoBackend(TrainingBackend):
         self.transformer.gradient_checkpointing = gradient_checkpointing
 
     def add_lora(self, rank: int, alpha: float, targets: str, adapter: AdapterSpec, block_filter: str = "") -> list[torch.nn.Parameter]:
+        if self.local_mode:
+            from latentflow.models.minimax_h3.local_residual import LocalReferenceResidual
+            self.transformer.requires_grad_(False)
+            self.branch = LocalReferenceResidual(rank=rank).to(self.device)
+            self.transformer.blocks[self.local_block].local_residual = self.branch
+            return list(self.branch.parameters())
         requested = [t.strip().replace(".", r"\.") for t in targets.split(",") if t.strip()]
         usable = [t for t in requested if matching_linears(self.transformer, [t], block_filter=block_filter)]
         self.lora_targets = usable if requested and len(usable) == len(requested) else list(DEFAULT_TARGETS)
@@ -278,9 +316,18 @@ class MiniMaxH3VideoBackend(TrainingBackend):
         times[plan.audio_rows] = 1.0 - sound_level
         times[plan.video_rows[: plan.video_conditions]] = max(1.0 - level, PICTURE_NOISE_TIME)
         times[plan.audio_rows[: plan.audio_conditions]] = 1.0
+        local = None
+        if self.local_mode and torch.is_grad_enabled() and "visibility" not in conditioning:
+            raise ValueError("Local residual requires source tracks")
+        if self.local_mode and "visibility" in conditioning:
+            start = int(plan.video_rows[0])
+            src = int(plan.video_rows[len(pictures[0])])
+            dst = int(plan.video_rows[plan.video_conditions])
+            local = (start, src, dst, dst + len(pictures[1]), conditioning["features"].reshape(-1, 1024).to(self.device),
+                     conditioning["visibility"].flatten().to(self.device))
         unique, index = torch.unique(times, return_inverse=True)
         with torch.autocast(self.device.type, dtype=self.dtype, enabled=self.device.type == "cuda"):
-            pictures_out, sounds_out = self.transformer(video_rows, audio_rows, conditioning["embeds"].to(self.device), plan, unique, index)
+            pictures_out, sounds_out = self.transformer(video_rows, audio_rows, conditioning["embeds"].to(self.device), plan, unique, index, local)
         velocity = -sequence.unpatchify_video(pictures_out[plan.video_conditions :], *size)
         sound_velocity = -sequence.unpack_audio(sounds_out[plan.audio_conditions :], steps)
         return velocity, sound_velocity
@@ -341,4 +388,8 @@ class MiniMaxH3VideoBackend(TrainingBackend):
         write_video(path, self.last_video, FPS)
 
     def save_lora(self, path: Path) -> None:
+        if self.local_mode:
+            from safetensors.torch import save_file
+            save_file(self.branch.state_dict(), str(path), metadata={"format": "lf_h3_local_v1", "block": str(self.local_block)})
+            return
         save_lora(self.transformer, path, {"base_model": self.name, "trainer": "LatentFlow"})

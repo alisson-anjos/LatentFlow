@@ -80,3 +80,19 @@ def test_alignment_shares_axes_and_counts_paraphrases_once(tmp_path):
         assert p["top1"] and p["cos"] == pytest.approx(1.)
         for axis in "xyz":
             assert p["b"+axis] == p["d"+axis] == p["t"+axis]
+
+
+def test_explicit_picture_never_falls_back_to_edited_video(tmp_path):
+    path = tmp_path / "pairs.jsonl"
+    rows = []
+    for i in range(4):
+        (tmp_path / f"{i}.mp4").touch()
+        (tmp_path / f"{i}.png").touch()
+        rows.append(dict(video=f"{i}.mp4", reference="unused.mp4", independent_reference=f"{i}.png",
+                         old="box", new="ball", split="fit" if i < 2 else "validation"))
+    path.write_text("\n".join(map(json.dumps, rows)))
+    assert binding.pairs(path, 4)[0]["reference"] == tmp_path / "0.png"
+    rows[0]["independent_reference"] = None
+    path.write_text("\n".join(map(json.dumps, rows)))
+    with pytest.raises(ValueError, match="independent"):
+        binding.pairs(path, 4)

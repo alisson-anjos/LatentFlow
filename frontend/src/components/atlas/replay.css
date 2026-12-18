@@ -1,0 +1,52 @@
+.atlas-replay,.replay-stage,.lf-atlas aside.flight-aside {display:flex;flex-direction:column;min-height:0}
+.atlas-replay {flex:1}
+.replay-stage {padding:20px 24px 12px}
+.flight-stats {font-size:12px;color:#b1c6df}
+.flight-stats h1 {font-size:clamp(17px,2vw,29px);font-weight:550;letter-spacing:-.04em;color:#eef6ff}
+.flight-stats b,.flight-list button[aria-pressed=true] span,.flight-aside strong {color:#58eadc}
+.flight-stats p {margin:4px 0;color:#91aac4}
+.flight-cards,.flight-camera,.flight-controls {display:flex;align-items:center;gap:8px}
+.flight-cards {margin-top:15px}
+.lf-atlas .flight-cards button {display:block;text-align:left;min-width:0;flex:1;background:#0b1525c9;border-top:2px solid #90abec}
+.lf-atlas .flight-cards button[aria-pressed=true] {border-color:#5bfbe5;background:#0f2c36;color:#64ffea}
+.flight-cards span,.flight-cards b,.flight-list span,.flight-list small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flight-cards b,.flight-list span {direction:rtl;text-align:left;unicode-bidi:plaintext;font:12px monospace}
+.flight-cards span {font-size:11px;margin-bottom:4px}
+.lf-flight {flex:1;min-height:0;width:100%;touch-action:none;cursor:grab}
+.lf-flight:active {cursor:grabbing}
+.flight-camera button:nth-child(3){margin-left:auto}
+.flight-list,.activity-grid {flex:1;min-height:0;overflow:auto;scrollbar-width:thin;margin-top:16px}
+.lf-atlas .flight-list button {position:absolute;width:100%;height:48px;justify-content:start;padding:7px;border-radius:6px;border-color:transparent}
+.lf-atlas .flight-list small {flex-shrink:0;font:11px monospace;margin-top:3px}
+.lf-atlas .flight-aside h2 {margin:14px 0 6px;font-size:17px;color:#f2f6ff}
+.flight-aside p,.flight-aside code {font-size:11px;margin-top:4px;overflow-wrap:anywhere}
+.flight-list>div {min-width:0}
+.flight-controls {font-size:12px;flex-wrap:wrap}
+.flight-controls select {border:1px solid #2b3c58;background:#101729;border-radius:7px;padding:7px}
+.lf-atlas .flight-controls input {margin:8px;flex:1;min-width:90px}
+.lf-atlas .flight-controls .flight-play {background:#62f5df;color:#042421;font-weight:650}
+.activity-grid>div {position:relative;font:11px monospace;min-width:100%}
+.activity-row,.activity-axis {display:flex;position:absolute;align-items:center;height:26px;width:100%}
+.activity-axis {position:sticky;top:0;z-index:3;background:#0c1323}
+.activity-row strong,.activity-axis strong {width:190px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;position:sticky;left:0;background:#0c1323;line-height:26px;direction:rtl;text-align:left;unicode-bidi:plaintext;color:#acbdd6;flex-shrink:0}
+.lf-atlas .activity-row button,.activity-axis span {flex:1;margin:1px;height:24px;padding:0;min-width:24px;text-align:center;line-height:24px;border-radius:3px;font-size:10px}
+.lf-atlas .activity-row button:is(:hover,[aria-pressed=true]) {outline:1px solid white;color:white}
+@media(max-width:760px){
+  .replay-stage {padding:6px}
+  .flight-cards {display:none}
+  .lf-atlas .flight-camera button,.lf-atlas .flight-controls button {padding:5px}
+  .flight-controls {gap:3px}
+  .flight-controls input {order:10;flex-basis:100%!important}
+  .flight-stats {font-size:10px}
+  .lf-atlas .flight-aside h2 {margin:3px 0;font-size:14px}
+  .lf-atlas .atlas-modes {flex-wrap:wrap;margin-left:0}
+}
+.flight-grads {display:flex;align-items:end;gap:1px;height:44px;margin:6px 0;overflow:hidden}
+.flight-grads i {flex:1;background:#5edace;}
+
+.activity-axis span {overflow:hidden;text-overflow:ellipsis}
+
+.flight-strip {display:flex;gap:3px;margin-bottom:9px}
+.lf-atlas .flight-strip button {flex:1;min-width:0;padding:0;height:9px;border-radius:2px;background:#233954}
+.lf-atlas .flight-strip button:is(:hover,[aria-pressed=true]) {background:#47f0d7}
+@media(max-width:760px){.flight-strip {margin-bottom:4px}.flight-camera{gap:4px}}

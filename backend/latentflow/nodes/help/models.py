@@ -146,6 +146,7 @@ HELP = {
                 "pk_lora_vision": "pk_lora plus a vision projection and a LoRA on the vision tower, for reference pictures.",
                 "vision_adapter": "A linear text key plus a vision projection and vision tower LoRA. Connect both vision encoders, even when text states are pre-computed.",
                 "pk_lora_token": "Token reference alignment with a frozen linear text key and a trained text LoRA. Requires paired target states and a Transformers donor.",
+                "h3_swap_roles": "Experimental contextual source and replacement tagger for single swaps. Uses a labeled instruction JSONL and frozen H3 input embeddings. See [H3 self binding](./H3_SELF_BINDING.md).",
                 "h3_self_binding": "Experimental residual ridge on the same frozen H3 encoder. Use a paired JSONL manifest. See [H3 self binding](./H3_SELF_BINDING.md).",
                 "spanflow_v2": "Plato's Key v2 Span-Flow Transformer: purified per-channel standardized Ridge + span-position cross-tokenizer resampling + 2-block residual Conv1d/Self-Attention SwiGLU (~3-5 min, zero donor LoRAs).",
                 "spatial_grounding_sam3": "SuperSAM Spatial Grounding + Ref-ID Instance Bridge connecting a VLM (e.g. Molmo-3 4B) directly into SAM 3 / SAM 3.1 via pure internal states.",

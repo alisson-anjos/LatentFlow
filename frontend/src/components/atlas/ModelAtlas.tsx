@@ -1,5 +1,7 @@
 import { CaptureCost, LiveSampling } from './Sampling';
 import './atlas.css';
+import { readRecording, type Recording } from './replay';
+import { FolderOpen } from 'lucide-react';
 import { useConnections, useTrace } from './trace';
 import { HoverCard, type Hit } from './HoverCard';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,16 +11,19 @@ import { useI18n } from '../../i18n';
 import type { StepMetric } from '../../types/graph';
 import { hierarchy, norm, palette, type ModuleRow } from './graph';
 
+const Replay = lazy(()=>import('./Replay'));
 const Scene = lazy(() => import('./Scene'));
 const button = 'rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 hover:bg-slate-800';
 
+type AtlasMode = 'model'|'flight'|'grid';
 interface AtlasProps {
+  initialMode?:AtlasMode;
   run?: string | null;
   metrics: StepMetric[];
   running?: boolean;
 }
 
-export function ModelAtlas({ run, metrics, running }: AtlasProps) {
+export function ModelAtlas({ run, metrics, running, initialMode }: AtlasProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return <>
@@ -29,11 +34,11 @@ export function ModelAtlas({ run, metrics, running }: AtlasProps) {
       }}>
       <Box size={16} /><span className="hidden xl:inline">{t('atlas.title')}</span>
     </button>
-    {open && createPortal(<Explorer run={run} running={running} metrics={metrics} close={() => setOpen(false)} />, document.body)}
+    {open && createPortal(<Explorer initialMode={initialMode} run={run} running={running} metrics={metrics} close={() => setOpen(false)} />, document.body)}
   </>;
 }
 
-function Explorer({ run, metrics, running, close }: AtlasProps & { close: () => void }) {
+function Explorer({ run, metrics, running, close, initialMode }: AtlasProps & { close: () => void }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const [rows, setRows] = useState<ModuleRow[]>();
@@ -110,6 +115,19 @@ function Explorer({ run, metrics, running, close }: AtlasProps & { close: () => 
     const timer = window.setInterval(()=>select(i=>(i+1)%visible.length),1500/speed);
     return ()=>window.clearInterval(timer);
   },[tour,speed,visible.length]);
+  const [recording,loadRecording]=useState<Recording>();
+  const [invalid,showError]=useState(false);
+  const upload=useRef<HTMLInputElement>(null);
+  function model(){
+    loadRecording(undefined);
+    view('model');
+  }
+  const [mode,view]=useState<AtlasMode>(initialMode ?? 'model');
+  function replay(next:'flight'|'grid'){
+    setTour(false);
+    setHit(null);
+    view(next);
+  }
   const [heat, setHeat] = useState(false);
   const [revision, reset] = useState(0);
   const [history, remember] = useState<number[]>([]);
@@ -149,20 +167,40 @@ function Explorer({ run, metrics, running, close }: AtlasProps & { close: () => 
     if (!parent && visible.length > 2) select(Math.floor(visible.length/2));
   }, [rows]);
   return <dialog ref={dialog} onCancel={e => {
-    if (picked) {e.preventDefault();pick(undefined);} else if (parent) { e.preventDefault(); back(); } else close();
+    if(mode!=='model'){e.preventDefault();model();}
+    else if (picked) {e.preventDefault();pick(undefined);} else if (parent) { e.preventDefault(); back(); } else close();
   }} onClick={e => e.stopPropagation()} aria-label={t('atlas.title')} className="lf-atlas">
     <header>
       <Box size={22} color="#65e7f8"/><strong>{t('atlas.title')}</strong>
-      {demo && <span className="atlas-demo">{t('atlas.demo')}</span>}
+      {(recording?.demo ?? demo) && <span className="atlas-demo">{t('atlas.demo')}</span>}
       <div className="atlas-modes">
-        <button aria-pressed={!heat} onClick={()=>setHeat(false)}><Layers size={15}/>{t('atlas.structure')}</button>
-        {connections && <button aria-pressed={measured} onClick={()=>toggleTrace(!showTrace)}>{t('atlas.observed')}</button>}
-        {!demo && latest?.block_grads?.length ? <button aria-pressed={heat} onClick={()=>setHeat(true)}><Activity size={15}/>{t('atlas.gradient')}</button> : null}
+        <button aria-pressed={mode==='model' && !heat} onClick={()=>{model();setHeat(false);}}><Layers size={15}/>{t('atlas.structure')}</button>
+        {connections && <button aria-pressed={mode==='model' && measured} onClick={()=>{toggleTrace(mode!=='model'||!showTrace);model();}}>{t('atlas.observed')}</button>}
+        {!demo && latest?.block_grads?.length ? <button aria-pressed={mode==='model' && heat} onClick={()=>{model();setHeat(true);}}><Activity size={15}/>{t('atlas.gradient')}</button> : null}
+        {(recording || rows?.length) ? <>
+          <button aria-pressed={mode==='flight'} onClick={()=>replay('flight')}><Play size={14}/>{t('atlas.flight')}</button>
+          <button aria-pressed={mode==='grid'} onClick={()=>replay('grid')}>{t('atlas.grid')}</button>
+        </> : null}
       </div>
-      {running && run && !demo && <LiveSampling run={run} started={started} step={latest?.atlas_step}/>}
+      {invalid && <span role="alert">{t('atlas.invalid')}</span>}
+      {recording && <span className="atlas-demo">{t('atlas.file')}</span>}
+      <input hidden ref={upload} type="file" accept=".json,application/json" onChange={async e=>{
+        const file=e.target.files?.[0];
+        e.target.value='';
+        if(!file)return;
+        try{
+          loadRecording(await readRecording(file));
+          showError(false);
+          replay('flight');
+        }catch{showError(true);}
+      }}/>
+      <button title={t('atlas.import')} aria-label={t('atlas.import')} onClick={()=>upload.current?.click()}><FolderOpen size={16}/></button>
+      {running && run && !demo && !recording && <LiveSampling run={run} started={started} step={latest?.atlas_step}/>}
       <button autoFocus className="ml-auto" onClick={close} aria-label={t('atlas.close')}><X size={18}/></button>
     </header>
-    {!current ? <div className="m-auto max-w-md space-y-4 p-6 text-center">
+    {mode!=='model' && (recording || rows?.length) ? <Suspense fallback={<p>{t('atlas.loading')}</p>}>
+      <Replay recording={recording} rows={recording?.rows ?? rows!} grid={mode==='grid'} demo={recording?.demo ?? demo} run={run} step={latest?.atlas_step} running={running}/>
+    </Suspense> : !current ? <div className="m-auto max-w-md space-y-4 p-6 text-center">
       <p>{t(rows ? 'atlas.empty' : 'atlas.loading')}</p>
       {rows && !demo && !running && <button className={button} onClick={()=>{setRows(undefined);setDemo(true);}}>{t('atlas.demo')}</button>}
       {rows && <button className={button} onClick={() => {setRows(undefined);refresh(retry+1);}}>{t('atlas.retry')}</button>}
