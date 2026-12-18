@@ -1,5 +1,5 @@
 {
-  "version": "1.0.45",
+  "version": "1.0.46",
   "node_count": 113,
   "template_count": 46,
   "nodes": [
@@ -15645,6 +15645,24 @@
           "max": 64.0,
           "visible_when": null,
           "description": "Adds the gradients of N steps before each update: a larger effective batch for the same memory."
+        },
+        {
+          "name": "encode_timing",
+          "label": "Dataset Encoding",
+          "kind": "select",
+          "default": "before_training",
+          "options": [
+            "before_training",
+            "first_use"
+          ],
+          "option_help": {
+            "before_training": "Encodes every item before step 1, then unloads the encoders before the model loads. The default: the least VRAM during training.",
+            "first_use": "Training starts at once and each item is encoded the first time a step draws it, then reused. The encoders stay on the GPU next to the model until every item is encoded (more VRAM); early steps are slower. Not with data parallel or Cache-Only Mode."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "When the dataset goes through the VAE and text encoder. With a Latent & Embed Cache node every encoded item is also saved to disk and reused by later runs, in both modes."
         },
         {
           "name": "sample_every",

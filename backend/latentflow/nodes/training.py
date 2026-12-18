@@ -432,6 +432,15 @@ class TrainerEngineNode(BaseNode):
                 max=64,
             ),
             ParamSpec(
+                name="encode_timing",
+                label="Dataset Encoding",
+                kind="select",
+                default="before_training",
+                options=["before_training", "first_use"],
+                help="When the dataset goes through the VAE and text encoder: all of it before step 1, or each item "
+                     "the first time a step draws it (saved to disk with a Latent & Embed Cache node).",
+            ),
+            ParamSpec(
                 name="sample_every",
                 label="Preview Every N Steps",
                 kind="integer",

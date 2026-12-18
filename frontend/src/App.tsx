@@ -1814,6 +1814,9 @@ function StudioCanvas() {
     });
   }, [edges, isRunning, prepPhase, pulsingNodeId, settings.animationMode, settings.edgeStyle, setEdges]);
 
+  // nodes with a wire: a disconnected or bypassed node takes no part in the run, so it never lights up
+  const wiredNodeIds = useMemo(() => new Set(edges.flatMap((e) => [e.source, e.target])), [edges]);
+
   useEffect(() => {
     setNodes((nds) => {
       let changed = false;
@@ -1823,16 +1826,18 @@ function StudioCanvas() {
           patch = { onUpdateNote: handleUpdateNote };
         } else {
           const specType = (n.data as FlowNodeData).spec?.type || '';
-          let nodeRunning = isRunning;
+          const takesPart = wiredNodeIds.has(n.id) && !(n.data as FlowNodeData).bypassed;
+          let nodeRunning = isRunning && takesPart;
           let nodePulsing = isRunning && pulsingNodeId === n.id;
 
           if (prepPhase) {
             // During weight loading/downloading/caching, highlight ONLY the responsible node(s)
             const isPrepOwner =
+              takesPart && (
               ((prepPhase === 'downloading' || prepPhase === 'loading') && specType === 'dit_model') ||
               (prepPhase === 'caching' &&
                 (specType === 'latent_cache' || specType === 'vae_encoder' || specType === 'text_encoder')) ||
-              (prepPhase === 'calibrating' && specType === 'platos_key');
+              (prepPhase === 'calibrating' && specType === 'platos_key'));
             nodeRunning = isPrepOwner;
             nodePulsing = isPrepOwner;
           }
@@ -1860,7 +1865,7 @@ function StudioCanvas() {
       // returning the same array stops React here; otherwise this effect would feed itself
       return changed ? next : nds;
     });
-  }, [nodes, isRunning, prepPhase, pulsingNodeId, settings.nodeVisualMode, draggingPort, perNodeMetrics, nodeValidations, latestLoss, lossHistory, latestPreview, targetImage, handleValidateNode, handleUpdateNodeMeta, handleUpdateNote, setNodes]);
+  }, [nodes, wiredNodeIds, isRunning, prepPhase, pulsingNodeId, settings.nodeVisualMode, draggingPort, perNodeMetrics, nodeValidations, latestLoss, lossHistory, latestPreview, targetImage, handleValidateNode, handleUpdateNodeMeta, handleUpdateNote, setNodes]);
 
   const onConnectStart = useCallback(
     (_event: unknown, params: OnConnectStartParams) => {
