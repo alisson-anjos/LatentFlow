@@ -23,7 +23,7 @@ def _clip(path: Path) -> Path:
 
     with av.open(str(path), "w") as container:
         stream = container.add_stream("mpeg4", rate=8)
-        stream.width, stream.height, stream.pix_fmt = 64, 64, "yuv420p"
+        stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = 64, 64, "yuv420p"
         for i in range(4):
             for packet in stream.encode(av.VideoFrame.from_ndarray(np.full((64, 64, 3), i * 40, dtype=np.uint8), format="rgb24")):
                 container.mux(packet)

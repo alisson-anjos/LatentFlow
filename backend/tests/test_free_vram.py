@@ -17,7 +17,13 @@ def test_refused_while_a_run_is_active(monkeypatch) -> None:
     assert TestClient(main.app).post("/api/system/free-vram").status_code == 409
 
 
+def _idle(monkeypatch) -> None:
+    # independent of runs other tests left behind in the shared trainer
+    monkeypatch.setattr(type(main.trainer), "status", property(lambda self: "idle"))
+
+
 def test_it_drops_what_is_kept_between_runs(monkeypatch) -> None:
+    _idle(monkeypatch)
     dropped = []
     monkeypatch.setattr(main.trainer, "release_between_runs", lambda: dropped.append(True))
     body = TestClient(main.app).post("/api/system/free-vram")
@@ -25,7 +31,8 @@ def test_it_drops_what_is_kept_between_runs(monkeypatch) -> None:
     assert {"before", "after", "freed_mb", "stuck", "holders"} <= set(body.json())
 
 
-def test_live_stats_say_whether_the_studio_is_busy() -> None:
+def test_live_stats_say_whether_the_studio_is_busy(monkeypatch) -> None:
+    _idle(monkeypatch)
     assert TestClient(main.app).get("/api/system/live").json()["studio_busy"] is False
 
 

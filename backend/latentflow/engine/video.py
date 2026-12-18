@@ -39,7 +39,7 @@ def write_video(path: Path, frames: list[Image.Image], fps: int) -> None:
 
     with av.open(str(path), "w") as container:
         stream = container.add_stream("libx264", rate=fps)
-        stream.width, stream.height, stream.pix_fmt = frames[0].width, frames[0].height, "yuv420p"
+        stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = frames[0].width, frames[0].height, "yuv420p"
         for picture in frames:
             for packet in stream.encode(av.VideoFrame.from_image(picture)):
                 container.mux(packet)

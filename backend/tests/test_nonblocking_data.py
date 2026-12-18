@@ -89,7 +89,7 @@ def test_clips_are_counted_from_packets_once(tmp_path: Path, monkeypatch: pytest
     clip = tmp_path / "clip.mp4"
     with av.open(str(clip), "w") as container:
         stream = container.add_stream("libx264", rate=24)
-        stream.width, stream.height, stream.pix_fmt = 64, 48, "yuv420p"
+        stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = 64, 48, "yuv420p"
         stream.options = {"bf": "3"}
         for i in range(37):
             frame = av.VideoFrame.from_ndarray(np.full((48, 64, 3), i * 6, dtype=np.uint8), format="rgb24")
@@ -153,7 +153,7 @@ def test_measuring_clips_reports_each_one(tmp_path: Path) -> None:
         clip = tmp_path / f"c{n}.mp4"
         with av.open(str(clip), "w") as container:
             stream = container.add_stream("libx264", rate=8)
-            stream.width, stream.height, stream.pix_fmt = 64, 64, "yuv420p"
+            stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = 64, 64, "yuv420p"
             for i in range(9):
                 frame = av.VideoFrame.from_ndarray(np.full((64, 64, 3), i * 20, dtype=np.uint8), format="rgb24")
                 for packet in stream.encode(frame):
@@ -174,7 +174,7 @@ def test_each_measuring_pass_counts_the_targets_once(tmp_path: Path) -> None:
     clip = tmp_path / "c.mp4"
     with av.open(str(clip), "w") as container:
         stream = container.add_stream("libx264", rate=8)
-        stream.width, stream.height, stream.pix_fmt = 320, 320, "yuv420p"  # above the 256 px minimum
+        stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = 320, 320, "yuv420p"  # above the 256 px minimum
         for i in range(9):
             for packet in stream.encode(av.VideoFrame.from_ndarray(np.full((320, 320, 3), i, dtype=np.uint8), format="rgb24")):
                 container.mux(packet)

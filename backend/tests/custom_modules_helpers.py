@@ -10,6 +10,7 @@ from fastapi import FastAPI
 
 from latentflow.core import custom_modules as cm
 from latentflow.core.custom_modules import discovery
+from latentflow.core.registry import NodeRegistry
 
 
 def write_module(root: Path, folder: str, *, init: str | None = None, files: dict[str, str] | None = None) -> Path:
@@ -36,9 +37,12 @@ def modroot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     def load() -> dict[str, dict[str, Any]]:
         return {r["folder"]: r for r in cm.discover_and_load_custom_modules(force_reload=True)}
 
+    nodes = dict(NodeRegistry._nodes)
     yield root, load
     monkeypatch.setattr(discovery, "get_custom_module_roots", lambda: [])
     cm.discover_and_load_custom_modules(force_reload=True)  # leave an empty registry behind
+    NodeRegistry._nodes.clear()  # and none of the test modules' nodes (they would leak into later tests)
+    NodeRegistry._nodes.update(nodes)
 
 
 def make_app() -> FastAPI:

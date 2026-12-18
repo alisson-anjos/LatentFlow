@@ -42,7 +42,7 @@ def test_video_frames_are_extracted_to_disk(tmp_path: Path) -> None:
     clip = tmp_path / "clip.mp4"
     with av.open(str(clip), "w") as container:
         stream = container.add_stream("mpeg4", rate=8)
-        stream.width, stream.height, stream.pix_fmt = 128, 96, "yuv420p"
+        stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = 128, 96, "yuv420p"
         for i in range(24):
             data = np.random.default_rng(i // 8).integers(0, 255, (96, 128, 3), dtype=np.uint8)
             for packet in stream.encode(av.VideoFrame.from_ndarray(data, format="rgb24")):

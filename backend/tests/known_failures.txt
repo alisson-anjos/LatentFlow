@@ -4,3 +4,4 @@ tests/test_compiler.py::test_all_json_templates_validate_cleanly
 tests/test_defaults.py::test_templates_only_use_existing_select_options
 tests/test_prelaunch_matrix.py::test_all_templates_validate_and_compile
 tests/test_node_help.py::test_every_setting_and_every_choice_is_explained
+tests/test_no_external_model_libraries.py::test_no_model_frameworks_are_imported
