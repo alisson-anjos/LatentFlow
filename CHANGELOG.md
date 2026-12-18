@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Releases**: every version tag now gets its GitHub Release automatically, with that version's section of this file as the notes (`.github/workflows/release.yml`, `scripts/release_notes.py`).
+
 ## [1.0.44] - 2026-12-18
 
 - **Free VRAM**: the hardware monitor (GPU chip at the top) shows how much GPU memory the Studio itself holds and has a **Free VRAM** button. Starting a training or queueing one while no run is active and the Studio still holds over 1 GB asks first: **Free and start**, **Start anyway** or **Cancel**. Freeing never restarts anything (safe on pods): it drops what is kept between runs, collects garbage and returns PyTorch's cached memory. When memory stays held, the dialog names what holds it (model class and its owner), so a leak can be reported. `POST /api/system/free-vram` (refused while a run is active); `/api/system/live` adds `studio_allocated_mb`, `studio_reserved_mb` and `studio_busy`.
