@@ -1,4 +1,4 @@
-import { Handle, NodeResizer, Position, useStore, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
+import { Handle, NodeResizer, Position, useReactFlow, useStore, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import PreviewGallery, { type GalleryEntry } from './PreviewGallery';
 import {
   AlertTriangle,
@@ -95,6 +95,13 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   useEffect(() => {
     updateNodeInternals(id);
   }, [locale, id, updateNodeInternals]);
+  // inputs with a cable plugged in, as one string so the node re-renders only when that set changes
+  const pluggedInputs = useStore((state) =>
+    state.edges.filter((edge) => edge.target === id).map((edge) => edge.targetHandle || '').sort().join('\n'));
+  const { deleteElements, getEdges } = useReactFlow();
+  const unplug = (handle: string) => {
+    void deleteElements({ edges: getEdges().filter((edge) => edge.target === id && (edge.targetHandle || '') === handle) });
+  };
   const requiresSamplerVae = useStore((state) => {
     if (spec.type !== 'sample_generator') return false;
     const wire = state.edges.find((edge) => edge.target === id && edge.targetHandle === 'model');
@@ -428,6 +435,20 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                   >
                     {tPortLabel(port.label)}
                   </span>
+                  {pluggedInputs.split('\n').includes(port.id) && (
+                    <button
+                      type="button"
+                      className="nodrag nopan lf-unplug ml-auto shrink-0 rounded px-1 text-[11px] leading-[13px] text-slate-500 hover:text-rose-300 hover:bg-rose-500/15"
+                      title={t('canvas.disconnect_input')}
+                      aria-label={t('canvas.disconnect_input')}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        unplug(port.id);
+                      }}
+                    >
+                      ×
+                    </button>
+                  )}
                 </div>
               );
             })}

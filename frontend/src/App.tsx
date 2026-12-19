@@ -97,6 +97,12 @@ function inputOccupied(edges: Edge[], target: string, handle: string | null | un
   return edges.some((edge) => edge.target === target && (edge.targetHandle || '') === (handle || ''));
 }
 
+/** An input holds one cable: a new one replaces the cable already plugged into it. */
+function plugInto(edges: Edge[], edge: Edge | (Connection & Partial<Edge>)) {
+  const rest = edges.filter((e) => !(e.target === edge.target && (e.targetHandle || '') === (edge.targetHandle || '')));
+  return addEdge(edge, rest);
+}
+
 interface WorkspaceTab {
   id: string;
   name: string;
@@ -1873,10 +1879,6 @@ function StudioCanvas() {
       connectOriginRef.current = null;
       setQuickMenu(null);
       if (!params.nodeId || !params.handleId || !params.handleType) return;
-      if (params.handleType === 'target' && inputOccupied(edges, params.nodeId, params.handleId)) {
-        setBanner({ kind: 'error', text: t('canvas.input_occupied') });
-        return;
-      }
       const node = nodes.find((n) => n.id === params.nodeId);
       const spec = (node?.data as FlowNodeData | undefined)?.spec;
       if (!spec) return;
@@ -1922,12 +1924,7 @@ function StudioCanvas() {
 
       if (droppedNodeId && droppedNodeId !== origin.nodeId) {
         const handle = dropEl?.closest('.react-flow__handle');
-        if (handle) {
-          if (handle.classList.contains('target') && inputOccupied(edges, droppedNodeId, handle.getAttribute('data-handleid'))) {
-            setBanner({ kind: 'error', text: t('canvas.input_occupied') });
-          }
-          return;
-        }
+        if (handle) return;
         const droppedNode = nodes.find((n) => n.id === droppedNodeId);
         const droppedSpec = (droppedNode?.data as FlowNodeData | undefined)?.spec;
         if (droppedSpec) {
@@ -1950,9 +1947,9 @@ function StudioCanvas() {
               ...candidates.filter((p) => p.port_type !== origin.portType),
             ];
 
-            // Outputs may fan out. Body drops onto a node can only fill a free input.
+            // Outputs may fan out. A body drop fills the first free input, or replaces the first cable.
             const chosen = origin.handleType === 'source'
-              ? ordered.find((p) => !inputOccupied(edges, droppedNodeId, p.id))
+              ? ordered.find((p) => !inputOccupied(edges, droppedNodeId, p.id)) ?? ordered[0]
               : ordered[0];
             if (!chosen) {
               setBanner({ kind: 'error', text: t('canvas.input_occupied') });
@@ -1988,7 +1985,7 @@ function StudioCanvas() {
                 e.targetHandle === newEdge.targetHandle
             );
             if (!duplicate) {
-              setEdges((eds) => inputOccupied(eds, newEdge.target, newEdge.targetHandle) ? eds : addEdge(newEdge, eds));
+              setEdges((eds) => plugInto(eds, newEdge));
             }
           }
         }
@@ -2018,11 +2015,6 @@ function StudioCanvas() {
   const spawnAndConnectFromQuickMenu = useCallback(
     (spec: NodeSpec, matchingPortId: string) => {
       if (!quickMenu) return;
-      if (quickMenu.originHandleType === 'target' && inputOccupied(edges, quickMenu.originNodeId, quickMenu.originHandleId)) {
-        setQuickMenu(null);
-        setBanner({ kind: 'error', text: t('canvas.input_occupied') });
-        return;
-      }
       const defaults: Record<string, unknown> = {};
       for (const p of spec.params) defaults[p.name] = p.default;
       const newNodeId = `${spec.type}_${Date.now().toString(36)}`;
@@ -2062,7 +2054,7 @@ function StudioCanvas() {
               data: { color: quickMenu.color, isRunning },
             };
 
-      setEdges((eds) => inputOccupied(eds, newEdge.target, newEdge.targetHandle) ? eds : addEdge(newEdge, eds));
+      setEdges((eds) => plugInto(eds, newEdge));
       setQuickMenu(null);
     },
     [quickMenu, edges, t, handleParamChange, handleUpdateNodeMeta, handleValidateNode, isRunning, setNodes, setEdges]
@@ -2071,7 +2063,6 @@ function StudioCanvas() {
   const isValidConnection = useCallback(
     (connection: Edge | Connection) => {
       if (connection.source === connection.target) return false;
-      if (inputOccupied(edges, connection.target, connection.targetHandle)) return false;
       const srcNode = nodes.find((n) => n.id === connection.source);
       const tgtNode = nodes.find((n) => n.id === connection.target);
       const srcSpec = (srcNode?.data as FlowNodeData | undefined)?.spec;
@@ -2103,14 +2094,11 @@ function StudioCanvas() {
       const srcSpec = (srcNode?.data as FlowNodeData | undefined)?.spec;
       const srcPort = srcSpec?.outputs.find((p) => p.id === connection.sourceHandle);
       setEdges((eds) =>
-        inputOccupied(eds, connection.target, connection.targetHandle) ? eds : addEdge(
-          {
-            ...connection,
-            type: 'animated',
-            data: { color: srcPort?.color || '#818cf8', isRunning },
-          },
-          eds
-        )
+        plugInto(eds, {
+          ...connection,
+          type: 'animated',
+          data: { color: srcPort?.color || '#818cf8', isRunning },
+        })
       );
     },
     [nodes, isRunning, setEdges]

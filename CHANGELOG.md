@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.47] - 2026-12-19
+
+- **Canvas:** plugging a cable into an input that already has one replaces the old cable (it used to be refused), and dropping a cable on a node body fills the first free input or else replaces the first compatible one. Every plugged input shows a small × that disconnects only that input (undo brings it back).
+- **MiniMax-H3 Video flow shift warning:** validation warns when an H3 Video training samples its timesteps with a Noise Scheduler flow shift below 4, or without a Noise Scheduler. The model samples with a flow shift of 12, so a LoRA trained at 1 rarely sees the high-noise steps where motion is decided and needs a high strength to show. The sound noise level already follows the video level (shift 3), so only the video shift needs setting. The assistant is told to keep 12 for H3 Video.
+
 ## [1.0.46] - 2026-12-18
 
 - **Dataset Encoding: first use** (Trainer Engine option, default unchanged): training starts at once and each item is encoded the first time a step draws it, then reused; with a Latent & Embed Cache node it is also saved to disk for later runs. The encoders stay on the GPU until every item is encoded. Falls back to encoding first with data parallel or Cache-Only Mode.

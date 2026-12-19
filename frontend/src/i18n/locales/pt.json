@@ -102,6 +102,7 @@
   "sampler.inference_connected": "Adicione um prompt, escolha a seed e a resolução e execute até este node. Para trocar o VAE padrão, ligue Model File à entrada Pesos do VAE.",
   "port.noisy_latent_help": "Obrigatório para Model Pred. O Validation Sampler cria o ruído a partir da seed e da resolução.",
   "canvas.input_occupied": "Esta entrada já tem um cabo. Desconecte-o primeiro ou use Mesclar Sinais.",
+  "canvas.disconnect_input": "Desconectar esta entrada",
   "issue.input_already_connected": "A entrada {port} já tem um cabo. Desconecte-o ou use Mesclar Sinais.",
   "issue.dataset_prompts_missing": "Carregador de Dataset: {path} deve ser um arquivo de prompts ou uma pasta com prompts em .txt.",
   "layout.calibration": "Modo de calibração",

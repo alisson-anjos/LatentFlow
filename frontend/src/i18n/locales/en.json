@@ -102,6 +102,7 @@
   "sampler.inference_connected": "Add a prompt, choose a seed and resolution, and run up to this node. To override the default VAE, connect a Model File to VAE Weights.",
   "port.noisy_latent_help": "Required for Model Pred. Validation Sampler creates its own noise from seed and resolution.",
   "canvas.input_occupied": "This input already has a cable. Disconnect it first, or use Merge Signals.",
+  "canvas.disconnect_input": "Disconnect this input",
   "issue.input_already_connected": "Input {port} already has a cable. Disconnect it or use Merge Signals.",
   "issue.dataset_prompts_missing": "Dataset Loader: {path} must be a prompt file or a folder containing .txt prompts.",
   "layout.calibration": "Calibration mode",

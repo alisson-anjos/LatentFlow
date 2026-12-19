@@ -37,6 +37,38 @@ def is_sampler_backbone(node_id: str, nodes: dict[str, GraphNode], edges: list[G
     )
 
 
+#: MiniMax-H3 Video samples with a video flow shift of 12, so most denoising steps (where motion and layout are
+#: decided) sit at high noise; a training shift far below that rarely visits them
+H3_VIDEO_FLOW_SHIFT = 12.0
+
+
+def _h3_video_flow_shift_issues(graph: GraphPayload, feeds: set[str]) -> list[ValidationIssue]:
+    """A warning when an H3 Video training samples its timesteps with a flow shift far below the model's 12."""
+    active = [n for n in graph.nodes if not n.bypassed]
+    if not any(n.type == "dit_model" and "H3-Video" in str(n.params.get("architecture", "")) for n in active):
+        return []
+    schedulers = [n for n in active if n.type == "noise_scheduler" and n.id in feeds]
+    hint = (f"MiniMax-H3 Video samples with a flow shift of {H3_VIDEO_FLOW_SHIFT:g}: most of its steps are at high "
+            "noise, where motion and layout are decided.")
+    if not schedulers:
+        return [ValidationIssue(
+            level="warning", code="h3_video_flow_shift",
+            message=f"{hint} Without a Noise Scheduler the training uses a flow shift of 1 and rarely visits those "
+                    f"steps. Add a Noise Scheduler (logit_normal, Resolution Flow Shift {H3_VIDEO_FLOW_SHIFT:g}).")]
+    issues = []
+    for node in schedulers:
+        try:
+            shift = float(node.params.get("flow_shift", 1.0) or 1.0)
+        except (TypeError, ValueError):
+            continue
+        if shift < 4.0:
+            issues.append(ValidationIssue(
+                level="warning", node_id=node.id, code="h3_video_flow_shift",
+                message=f"{hint} This Noise Scheduler uses {shift:g}, so the LoRA rarely trains those steps and "
+                        f"needs a high strength to show. Set Resolution Flow Shift to {H3_VIDEO_FLOW_SHIFT:g}."))
+    return issues
+
+
 class GraphCompiler:
     """Validates a node graph, checks port type compatibility, and builds a CompiledPlan."""
 
@@ -390,6 +422,7 @@ class GraphCompiler:
                 level="warning", node_id=with_masks[0].id, code="masks_unused",
                 message="The Dataset Loader reads loss masks, but no Masked Loss node uses them. Put a Masked Loss "
                         "between the Custom Loss and the Trainer Engine, or set 'Loss Mask' to none."))
+        issues.extend(_h3_video_flow_shift_issues(graph, feeds))
 
         # 4. Topological sort (detect cycles)
         queue = deque([nid for nid, deg in in_degree.items() if deg == 0])
