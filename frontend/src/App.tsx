@@ -49,6 +49,7 @@ import { WORKFLOW_TEMPLATES } from './templates/workflows';
 import { VramGuardDialog } from './components/VramGuardDialog';
 import { LEFTOVER_MB, studioHeldMb } from './lib/freeVram';
 import { dedupeNodeIds, newNodeId as makeNodeId } from './lib/nodeIds';
+import { MAX_METRICS, mergeMetrics, metricsFromDetail } from './lib/runMetrics';
 import type {
   DraggingPortInfo,
   FlowNodeData,
@@ -1558,11 +1559,43 @@ function StudioCanvas() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [fileManagerOpen]);
 
+  // Fill the loss chart with the steps sent while the page was not listening (sleeping tab, dropped socket).
+  const tabRunsRef = useRef(tabRuns);
+  tabRunsRef.current = tabRuns;
+  const resyncLiveRuns = useCallback(() => {
+    for (const [tid, run] of Object.entries(tabRunsRef.current)) {
+      if (!run.isRunning || !run.runId) continue;
+      const runId = run.runId;
+      fetch(`/api/runs/${encodeURIComponent(runId)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((detail) => {
+          if (!detail) return;
+          const saved = metricsFromDetail(detail);
+          setTabRuns((prev) => {
+            const cur = prev[tid];
+            if (!cur || cur.runId !== runId) return prev;
+            return { ...prev, [tid]: { ...cur, metrics: mergeMetrics(saved, cur.metrics) } };
+          });
+        })
+        .catch(() => {});
+    }
+  }, []);
+  const resyncLiveRunsRef = useRef(resyncLiveRuns);
+  resyncLiveRunsRef.current = resyncLiveRuns;
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') resyncLiveRunsRef.current();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+
   // Auto-reconnecting WebSocket live telemetry (survives server restarts & Cloud Pod hiccups!)
   useEffect(() => {
     let ws: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
+    let connectedOnce = false;
 
     const connect = async () => {
       if (disposed) return;
@@ -1576,10 +1609,35 @@ function StudioCanvas() {
       if (disposed) return;
       const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
       ws = new WebSocket(`${protocol}://${window.location.host}/ws/telemetry?ticket=${encodeURIComponent(ticket)}`);
+      const sock = ws;
+      let lastMessageAt = Date.now();
+      // A connection a proxy dropped without closing it never fires onclose: ping it, and reconnect
+      // when nothing (not even the pong) came back for a while.
+      const heartbeat = setInterval(() => {
+        if (sock.readyState !== WebSocket.OPEN) return;
+        if (Date.now() - lastMessageAt > 45000) {
+          sock.close();
+          return;
+        }
+        try {
+          sock.send('ping');
+        } catch {
+          // closing: onclose reconnects
+        }
+      }, 15000);
+      sock.addEventListener('message', () => {
+        lastMessageAt = Date.now();
+      });
+      sock.addEventListener('close', () => clearInterval(heartbeat));
+      ws.onopen = () => {
+        if (connectedOnce) resyncLiveRunsRef.current();
+        connectedOnce = true;
+      };
 
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
+          if (msg.type === 'pong' || msg.type === 'connected') return;
           if (msg.type === 'queue_updated' && Array.isArray(msg.queue)) {
             setPendingQueue(msg.queue.filter((q: PendingQueueItem) => q.status === 'queued'));
             refreshRunHistory();
@@ -1658,7 +1716,7 @@ function StudioCanvas() {
                   metrics: msg.no_loss
                     ? cur.metrics
                     : (() => {
-                        const prev = cur.metrics.length >= 5000 ? cur.metrics.slice(-4999) : cur.metrics.slice();
+                        const prev = cur.metrics.length >= MAX_METRICS ? cur.metrics.slice(-(MAX_METRICS - 1)) : cur.metrics.slice();
                         if (prev.length > 0 && prev[prev.length - 1].per_node) {
                           prev[prev.length - 1] = { ...prev[prev.length - 1], per_node: undefined };
                         }
@@ -2535,25 +2593,7 @@ function StudioCanvas() {
           targetImage: detail.target_image || undefined,
           samples: Array.isArray(detail.samples) ? detail.samples : [],
           perNodeMetrics: detail.per_node && typeof detail.per_node === 'object' ? detail.per_node : {},
-          metrics: (detail.metrics || []).map((m: Record<string, unknown>) => ({
-            step: Number(m.step || 0),
-            max_steps: Number(detail.max_steps || 0),
-            loss: Number(m.loss || 0),
-            grad_norm: Number(m.grad_norm || 0),
-            lr: Number(m.lr || 0),
-            psnr: Number(m.psnr || 0),
-            vram_mb: Number(m.vram_mb || 0),
-            step_ms: Number(m.step_ms || 0),
-            sample_name: (m.sample_name as string | null) ?? null,
-            sample_path: (m.sample_path as string | null) ?? null,
-            step_samples: (m.step_samples as StepMetric['step_samples']) ?? null,
-            block_grads: (m.block_grads as number[] | null) ?? null,
-            gpu_temp: typeof m.gpu_temp === 'number' ? m.gpu_temp : null,
-            gpu_power: typeof m.gpu_power === 'number' ? m.gpu_power : null,
-            created_at: typeof m.created_at === 'number' ? m.created_at : null,
-            loss_breakdown: (m.loss_breakdown as StepMetric['loss_breakdown']) || {},
-            alignment_points: (m.alignment_points as StepMetric['alignment_points']) ?? undefined,
-          })),
+          metrics: metricsFromDetail(detail),
           logs: (detail.logs || []).map((l: { level?: string; message?: string }, i: number) => ({
             id: `hist-${i}`,
             level: (l.level as LogEntry['level']) || 'info',

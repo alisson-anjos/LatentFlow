@@ -370,6 +370,22 @@ def db_completed_training_graphs() -> list[tuple[str, dict[str, Any]]]:
     return [(row["run_id"], json.loads(row["graph_json"] or "{}")) for row in rows]
 
 
+def db_run_trainer_params(limit: int = 500) -> list[dict[str, Any]]:
+    """The Trainer Engine settings of the latest runs (where each one wrote its files)."""
+    with _DB_LOCK, _connect() as conn:
+        rows = conn.execute("SELECT graph_json FROM runs ORDER BY rowid DESC LIMIT ?", (limit,)).fetchall()
+    found: list[dict[str, Any]] = []
+    for row in rows:
+        try:
+            graph = json.loads(row["graph_json"] or "{}")
+        except ValueError:
+            continue
+        for node in graph.get("nodes", []):
+            if node.get("type") == "trainer_engine":
+                found.append(dict(node.get("params") or {}))
+    return found
+
+
 def db_get_run_artifact_scope(run_id: str) -> dict[str, Any] | None:
     with _DB_LOCK, _connect() as conn:
         row = conn.execute(

@@ -72,9 +72,12 @@ async def _fetch_file(job: dict[str, Any], url: str, folder: Path, extract: bool
 async def _fetch_repo(job: dict[str, Any], kind: str, repo: str, folder: Path) -> None:
     from huggingface_hub import HfApi, snapshot_download
 
+    from latentflow.core.hf_auth import hf_token
+
+    token = hf_token()  # the Hugging Face integration's token: private and gated repositories
     repo_type = "dataset" if kind != "models" else "model"
     job["name"] = repo
-    info = await asyncio.to_thread(HfApi().repo_info, repo, repo_type=repo_type, files_metadata=True)
+    info = await asyncio.to_thread(HfApi(token=token).repo_info, repo, repo_type=repo_type, files_metadata=True)
     job["total"] = sum(getattr(s, "size", 0) or 0 for s in info.siblings or [])
     target = folder / repo.split("/")[-1]
 
@@ -84,7 +87,7 @@ async def _fetch_repo(job: dict[str, Any], kind: str, repo: str, folder: Path) -
             time.sleep(1)
 
     watcher = asyncio.get_running_loop().run_in_executor(None, progress)
-    await asyncio.to_thread(snapshot_download, repo, repo_type=repo_type, local_dir=target)
+    await asyncio.to_thread(snapshot_download, repo, repo_type=repo_type, local_dir=target, token=token)
     job["result"] = str(target)
     job["sent"] = max(job["total"], await asyncio.to_thread(  # a repository of many files: off the event loop
         lambda: sum(f.stat().st_size for f in target.rglob("*") if f.is_file())))

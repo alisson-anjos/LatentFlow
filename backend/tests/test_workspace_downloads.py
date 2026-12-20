@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 import http.server
 import threading
 import zipfile
@@ -45,3 +46,31 @@ def test_hugging_face_repositories_are_recognised() -> None:
     assert downloads._HF.match("hf:user/data-set")[2] == "user/data-set"
     assert downloads._HF.match("https://huggingface.co/datasets/user/name")[1] == "datasets"
     assert not downloads._HF.match("https://example.com/file.zip")
+
+
+def test_private_repositories_use_the_integration_token(tmp_path, monkeypatch) -> None:
+    import asyncio
+
+    import huggingface_hub
+
+    from latentflow.api import workspace_downloads as wd
+
+    seen = {}
+
+    class Api:
+        def __init__(self, token=None):
+            seen["api"] = token
+
+        def repo_info(self, repo, repo_type, files_metadata):
+            return type("Info", (), {"siblings": []})()
+
+    def snapshot(repo, repo_type, local_dir, token=None):
+        seen["snapshot"] = token
+        Path(local_dir).mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr(huggingface_hub, "HfApi", Api)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", snapshot)
+    monkeypatch.setattr("latentflow.core.hf_auth.hf_token", lambda: "hf_secret")
+    job = wd._job("repo", "hf:datasets/me/private", tmp_path)
+    asyncio.run(wd._fetch_repo(job, "datasets", "me/private", tmp_path))
+    assert seen == {"api": "hf_secret", "snapshot": "hf_secret"} and job["status"] == "done"

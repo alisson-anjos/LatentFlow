@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.49] - 2026-12-20
+
+- **The loss chart catches up after the page was away:** when the telemetry connection drops (a tab left in the background, a pod proxy that closes idle connections) the steps sent meanwhile used to be missing, so the chart drew a straight line over the gap until F5. On reconnecting, and when the tab becomes visible again, the page now reloads the run's saved steps and merges them with the live ones. A heartbeat (ping/pong every 15 s) also detects a connection a proxy dropped without closing it and reconnects.
+- **Checkpoints of runs saved outside the workspace** show in the Checkpoints panel.
+- **Downloading a private Hugging Face repository** into the workspace uses the integration token (it failed with 401).
+
 ## [1.0.48] - 2026-12-20
 
 - **Cables decide what a training uses (like ComfyUI):** a training runs only the nodes cabled to its Trainer Engine (feeders, monitors and samplers joined to it). An unconnected node is left out and gets a warning, so a stray Dataset Loader is never picked up just because of its type. A data input left open on a node that feeds the trainer (Target Media, Guide Media, captions) is now a validation error instead of a hint: the trainer used to find the Dataset Loader by type, so an unwired loader trained anyway while the canvas showed it disconnected. **Workflows saved with an unwired Dataset Loader must have it wired** (Target Media → VAE Encoder, Guide → VAE Encoder Guide, Caption → Text Encoder, as in the templates). The trainer's own Loss and Optimizer inputs keep their defaults.
