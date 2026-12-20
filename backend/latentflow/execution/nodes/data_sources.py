@@ -133,7 +133,7 @@ def _read_local_dataset(node: GraphNode, params: dict[str, Any], ctx: ExecutionC
     if folders:
         paired = []
         for item in items:
-            paired.append(replace(item, guides=find_guides(item.path, folders)))
+            paired.append(replace(item, guides=find_guides(item.path, folders, bool(params.get("optional_references")))))
             done += 1
             progress(done, total)
         items = paired

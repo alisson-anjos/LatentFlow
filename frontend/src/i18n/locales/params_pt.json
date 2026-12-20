@@ -614,5 +614,6 @@
   "Train at Every Resolution": "Treinar em Todas as Resoluções",
   "Train at Every Frame Count": "Treinar em Todas as Contagens de Frames",
   "Training Task": "Tarefa de Treino",
-  "Dataset Encoding": "Codificação do Dataset"
+  "Dataset Encoding": "Codificação do Dataset",
+  "Optional References": "Referências Opcionais"
 }

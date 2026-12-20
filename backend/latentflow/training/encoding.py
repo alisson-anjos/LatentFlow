@@ -27,6 +27,10 @@ class Encoders:
             self.text_loaded = True
 
 
+MEMORY_ONLY_PARAMS = frozenset({"block_swap_layers", "offload_strategy", "offload_aux_models", "gradient_checkpointing",
+                                "block_devices"})
+
+
 def build_cache(plan: CompiledPlan, backend: Any, resolve) -> tuple[EncodeCache | None, bool]:
     """The cache a Latent & Embed Cache node asks for (None without the node), and its cache-only setting."""
     node = next((n for n in plan.nodes_by_id.values() if n.type == "latent_cache"), None)
@@ -36,8 +40,14 @@ def build_cache(plan: CompiledPlan, backend: Any, resolve) -> tuple[EncodeCache 
 
     encoders = sorted((n.type, dict(n.params)) for n in plan.nodes_by_id.values() if n.type in ("text_encoder", "vae_encoder"))
     local = backend.params.get("local_model_path")
-    setup = {"backend": backend.name, "model": dict(backend.params), "encoders": encoders,
-             "local_model": file_stamp(resolve(str(local))) if local else None, "local_files": file_stamp(map_file())}
+    # memory settings do not change what is encoded: changing them must not throw the cache away
+    model = {k: v for k, v in dict(backend.params).items() if k not in MEMORY_ONLY_PARAMS}
+    # no path or date enters the key: the files count by their content, so a cache moves between machines
+    setup = {"backend": backend.name, "model": model, "encoders": encoders,
+             "local_model": Path(resolve(str(local))) if local else None}
+    legacy = {"backend": backend.name, "model": model, "encoders": encoders,
+              "local_model": file_stamp(resolve(str(local))) if local else None, "local_files": file_stamp(map_file())}
     folder = Path(resolve(str(node.params.get("cache_dir", "") or "./workspace/cache/latents")))
-    cache = EncodeCache(folder, setup, bool(node.params.get("reuse_existing", True)), str(node.params.get("storage_dtype", "")))
+    cache = EncodeCache(folder, setup, bool(node.params.get("reuse_existing", True)), str(node.params.get("storage_dtype", "")),
+                        legacy_setup=legacy)
     return cache, bool(node.params.get("cache_only", False))

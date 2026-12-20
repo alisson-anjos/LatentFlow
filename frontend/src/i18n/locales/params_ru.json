@@ -579,5 +579,6 @@
   "Train at Every Resolution": "Обучать во всех разрешениях",
   "Train at Every Frame Count": "Обучать на всех длинах кадров",
   "Training Task": "Задача обучения",
-  "Dataset Encoding": "Кодирование датасета"
+  "Dataset Encoding": "Кодирование датасета",
+  "Optional References": "Необязательные референсы"
 }

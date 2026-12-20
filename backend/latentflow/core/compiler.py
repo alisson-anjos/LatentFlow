@@ -27,6 +27,42 @@ def uses_local_transformer_file(node: GraphNode) -> bool:
     )
 
 
+def training_upstream(graph: GraphPayload) -> set[str] | None:
+    """Ids of every node with a cable path into a Trainer Engine (the trainers included); None without a trainer."""
+    trainers = [n.id for n in graph.nodes if n.type == "trainer_engine" and not n.bypassed]
+    if not trainers:
+        return None
+    feeders: dict[str, list[str]] = defaultdict(list)
+    for edge in graph.edges:
+        feeders[edge.target].append(edge.source)
+    seen, stack = set(trainers), list(trainers)
+    while stack:
+        for source in feeders.get(stack.pop(), []):
+            if source not in seen:
+                seen.add(source)
+                stack.append(source)
+    return seen
+
+
+DATA_PORTS = frozenset({"DATASET", "MEDIA_BATCH", "GUIDE_BATCH", "TEXT_BATCH"})
+
+
+def training_component(graph: GraphPayload) -> set[str]:
+    """Ids of the nodes joined to a Trainer Engine by cables in either direction (feeders, monitors, samplers)."""
+    trainers = [n.id for n in graph.nodes if n.type == "trainer_engine" and not n.bypassed]
+    links: dict[str, list[str]] = defaultdict(list)
+    for edge in graph.edges:
+        links[edge.source].append(edge.target)
+        links[edge.target].append(edge.source)
+    seen, stack = set(trainers), list(trainers)
+    while stack:
+        for other in links.get(stack.pop(), []):
+            if other not in seen:
+                seen.add(other)
+                stack.append(other)
+    return seen
+
+
 def is_sampler_backbone(node_id: str, nodes: dict[str, GraphNode], edges: list[GraphEdge]) -> bool:
     """A standalone backbone that supplies a model to samplers rather than a prediction."""
     outputs = [edge for edge in edges if edge.source == node_id]
@@ -127,6 +163,20 @@ class GraphCompiler:
         )
 
     @classmethod
+    def strip_unconnected(cls, graph: GraphPayload) -> GraphPayload:
+        """A training runs only what is wired to its Trainer Engine, as ComfyUI runs only what feeds an output:
+        an unconnected node (a stray Dataset Loader) is left out, so lookups by node type never pick it up."""
+        if not any(n.type == "trainer_engine" for n in graph.nodes):
+            return graph
+        keep = training_component(graph)
+        trainers = {n.id for n in graph.nodes if n.type == "trainer_engine"}
+        if len(keep) == len(graph.nodes) or keep <= trainers:  # a trainer without any cable: nothing to go by
+            return graph
+        return graph.model_copy(update={
+            "nodes": [n for n in graph.nodes if n.id in keep],
+            "edges": [e for e in graph.edges if e.source in keep and e.target in keep]})
+
+    @classmethod
     def validate(cls, graph: GraphPayload) -> ValidationResult:
         graph = cls.strip_bypassed(graph)
         issues: list[ValidationIssue] = []
@@ -135,6 +185,16 @@ class GraphCompiler:
         if not graph.nodes:
             issues.append(ValidationIssue(level="error", message="Workflow graph has no nodes."))
             return ValidationResult(valid=False, issues=issues)
+
+        # 0. Every node needs its own id: cables name nodes by id, so a repeated id makes them ambiguous
+        seen_ids: set[str] = set()
+        for node in graph.nodes:
+            if node.id in seen_ids:
+                issues.append(ValidationIssue(
+                    level="error", node_id=node.id, code="duplicate_node_id", args={"id": node.id},
+                    message=f"Two nodes share the id '{node.id}'. Every node needs a unique id: delete one of them "
+                            "and add it again (or re-import the workflow, which renames repeated ids)."))
+            seen_ids.add(node.id)
 
         # 1. Validate node types & custom loss formulas
         for node in graph.nodes:
@@ -361,7 +421,9 @@ class GraphCompiler:
                         )
                     )
 
-        # 3. Check required inputs
+        # 3. Check required inputs. In a training graph, nodes that feed the trainer must be wired as the graph
+        # shows it: an unconnected required input there is an error, not a hint.
+        upstream = training_upstream(graph)
         for node in graph.nodes:
             node_cls = NodeRegistry.get(node.type)
             if not node_cls:
@@ -370,13 +432,28 @@ class GraphCompiler:
                 if node.type == "dit_model" and inp.id == "latent" and is_sampler_backbone(node.id, nodes_by_id, graph.edges):
                     continue
                 if inp.required and connected_inputs[(node.id, inp.id)] == 0:
+                    # data a node feeding the trainer needs (targets, guides, captions) must arrive by cable; other
+                    # inputs (a loss's prediction, the trainer's optimizer) have documented fallbacks
+                    feeding = (upstream is not None and node.id in upstream
+                               and inp.port_type.value in DATA_PORTS)
                     issues.append(
                         ValidationIssue(
-                            level="warning",
+                            level="error" if feeding else "warning",
                             node_id=node.id,
-                            message=f"Required input '{inp.label}' on '{node_cls.spec.title}' is not connected.",
+                            code="required_input_missing" if feeding else None,
+                            args={"input": inp.label, "node": node_cls.spec.title},
+                            message=f"Required input '{inp.label}' on '{node_cls.spec.title}' is not connected."
+                                    + (" The training would not use what the graph shows: connect it." if feeding else ""),
                         )
                     )
+        linked = training_component(graph) if upstream is not None else set()
+        if upstream is not None and not linked <= {n.id for n in graph.nodes if n.type == "trainer_engine"}:
+            for node in graph.nodes:
+                if node.id not in linked:
+                    issues.append(ValidationIssue(
+                        level="warning", node_id=node.id, code="node_not_connected", args={"node": node.id},
+                        message=f"'{node.id}' has no cable to the training, so it does not run (like an unconnected "
+                                "node in ComfyUI). Wire it in or delete it."))
 
         if not any(node.type == "trainer_engine" for node in graph.nodes):
             for edge in graph.edges:
@@ -487,6 +564,7 @@ class GraphCompiler:
             graph = cls.slice_upstream(graph, graph.target_node_id)
         graph = cls.strip_bypassed(graph)
         validation = cls.validate(graph)
+        graph = cls.strip_unconnected(graph)
         if not validation.valid:
             errors = "; ".join(i.message for i in validation.issues if i.level == "error")
             raise ValueError(f"Graph validation failed: {errors}")

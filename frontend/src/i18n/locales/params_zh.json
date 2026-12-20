@@ -579,5 +579,6 @@
   "Train at Every Resolution": "在所有分辨率上训练",
   "Train at Every Frame Count": "在所有帧数上训练",
   "Training Task": "训练任务",
-  "Dataset Encoding": "数据集编码"
+  "Dataset Encoding": "数据集编码",
+  "Optional References": "可选参考"
 }

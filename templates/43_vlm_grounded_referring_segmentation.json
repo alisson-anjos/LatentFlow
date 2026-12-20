@@ -196,6 +196,13 @@
       "sourceHandle": "metrics",
       "target": "metrics",
       "targetHandle": "metrics"
+    },
+    {
+      "id": "e_seg_opt",
+      "source": "seg",
+      "sourceHandle": "model",
+      "target": "opt",
+      "targetHandle": "model"
     }
   ]
 }

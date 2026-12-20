@@ -207,6 +207,17 @@ class DatasetLoaderNode(BaseNode):
                 group="Guide",
             ),
             ParamSpec(
+                name="optional_references",
+                label="Optional References",
+                kind="boolean",
+                default=False,
+                visible_when={"guide_mode": ["multi_control_folders"]},
+                description="Let items skip reference folders after the first when they have no file there, so clips with "
+                            "one and two people (ref_1 / ref_1 + ref_2) can share one dataset. The first folder and guide* "
+                            "folders are always required.",
+                group="Guide",
+            ),
+            ParamSpec(
                 name="mask_source",
                 label="Loss Mask",
                 kind="select",

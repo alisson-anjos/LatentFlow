@@ -77,3 +77,61 @@ def test_concurrent_writers_publish_a_complete_entry(tmp_path: Path, monkeypatch
     restored = EncodeCache(tmp_path, {}).fetch("shared", lambda: torch.tensor([0]))
     assert int(restored.item()) in (1, 2)
     assert list(tmp_path.iterdir()) == [tmp_path / "shared.pt"]
+
+
+def test_keys_do_not_depend_on_where_the_files_are(tmp_path: Path) -> None:
+    """A cache folder copied to another machine (other paths, other dates) is reused there."""
+    import shutil
+
+    here, there = tmp_path / "here", tmp_path / "pod" / "data"
+    here.mkdir()
+    there.mkdir(parents=True)
+    _picture(here / "a.png", 10)
+    (here / "model.safetensors").write_bytes(b"weights" * 1000)
+    shutil.copy(here / "a.png", there / "a.png")
+    shutil.copy(here / "model.safetensors", there / "model.safetensors")
+    os.utime(there / "a.png", ns=(5, 5))
+
+    def key(root: Path) -> str:
+        cache = EncodeCache(tmp_path / "c", {"backend": "x", "local_model": root / "model.safetensors",
+                                              "encoders": [["text_encoder", {"model_repo_or_path": str(root / "model.safetensors")}]]})
+        return cache.key("target", item_identity(Item(path=root / "a.png", bucket=(512, 512), guides=(root / "a.png",))))
+
+    assert key(here) == key(there)
+    _picture(there / "a.png", 200)
+    assert key(here) != key(there)
+
+
+def test_entries_written_with_the_older_path_keys_are_adopted(tmp_path: Path) -> None:
+    import hashlib
+    import json
+
+    from latentflow.training.encode_cache import VERSION, canonical, file_stamp
+
+    picture = tmp_path / "a.png"
+    _picture(picture, 10)
+    item = Item(path=picture, bucket=(512, 512))
+    legacy = {"backend": "x", "local_model": file_stamp(picture)}
+    # what the older code wrote: the item canonicalized in item_identity and again in key
+    old_parts = ["target", canonical(canonical(dataclasses_replace(item), False), False)]
+    old_key = hashlib.sha256(json.dumps([VERSION, canonical(legacy, False), old_parts], sort_keys=True).encode()).hexdigest()[:40]
+    folder = tmp_path / "c"
+    EncodeCache(folder, {}).fetch(old_key, lambda: torch.tensor([7.0]))
+
+    made = []
+    cache = EncodeCache(folder, {"backend": "x", "local_model": picture}, legacy_setup=legacy)
+    value = cache.fetch(cache.key("target", item_identity(item)), lambda: made.append(1) or torch.tensor([0.0]))
+    assert not made and float(value) == 7.0 and cache.migrated == 1
+    assert not (folder / f"{old_key}.pt").exists()
+
+
+def dataclasses_replace(item: Item) -> Item:
+    import dataclasses
+
+    return dataclasses.replace(item, score=None, caption="", mask=None)
+
+
+def test_memory_settings_are_not_part_of_the_key() -> None:
+    from latentflow.training.encoding import MEMORY_ONLY_PARAMS
+
+    assert {"block_swap_layers", "offload_strategy", "gradient_checkpointing"} <= MEMORY_ONLY_PARAMS

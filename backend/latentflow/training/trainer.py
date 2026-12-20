@@ -459,7 +459,8 @@ class TrainingRun:
             await self.log(f"[Encoding] first use: each of the {len(items)} items is encoded the first time a step draws "
                            f"it{where}; the encoders stay on the GPU until all are encoded")
         elif self.cache is not None:
-            await self.log(f"[Cache] {self.cache.hits} reused from disk, {self.cache.misses} encoded -> {self.cache.folder}")
+            moved = f" ({self.cache.migrated} renamed from the older path-based keys)" if self.cache.migrated else ""
+            await self.log(f"[Cache] {self.cache.hits} reused from disk{moved}, {self.cache.misses} encoded -> {self.cache.folder}")
         if self.masked is not None and not self.session.stop_event.is_set() and not lazy:
             with_mask = sum(1 for w in self.mask_weights if w is not None)
             if not with_mask:

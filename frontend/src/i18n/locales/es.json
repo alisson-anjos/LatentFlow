@@ -864,5 +864,8 @@
   "vram_guard.stuck_hint": "Esta memoria sigue referenciada y no se puede liberar aquí: reinicia el Studio cuando puedas, o empieza de todos modos.",
   "vram_guard.cancel": "Cancelar",
   "vram_guard.start_anyway": "Empezar de todos modos",
-  "vram_guard.free_and_start": "Liberar y empezar"
+  "vram_guard.free_and_start": "Liberar y empezar",
+  "issue.duplicate_node_id": "Dos nodos comparten el id {id}. Cada nodo necesita un id único: borra uno y vuelve a añadirlo.",
+  "issue.node_not_connected": "{node} no tiene cable hacia el entrenamiento, así que no se ejecuta. Conéctalo o bórralo.",
+  "issue.required_input_missing": "La entrada obligatoria {input} de {node} no está conectada. Conéctala: el entrenamiento solo usa lo que muestran los cables."
 }

@@ -178,3 +178,33 @@ def test_partial_run_probes_non_media_output() -> None:
         return session.status
 
     assert asyncio.run(_run()) == "completed"
+
+
+def _h3_template():
+    raw = json.loads((Path(__file__).parents[2] / "templates" / "09_h3_video_ref2va_guide_lora.json").read_text())
+    nodes = [GraphNode(**n) for n in raw["nodes"]]
+    edges = [GraphEdge(id=e["id"], source=e["source"], source_handle=e["sourceHandle"], target=e["target"],
+                       target_handle=e["targetHandle"]) for e in raw["edges"]]
+    return nodes, edges
+
+
+def test_a_training_runs_only_what_is_wired_like_comfyui():
+    nodes, edges = _h3_template()
+    loader = next(n for n in nodes if n.type == "dataset_loader")
+    stray = loader.model_copy(update={"id": "stray_loader", "params": {**loader.params, "source_uri": "/elsewhere"}})
+    plan = GraphCompiler.compile(GraphPayload(nodes=[*nodes, stray], edges=edges))
+    assert "stray_loader" not in plan.nodes_by_id and loader.id in plan.nodes_by_id
+    issues = GraphCompiler.validate(GraphPayload(nodes=[*nodes, stray], edges=edges)).issues
+    assert any(i.code == "node_not_connected" and i.node_id == "stray_loader" for i in issues)
+
+    # the wired loader unplugged: the VAE Encoder it fed has no media, which is an error, not a hint
+    unwired = [e for e in edges if e.source != loader.id]
+    result = GraphCompiler.validate(GraphPayload(nodes=nodes, edges=unwired))
+    assert not result.valid and any(i.code == "required_input_missing" for i in result.issues)
+
+
+def test_every_node_needs_its_own_id():
+    nodes, edges = _h3_template()
+    twin = nodes[1].model_copy()
+    result = GraphCompiler.validate(GraphPayload(nodes=[*nodes, twin], edges=edges))
+    assert not result.valid and any(i.code == "duplicate_node_id" for i in result.issues)

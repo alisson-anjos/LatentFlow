@@ -58,13 +58,18 @@ def guide_folders(params: dict[str, Any], resolve_path: Callable[[str], Path], d
     return folders[:1] if mode == "same_name_folder" else folders
 
 
-def find_guides(target: Path, folders: list[Path]) -> tuple[Path, ...]:
-    """One file per folder with the same name as the target; every folder must provide it."""
+def find_guides(target: Path, folders: list[Path], optional: bool = False) -> tuple[Path, ...]:
+    """One file per folder with the same name as the target; every folder must provide it.
+
+    optional: reference folders after the first may lack the file (items then carry fewer references,
+    e.g. one- and two-person clips in one dataset). The first folder and guide* folders stay required."""
     found = []
-    for folder in folders:
+    for index, folder in enumerate(folders):
         extensions = IMAGE_EXTS | (VIDEO_EXTS | AUDIO_EXTS if target.suffix.lower() in VIDEO_EXTS else set())
         match = next((folder / f"{target.stem}{ext}" for ext in sorted(extensions) if (folder / f"{target.stem}{ext}").is_file()), None)
         if match is None:
+            if optional and index > 0 and not folder.name.lower().startswith("guide"):
+                continue
             raise RuntimeError(f"Dataset Loader: no guide for '{target.name}' in {folder}.")
         found.append(match)
     return tuple(found)

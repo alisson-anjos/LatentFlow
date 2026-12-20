@@ -40,3 +40,24 @@ def test_missing_references_are_explained(tmp_path: Path) -> None:
     _files(tmp_path, "a.png")
     with pytest.raises(RuntimeError, match="control_1"):
         guide_folders(_params(), Path, tmp_path)
+
+
+def test_optional_references_let_items_skip_later_reference_folders(tmp_path) -> None:
+    import pytest
+
+    from latentflow.engine.guides import find_guides
+
+    target = tmp_path / "clip.mp4"
+    target.write_bytes(b"x")
+    folders = []
+    for name in ("ref_1", "ref_2", "guide_1"):
+        (tmp_path / name).mkdir()
+        folders.append(tmp_path / name)
+    (tmp_path / "ref_1" / "clip.png").write_bytes(b"x")
+    (tmp_path / "guide_1" / "clip.mp4").write_bytes(b"x")
+    with pytest.raises(RuntimeError):
+        find_guides(target, folders)
+    assert [p.parent.name for p in find_guides(target, folders, optional=True)] == ["ref_1", "guide_1"]
+    (tmp_path / "guide_1" / "clip.mp4").unlink()
+    with pytest.raises(RuntimeError):  # guides stay required
+        find_guides(target, folders, optional=True)

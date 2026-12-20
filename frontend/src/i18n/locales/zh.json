@@ -864,5 +864,8 @@
   "vram_guard.stuck_hint": "这部分显存仍被引用，无法在此释放：方便时重启 Studio，或直接开始。",
   "vram_guard.cancel": "取消",
   "vram_guard.start_anyway": "仍然开始",
-  "vram_guard.free_and_start": "释放并开始"
+  "vram_guard.free_and_start": "释放并开始",
+  "issue.duplicate_node_id": "两个节点使用了相同的 id {id}。每个节点需要唯一 id：删除其中一个后重新添加。",
+  "issue.node_not_connected": "{node} 没有连线到训练，因此不会运行。请连接或删除它。",
+  "issue.required_input_missing": "{node} 的必需输入 {input} 未连接。请连接它：训练只使用连线所表示的内容。"
 }

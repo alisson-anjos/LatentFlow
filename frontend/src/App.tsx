@@ -48,6 +48,7 @@ import { TopProgress, TransferProgress } from './components/TopProgress';
 import { WORKFLOW_TEMPLATES } from './templates/workflows';
 import { VramGuardDialog } from './components/VramGuardDialog';
 import { LEFTOVER_MB, studioHeldMb } from './lib/freeVram';
+import { dedupeNodeIds, newNodeId as makeNodeId } from './lib/nodeIds';
 import type {
   DraggingPortInfo,
   FlowNodeData,
@@ -794,7 +795,7 @@ function StudioCanvas() {
       if (!edge) return;
       const defaults: Record<string, unknown> = {};
       for (const p of spec.params) defaults[p.name] = p.default;
-      const newNodeId = `${spec.type}_${Date.now().toString(36)}`;
+      const newNodeId = makeNodeId(spec.type, nodesRef.current.map((n) => n.id));
       const edgeColor = (edge.data?.color as string) || spec.accent;
       const newNode: Node = {
         id: newNodeId,
@@ -2017,7 +2018,7 @@ function StudioCanvas() {
       if (!quickMenu) return;
       const defaults: Record<string, unknown> = {};
       for (const p of spec.params) defaults[p.name] = p.default;
-      const newNodeId = `${spec.type}_${Date.now().toString(36)}`;
+      const newNodeId = makeNodeId(spec.type, nodesRef.current.map((n) => n.id));
       const offsetX = quickMenu.originHandleType === 'target' ? (spec.type === 'reroute' ? -70 : -270) : 12;
       const newNode: Node = {
         id: newNodeId,
@@ -2110,7 +2111,7 @@ function StudioCanvas() {
       for (const p of spec.params) defaults[p.name] = p.default;
       Object.assign(defaults, overrides);
       const newNode: Node = {
-        id: `${spec.type}_${Date.now().toString(36)}`,
+        id: makeNodeId(spec.type, nodesRef.current.map((n) => n.id)),
         type: 'latentNode',
         position,
         data: {
@@ -2217,6 +2218,12 @@ function StudioCanvas() {
           targetHandle: e.targetHandle || e.target_handle || '',
         })),
       };
+      const unique = dedupeNodeIds(imported.nodes, imported.edges);
+      imported.nodes = unique.nodes;
+      imported.edges = unique.edges;
+      if (unique.renamed.length) {
+        appendLog('warn', `Imported workflow had repeated node ids (${unique.renamed.join(', ')}); the copies were renamed and start without cables.`);
+      }
       loadTemplate(imported, specsByType);
       setBanner({
         kind: 'ok',

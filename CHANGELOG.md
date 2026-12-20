@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.48] - 2026-12-20
+
+- **Cables decide what a training uses (like ComfyUI):** a training runs only the nodes cabled to its Trainer Engine (feeders, monitors and samplers joined to it). An unconnected node is left out and gets a warning, so a stray Dataset Loader is never picked up just because of its type. A data input left open on a node that feeds the trainer (Target Media, Guide Media, captions) is now a validation error instead of a hint: the trainer used to find the Dataset Loader by type, so an unwired loader trained anyway while the canvas showed it disconnected. **Workflows saved with an unwired Dataset Loader must have it wired** (Target Media → VAE Encoder, Guide → VAE Encoder Guide, Caption → Text Encoder, as in the templates). The trainer's own Loss and Optimizer inputs keep their defaults.
+- **Unique node ids:** validation refuses two nodes with the same id, new nodes always get an id no node in the workflow uses (two nodes added in the same millisecond could collide), and importing a workflow renames repeated ids (the copies start without cables, and the log says which).
+- The Grounded Segmentation template wires the segmenter's new Trainable Model output into the Optimizer, and the SuperSAM v12 template uses the same edge keys as the others.
+- **Portable Latent & Embed Cache:** cache keys no longer contain absolute paths or file dates. Files (dataset clips, references, local model / text encoder / VAE files) count by their content: size plus a fingerprint of three 64 KiB samples. A cache folder copied to another machine or a pod, with the same dataset and model files, is reused there. Entries written with the older path-based keys are found and renamed to the new key the first time they are read, so existing caches keep working. Editing `local_files.json` no longer invalidates every cache.
+- **Fix:** memory settings (Offloaded Blocks, Training Offloading, offload of the encoders, gradient checkpointing) are no longer part of the cache key. Changing the block swap after an out-of-memory error used to throw the whole cache away.
+- **Dataset Loader: Optional References** (multi control folders): items may lack a file in the reference folders after the first, so clips with one and two people (`ref_1` / `ref_1` + `ref_2`) share one dataset. The first folder and `guide*` folders stay required.
+
 ## [1.0.47] - 2026-12-19
 
 - **Canvas:** plugging a cable into an input that already has one replaces the old cable (it used to be refused), and dropping a cable on a node body fills the first free input or else replaces the first compatible one. Every plugged input shows a small × that disconnects only that input (undo brings it back).
