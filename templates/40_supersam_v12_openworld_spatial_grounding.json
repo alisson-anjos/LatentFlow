@@ -90,23 +90,23 @@
     {
       "id": "e_donor",
       "source": "donor_vlm",
-      "source_handle": "conditioning",
       "target": "platos_key_v12",
-      "target_handle": "donor_encoder"
+      "sourceHandle": "conditioning",
+      "targetHandle": "donor_encoder"
     },
     {
       "id": "e_target",
       "source": "target_sam",
-      "source_handle": "conditioning",
       "target": "platos_key_v12",
-      "target_handle": "target_encoder"
+      "sourceHandle": "conditioning",
+      "targetHandle": "target_encoder"
     },
     {
       "id": "e_dataset",
       "source": "ow_dataset",
-      "source_handle": "media",
       "target": "platos_key_v12",
-      "target_handle": "media"
+      "sourceHandle": "media",
+      "targetHandle": "media"
     }
   ]
 }

@@ -593,5 +593,8 @@
   "Resume": "Reanudar",
   "Separate Folder Per Run": "Carpeta Separada por Ejecución",
   "Train at Every Resolution": "Entrenar en Todas las Resoluciones",
-  "Train at Every Frame Count": "Entrenar en Todos los Números de Fotogramas"
+  "Train at Every Frame Count": "Entrenar en Todos los Números de Fotogramas",
+  "Training Task": "Tarea de Entrenamiento",
+  "Dataset Encoding": "Codificación del Dataset",
+  "Optional References": "Referencias Opcionales"
 }

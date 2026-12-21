@@ -130,34 +130,34 @@
     "desc": "Entrena un LoRA de codificador de texto Qwen3-VL y un LoRA de la torre de visión con proyecciones calibradas por separado. Requiere texto de calibración, ambos checkpoints Qwen3-VL y al menos 4 imágenes en la carpeta de calibración visual. Exporta te_lora.*, vis_lora.*, vision_R y vectores de centrado para ComfyUI-H3-Text-Encoders."
   },
   "moss_image_character_lora": {
-    "name": "MOSS-Image LoRA de Personaje (Identidad Facial + Clean-End)",
+    "name": "MOSS-Image LoRA de Personaje (Identidad Facial)",
     "badge": "Personaje · Face Sim",
-    "desc": "Receta de LoRA de Personaje / Sujeto para MOSS-Image que combina Flow Matching + FaceMesh + pérdida perceptual DINOv3, currículo Clean-End Likeness, AdamW8bit, Flash SDPA y Grad Checkpointing Automático."
+    "desc": "Receta de LoRA de Personaje / Sujeto para MOSS-Image que combina Flow Matching + FaceMesh + pérdida perceptual DINOv3, muestreo de timestep logit-normal, AdamW8bit, Flash SDPA y Grad Checkpointing Automático."
   },
   "moss_image_style_came_lora": {
     "name": "MOSS-Image LoRA de Estilo (CAME 5e-5 Rápido)",
     "badge": "Estilo · CAME 5e-5",
-    "desc": "Preset rápido de estilo artístico y estética para MOSS-Image usando CAME puro en PyTorch a 5e-5 fijo, enfoque Low-Noise para texturas, Flash SDPA y Grad Checkpointing Automático."
+    "desc": "Preset rápido de estilo artístico y estética para MOSS-Image usando CAME puro en PyTorch a 5e-5 fijo, muestreo de timestep logit-normal, Flash SDPA y Grad Checkpointing Automático."
   },
   "flux2_klein_9b_character_blocks": {
     "name": "FLUX.2 Klein 9B LoRA de Personaje (Bloques de Identidad 1-16)",
     "badge": "9B · Bloques Identidad",
-    "desc": "Receta quirúrgica de identidad para FLUX.2 Klein 9B enfocada en single_blocks:1-16 con currículo Clean-End Likeness, AdamW8bit, pesos FP8 y Grad Checkpointing Automático."
+    "desc": "Receta quirúrgica de identidad para FLUX.2 Klein 9B enfocada en single_blocks:1-16 con muestreo de timestep logit-normal, AdamW8bit, pesos FP8 y Grad Checkpointing Automático."
   },
   "flux2_klein_9b_style_blocks": {
     "name": "FLUX.2 Klein 9B LoRA de Estilo (Double 0-7 + Single 0-1 + CAME)",
     "badge": "9B · Bloques Estilo",
-    "desc": "LoRA de estilo y composición para FLUX.2 Klein 9B entrenando solo double_blocks:0-7 y single_blocks:0-1 en timesteps tardíos (t en [0.60, 1.0]) con CAME a 5e-5."
+    "desc": "LoRA de estilo y composición para FLUX.2 Klein 9B entrenando solo double_blocks:0-7 y single_blocks:0-1 con muestreo de timestep logit-normal con CAME a 5e-5."
   },
   "h3_image_character_likeness": {
-    "name": "MiniMax-H3-Image LoRA de Personaje y Estilo (CAME + Clean-End)",
+    "name": "MiniMax-H3-Image LoRA de Personaje y Estilo (CAME)",
     "badge": "Personaje · Similitud",
-    "desc": "Flujo de alta similitud para MiniMax-H3-Image con muestreo Clean-End ponderado en la malla destilada de 6 pasos, CAME a 5e-5, Flash SDPA y el adaptador V1 opcional."
+    "desc": "Flujo de alta similitud para MiniMax-H3-Image con muestreo logit-normal en la malla destilada de 6 pasos, CAME a 5e-5, Flash SDPA y el adaptador V1 opcional."
   },
   "qwen_image_2_1_character_lora": {
-    "name": "Qwen-Image-2.1 LoRA de Personaje y Estilo (CAME + Clean-End)",
+    "name": "Qwen-Image-2.1 LoRA de Personaje y Estilo (CAME)",
     "badge": "Personaje · Estilo",
-    "desc": "Flujo listo para LoRA de Personaje y Estilo en Qwen-Image-2.1 (T2I sin carpetas guía requeridas) con FP8, CAME a 5e-5, Clean-End Likeness, Flash SDPA y Grad Checkpointing Automático."
+    "desc": "Flujo listo para LoRA de Personaje y Estilo en Qwen-Image-2.1 (T2I sin carpetas guía requeridas) con FP8, CAME a 5e-5, muestreo de timestep logit-normal, Flash SDPA y Grad Checkpointing Automático."
   },
   "model-architect-from-scratch": {
     "name": "Arquitecto de Modelos: Mini DiT de Imagen Desde Cero",

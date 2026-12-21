@@ -578,5 +578,8 @@
   "Resume": "Продолжить",
   "Separate Folder Per Run": "Отдельная папка для каждого запуска",
   "Train at Every Resolution": "Обучать во всех разрешениях",
-  "Train at Every Frame Count": "Обучать на всех длинах кадров"
+  "Train at Every Frame Count": "Обучать на всех длинах кадров",
+  "Training Task": "Задача обучения",
+  "Dataset Encoding": "Кодирование датасета",
+  "Optional References": "Необязательные референсы"
 }

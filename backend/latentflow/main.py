@@ -25,8 +25,10 @@ from latentflow.core.availability import annotate_template
 from latentflow.ai_loop.integrations import get_public_config, save_config, test_integration
 from latentflow.api import assistant, dataset_media, model_files, model_locations, node_history, workspace_archives, workspace_downloads
 from latentflow.core import GraphCompiler, GraphPayload, NodeRegistry
+from latentflow.core import vram
 from latentflow.core.arch_specs import get_all_architecture_specs
 from latentflow.core.auth import PUBLIC_API_PATHS, cors_origins, get_auth_password, is_auth_enabled, is_origin_allowed, issue_ws_ticket, verify_ws_ticket, verify_credentials, verify_request_auth
+from latentflow.training.run_chain import output_root, run_output_folder
 from latentflow.core.database import (
     db_clear_finished_runs,
     db_delete_run,
@@ -35,6 +37,7 @@ from latentflow.core.database import (
     db_change_sample_exclusion,
     db_sample_exclusions,
     db_get_run_artifact_scope,
+    db_run_trainer_params,
     db_list_runs,
     db_list_workspaces,
     db_save_workspaces,
@@ -174,7 +177,23 @@ def system_summary() -> dict:
 
 @app.get("/api/system/live")
 def system_live() -> dict:
-    return get_live_system_stats()
+    stats = get_live_system_stats()
+    studio = {gpu["index"]: gpu for gpu in vram.usage()}
+    for gpu in stats.get("gpus", []):  # the part of the used memory that is the Studio's own
+        own = studio.get(gpu.get("index"))
+        if own:
+            gpu["studio_allocated_mb"], gpu["studio_reserved_mb"] = own["allocated_mb"], own["reserved_mb"]
+    stats["studio_busy"] = trainer.status == "running"
+    return stats
+
+
+@app.post("/api/system/free-vram")
+async def free_vram() -> dict:
+    """Free the GPU memory the Studio still holds from finished runs. Never restarts anything; refused while a
+    run is active (its models are in use)."""
+    if trainer.status == "running":
+        raise HTTPException(status_code=409, detail="A run is active: stop it first.")
+    return await asyncio.to_thread(vram.free, [trainer.release_between_runs])
 
 
 @app.get("/api/nodes")
@@ -639,8 +658,28 @@ def get_db_info() -> dict:
     return db_get_info()
 
 
+def _run_output_roots() -> list[Path]:
+    """Output Directories that runs of this Studio trained into, also outside the workspace (a Trainer Engine
+    may point anywhere); a filesystem root or the home folder itself is never scanned."""
+    roots: list[Path] = []
+    for params in db_run_trainer_params():
+        root = output_root(params, WORKSPACE_DIR).resolve()
+        if root == Path(root.anchor) or root == Path.home().resolve() or root in roots:
+            continue
+        roots.append(root)
+    return roots
+
+
 def _allowed_checkpoint_roots() -> list[Path]:
-    return [WORKSPACE_DIR / "runs", WORKSPACE_DIR / "platos_keys", WORKSPACE_DIR / "backups", WORKSPACE_DIR / "checkpoints"]
+    fixed = [WORKSPACE_DIR / "runs", WORKSPACE_DIR / "platos_keys", WORKSPACE_DIR / "backups", WORKSPACE_DIR / "checkpoints"]
+    resolved = [r.resolve() for r in fixed]
+    # an output folder inside one already listed would list its files twice
+    return fixed + [r for r in _run_output_roots() if not any(r.is_relative_to(f) for f in resolved)]
+
+
+def _checkpoint_rel_path(resolved: Path, ws_root: Path) -> str:
+    """How the API names a checkpoint: relative to the workspace, or absolute when it was written outside it."""
+    return str(resolved.relative_to(ws_root)) if resolved.is_relative_to(ws_root) else str(resolved)
 
 
 def _allowed_storage_roots() -> dict[str, Path]:
@@ -673,6 +712,12 @@ def list_checkpoints(run_id: str | None = None, output_dir: str | None = None) -
     output_dir = (output_dir or "").strip()
     scope = db_get_run_artifact_scope(run_id) if run_id else None
     output = _checkpoint_output_path(output_dir) if output_dir and not run_id else None
+    run_folder = None
+    if scope:
+        trainer_params = next((dict(n.get("params") or {}) for n in scope["graph"].get("nodes", [])
+                               if n.get("type") == "trainer_engine"), None)
+        if trainer_params is not None:
+            run_folder = run_output_folder(trainer_params, run_id, WORKSPACE_DIR).resolve()
     key_output = None
     if scope and scope["started_at"]:
         key_node = next((node for node in scope["graph"].get("nodes", []) if node["type"] == "platos_key"), None)
@@ -680,6 +725,7 @@ def list_checkpoints(run_id: str | None = None, output_dir: str | None = None) -
             raw = key_node.get("params", {}).get("output_path", "./workspace/platos_keys/platos_key.safetensors")
             path = Path(raw).expanduser()
             key_output = (WORKSPACE_DIR.parent / path).resolve().with_suffix(".safetensors")
+    seen_files: set[Path] = set()
     for root in _allowed_checkpoint_roots():
         if not root.exists():
             continue
@@ -692,14 +738,19 @@ def list_checkpoints(run_id: str | None = None, output_dir: str | None = None) -
             try:
                 st = f.stat()
                 resolved = f.resolve()
-                relative = resolved.relative_to(ws_root)
-                rel = str(relative)
+                rel = _checkpoint_rel_path(resolved, ws_root)
             except Exception:
                 continue
+            if resolved in seen_files:
+                continue
+            seen_files.add(resolved)
             folder = f.parent.name
-            if run_id and run_id not in relative.parts[:-1]:
-                if not (key_output == resolved and scope["started_at"] <= st.st_mtime
-                        and (scope["finished_at"] is None or st.st_mtime <= scope["finished_at"])):
+            during_run = bool(scope and scope["started_at"] and scope["started_at"] <= st.st_mtime
+                              and (scope["finished_at"] is None or st.st_mtime <= scope["finished_at"]))
+            if run_id and run_id not in resolved.parts[:-1]:
+                # without a per-run folder the run's files sit in its Output Directory, told apart by their date
+                in_run_folder = run_folder is not None and resolved.parent == run_folder and during_run
+                if not (in_run_folder or (key_output == resolved and during_run)):
                     continue
             if output is not None and resolved != output and not resolved.is_relative_to(output):
                 continue
@@ -1741,7 +1792,9 @@ async def telemetry_socket(ws: WebSocket) -> None:
     try:
         await ws.send_json({"type": "connected", "trainer_status": trainer.status})
         while True:
-            await ws.receive_text()
+            if await ws.receive_text() == "ping":
+                # the page's heartbeat: an answer proves the connection still delivers
+                await ws.send_json({"type": "pong"})
     except WebSocketDisconnect:
         pass
     finally:

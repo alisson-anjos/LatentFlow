@@ -11,9 +11,10 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 Write-Host "==> [2/4] Setting up Python 3.12 backend & PyTorch CUDA 12.8..." -ForegroundColor Cyan
 Push-Location "$RepoRoot\backend"
 uv venv --python 3.12 .venv
-uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
-uv pip install --python .venv\Scripts\python.exe torch torchvision --index-url https://download.pytorch.org/whl/cu128
-uv pip install --python .venv\Scripts\python.exe safetensors hf-xet
+# exact, tested versions (requirements*.lock; scripts/lock_deps.sh regenerates them)
+uv pip install --python .venv\Scripts\python.exe -r requirements.lock
+uv pip install --python .venv\Scripts\python.exe -r requirements-gpu.lock --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
+uv pip install --python .venv\Scripts\python.exe --no-deps -e .
 Pop-Location
 
 Write-Host "==> [3/4] Building React frontend..." -ForegroundColor Cyan

@@ -1,5 +1,5 @@
 {
-  "version": "1.0.43",
+  "version": "1.0.49",
   "node_count": 113,
   "template_count": 46,
   "nodes": [
@@ -1952,6 +1952,36 @@
             ]
           },
           "description": "Word added to every caption (blank: none)."
+        },
+        {
+          "name": "dataset_task",
+          "label": "Training Task",
+          "kind": "select",
+          "default": "auto",
+          "options": [
+            "auto",
+            "t2i",
+            "r2i",
+            "t2v",
+            "fl2v",
+            "r2v",
+            "v2v",
+            "a2v"
+          ],
+          "option_help": {
+            "auto": "Read back from the folders: clips with only guide folders are V2V, with other folders R2V.",
+            "t2i": "Text to image: pictures and captions.",
+            "r2i": "Edit / reference to image: pictures with reference folders.",
+            "t2v": "Text to video: clips and captions.",
+            "fl2v": "First / last frame to video: the clip's own first and last frames.",
+            "r2v": "Reference to video: clips with reference picture folders.",
+            "v2v": "Video to video: clips with guide clip folders laid on the timeline.",
+            "a2v": "Audio to video: clips with audio folders."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "The task picked in the dataset layout (What are you training?). It only keeps that choice shown; the folders and the settings above decide what is loaded. Auto reads it back from them."
         },
         {
           "name": "guide_mode",
@@ -15617,6 +15647,24 @@
           "description": "Adds the gradients of N steps before each update: a larger effective batch for the same memory."
         },
         {
+          "name": "encode_timing",
+          "label": "Dataset Encoding",
+          "kind": "select",
+          "default": "before_training",
+          "options": [
+            "before_training",
+            "first_use"
+          ],
+          "option_help": {
+            "before_training": "Encodes every item before step 1, then unloads the encoders before the model loads. The default: the least VRAM during training.",
+            "first_use": "Training starts at once and each item is encoded the first time a step draws it, then reused. The encoders stay on the GPU next to the model until every item is encoded (more VRAM); early steps are slower. Not with data parallel or Cache-Only Mode."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "When the dataset goes through the VAE and text encoder. With a Latent & Embed Cache node every encoded item is also saved to disk and reused by later runs, in both modes."
+        },
+        {
           "name": "sample_every",
           "label": "Preview Every N Steps",
           "kind": "integer",
@@ -16498,7 +16546,7 @@
       "file": "27_moss_image_character_lora.json",
       "number": "27",
       "id": "moss_image_character_lora",
-      "name": "MOSS-Image Character LoRA (Face Identity + Clean-End Curriculum)",
+      "name": "MOSS-Image Character LoRA (Face Identity)",
       "badge": "Character · Face Sim",
       "modality": "image",
       "family": "MOSS-Image",
@@ -16511,7 +16559,7 @@
         "Auto Grad Ckpt"
       ],
       "vram": "16-24 GB (BF16 / Auto Ckpt)",
-      "description": "Character / Subject LoRA recipe for MOSS-Image combining Flow Matching + FaceMesh + DINOv3 perceptual loss, Clean-End Likeness curriculum, AdamW8bit, Flash SDPA, and Auto Gradient Checkpointing.",
+      "description": "Character / Subject LoRA recipe for MOSS-Image combining Flow Matching + FaceMesh + DINOv3 perceptual loss, logit-normal timestep sampling, AdamW8bit, Flash SDPA, and Auto Gradient Checkpointing.",
       "node_count": 16,
       "node_types": [
         "custom_loss",
@@ -16550,7 +16598,7 @@
         "Auto Grad Ckpt"
       ],
       "vram": "16-24 GB (BF16 / Auto Ckpt)",
-      "description": "Fast art-style & aesthetic LoRA preset for MOSS-Image using Pure-PyTorch CAME at fixed 5e-5, Low-Noise texture focus, Flash SDPA, and Auto Gradient Checkpointing.",
+      "description": "Fast art-style & aesthetic LoRA preset for MOSS-Image using Pure-PyTorch CAME at fixed 5e-5, logit-normal timestep sampling, Flash SDPA, and Auto Gradient Checkpointing.",
       "node_count": 13,
       "node_types": [
         "custom_loss",
@@ -16587,7 +16635,7 @@
         "AdamW8bit"
       ],
       "vram": "16-24 GB (FP8 / Auto Ckpt)",
-      "description": "Surgical character identity recipe for FLUX.2 Klein 9B targeting single_blocks:1-16 with Clean-End Likeness curriculum, AdamW8bit, FP8 weights, and Auto Gradient Checkpointing.",
+      "description": "Surgical character identity recipe for FLUX.2 Klein 9B targeting single_blocks:1-16 with logit-normal timestep sampling, AdamW8bit, FP8 weights, and Auto Gradient Checkpointing.",
       "node_count": 13,
       "node_types": [
         "custom_loss",
@@ -16623,7 +16671,7 @@
         "FP8"
       ],
       "vram": "16-24 GB (FP8 / Auto Ckpt)",
-      "description": "Targeted style & composition LoRA for FLUX.2 Klein 9B focusing exclusively on double_blocks:0-7 and single_blocks:0-1 at late style timesteps (t in [0.60, 1.0]) with CAME @ 5e-5.",
+      "description": "Targeted style & composition LoRA for FLUX.2 Klein 9B focusing exclusively on double_blocks:0-7 and single_blocks:0-1 with logit-normal timestep sampling with CAME @ 5e-5.",
       "node_count": 13,
       "node_types": [
         "custom_loss",
@@ -16647,20 +16695,20 @@
       "file": "31_h3_image_character_likeness_lora.json",
       "number": "31",
       "id": "h3_image_character_likeness",
-      "name": "MiniMax-H3-Image Character & Style LoRA (CAME + Clean-End Likeness)",
+      "name": "MiniMax-H3-Image Character & Style LoRA (CAME)",
       "badge": "Character · Likeness",
       "modality": "image",
       "family": "MiniMax-H3",
       "tags": [
         "MiniMax-H3",
         "Character LoRA",
-        "Clean-End Likeness",
+        "Logit-Normal",
         "CAME",
         "Training Adapter V1",
         "int8convrot"
       ],
       "vram": "24-48 GB (Int8-ConvRot / Block Parallel)",
-      "description": "High-likeness MiniMax-H3-Image LoRA workflow with Clean-End weighted sampling over the 6-step distilled grid, CAME @ 5e-5, Flash SDPA, and the optional V1 de-distillation adapter.",
+      "description": "High-likeness MiniMax-H3-Image LoRA workflow with logit-normal sampling over the 6-step distilled grid, CAME @ 5e-5, Flash SDPA, and the optional V1 de-distillation adapter.",
       "node_count": 13,
       "node_types": [
         "custom_loss",
@@ -16684,7 +16732,7 @@
       "file": "32_qwen_image_2_1_character_lora.json",
       "number": "32",
       "id": "qwen_image_2_1_character_lora",
-      "name": "Qwen-Image-2.1 Character & Style LoRA (CAME + Clean-End Curriculum)",
+      "name": "Qwen-Image-2.1 Character & Style LoRA (CAME)",
       "badge": "Character · Style",
       "modality": "image",
       "family": "Qwen-Image-2.1",
@@ -16692,12 +16740,12 @@
         "Qwen-Image-2.1",
         "Character LoRA",
         "CAME",
-        "Clean-End Likeness",
+        "Logit-Normal",
         "FP8",
         "Auto Grad Ckpt"
       ],
       "vram": "16-24 GB (FP8 / Auto Ckpt)",
-      "description": "Ready-to-run Character & Style LoRA workflow for Qwen-Image-2.1 (T2I without required guide folders) using FP8 weights, CAME @ 5e-5, Clean-End Likeness sampling, Flash SDPA, and Auto Gradient Checkpointing.",
+      "description": "Ready-to-run Character & Style LoRA workflow for Qwen-Image-2.1 (T2I without required guide folders) using FP8 weights, CAME @ 5e-5, logit-normal timestep sampling, Flash SDPA, and Auto Gradient Checkpointing.",
       "node_count": 13,
       "node_types": [
         "custom_loss",

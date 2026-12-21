@@ -45,8 +45,8 @@ def _training_stream(plan: CompiledPlan, nodes: dict, edges: list, data_ids: lis
 
 async def collect_items(plan: CompiledPlan, ctx_factory, resolution: int, multiple: int,
                         video_frames: int = 0, fit_frames=None, live=None, progress=None) -> list[Item]:
-    """The items the data nodes produce, bucketed and with frame counts. `progress(done, total)` is called from a
-    worker thread while the items are measured (every clip is opened)."""
+    """The items the data nodes produce, bucketed and with frame counts. `progress(done, total, stage)` is called
+    from a worker thread while the targets are measured: their sizes, then their frame counts."""
     data_ids = [n for n in plan.execution_order if plan.nodes_by_id[n].type in DATA_NODES]
     if not data_ids:
         raise RuntimeError("Training needs a Dataset Loader (or Load Image) node.")
@@ -74,8 +74,9 @@ async def collect_items(plan: CompiledPlan, ctx_factory, resolution: int, multip
 
 def _sized_items(items: list[Item], resolution: int, multiple: int, video_frames: int, fit_frames,
                  progress=None, preserve_native_grid: bool = False) -> list[Item]:
-    """Buckets for items without one, and frame counts for clips; blocking work (files are opened)."""
-    report = progress or (lambda done, total: None)
+    """Buckets for items without one, and frame counts for clips; blocking work (files are opened).
+    `progress(done, total, stage)` counts the targets of each pass: "sizes", then "frames"."""
+    report = progress or (lambda done, total, stage: None)
     if preserve_native_grid:
         # Tracks are precomputed on the exact video grid. Never rebucket them.
         items = [
@@ -83,33 +84,30 @@ def _sized_items(items: list[Item], resolution: int, multiple: int, video_frames
             for i in items
         ]
     unbucketed = [i for i in items if i.bucket is None]
-    unsized = [i for i in items if video_frames and i.path.suffix.lower() not in IMAGE_EXTS and not i.frames]
-    total, offset = len(unbucketed) + len(unsized), [0]
     if unbucketed:
         bucketed, _ = plan_buckets(
             unbucketed,
             {"target_resolutions": str(resolution), "bucket_step": multiple, "no_upscale": False,
              "min_bucket_reso": 256, "max_bucket_reso": 2048, "max_aspect_ratio": 3.0},
-            lambda done, _: report(done, total),
+            lambda done, total: report(done, total, "sizes"),
         )
-        offset[0] = len(unbucketed)
         planned = {i.path: i.bucket for i in bucketed}
         items = [i if i.bucket else replace(i, bucket=planned.get(i.path)) for i in items]
         items = [i for i in items if i.bucket]
     if video_frames:
         # clips without a temporal bucket get as many frames as they have, up to the dataset setting
+        unsized = sum(1 for i in items if i.path.suffix.lower() not in IMAGE_EXTS and not i.frames)
+        counted = 0
         sized = []
         for item in items:
             if item.path.suffix.lower() not in IMAGE_EXTS:
                 if not item.frames:
-                    offset[0] += 1
-                    report(offset[0], total)
+                    counted += 1
+                    report(counted, unsized, "frames")
                 wanted = item.frames or min(probe_video(item.path)[2], video_frames)
                 item = replace(item, frames=fit_frames(wanted) if fit_frames else (max(wanted, 1) - 1) // 8 * 8 + 1)
             sized.append(item)
         items = sized
-    if total:
-        report(total, total)
     bad = [i for i in items if i.bucket[0] % multiple or i.bucket[1] % multiple]
     if bad:
         raise RuntimeError(f"Bucket sizes must be multiples of {multiple} for this model; set 'Divisibility Step' accordingly.")

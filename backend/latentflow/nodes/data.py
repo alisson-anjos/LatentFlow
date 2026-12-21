@@ -178,6 +178,16 @@ class DatasetLoaderNode(BaseNode):
                 group="Captions",
             ),
             ParamSpec(
+                name="dataset_task",
+                label="Training Task",
+                kind="select",
+                default="auto",
+                options=["auto", "t2i", "r2i", "t2v", "fl2v", "r2v", "v2v", "a2v"],
+                description="The task picked in the dataset layout (What are you training?). It only keeps that choice shown; "
+                            "the folders and the settings above decide what is loaded. Auto reads it back from them.",
+                group="Guide",
+            ),
+            ParamSpec(
                 name="guide_mode",
                 label="Guide / Control Source",
                 kind="select",
@@ -194,6 +204,17 @@ class DatasetLoaderNode(BaseNode):
                 placeholder="empty = control_1, control_2... inside the dataset",
                 visible_when={"guide_mode": ["same_name_folder", "multi_control_folders"]},
                 description="Leave empty to use the control_1, control_2 (or ref_1, ref_2) subfolders of the dataset. For MiniMax-H3 Video, folders named guide* are guide latents on the video timeline and the others are references. Or give one folder (its subfolders count as slots) or several separated by commas. Files are paired with targets by name.",
+                group="Guide",
+            ),
+            ParamSpec(
+                name="optional_references",
+                label="Optional References",
+                kind="boolean",
+                default=False,
+                visible_when={"guide_mode": ["multi_control_folders"]},
+                description="Let items skip reference folders after the first when they have no file there, so clips with "
+                            "one and two people (ref_1 / ref_1 + ref_2) can share one dataset. The first folder and guide* "
+                            "folders are always required.",
                 group="Guide",
             ),
             ParamSpec(

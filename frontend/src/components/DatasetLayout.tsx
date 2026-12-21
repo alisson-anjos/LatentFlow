@@ -30,6 +30,13 @@ const TASKS: Task[] = [
   { id: 'a2v', label: 'A2V', modality: 'video', conditioning: 'folders', adds: 'Audio', models: 'MiniMax-H3 Video Ref2VA' },
 ];
 
+/** Whether the Dataset Loader settings can belong to a task: same kind of media and conditioning (a folder task with no
+ * folder yet still fits: they are added next). */
+const fits = (task: Task, mode: string, video: boolean, refCount: number) =>
+  (task.modality === 'video') === video &&
+  (task.conditioning === 'frames') === (mode === 'first_last_video_frames') &&
+  (task.conditioning !== 'none' || refCount === 0);
+
 const SOURCES = [
   { id: 'local_folder', key: 'layout.source_local' },
   { id: 'huggingface', key: 'layout.source_hf' },
@@ -138,18 +145,23 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
 
   const [info, setInfo] = useState<Record<string, FolderInfo>>({});
 
-  // the task is read back from the settings, so a workflow opened later shows the same choice
+  // the task chosen here is saved (dataset_task) and kept while the folders still fit it: R2V, V2V and A2V write the
+  // same settings, so reading the task back from the folders alone flipped a V2V choice to R2V. Workflows without a
+  // saved task (or with one the settings no longer fit) read it back from the settings, as before.
+  const stored = String(params.dataset_task ?? 'auto');
   const derived: TaskId = useMemo(() => {
-    if (mode === 'first_last_video_frames') return 'fl2v';
     // 'mixed' is what most image templates carry: it is a video task only when the target folder holds clips
     const video = modality === 'video' || (modality === 'mixed' && (info[target]?.videos ?? 0) > 0);
+    const saved = TASKS.find((x) => x.id === stored);
+    if (saved && fits(saved, mode, video, refs.length)) return saved.id;
+    if (mode === 'first_last_video_frames') return 'fl2v';
     if (video) {
       if (!refs.length) return 't2v';
       if (refs.every(isGuide)) return 'v2v';
       return 'r2v';
     }
     return refs.length ? 'r2i' : 't2i';
-  }, [mode, modality, refs, info, target]);
+  }, [stored, mode, modality, refs, info, target]);
   const [taskId, setTaskId] = useState<TaskId>(derived);
   useEffect(() => setTaskId(derived), [derived]);
   const task = TASKS.find((x) => x.id === taskId) ?? TASKS[0];
@@ -173,6 +185,7 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
   const write = (nextTarget: string, nextRefs: string[], nextTask: Task = task) => {
     const clean = nextTask.conditioning === 'folders' ? nextRefs.filter(Boolean) : [];
     setNote(null);
+    onChange('dataset_task', nextTask.id);
     onChange('source_uri', nextTarget);
     onChange('modality', modalityFor(nextTask, nextTarget));
     onChange(

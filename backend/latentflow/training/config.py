@@ -123,6 +123,7 @@ class TrainConfig:
     resume_latest: bool = True
     snr_gamma: float = 0.0
     stop_mode: str = "steps"
+    encode_timing: str = "before_training"  # or "first_use": each item encoded when a step first draws it
     epochs: int = 0
     save_every_epochs: int = 0
     lora: dict[str, Any] = field(default_factory=dict)
@@ -195,6 +196,7 @@ def read_config(plan: CompiledPlan, steps: int, learning_rate: float, loss_formu
         resume_latest=bool(trainer.get("resume_latest", True)),
         snr_gamma=max(0.0, float(_wired_params(plan, "custom_loss").get("snr_gamma", 0) or 0)),
         stop_mode=str(trainer.get("stop_mode", "steps") or "steps"),
+        encode_timing=str(trainer.get("encode_timing", "before_training") or "before_training"),
         epochs=max(1, int(trainer.get("max_epochs", 10) or 10)),
         save_every_epochs=max(0, int(trainer.get("save_every_epochs", 0) or 0)),
         lora=_wired_params(plan, "lora_adapter"), optimizer=_params(plan, "optimizer"),

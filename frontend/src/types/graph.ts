@@ -66,12 +66,18 @@ export interface LiveGpuStat {
   temp_c: number;
   power_w: number;
   power_limit_w: number;
+  /** memory held by live tensors of the Studio's own process (absent when it has not used this GPU) */
+  studio_allocated_mb?: number;
+  /** memory PyTorch keeps reserved for the Studio (allocated + cached blocks) */
+  studio_reserved_mb?: number;
 }
 
 export interface LiveSystemStats {
   gpus: LiveGpuStat[];
   ram: { used_gb: number; total_gb: number; pct: number };
   cpu: { cores: number; load_1m: number; pct: number };
+  /** a run is active: its models are in use and memory cannot be freed */
+  studio_busy?: boolean;
 }
 
 export interface WorkflowTemplateDef {

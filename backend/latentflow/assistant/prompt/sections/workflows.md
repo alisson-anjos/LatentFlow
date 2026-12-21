@@ -20,6 +20,11 @@
 - Captions: caption_mode same_name_txt reads 001.txt for 001.png; default_caption fills items without one;
   caption_mode fixed_text gives every item default_caption. A video training accepts pictures as one-frame clips:
   modality mixed. Point people to docs/DATASETS.md for layouts.
+- MiniMax-H3 Video (Ref2VA and FL2VA): the noise_scheduler keeps distribution logit_normal and flow_shift 12, as in
+  its templates. Never lower it to 1: the model samples with shift 12, and a LoRA trained at 1 barely learns motion.
+- Wire every node the way the templates do: a training runs only what is cabled to its Trainer Engine (as ComfyUI
+  runs only what feeds an output). An unwired Dataset Loader is ignored, and a data input left open (Target Media,
+  Guide Media) is a validation error. Every node id must be unique.
 - Match memory settings to the GPU (studio_status): there are low memory templates. Say what each choice costs.
 - Check disk space before anything that downloads a model.
 

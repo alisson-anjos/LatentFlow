@@ -1,12 +1,12 @@
 {
   "id": "qwen_image_2_1_character_lora",
-  "name": "Qwen-Image-2.1 Character & Style LoRA (CAME + Clean-End Curriculum)",
+  "name": "Qwen-Image-2.1 Character & Style LoRA (CAME)",
   "model_family": "Qwen-Image-2.1",
   "modality": "image",
   "badge": "Character · Style",
-  "tags": ["Qwen-Image-2.1", "Character LoRA", "CAME", "Clean-End Likeness", "FP8", "Auto Grad Ckpt"],
+  "tags": ["Qwen-Image-2.1", "Character LoRA", "CAME", "Logit-Normal", "FP8", "Auto Grad Ckpt"],
   "vram": "16-24 GB (FP8 / Auto Ckpt)",
-  "description": "Ready-to-run Character & Style LoRA workflow for Qwen-Image-2.1 (T2I without required guide folders) using FP8 weights, CAME @ 5e-5, Clean-End Likeness sampling, Flash SDPA, and Auto Gradient Checkpointing.",
+  "description": "Ready-to-run Character & Style LoRA workflow for Qwen-Image-2.1 (T2I without required guide folders) using FP8 weights, CAME @ 5e-5, logit-normal timestep sampling, Flash SDPA, and Auto Gradient Checkpointing.",
   "nodes": [
     {
       "id": "ds_q21c",
@@ -99,10 +99,12 @@
       "type": "noise_scheduler",
       "position": {"x": 1080, "y": 811},
       "params": {
-        "distribution": "clean_end_likeness",
+        "distribution": "logit_normal",
+        "logit_mean": 0.0,
+        "logit_std": 1.0,
         "flow_shift": 1.5,
-        "min_t": 0.05,
-        "max_t": 0.98
+        "min_t": 0.0,
+        "max_t": 1.0
       }
     },
     {

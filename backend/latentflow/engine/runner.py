@@ -236,6 +236,10 @@ class TrainingManager:
     def status(self) -> str:
         return "running" if any(s.status == "running" for s in self._sessions.values()) else "idle"
 
+    def release_between_runs(self) -> None:
+        """Forget what is kept from finished runs to speed up the next ones (Free VRAM): the kept node results."""
+        self._graph_reuse.clear()
+
     @property
     def _active_task(self) -> asyncio.Task | None:
         # Backward-compatibility helper for tests

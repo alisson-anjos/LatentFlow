@@ -248,3 +248,27 @@ def test_browse_opens_the_folder_a_field_points_at(tmp_path, monkeypatch) -> Non
     assert shown(str(tmp_path / "elsewhere" / "x.safetensors")) == ""
     monkeypatch.delenv("LATENTFLOW_BROWSE_COMPUTER")
     assert client.get("/api/fs/browse", params={"path": "../../etc"}).status_code == 403
+
+
+def test_checkpoints_of_a_run_with_an_output_folder_outside_the_workspace(monkeypatch, tmp_path: Path) -> None:
+    from latentflow import main
+
+    workspace, elsewhere = tmp_path / "workspace", tmp_path / "elsewhere" / "runs"
+    workspace.mkdir()
+    monkeypatch.setattr(main, "WORKSPACE_DIR", workspace)
+    trainer = {"output_dir": str(elsewhere)}
+    monkeypatch.setattr(main, "db_run_trainer_params", lambda: [trainer])
+    monkeypatch.setattr(main, "db_get_run_artifact_scope", lambda run_id: {
+        "tab_id": "t", "started_at": 0, "finished_at": None,
+        "graph": {"nodes": [{"type": "trainer_engine", "params": trainer}]}} if run_id == "runA" else None)
+    saved = elsewhere / "runA" / "lora_step000100.safetensors"
+    saved.parent.mkdir(parents=True)
+    saved.write_bytes(b"x")
+    (elsewhere / "runB").mkdir()
+    (elsewhere / "runB" / "other.safetensors").write_bytes(b"x")
+    client = TestClient(app)
+    listed = client.get("/api/checkpoints", params={"run_id": "runA"}).json()
+    assert [item["rel_path"] for item in listed] == [str(saved.resolve())]
+    assert client.get("/api/checkpoints/download", params={"path": listed[0]["rel_path"]}).status_code == 200
+    assert client.get("/api/checkpoints/download", params={"path": str(tmp_path / "secret.safetensors")}).status_code == 403
+    assert len(client.get("/api/checkpoints").json()) == 2

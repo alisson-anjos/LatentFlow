@@ -512,6 +512,8 @@ class SegmentationModelNode(BaseNode):
         ],
         outputs=[
             PortSpec(id="prediction", label="Masks & Scores", port_type=PortType.PREDICTION),
+            # what the optimizer trains: the prompt adapter feeding this segmenter
+            PortSpec(id="model", label="Trainable Model", port_type=PortType.MODEL),
         ],
         params=[
             ParamSpec(

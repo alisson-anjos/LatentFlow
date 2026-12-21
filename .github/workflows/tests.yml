@@ -1,0 +1,69 @@
+name: Tests
+
+# The backend tests with the exact versions the Docker image installs (requirements*.lock, PyTorch on CPU), and a
+# canary with the newest versions pyproject.toml allows: it shows a breaking release before the weekly lock update
+# brings it in. Runs on every push and pull request, every day (new releases arrive without a commit) and before
+# an image is published (docker-publish calls it).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  locked:
+    name: Locked versions (what the image installs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: The locks match pyproject.toml
+        working-directory: .
+        run: |
+          scripts/lock_deps.sh
+          git diff --exit-code -- backend/requirements.lock backend/requirements-gpu.lock \
+            || { echo "::error::Run scripts/lock_deps.sh and commit the lock files."; exit 1; }
+      - name: Install the locked versions (PyTorch on CPU instead of CUDA 12.8)
+        run: |
+          uv venv --python 3.12
+          uv pip install -r requirements.lock
+          sed -e 's/+cu128/+cpu/' -e '/^nvidia-/d' -e '/^triton==/d' requirements-gpu.lock > /tmp/gpu-on-cpu.lock
+          uv pip install -r /tmp/gpu-on-cpu.lock --index-url https://pypi.org/simple \
+            --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+          uv pip install --no-deps -e .
+      - name: Dependency API
+        run: .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_dependency_api.py tests/test_dependency_pins.py
+      - name: All tests
+        run: .venv/bin/python -m pytest -q -p no:cacheprovider $(grep -v '^#' tests/known_failures.txt | sed 's/^/--deselect /')
+
+  newest:
+    name: Newest allowed versions (canary)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install the newest versions pyproject.toml allows
+        run: |
+          uv venv --python 3.12
+          uv pip install -e ".[dev]" safetensors hf-xet torch torchvision --index-url https://pypi.org/simple \
+            --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+          uv pip freeze | grep -iE "^(tokenizers|torch|numpy|av|safetensors|huggingface.hub|fastapi|pillow|pyarrow)=="
+      - name: Dependency API
+        run: .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_dependency_api.py tests/test_dependency_pins.py
+      - name: All tests
+        run: .venv/bin/python -m pytest -q -p no:cacheprovider $(grep -v '^#' tests/known_failures.txt | sed 's/^/--deselect /')

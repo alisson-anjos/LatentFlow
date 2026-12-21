@@ -124,6 +124,14 @@ def test_websocket_requires_auth_and_same_origin(monkeypatch):
         assert ws.receive_json()
 
 
+def test_telemetry_socket_answers_the_heartbeat():
+    """The page pings the socket; a pong proves the connection still delivers (a proxy may drop it silently)."""
+    with TestClient(app).websocket_connect("/ws/telemetry") as ws:
+        assert ws.receive_json()["type"] == "connected"
+        ws.send_text("ping")
+        assert ws.receive_json() == {"type": "pong"}
+
+
 def test_no_default_password(monkeypatch):
     monkeypatch.setenv("LATENTFLOW_AUTH_ENABLED", "true")
     monkeypatch.delenv("LATENTFLOW_PASSWORD", raising=False)

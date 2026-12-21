@@ -89,7 +89,7 @@ def test_clips_are_counted_from_packets_once(tmp_path: Path, monkeypatch: pytest
     clip = tmp_path / "clip.mp4"
     with av.open(str(clip), "w") as container:
         stream = container.add_stream("libx264", rate=24)
-        stream.width, stream.height, stream.pix_fmt = 64, 48, "yuv420p"
+        stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = 64, 48, "yuv420p"
         stream.options = {"bf": "3"}
         for i in range(37):
             frame = av.VideoFrame.from_ndarray(np.full((48, 64, 3), i * 6, dtype=np.uint8), format="rgb24")
@@ -137,7 +137,7 @@ def test_long_data_steps_report_progress(tmp_path: Path) -> None:
 
     items = asyncio.run(collect_items(
         plan, lambda sub: ExecutionContext(plan=sub, workspace=tmp_path, log=_log, on_progress=on_progress),
-        64, 16, progress=lambda done, total: measured.append((done, total))))
+        64, 16, progress=lambda done, total, stage: measured.append((done, total))))
     assert len(items) == 130
     for node_id in ("ds", "bp"):
         seen = [(done, total) for nid, done, total in cards if nid == node_id]
@@ -153,7 +153,7 @@ def test_measuring_clips_reports_each_one(tmp_path: Path) -> None:
         clip = tmp_path / f"c{n}.mp4"
         with av.open(str(clip), "w") as container:
             stream = container.add_stream("libx264", rate=8)
-            stream.width, stream.height, stream.pix_fmt = 64, 64, "yuv420p"
+            stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = 64, 64, "yuv420p"
             for i in range(9):
                 frame = av.VideoFrame.from_ndarray(np.full((64, 64, 3), i * 20, dtype=np.uint8), format="rgb24")
                 for packet in stream.encode(frame):
@@ -162,6 +162,31 @@ def test_measuring_clips_reports_each_one(tmp_path: Path) -> None:
                 container.mux(packet)
         clips.append(Item(path=clip, bucket=(64, 64)))
     measured: list[tuple[int, int]] = []
-    out = training_data._sized_items(clips, 64, 16, 9, None, lambda done, total: measured.append((done, total)))
+    out = training_data._sized_items(clips, 64, 16, 9, None, lambda done, total, stage: measured.append((done, total, stage)))
     assert [i.frames for i in out] == [9, 9, 9]
-    assert measured[-1] == (3, 3) and [d for d, _ in measured[:3]] == [1, 2, 3]
+    assert measured == [(1, 3, "frames"), (2, 3, "frames"), (3, 3, "frames")]  # per target, not per pass
+
+
+def test_each_measuring_pass_counts_the_targets_once(tmp_path: Path) -> None:
+    """100 clips are 1..100 while their sizes are read, then 1..100 while their frames are counted (not 1..200)."""
+    from latentflow.engine.data_pipeline import Item
+
+    clip = tmp_path / "c.mp4"
+    with av.open(str(clip), "w") as container:
+        stream = container.add_stream("libx264", rate=8)
+        stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = 320, 320, "yuv420p"  # above the 256 px minimum
+        for i in range(9):
+            for packet in stream.encode(av.VideoFrame.from_ndarray(np.full((320, 320, 3), i, dtype=np.uint8), format="rgb24")):
+                container.mux(packet)
+        for packet in stream.encode():
+            container.mux(packet)
+    copies = []
+    for n in range(4):
+        target = tmp_path / f"c{n}.mp4"
+        target.write_bytes(clip.read_bytes())
+        copies.append(Item(path=target))
+    seen: list[tuple[int, int, str]] = []
+    training_data._sized_items(copies, 320, 16, 9, None, lambda done, total, stage: seen.append((done, total, stage)))
+    for stage in ("sizes", "frames"):
+        mine = [(d, t) for d, t, s in seen if s == stage]
+        assert mine[-1] == (4, 4) and all(t == 4 for _, t in mine), (stage, seen)

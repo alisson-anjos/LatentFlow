@@ -46,6 +46,10 @@ import { THEME_META, useStudioSettings } from './hooks/useStudioSettings';
 import { I18nProvider, useI18n } from './i18n';
 import { TopProgress, TransferProgress } from './components/TopProgress';
 import { WORKFLOW_TEMPLATES } from './templates/workflows';
+import { VramGuardDialog } from './components/VramGuardDialog';
+import { LEFTOVER_MB, studioHeldMb } from './lib/freeVram';
+import { dedupeNodeIds, newNodeId as makeNodeId } from './lib/nodeIds';
+import { MAX_METRICS, mergeMetrics, metricsFromDetail } from './lib/runMetrics';
 import type {
   DraggingPortInfo,
   FlowNodeData,
@@ -93,6 +97,12 @@ interface SerializedEdge {
 
 function inputOccupied(edges: Edge[], target: string, handle: string | null | undefined) {
   return edges.some((edge) => edge.target === target && (edge.targetHandle || '') === (handle || ''));
+}
+
+/** An input holds one cable: a new one replaces the cable already plugged into it. */
+function plugInto(edges: Edge[], edge: Edge | (Connection & Partial<Edge>)) {
+  const rest = edges.filter((e) => !(e.target === edge.target && (e.targetHandle || '') === (edge.targetHandle || '')));
+  return addEdge(edge, rest);
 }
 
 interface WorkspaceTab {
@@ -786,7 +796,7 @@ function StudioCanvas() {
       if (!edge) return;
       const defaults: Record<string, unknown> = {};
       for (const p of spec.params) defaults[p.name] = p.default;
-      const newNodeId = `${spec.type}_${Date.now().toString(36)}`;
+      const newNodeId = makeNodeId(spec.type, nodesRef.current.map((n) => n.id));
       const edgeColor = (edge.data?.color as string) || spec.accent;
       const newNode: Node = {
         id: newNodeId,
@@ -1549,11 +1559,43 @@ function StudioCanvas() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [fileManagerOpen]);
 
+  // Fill the loss chart with the steps sent while the page was not listening (sleeping tab, dropped socket).
+  const tabRunsRef = useRef(tabRuns);
+  tabRunsRef.current = tabRuns;
+  const resyncLiveRuns = useCallback(() => {
+    for (const [tid, run] of Object.entries(tabRunsRef.current)) {
+      if (!run.isRunning || !run.runId) continue;
+      const runId = run.runId;
+      fetch(`/api/runs/${encodeURIComponent(runId)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((detail) => {
+          if (!detail) return;
+          const saved = metricsFromDetail(detail);
+          setTabRuns((prev) => {
+            const cur = prev[tid];
+            if (!cur || cur.runId !== runId) return prev;
+            return { ...prev, [tid]: { ...cur, metrics: mergeMetrics(saved, cur.metrics) } };
+          });
+        })
+        .catch(() => {});
+    }
+  }, []);
+  const resyncLiveRunsRef = useRef(resyncLiveRuns);
+  resyncLiveRunsRef.current = resyncLiveRuns;
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') resyncLiveRunsRef.current();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+
   // Auto-reconnecting WebSocket live telemetry (survives server restarts & Cloud Pod hiccups!)
   useEffect(() => {
     let ws: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
+    let connectedOnce = false;
 
     const connect = async () => {
       if (disposed) return;
@@ -1567,10 +1609,35 @@ function StudioCanvas() {
       if (disposed) return;
       const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
       ws = new WebSocket(`${protocol}://${window.location.host}/ws/telemetry?ticket=${encodeURIComponent(ticket)}`);
+      const sock = ws;
+      let lastMessageAt = Date.now();
+      // A connection a proxy dropped without closing it never fires onclose: ping it, and reconnect
+      // when nothing (not even the pong) came back for a while.
+      const heartbeat = setInterval(() => {
+        if (sock.readyState !== WebSocket.OPEN) return;
+        if (Date.now() - lastMessageAt > 45000) {
+          sock.close();
+          return;
+        }
+        try {
+          sock.send('ping');
+        } catch {
+          // closing: onclose reconnects
+        }
+      }, 15000);
+      sock.addEventListener('message', () => {
+        lastMessageAt = Date.now();
+      });
+      sock.addEventListener('close', () => clearInterval(heartbeat));
+      ws.onopen = () => {
+        if (connectedOnce) resyncLiveRunsRef.current();
+        connectedOnce = true;
+      };
 
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
+          if (msg.type === 'pong' || msg.type === 'connected') return;
           if (msg.type === 'queue_updated' && Array.isArray(msg.queue)) {
             setPendingQueue(msg.queue.filter((q: PendingQueueItem) => q.status === 'queued'));
             refreshRunHistory();
@@ -1649,7 +1716,7 @@ function StudioCanvas() {
                   metrics: msg.no_loss
                     ? cur.metrics
                     : (() => {
-                        const prev = cur.metrics.length >= 5000 ? cur.metrics.slice(-4999) : cur.metrics.slice();
+                        const prev = cur.metrics.length >= MAX_METRICS ? cur.metrics.slice(-(MAX_METRICS - 1)) : cur.metrics.slice();
                         if (prev.length > 0 && prev[prev.length - 1].per_node) {
                           prev[prev.length - 1] = { ...prev[prev.length - 1], per_node: undefined };
                         }
@@ -1812,6 +1879,9 @@ function StudioCanvas() {
     });
   }, [edges, isRunning, prepPhase, pulsingNodeId, settings.animationMode, settings.edgeStyle, setEdges]);
 
+  // nodes with a wire: a disconnected or bypassed node takes no part in the run, so it never lights up
+  const wiredNodeIds = useMemo(() => new Set(edges.flatMap((e) => [e.source, e.target])), [edges]);
+
   useEffect(() => {
     setNodes((nds) => {
       let changed = false;
@@ -1821,16 +1891,18 @@ function StudioCanvas() {
           patch = { onUpdateNote: handleUpdateNote };
         } else {
           const specType = (n.data as FlowNodeData).spec?.type || '';
-          let nodeRunning = isRunning;
+          const takesPart = wiredNodeIds.has(n.id) && !(n.data as FlowNodeData).bypassed;
+          let nodeRunning = isRunning && takesPart;
           let nodePulsing = isRunning && pulsingNodeId === n.id;
 
           if (prepPhase) {
             // During weight loading/downloading/caching, highlight ONLY the responsible node(s)
             const isPrepOwner =
+              takesPart && (
               ((prepPhase === 'downloading' || prepPhase === 'loading') && specType === 'dit_model') ||
               (prepPhase === 'caching' &&
                 (specType === 'latent_cache' || specType === 'vae_encoder' || specType === 'text_encoder')) ||
-              (prepPhase === 'calibrating' && specType === 'platos_key');
+              (prepPhase === 'calibrating' && specType === 'platos_key'));
             nodeRunning = isPrepOwner;
             nodePulsing = isPrepOwner;
           }
@@ -1858,7 +1930,7 @@ function StudioCanvas() {
       // returning the same array stops React here; otherwise this effect would feed itself
       return changed ? next : nds;
     });
-  }, [nodes, isRunning, prepPhase, pulsingNodeId, settings.nodeVisualMode, draggingPort, perNodeMetrics, nodeValidations, latestLoss, lossHistory, latestPreview, targetImage, handleValidateNode, handleUpdateNodeMeta, handleUpdateNote, setNodes]);
+  }, [nodes, wiredNodeIds, isRunning, prepPhase, pulsingNodeId, settings.nodeVisualMode, draggingPort, perNodeMetrics, nodeValidations, latestLoss, lossHistory, latestPreview, targetImage, handleValidateNode, handleUpdateNodeMeta, handleUpdateNote, setNodes]);
 
   const onConnectStart = useCallback(
     (_event: unknown, params: OnConnectStartParams) => {
@@ -1866,10 +1938,6 @@ function StudioCanvas() {
       connectOriginRef.current = null;
       setQuickMenu(null);
       if (!params.nodeId || !params.handleId || !params.handleType) return;
-      if (params.handleType === 'target' && inputOccupied(edges, params.nodeId, params.handleId)) {
-        setBanner({ kind: 'error', text: t('canvas.input_occupied') });
-        return;
-      }
       const node = nodes.find((n) => n.id === params.nodeId);
       const spec = (node?.data as FlowNodeData | undefined)?.spec;
       if (!spec) return;
@@ -1915,12 +1983,7 @@ function StudioCanvas() {
 
       if (droppedNodeId && droppedNodeId !== origin.nodeId) {
         const handle = dropEl?.closest('.react-flow__handle');
-        if (handle) {
-          if (handle.classList.contains('target') && inputOccupied(edges, droppedNodeId, handle.getAttribute('data-handleid'))) {
-            setBanner({ kind: 'error', text: t('canvas.input_occupied') });
-          }
-          return;
-        }
+        if (handle) return;
         const droppedNode = nodes.find((n) => n.id === droppedNodeId);
         const droppedSpec = (droppedNode?.data as FlowNodeData | undefined)?.spec;
         if (droppedSpec) {
@@ -1943,9 +2006,9 @@ function StudioCanvas() {
               ...candidates.filter((p) => p.port_type !== origin.portType),
             ];
 
-            // Outputs may fan out. Body drops onto a node can only fill a free input.
+            // Outputs may fan out. A body drop fills the first free input, or replaces the first cable.
             const chosen = origin.handleType === 'source'
-              ? ordered.find((p) => !inputOccupied(edges, droppedNodeId, p.id))
+              ? ordered.find((p) => !inputOccupied(edges, droppedNodeId, p.id)) ?? ordered[0]
               : ordered[0];
             if (!chosen) {
               setBanner({ kind: 'error', text: t('canvas.input_occupied') });
@@ -1981,7 +2044,7 @@ function StudioCanvas() {
                 e.targetHandle === newEdge.targetHandle
             );
             if (!duplicate) {
-              setEdges((eds) => inputOccupied(eds, newEdge.target, newEdge.targetHandle) ? eds : addEdge(newEdge, eds));
+              setEdges((eds) => plugInto(eds, newEdge));
             }
           }
         }
@@ -2011,14 +2074,9 @@ function StudioCanvas() {
   const spawnAndConnectFromQuickMenu = useCallback(
     (spec: NodeSpec, matchingPortId: string) => {
       if (!quickMenu) return;
-      if (quickMenu.originHandleType === 'target' && inputOccupied(edges, quickMenu.originNodeId, quickMenu.originHandleId)) {
-        setQuickMenu(null);
-        setBanner({ kind: 'error', text: t('canvas.input_occupied') });
-        return;
-      }
       const defaults: Record<string, unknown> = {};
       for (const p of spec.params) defaults[p.name] = p.default;
-      const newNodeId = `${spec.type}_${Date.now().toString(36)}`;
+      const newNodeId = makeNodeId(spec.type, nodesRef.current.map((n) => n.id));
       const offsetX = quickMenu.originHandleType === 'target' ? (spec.type === 'reroute' ? -70 : -270) : 12;
       const newNode: Node = {
         id: newNodeId,
@@ -2055,7 +2113,7 @@ function StudioCanvas() {
               data: { color: quickMenu.color, isRunning },
             };
 
-      setEdges((eds) => inputOccupied(eds, newEdge.target, newEdge.targetHandle) ? eds : addEdge(newEdge, eds));
+      setEdges((eds) => plugInto(eds, newEdge));
       setQuickMenu(null);
     },
     [quickMenu, edges, t, handleParamChange, handleUpdateNodeMeta, handleValidateNode, isRunning, setNodes, setEdges]
@@ -2064,7 +2122,6 @@ function StudioCanvas() {
   const isValidConnection = useCallback(
     (connection: Edge | Connection) => {
       if (connection.source === connection.target) return false;
-      if (inputOccupied(edges, connection.target, connection.targetHandle)) return false;
       const srcNode = nodes.find((n) => n.id === connection.source);
       const tgtNode = nodes.find((n) => n.id === connection.target);
       const srcSpec = (srcNode?.data as FlowNodeData | undefined)?.spec;
@@ -2096,14 +2153,11 @@ function StudioCanvas() {
       const srcSpec = (srcNode?.data as FlowNodeData | undefined)?.spec;
       const srcPort = srcSpec?.outputs.find((p) => p.id === connection.sourceHandle);
       setEdges((eds) =>
-        inputOccupied(eds, connection.target, connection.targetHandle) ? eds : addEdge(
-          {
-            ...connection,
-            type: 'animated',
-            data: { color: srcPort?.color || '#818cf8', isRunning },
-          },
-          eds
-        )
+        plugInto(eds, {
+          ...connection,
+          type: 'animated',
+          data: { color: srcPort?.color || '#818cf8', isRunning },
+        })
       );
     },
     [nodes, isRunning, setEdges]
@@ -2115,7 +2169,7 @@ function StudioCanvas() {
       for (const p of spec.params) defaults[p.name] = p.default;
       Object.assign(defaults, overrides);
       const newNode: Node = {
-        id: `${spec.type}_${Date.now().toString(36)}`,
+        id: makeNodeId(spec.type, nodesRef.current.map((n) => n.id)),
         type: 'latentNode',
         position,
         data: {
@@ -2222,6 +2276,12 @@ function StudioCanvas() {
           targetHandle: e.targetHandle || e.target_handle || '',
         })),
       };
+      const unique = dedupeNodeIds(imported.nodes, imported.edges);
+      imported.nodes = unique.nodes;
+      imported.edges = unique.edges;
+      if (unique.renamed.length) {
+        appendLog('warn', `Imported workflow had repeated node ids (${unique.renamed.join(', ')}); the copies were renamed and start without cables.`);
+      }
       loadTemplate(imported, specsByType);
       setBanner({
         kind: 'ok',
@@ -2347,6 +2407,14 @@ function StudioCanvas() {
       }));
       setBanner({ kind: 'error', text: 'Network error while starting training.' });
     }
+  };
+
+  // before a run starts: the Studio may still hold GPU memory from a finished run (asked once per start)
+  const [vramGuard, setVramGuard] = useState<{ heldMb: number; proceed: () => void } | null>(null);
+  const guardVram = (proceed: () => void) => {
+    const held = studioHeldMb(systemStats);
+    if (systemStats && !systemStats.studio_busy && held >= LEFTOVER_MB) setVramGuard({ heldMb: held, proceed });
+    else proceed();
   };
 
   const handleQueueCurrentTab = async () => {
@@ -2525,25 +2593,7 @@ function StudioCanvas() {
           targetImage: detail.target_image || undefined,
           samples: Array.isArray(detail.samples) ? detail.samples : [],
           perNodeMetrics: detail.per_node && typeof detail.per_node === 'object' ? detail.per_node : {},
-          metrics: (detail.metrics || []).map((m: Record<string, unknown>) => ({
-            step: Number(m.step || 0),
-            max_steps: Number(detail.max_steps || 0),
-            loss: Number(m.loss || 0),
-            grad_norm: Number(m.grad_norm || 0),
-            lr: Number(m.lr || 0),
-            psnr: Number(m.psnr || 0),
-            vram_mb: Number(m.vram_mb || 0),
-            step_ms: Number(m.step_ms || 0),
-            sample_name: (m.sample_name as string | null) ?? null,
-            sample_path: (m.sample_path as string | null) ?? null,
-            step_samples: (m.step_samples as StepMetric['step_samples']) ?? null,
-            block_grads: (m.block_grads as number[] | null) ?? null,
-            gpu_temp: typeof m.gpu_temp === 'number' ? m.gpu_temp : null,
-            gpu_power: typeof m.gpu_power === 'number' ? m.gpu_power : null,
-            created_at: typeof m.created_at === 'number' ? m.created_at : null,
-            loss_breakdown: (m.loss_breakdown as StepMetric['loss_breakdown']) || {},
-            alignment_points: (m.alignment_points as StepMetric['alignment_points']) ?? undefined,
-          })),
+          metrics: metricsFromDetail(detail),
           logs: (detail.logs || []).map((l: { level?: string; message?: string }, i: number) => ({
             id: `hist-${i}`,
             level: (l.level as LogEntry['level']) || 'info',
@@ -2691,7 +2741,7 @@ function StudioCanvas() {
         pendingQueue={pendingQueue}
         runHistory={runHistory}
         dbInfo={dbInfo}
-        onQueueCurrentTab={handleQueueCurrentTab}
+        onQueueCurrentTab={() => guardVram(() => void handleQueueCurrentTab())}
         onCancelPending={handleCancelPending}
         onFocusTab={(tid) => {
           const match =
@@ -2721,7 +2771,7 @@ function StudioCanvas() {
         onExportJson={handleExportJson}
         onValidate={handleValidate}
         validateState={validateState}
-        onStart={() => handleStart()}
+        onStart={() => guardVram(() => void handleStart())}
         onStop={handleStop}
         onSaveCheckpoint={handleSaveCheckpointNow}
         assistantSlot={isPhone ? <Assistant docked tabId={activeTabId} tabName={assistantTabName} /> : undefined}
@@ -3547,6 +3597,17 @@ function StudioCanvas() {
       />
 
       {/* Right-Click Context Menu (Canvas or Node) */}
+      {vramGuard && (
+        <VramGuardDialog
+          heldMb={vramGuard.heldMb}
+          onCancel={() => setVramGuard(null)}
+          onProceed={() => {
+            const proceed = vramGuard.proceed;
+            setVramGuard(null);
+            proceed();
+          }}
+        />
+      )}
       {contextMenu && (
         <div
           className="fixed z-50 w-68 rounded-2xl bg-[#0e131f]/98 border border-slate-700/80 shadow-2xl backdrop-blur-xl overflow-hidden"

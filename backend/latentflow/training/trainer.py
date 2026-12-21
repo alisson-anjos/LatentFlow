@@ -56,10 +56,13 @@ from latentflow.training.masked_loss import MaskedLoss
 from latentflow.training.run_chain import REFERENCE_PREFIX, resolve_path_reference
 from latentflow.training.resume import find_latest_tab_checkpoint, find_resume_point, load_optimizer, validate_resume_adapter
 from latentflow.training.rl import build_rl_stage
+from latentflow.training.lazy_samples import LazySamples
 from latentflow.training.step_samples import step_samples
 from latentflow.training.telemetry import SampleInfo, gpu_state, node_cards
 
 WORKSPACE = Path(__file__).resolve().parents[3] / "workspace"
+#: the two passes over the targets before encoding (references are read later, with their target)
+MEASURING = {"sizes": "Measuring the dataset: picture sizes", "frames": "Measuring the dataset: frame counts"}
 
 
 class TrainingRun:
@@ -89,6 +92,7 @@ class TrainingRun:
         self.load_ms = 0.0
         self.masked = MaskedLoss.from_plan(plan)
         self.mask_weights: list[torch.Tensor | None] = []  # per sample, with Masked Loss
+        self.lazy_samples: LazySamples | None = None  # Dataset Encoding 'first use', until every item is encoded
         self.optimizer: Any = None
         self.parallel: Any = None
         metrics_params = next((n.params for n in plan.nodes_by_id.values() if n.type == "metrics_monitor"), {})
@@ -141,72 +145,36 @@ class TrainingRun:
 
         return self._cached(("picture", image.mode, image.size, hashlib.sha256(image.tobytes()).hexdigest()), encode)
 
-    def _encode(self, items: list[Item], prompts: list[str], report: LivePhaseReporter, decodes: bool):
+    def _encode(self, items: list[Item], prompts: list[str], report: LivePhaseReporter, decodes: bool,
+                lazy: bool = False):
+        """The training samples and the sampler's prompts. ``lazy``: items are encoded when a step first draws them."""
         self.encoders = Encoders(self.backend, self.stages)
-        if self.cache is None:
+        if self.cache is None and not lazy:
             report.report("caching", "Loading VAE and text encoder", 5.0, force=True, log_line=True)
             self.encoders.vae()
             self.encoders.text()
-        samples, seen = [], {}
+        self._prompts_seen = {}
         first_guides: list = []
-        for index, item in enumerate(items, start=1):
-            if self.session.stop_event.is_set():
-                break
-            self.stages.enter("augment" if item.augment else "load_data")
-            if self.backend.owns_samples:
-                caption = self._caption(item)
-                key = ("clip", item_identity(item), caption)
-                if getattr(self.backend, "local_mode", False):
-                    key += ("lf_h3_local_v1", item.path.parent / "track" / (item.path.stem + ".safetensors"))
-                latent, conditioning, references, shown = self._cached(key, lambda: self._encode_clip(item, caption))
-                picture = Image.fromarray(shown.numpy())
-                samples.append((latent, conditioning, references))
-                mask_card = self._mask(item, latent.shape)
-                self.infos.append(SampleInfo(**mask_card,
-                    name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(picture, 320),
-                    latent_shape=str(list(latent.shape)), text_shape=str(list(conditioning["embeds"].shape)),
-                    guide_items=tuple(input_previews(item.guides)),
-                    guide_paths=item.guides,
-                    reference_shapes=tuple(f"{'guide' if 'guide' in r else 'reference'} {list(r['video'].shape)}"
-                                           for r in references if r.get("video") is not None)))
-                report.report("caching", "Encoding clips, sound and captions", 100.0 * index / len(items), f"{index}/{len(items)}")
-                continue
-            clip = None
-            if item.path.suffix.lower() in IMAGE_EXTS:
-                image, _ = item.render()
-            else:
-                clip = load_clip(item.path, item.bucket, item.frames or 1, item.fps, item.start, item.operated)
-                image = clip[len(clip) // 2]
-            guides = item.render_guides(getattr(self.backend, "reference_short_edges", None),
-                                        getattr(self.backend, "size_multiple", 1))
-            if guides and not self.backend.supports_references:
-                raise RuntimeError(f"{self.backend.name} cannot train with guide / reference images.")
-            first_guides = first_guides or guides
-            caption = self._caption(item)
-            # a prompt encoder that looks at the references gives a different result for every set of them
-            key = (caption, item.guides if self.backend.prompt_sees_references else ())
-            if key not in seen:
-                seen[key] = self._prompt(caption, guides)
-
-            def encode_target() -> torch.Tensor:
-                self.encoders.vae()
-                self.stages.enter("encode_image")
-                return self.backend.encode_frames(clip) if clip else self.backend.encode_image(image)
-
-            latent = self._cached(("target", item_identity(item)), encode_target)
-            references = [self._picture(g) for g in guides]
-            samples.append((latent, seen[key], references))
-            mask_card = self._mask(item, latent.shape)
-            self.infos.append(SampleInfo(**mask_card,
-                name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(image, 320),
-                latent_shape=str(list(latent.shape)), text_shape=str(list(seen[key]["embeds"].shape)),
-                guide_thumbnail=image_data_url(guides[0], 320) if guides else None,
-                guide_paths=item.guides,
-                guide_items=tuple({"label": f"Input {i}", "kind": "image", "src": image_data_url(g, 240),
-                                   "filename": path.name, "folder": path.parent.name}
-                                  for i, (path, g) in enumerate(zip(item.guides, guides), 1)),
-                reference_shapes=tuple(str(list(r.shape)) for r in references)))
-            report.report("caching", "Encoding latents and captions", 100.0 * index / len(items), f"{index}/{len(items)}")
+        label = "Encoding clips, sound and captions" if self.backend.owns_samples else "Encoding latents and captions"
+        if lazy:
+            self.infos = [self._unencoded_info(item) for item in items]
+            self.mask_weights = [None] * len(items)
+            if items and not self.backend.owns_samples:
+                first_guides = self._guides(items[0])
+            samples: Any = LazySamples(len(items), lambda index: self._encode_lazily(index, items[index]),
+                                       on_complete=lambda: self._release_encoders(decodes))
+        else:
+            samples = []
+            for index, item in enumerate(items, start=1):
+                if self.session.stop_event.is_set():
+                    break
+                sample, info, weight, guides = self._encode_item(item)
+                first_guides = first_guides or guides
+                samples.append(sample)
+                self.infos.append(info)
+                if self.masked is not None:
+                    self.mask_weights.append(weight)
+                report.report("caching", label, 100.0 * index / len(items), f"{index}/{len(items)}")
         from latentflow.core.sampling import sampling_requests
 
         self.sample_references = []
@@ -229,20 +197,96 @@ class TrainingRun:
             negative.append(self._prompt(str(self.config.sampler.get("negative_prompt") or ""), pictures))
         if decodes:  # samples, previews and image space losses read the autoencoder during training
             self.encoders.vae()
-        self.backend.release_text_encoder()
+        if not lazy:  # first use: the items still need it (released once every item is encoded)
+            self.backend.release_text_encoder()
         return samples, conditioning, negative
 
-    def _mask(self, item: Item, shape: torch.Size) -> dict[str, Any]:
-        """Latent weights of the item's loss mask (kept in ``mask_weights``) and what its card shows."""
+    def _guides(self, item: Item) -> list:
+        return item.render_guides(getattr(self.backend, "reference_short_edges", None),
+                                  getattr(self.backend, "size_multiple", 1))
+
+    def _encode_item(self, item: Item) -> tuple[tuple, SampleInfo, torch.Tensor | None, list]:
+        """One item -> (sample, its card, its loss mask weights, the guide pictures)."""
+        self.stages.enter("augment" if item.augment else "load_data")
+        caption = self._caption(item)
+        if self.backend.owns_samples:
+            key = ("clip", item_identity(item), caption)
+            if getattr(self.backend, "local_mode", False):
+                key += ("lf_h3_local_v1", item.path.parent / "track" / (item.path.stem + ".safetensors"))
+            latent, conditioning, references, shown = self._cached(key, lambda: self._encode_clip(item, caption))
+            picture = Image.fromarray(shown.numpy())
+            mask_card, weight = self._mask(item, latent.shape)
+            info = SampleInfo(**mask_card,
+                name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(picture, 320),
+                latent_shape=str(list(latent.shape)), text_shape=str(list(conditioning["embeds"].shape)),
+                guide_items=tuple(input_previews(item.guides)),
+                guide_paths=item.guides,
+                reference_shapes=tuple(f"{'guide' if 'guide' in r else 'reference'} {list(r['video'].shape)}"
+                                       for r in references if r.get("video") is not None))
+            return (latent, conditioning, references), info, weight, []
+        clip = None
+        if item.path.suffix.lower() in IMAGE_EXTS:
+            image, _ = item.render()
+        else:
+            clip = load_clip(item.path, item.bucket, item.frames or 1, item.fps, item.start, item.operated)
+            image = clip[len(clip) // 2]
+        guides = self._guides(item)
+        if guides and not self.backend.supports_references:
+            raise RuntimeError(f"{self.backend.name} cannot train with guide / reference images.")
+        # a prompt encoder that looks at the references gives a different result for every set of them
+        key = (caption, item.guides if self.backend.prompt_sees_references else ())
+        if key not in self._prompts_seen:
+            self._prompts_seen[key] = self._prompt(caption, guides)
+
+        def encode_target() -> torch.Tensor:
+            self.encoders.vae()
+            self.stages.enter("encode_image")
+            return self.backend.encode_frames(clip) if clip else self.backend.encode_image(image)
+
+        latent = self._cached(("target", item_identity(item)), encode_target)
+        references = [self._picture(g) for g in guides]
+        mask_card, weight = self._mask(item, latent.shape)
+        info = SampleInfo(**mask_card,
+            name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(image, 320),
+            latent_shape=str(list(latent.shape)), text_shape=str(list(self._prompts_seen[key]["embeds"].shape)),
+            guide_thumbnail=image_data_url(guides[0], 320) if guides else None,
+            guide_paths=item.guides,
+            guide_items=tuple({"label": f"Input {i}", "kind": "image", "src": image_data_url(g, 240),
+                               "filename": path.name, "folder": path.parent.name}
+                              for i, (path, g) in enumerate(zip(item.guides, guides), 1)),
+            reference_shapes=tuple(str(list(r.shape)) for r in references))
+        return (latent, self._prompts_seen[key], references), info, weight, guides
+
+    def _unencoded_info(self, item: Item) -> SampleInfo:
+        """The card of an item no step has drawn yet (first use); replaced when it is encoded."""
+        return SampleInfo(name=item.path.name, path=str(item.path), caption=self._caption(item), thumbnail="",
+                          latent_shape="", text_shape="", guide_paths=item.guides)
+
+    def _encode_lazily(self, index: int, item: Item) -> tuple:
+        sample, info, weight, _ = self._encode_item(item)
+        self.infos[index] = info
+        self.mask_weights[index] = weight
+        return sample
+
+    def _release_encoders(self, decodes: bool) -> None:
+        """Every item is encoded (first use): the text encoder, and the VAE unless something decodes, leave the GPU."""
+        self.backend.release_text_encoder()
+        if not decodes and hasattr(self.backend, "release_vae"):
+            self.backend.release_vae()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    def _mask(self, item: Item, shape: torch.Size) -> tuple[dict[str, Any], torch.Tensor | None]:
+        """What the item's card shows of its loss mask, and the mask's latent weights (Masked Loss)."""
         if self.masked is None:
-            return {}
+            return {}, None
         from latentflow.engine.masks import coverage, render_mask
 
         mask = render_mask(item)
-        self.mask_weights.append(None if mask is None else self.masked.weights(mask, shape))
         if mask is None:
-            return {}
-        return {"mask_thumbnail": image_data_url(mask.convert("RGB"), 320), "mask_coverage": coverage(mask)}
+            return {}, None
+        return ({"mask_thumbnail": image_data_url(mask.convert("RGB"), 320), "mask_coverage": coverage(mask)},
+                self.masked.weights(mask, shape))
 
     def _encode_clip(self, item: Item, caption: str) -> tuple:
         self.encoders.vae()
@@ -372,8 +416,8 @@ class TrainingRun:
         report = LivePhaseReporter(asyncio.get_running_loop(), self.session, self.broadcast, self._emit)
         items = await collect_items(self.plan, self._context, config.resolution, self.backend.size_multiple,
                                     config.video_frames if self.backend.supports_video else 0, self.backend.fit_frames, self.live,
-                                    lambda done, total: report.report("loading", "Measuring the dataset",
-                                                                      100.0 * done / max(total, 1), f"{done}/{total}"))
+                                    lambda done, total, stage: report.report(
+                                        "loading", MEASURING[stage], 100.0 * done / max(total, 1), f"{done}/{total}"))
         if config.stop_mode == "epochs":
             parallel = config.num_gpus if config.distributed_strategy == "pytorch_data_parallel" else 1
             per_step = config.batch_size * config.grad_accum * parallel
@@ -406,10 +450,21 @@ class TrainingRun:
         decodes = bool(prompts) or config.preview_x0 or build_aux_stack(self.plan) is not None or build_rl_stage(self.plan) is not None
         if self.cache is None:
             await self.log("[Cache] Disk cache is off. Add Latent & Embed Cache to reuse encodings across runs.")
-        samples, conditioning, negative = await in_thread(self._encode, items, prompts, report, decodes and not cache_only)
-        if self.cache is not None:
-            await self.log(f"[Cache] {self.cache.hits} reused from disk, {self.cache.misses} encoded -> {self.cache.folder}")
-        if self.masked is not None and not self.session.stop_event.is_set():
+        lazy = config.encode_timing == "first_use"
+        if lazy and (cache_only or config.distributed_strategy == "pytorch_data_parallel"):
+            lazy = False
+            await self.log("[Encoding] 'first use' does not combine with "
+                           + ("Cache-Only Mode" if cache_only else "data parallel") + ": encoding everything first", "warn")
+        samples, conditioning, negative = await in_thread(self._encode, items, prompts, report, decodes and not cache_only, lazy)
+        self.lazy_samples = samples if lazy else None
+        if lazy:
+            where = f", saved to {self.cache.folder}" if self.cache is not None else " (kept in memory for this run only)"
+            await self.log(f"[Encoding] first use: each of the {len(items)} items is encoded the first time a step draws "
+                           f"it{where}; the encoders stay on the GPU until all are encoded")
+        elif self.cache is not None:
+            moved = f" ({self.cache.migrated} renamed from the older path-based keys)" if self.cache.migrated else ""
+            await self.log(f"[Cache] {self.cache.hits} reused from disk{moved}, {self.cache.misses} encoded -> {self.cache.folder}")
+        if self.masked is not None and not self.session.stop_event.is_set() and not lazy:
             with_mask = sum(1 for w in self.mask_weights if w is not None)
             if not with_mask:
                 raise RuntimeError("Masked Loss: no item has a mask. Set 'Loss Mask' on the Dataset Loader (a mask folder "
@@ -796,4 +851,10 @@ class TrainingRun:
         await self.alerts.evaluate("step", step=step, max_steps=self.config.steps, loss=loss, grad_norm=grad_norm, lr=lr)
         if step == 1 or step % 10 == 0 or step == self.config.steps:
             vram_note = f"VRAM={vram}MB (per_gpu={per_gpu_vram})" if per_gpu_vram else f"VRAM={vram}MB"
-            await self.log(f"[{self.backend.name}] step {step}/{self.config.steps} loss={loss:.5f} grad={grad_norm:.3f} {ms:.0f}ms {vram_note} | {sample.name}")
+            encoded = ""
+            if self.lazy_samples is not None and not self.lazy_samples.complete:
+                encoded = f" | encoded {self.lazy_samples.encoded}/{len(self.lazy_samples)}"
+            await self.log(f"[{self.backend.name}] step {step}/{self.config.steps} loss={loss:.5f} grad={grad_norm:.3f} {ms:.0f}ms {vram_note} | {sample.name}{encoded}")
+        if self.lazy_samples is not None and self.lazy_samples.complete:
+            self.lazy_samples = None
+            await self.log("[Encoding] every item is encoded: the encoders left the GPU and steps run at full speed")

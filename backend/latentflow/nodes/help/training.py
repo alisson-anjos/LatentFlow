@@ -26,6 +26,8 @@ HELP = {
             "distributed_strategy": "How several GPUs share one training.",
             "num_gpus": "GPUs used by the multi GPU strategies (at least 2 for them).",
             "grad_accum": "Adds the gradients of N steps before each update: a larger effective batch for the same memory.",
+            "encode_timing": "When the dataset goes through the VAE and text encoder. With a Latent & Embed Cache node every "
+                             "encoded item is also saved to disk and reused by later runs, in both modes.",
             "sample_every": "Interval of the live x0 preview in the node (not the Validation Sampler's pictures).",
             "decode_step_preview": "Decodes the model's predicted clean picture during training for the preview. Slower.",
             "preview_decoder": "Which decoder would draw the x0 preview. The native trainer always uses the model's own VAE today.",
@@ -34,6 +36,13 @@ HELP = {
             "track_block_grads": "Records how much each transformer block changes, shown as a heatmap. Small overhead.",
         },
         "options": {
+            "encode_timing": {
+                "before_training": "Encodes every item before step 1, then unloads the encoders before the model "
+                                   "loads. The default: the least VRAM during training.",
+                "first_use": "Training starts at once and each item is encoded the first time a step draws it, "
+                             "then reused. The encoders stay on the GPU next to the model until every item is "
+                             "encoded (more VRAM); early steps are slower. Not with data parallel or Cache-Only Mode.",
+            },
             "stop_mode": {"steps": "Stop after Max Steps optimiser steps.",
                           "epochs": "Stop after Max Epochs passes over the data (batch, accumulation and data parallel GPUs included)."},
             "precision": {"bf16": "Brain float 16: the range of fp32 with half the memory. The usual choice.",

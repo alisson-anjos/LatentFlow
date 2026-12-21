@@ -1,0 +1,30 @@
+name: GitHub Release
+
+# Every version tag gets its GitHub Release, with that version's CHANGELOG.md section as the notes.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Release notes from CHANGELOG.md
+        run: python3 scripts/release_notes.py "${GITHUB_REF_NAME}" > release_notes.md
+
+      - name: Create the release (kept as it is when one was already made by hand)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "Release ${GITHUB_REF_NAME} already exists."
+          else
+            gh release create "${GITHUB_REF_NAME}" --title "LatentFlow ${GITHUB_REF_NAME#v}" \
+              --notes-file release_notes.md --verify-tag --latest
+          fi

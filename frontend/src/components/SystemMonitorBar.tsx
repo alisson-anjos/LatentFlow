@@ -1,7 +1,8 @@
-import { Cpu, Flame, MemoryStick, Zap } from 'lucide-react';
+import { Cpu, Eraser, Flame, MemoryStick, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
 import type { LiveSystemStats } from '../types/graph';
+import { freeVram, gb, studioHeldMb, type FreeVramResult } from '../lib/freeVram';
 
 interface SystemMonitorBarProps {
   stats: LiveSystemStats | null;
@@ -10,6 +11,21 @@ interface SystemMonitorBarProps {
 export function SystemMonitorBar({ stats }: SystemMonitorBarProps) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
+  const [freeing, setFreeing] = useState(false);
+  const [freed, setFreed] = useState<FreeVramResult | null>(null);
+  const [freeError, setFreeError] = useState<string | null>(null);
+  const held = studioHeldMb(stats);
+  const runFree = async () => {
+    setFreeing(true);
+    setFreeError(null);
+    try {
+      setFreed(await freeVram());
+    } catch (err) {
+      setFreeError((err as Error).message);
+    } finally {
+      setFreeing(false);
+    }
+  };
   const gpu = stats?.gpus?.[0];
   const ram = stats?.ram;
   const cpu = stats?.cpu;
@@ -107,6 +123,26 @@ export function SystemMonitorBar({ stats }: SystemMonitorBarProps) {
             </div>
           ))}
 
+          {/* what the Studio itself holds, and freeing it (never restarts anything) */}
+          <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+            <div className="flex justify-between text-[10px] font-mono text-slate-400">
+              <span>{t('sys.studio_held')}</span>
+              <span>{gb(held)} GB</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void runFree()}
+              disabled={freeing || Boolean(stats.studio_busy)}
+              title={stats.studio_busy ? t('sys.free_busy') : t('sys.free_hint')}
+              className="w-full flex items-center justify-center gap-1.5 px-2 py-1 rounded-lg border border-emerald-600/60 text-[11px] text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              {freeing ? t('sys.freeing') : t('sys.free_vram')}
+            </button>
+            {freeError && <p className="text-[10px] text-rose-300">{freeError}</p>}
+            {freed && <FreeReport result={freed} />}
+          </div>
+
           {/* System RAM & CPU */}
           <div className="grid grid-cols-2 gap-2">
             <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
@@ -131,6 +167,27 @@ export function SystemMonitorBar({ stats }: SystemMonitorBarProps) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** What a Free VRAM did, and what still holds memory when some is left (a leak to report). */
+export function FreeReport({ result }: { result: FreeVramResult }) {
+  const { t } = useI18n();
+  const left = result.after.reduce((sum, gpu) => sum + gpu.allocated_mb, 0);
+  return (
+    <div className="space-y-1 text-[10px]">
+      <p className={result.stuck ? 'text-amber-300' : 'text-emerald-300'}>
+        {result.stuck
+          ? t('sys.free_stuck', { freed: gb(Math.max(0, result.freed_mb)), left: gb(left) })
+          : t('sys.free_done', { freed: gb(Math.max(0, result.freed_mb)) })}
+      </p>
+      {result.holders.map((h) => (
+        <p key={`${h.what}-${h.held_by}`} className="font-mono text-slate-400 break-all">
+          {gb(h.mb)} GB · {h.what.split('.').pop()}
+          {h.held_by && <span className="text-slate-500"> ← {h.held_by}</span>}
+        </p>
+      ))}
     </div>
   );
 }
