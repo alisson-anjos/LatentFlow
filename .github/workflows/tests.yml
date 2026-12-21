@@ -26,6 +26,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - name: Install FFmpeg for video fixtures and export
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
       - uses: astral-sh/setup-uv@v6
       - name: The locks match pyproject.toml
         working-directory: .
@@ -56,6 +58,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - name: Install FFmpeg for video fixtures and export
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
       - uses: astral-sh/setup-uv@v6
       - name: Install the newest versions pyproject.toml allows
         run: |
