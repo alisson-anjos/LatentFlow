@@ -18,7 +18,7 @@
         "source_uri": "./workspace/datasets/ideogram4_samples",
         "modality": "image",
         "resolution": "1024x1024",
-        "caption_mode": "txt_sidecar",
+        "caption_mode": "same_name_txt",
         "batch_size": 1,
         "iteration_mode": "continuous_loop"
       }

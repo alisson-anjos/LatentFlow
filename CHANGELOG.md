@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.50] - 2026-12-21
+
+### Added
+- Optional modal inspector, color inputs, localized parameter help and curriculum workflow 47.
+- Scene splitting, motion filtering, audio processing, references, tracking, temporal augmentation and MP4 export.
+- Validation and prior preservation nodes, plus experimental language workflows for formatting, packing, supervised LoRA, preference training, evaluation and GGUF conversion. Hardware and external converter coverage remains limited.
+
+### Fixed
+- Preserve clip timing and guide alignment, honor temporal crop settings and vary noise by frame.
+- Keep GPU readings from moving header buttons. Display graph diagnostics once in the modal, keep tooltips visible and refresh node history after deletion.
+- Correct template defaults and extend translations across the five interface languages.
+
 ## [1.0.49] - 2026-12-20
 
 - **The loss chart catches up after the page was away:** when the telemetry connection drops (a tab left in the background, a pod proxy that closes idle connections) the steps sent meanwhile used to be missing, so the chart drew a straight line over the gap until F5. On reconnecting, and when the tab becomes visible again, the page now reloads the run's saved steps and merges them with the live ones. A heartbeat (ping/pong every 15 s) also detects a connection a proxy dropped without closing it and reconnects.

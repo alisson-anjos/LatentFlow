@@ -65,8 +65,8 @@ def _scan_local_files(source_uri: str, modality: str, sort_by: str, excluded: tu
     if not p.exists() or not p.is_dir():
         return []
 
-    allowed = set()
-    if modality in ("image", "mixed"):
+    allowed = {".txt", ".md", ".jsonl"} if modality == "text" else set()
+    if modality in ("image", "mixed", "vlm_image_text"):
         allowed |= IMAGE_EXTS
     if modality in ("video", "mixed"):
         allowed |= VIDEO_EXTS

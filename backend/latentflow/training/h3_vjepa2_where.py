@@ -91,7 +91,7 @@ def detect_owlv2_latent_grid(
     frames), both endpoints are evaluated and unioned so cut-boundary objects are never missed.
     Returns ``(owl_map[T, h, w], frame_max_scores[T])`` on CPU float32.
     """
-    from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
+    from latentflow.vlm.features import load_video_features
 
     T, h, w = target_thw
     N = len(pil_frames)
@@ -111,8 +111,7 @@ def detect_owlv2_latent_grid(
 
     dev = torch.device(device if torch.cuda.is_available() else "cpu")
     dtype = torch.bfloat16 if dev.type == "cuda" else torch.float32
-    proc = AutoProcessor.from_pretrained(model_id)
-    det = AutoModelForZeroShotObjectDetection.from_pretrained(model_id, dtype=dtype).to(dev).eval()
+    proc, det = load_video_features(model_id, dev, dtype, detector=True)
 
     owl_map = torch.zeros((T, h, w), dtype=torch.float32)
     frame_scores = torch.zeros(T, dtype=torch.float32)
@@ -166,7 +165,7 @@ def extract_vjepa2_features(
 
     Returns a CPU float32 tensor of shape ``(T_tubelets, 16, 16, D)``.
     """
-    from transformers import AutoVideoProcessor, VJEPA2Model
+    from latentflow.vlm.features import load_video_features
 
     pil_frames = to_pil_frames(frames_rgb)
     resized = np.stack([np.asarray(im.resize((256, 256), Image.BICUBIC)) for im in pil_frames], axis=0)
@@ -181,8 +180,7 @@ def extract_vjepa2_features(
 
     dev = torch.device(device if torch.cuda.is_available() else "cpu")
     dtype = torch.bfloat16 if dev.type == "cuda" else torch.float32
-    proc = AutoVideoProcessor.from_pretrained(model_id)
-    model = VJEPA2Model.from_pretrained(model_id, dtype=dtype).to(dev).eval()
+    proc, model = load_video_features(model_id, dev, dtype)
     try:
         mean = torch.tensor(proc.image_mean, device=dev, dtype=dtype).view(1, 1, 3, 1, 1)
         std = torch.tensor(proc.image_std, device=dev, dtype=dtype).view(1, 1, 3, 1, 1)

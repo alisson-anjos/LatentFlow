@@ -123,7 +123,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "latentflow_list_templates",
-        "description": "List all built-in validated workflow templates (MiniMax-H3, FLUX.2, Qwen-Image-2.1, MOSS, LTX-2.5, Z-Image, Ideogram 4, Plato's Key, Dataset Forge).",
+        "description": "List all built-in validated workflow templates (MiniMax-H3, FLUX.2, Qwen-Image-2.1, MOSS, LTX-2.5, Z-Image, Ideogram 4/4.6, Model Architect, Grounded Segmentation, Agent World Models/PPO, Plato's Key, Dataset Forge).",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
@@ -139,7 +139,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["name", "nodes", "edges"],
             "properties": {
                 "name": {"type": "string"},
-                "modality": {"type": "string", "enum": ["image", "video", "mixed", "text", "vlm_image_text"], "default": "image"},
+                "modality": {"type": "string", "enum": ["image", "video", "mixed", "text", "vlm_image_text", "audio", "world_model"], "default": "image"},
                 "nodes": {"type": "array", "items": {"type": "object"}},
                 "edges": {"type": "array", "items": {"type": "object"}},
             },
@@ -154,7 +154,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "tab_id": {"type": "string", "description": "Optional tab ID to update in-place; omit to create a new tab."},
                 "name": {"type": "string", "description": "Tab display name."},
-                "modality": {"type": "string", "enum": ["image", "video", "mixed", "text", "vlm_image_text"], "default": "image"},
+                "modality": {"type": "string", "enum": ["image", "video", "mixed", "text", "vlm_image_text", "audio", "world_model"], "default": "image"},
                 "activate": {"type": "boolean", "default": True, "description": "Switch the user's browser UI to this tab immediately."},
                 "nodes": {"type": "array", "items": {"type": "object"}},
                 "edges": {"type": "array", "items": {"type": "object"}},
@@ -182,7 +182,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "tab_id": {"type": "string", "default": "tab_1"},
                 "name": {"type": "string"},
                 "target_node_id": {"type": "string", "description": "Optional node ID for Run Up To Here. Keep the same tab_id across runs to reuse eligible model results."},
-                "modality": {"type": "string", "enum": ["image", "video", "mixed", "text", "vlm_image_text"], "default": "image"},
+                "modality": {"type": "string", "enum": ["image", "video", "mixed", "text", "vlm_image_text", "audio", "world_model"], "default": "image"},
                 "allow_synthetic_demo": {"type": "boolean", "default": False},
                 "nodes": {"type": "array", "items": {"type": "object"}},
                 "edges": {"type": "array", "items": {"type": "object"}},
@@ -198,7 +198,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "tab_id": {"type": "string", "default": "tab_1"},
                 "name": {"type": "string"},
-                "modality": {"type": "string", "enum": ["image", "video", "mixed", "text", "vlm_image_text"], "default": "image"},
+                "modality": {"type": "string", "enum": ["image", "video", "mixed", "text", "vlm_image_text", "audio", "world_model"], "default": "image"},
                 "nodes": {"type": "array", "items": {"type": "object"}},
                 "edges": {"type": "array", "items": {"type": "object"}},
             },
@@ -280,7 +280,13 @@ MCP_TOOLS: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string", "default": "", "description": "Relative workspace path (e.g. 'datasets/my_set' or 'models')."},
+                "path": {"type": "string", "default": "", "description": "Relative workspace path (e.g. 'datasets/my_set' or 'models') or read-only absolute path."},
+                "offset": {"type": "integer", "default": 0, "description": "Pagination offset for large folders."},
+                "limit": {"type": "integer", "default": 300, "description": "Maximum files to return."},
+                "q": {"type": "string", "description": "Optional substring filter on file/folder names."},
+                "sort": {"type": "string", "enum": ["name", "size", "mtime"], "description": "Sort field."},
+                "order": {"type": "string", "enum": ["asc", "desc"], "description": "Sort order."},
+                "only": {"type": "string", "enum": ["all", "dirs", "files", "media"], "description": "Filter entry kind."},
             },
         },
     },
@@ -409,8 +415,11 @@ def dispatch_tool(client: LatentFlowClient, name: str, args: dict[str, Any]) -> 
         q = f"?tab_id={urllib.parse.quote(args['tab_id'])}" if args.get("tab_id") else ""
         return client.request_json("POST", f"/api/train/save-checkpoint{q}")
     if name == "latentflow_browse_workspace":
-        q = urllib.parse.quote(str(args.get("path", "")))
-        return client.request_json("GET", f"/api/fs/browse?path={q}")
+        params = {"path": str(args.get("path", ""))}
+        for k in ("offset", "limit", "q", "sort", "order", "only"):
+            if args.get(k) is not None:
+                params[k] = str(args[k])
+        return client.request_json("GET", f"/api/fs/browse?{urllib.parse.urlencode(params)}")
     if name == "latentflow_list_dataset_prompts":
         q = urllib.parse.quote(str(args.get("path", "")))
         return client.request_json("GET", f"/api/fs/dataset-prompts?path={q}")

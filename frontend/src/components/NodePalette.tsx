@@ -42,8 +42,8 @@ export function NodePalette({ specs, open = true, onToggleOpen, onAddNode }: Nod
         type="button"
         onClick={onToggleOpen}
         className="fixed md:absolute top-16 md:top-3 left-3 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0d111a]/95 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 shadow-xl backdrop-blur-md cursor-pointer transition-colors"
-        title="Show Modular Blocks sidebar"
-        aria-label="Show Modular Blocks"
+        title={t('menu.show_modular_blocks')}
+        aria-label={t('menu.show_modular_blocks')}
       >
         <PanelLeftOpen className="w-3.5 h-3.5 text-indigo-400" />
         <span>{t('palette.title')}</span>
@@ -84,8 +84,8 @@ export function NodePalette({ specs, open = true, onToggleOpen, onAddNode }: Nod
                 type="button"
                 onClick={onToggleOpen}
                 className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-                title="Hide Modular Blocks sidebar"
-                aria-label="Hide Modular Blocks"
+                title={t('menu.hide_modular_blocks')}
+                aria-label={t('menu.hide_modular_blocks')}
               >
                 <PanelLeftClose className="w-3.5 h-3.5" />
               </button>

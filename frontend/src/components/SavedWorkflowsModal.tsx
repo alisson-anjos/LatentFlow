@@ -220,7 +220,7 @@ export function SavedWorkflowsModal({
         {/* Save Current Workflow Box */}
         <div className="p-4 border-b border-slate-800 bg-slate-950/60 space-y-2.5 shrink-0">
           <div className="text-[10.5px] font-mono uppercase tracking-wider text-emerald-300 font-semibold">
-            Save Current Canvas
+            {t('menu.save_current_canvas')}
           </div>
           <div className="flex flex-col sm:flex-row gap-2">
             <input

@@ -114,7 +114,7 @@
       "params": {
         "stop_mode": "steps",
         "max_steps": 3000,
-        "grad_accum": 8,
+        "grad_accum": 1,
         "save_every_steps": 250,
         "output_dir": "./workspace/runs",
         "output_name": "grounded_prompt_adapter",

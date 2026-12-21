@@ -159,7 +159,7 @@ export function TopBar({
             onClick={onNewCanvas}
             disabled={isRunning}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
-            title="New Blank Canvas"
+            title={t('topbar.tip_new_canvas')}
           >
             <FilePlus2 className="w-4 h-4" />
           </button>
@@ -167,7 +167,7 @@ export function TopBar({
             onClick={() => fileInputRef.current?.click()}
             disabled={isRunning}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
-            title="Import Workflow JSON"
+            title={t('topbar.tip_import_json')}
           >
             <Upload className="w-4 h-4" />
           </button>
@@ -186,21 +186,21 @@ export function TopBar({
           <button
             onClick={onOpenSavedWorkflows}
             className="p-1.5 rounded-lg text-emerald-400 hover:text-emerald-300 hover:bg-slate-800 transition-colors cursor-pointer"
-            title="Save Workflow As / Open My Saved Workflows (Ctrl+S)"
+            title={t('topbar.tip_save_workflows')}
           >
             <Save className="w-4 h-4" />
           </button>
           <button
             onClick={onExportJson}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-            title="Export Workflow JSON"
+            title={t('topbar.tip_export_json')}
           >
             <Download className="w-4 h-4" />
           </button>
           <button
             onClick={onToggleCollapseAll}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-            title={allCollapsed ? 'Expand all nodes' : 'Minimize all nodes'}
+            title={allCollapsed ? t('topbar.tip_expand_all') : t('topbar.tip_collapse_all')}
           >
             {allCollapsed ? <UnfoldVertical className="w-4 h-4" /> : <FoldVertical className="w-4 h-4" />}
           </button>
@@ -213,7 +213,7 @@ export function TopBar({
           onClick={onOpenTemplates}
           disabled={isRunning}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-indigo-500/40 text-xs font-medium text-indigo-200 transition-all cursor-pointer disabled:opacity-50 min-w-0 whitespace-nowrap"
-          title="Browse Workflow Templates"
+          title={t('topbar.tip_templates')}
         >
           <LayoutGrid className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
           <span className="hidden md:inline-block truncate min-w-0">{t('topbar.templates')}</span>
@@ -225,7 +225,7 @@ export function TopBar({
         <button
           onClick={onOpenSummary}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/35 text-xs font-medium text-cyan-200 transition-all cursor-pointer min-w-0"
-          title="View & copy all parameters of the active workflow"
+          title={t('topbar.tip_recipe')}
         >
           <ClipboardList className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           <span className="hidden xl:inline-block truncate min-w-0">{t('topbar.recipe')}</span>
@@ -248,7 +248,7 @@ export function TopBar({
         <button
           onClick={onOpenFileManager}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/35 text-xs font-medium text-amber-200 transition-all cursor-pointer min-w-0"
-          title="Open full Workspace File Manager (browse, upload, edit captions/text, move, copy, rename & download)"
+          title={t('topbar.tip_files')}
         >
           <FolderOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span className="hidden xl:inline-block truncate min-w-0">{t('topbar.files')}</span>
@@ -257,7 +257,7 @@ export function TopBar({
         <button
           onClick={onOpenIntegrations}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-200 transition-all cursor-pointer min-w-0"
-          title="Configure OpenAI, Claude, Ollama, LM Studio, RunPod & Vast.ai"
+          title={t('topbar.tip_integrations')}
         >
           <Plug className="w-3.5 h-3.5 text-pink-400 shrink-0" />
           <span className="hidden xl:inline-block truncate min-w-0">{t('topbar.integrations')}</span>
@@ -287,8 +287,8 @@ export function TopBar({
         <button
           onClick={onOpenSettings}
           className="hidden md:flex items-center gap-1 p-1.5 sm:px-2 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
-          title="Studio Settings (Themes, Defaults, Animations & Storage)"
-          aria-label="Open Settings"
+          title={t('topbar.tip_settings')}
+          aria-label={t('topbar.settings')}
         >
           <Settings className="w-3.5 h-3.5 text-slate-300" />
         </button>
@@ -309,34 +309,34 @@ export function TopBar({
           }`}
           title={
             validateState.status === 'valid'
-              ? 'Workflow validated — click to re-validate'
+              ? t('topbar.tip_validated')
               : validateState.status === 'warn'
-                ? `Validated with ${validateState.count ?? 0} warning(s) — click to re-validate`
+                ? t('topbar.tip_warn', { count: validateState.count ?? 0 })
                 : validateState.status === 'error'
-                  ? `Validation failed (${validateState.count ?? 0} issue(s)) — click to re-validate`
-                  : 'Validate workflow graph'
+                  ? t('topbar.tip_invalid', { count: validateState.count ?? 0 })
+                  : t('topbar.tip_validate')
           }
         >
           {validateState.status === 'validating' ? (
             <>
               <Loader2 className="w-3.5 h-3.5 text-sky-300 animate-spin" />
-              <span className="hidden md:inline">Checking...</span>
+              <span className="hidden md:inline">{t('topbar.checking')}</span>
             </>
           ) : validateState.status === 'valid' ? (
             <>
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="hidden md:inline">Valid ✓</span>
+              <span className="hidden md:inline">{t('topbar.valid')}</span>
             </>
           ) : validateState.status === 'warn' ? (
             <>
               <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden md:inline">{validateState.count ?? 0} Warn</span>
+              <span className="hidden md:inline">{t('topbar.warn_count', { count: validateState.count ?? 0 })}</span>
             </>
           ) : validateState.status === 'error' ? (
             <>
               <XCircle className="w-3.5 h-3.5 text-rose-400" />
               <span className="hidden md:inline">
-                {validateState.count ? `${validateState.count} Issue${validateState.count > 1 ? 's' : ''}` : 'Invalid'}
+                {validateState.count ? t('topbar.issue_count', { count: validateState.count }) : t('topbar.invalid')}
               </span>
             </>
           ) : (
@@ -361,7 +361,7 @@ export function TopBar({
               <button
                 onClick={onSaveCheckpoint}
                 className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/45 border border-emerald-500/45 text-xs font-semibold text-emerald-200 transition-all cursor-pointer"
-                title="Save a manual checkpoint (+ optimizer state) right after the current step without stopping training"
+                title={t('topbar.tip_save_ckpt')}
               >
                 <Download className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">{t('topbar.save_ckpt')}</span>

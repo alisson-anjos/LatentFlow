@@ -136,7 +136,7 @@
         "precision": "bf16",
         "distributed_strategy": "single_gpu",
         "num_gpus": 1,
-        "grad_accum": 4,
+        "grad_accum": 1,
         "sample_every": 250,
         "save_every_steps": 250,
         "output_dir": "./workspace/runs/ideogram4_6_edit"

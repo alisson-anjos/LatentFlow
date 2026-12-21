@@ -61,6 +61,11 @@ def _dataset(node: GraphNode, calibration: bool = False) -> ValidationIssue | No
             return None if has_local_prompt_source(folder) else _issue(node, "dataset_prompts_missing", path=raw)
         if not folder.is_dir():
             return _issue(node, "dataset_folder_missing", path=raw)
+        if node.params.get("modality") == "text":
+            if not any(f.is_file() and f.suffix.lower() in {".txt", ".jsonl", ".md"} and f.stat().st_size
+                       for f in folder.rglob("*")):
+                return _issue(node, "dataset_prompts_missing", path=raw)
+            return None
         if not _has_media(folder):
             return _issue(node, "dataset_folder_empty", path=raw)
     if kind == "zip_archive" and not _resolve_local_path(raw).is_file():
@@ -97,6 +102,21 @@ def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
                     found.append(_file(enc, "model_repo_or_path", "H3 Qwen3-VL", "model_unset", "model_missing"))
         elif node.type == "dit_model" and node.params.get("model_source") == "local_safetensors_or_folder":
             found.append(_file(node, "local_model_path", "Generative Backbone", "model_unset", "model_missing", folders_allowed=True))
+        elif node.type == "llm_model":
+            raw = str(node.params.get("path", "")).strip()
+            folder = _resolve_local_path(raw)
+            if not raw:
+                found.append(_issue(node, "model_unset", node="LLM"))
+            elif folder.exists() or not _REPO_ID.fullmatch(raw):
+                if not (folder / "config.json").is_file() or not any(folder.glob("*.safetensors")):
+                    found.append(_issue(node, "model_missing", node="LLM", path=raw))
+        elif node.type == "llm_dataset_loader":
+            raw = str(node.params.get("path", "")).strip()
+            if not raw.startswith("hf://"):
+                path = _resolve_local_path(raw)
+                if not raw or not any(f.is_file() and f.suffix.lower() in {".jsonl", ".parquet", ".txt", ".md"}
+                                      and f.stat().st_size for f in (path.glob("*") if path.is_dir() else [path])):
+                    found.append(_issue(node, "dataset_prompts_missing", path=raw))
         elif node.type == "model_file":
             # a .safetensors file, a folder of shards or a Hugging Face repository id
             found.append(_file(node, "path", "Model File", "model_unset", "model_missing", folders_allowed=True,

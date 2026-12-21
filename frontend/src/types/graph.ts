@@ -12,6 +12,7 @@ export interface ParamSpec {
   kind: 'string' | 'number' | 'integer' | 'boolean' | 'select' | 'code' | 'mapping';
   default: unknown;
   options?: string[];
+  option_help?: Record<string, string>;
   option_groups?: Record<string, string>;
   min?: number;
   max?: number;
@@ -23,6 +24,7 @@ export interface ParamSpec {
 }
 
 export interface NodeValidationState {
+  fromGraph?: boolean;
   status: 'idle' | 'checking' | 'valid' | 'warning' | 'error';
   message?: string;
   stats?: Record<string, number>;

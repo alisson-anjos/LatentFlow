@@ -38,7 +38,6 @@
         "y": 140
       },
       "params": {
-        "encoder_arch": "Custom HF / Single-File .safetensors",
         "model_repo_or_path": "./workspace/models/qwen4_35b_a3b_w4a8_gptq.safetensors",
         "layer_indices": "0,12,23,33,39",
         "quantization": "bf16",

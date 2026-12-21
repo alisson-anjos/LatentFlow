@@ -20,8 +20,9 @@
 - Captions: caption_mode same_name_txt reads 001.txt for 001.png; default_caption fills items without one;
   caption_mode fixed_text gives every item default_caption. A video training accepts pictures as one-frame clips:
   modality mixed. Point people to docs/DATASETS.md for layouts.
-- MiniMax-H3 Video (Ref2VA and FL2VA): the noise_scheduler keeps distribution logit_normal and flow_shift 12, as in
-  its templates. Never lower it to 1: the model samples with shift 12, and a LoRA trained at 1 barely learns motion.
+- MiniMax-H3 Video (Ref2VA and FL2VA): `flow_shift: 12` with `logit_normal` is recommended for full motion and layout
+  (matching H3 Video sampling), while lower values (e.g. 1–3) can still be used freely when targeting clean-end detail
+  or as the late stage of a `noise_schedule_switch`.
 - Wire every node the way the templates do: a training runs only what is cabled to its Trainer Engine (as ComfyUI
   runs only what feeds an output). An unwired Dataset Loader is ignored, and a data input left open (Target Media,
   Guide Media) is a validation error. Every node id must be unique.
@@ -59,8 +60,15 @@
   run. For passes that need no decision in between, prefer the queue with @latest: (it keeps going when nobody is
   there to approve the next start). While waiting the conversation is busy, so tell the person what you wait for.
 - Quantize or convert a model: model_file (a .safetensors file, a model folder or a Hugging Face repo id) ->
-  model_quantize -> model_save, then run up to the save node. Pick target first (ComfyUI / LatentFlow, or Hugging Face
+  model_quantize -> model_save, then run up to the save node (`start_run` with `target_node_id`). Pick target first (ComfyUI / LatentFlow, or Hugging Face
   compressed-tensors for transformers and vLLM), then format: W8A8 / int8 ConvRot are nearly lossless; W6A8 and W5A8
   are small and close; W4A8 and W3A8 need rounding "GPTQ (calibrated)", which runs the model on sample text and needs
   a folder or repository transformers can load (not a lone file); W4A16 is Hugging Face only. The grouped W6A8 to
   W3A8 ComfyUI formats need the comfy-kitchen package. Check disk space first: a sharded model is written as a folder.
+- Dynamic curriculum & conditional control-flow inside a single run (no need to split tabs unless you want a fresh optimizer):
+  - **Dataset Switch (`dataset_switch`)**: wire two Dataset Loaders into `media` (Dataset A) and `b` (Dataset B), and connect its `media`/`text`/`guide` outputs downstream. Supports `switch_at_condition` (`step_gte`, `progress_gte`, `ema_loss_lte` with latch), `crossfade_a_to_b`, `alternate_steps`, and `weighted_mix`. Works with lazy encoding (`encode_timing: "first_use"`), so Dataset B is not encoded until it activates.
+  - **Noise Curriculum Switch (`noise_schedule_switch`)**: wire two `noise_scheduler` nodes into `schedule_a` and `schedule_b` and connect `schedule` to `trainer_engine.noise_schedule` to transition from high-noise structure training to low-noise detail refinement mid-run.
+  - **Conditional Loss Gate (`loss_gate`)**: insert on a `perceptual_loss` / `facial_pose_loss` wire (skips VAE decode + vision forward completely when closed, and ramps in over `ramp_steps` when open) or between two `custom_loss` nodes (`loss_true` / `loss_false`).
+  - **Training Guard (`training_guard`)**: connect to `trainer_engine.metrics` for automatic gradient-spike skipping, best-EMA checkpoint saving (`_best.safetensors`), LR plateau decay, and early stopping.
+- Large datasets & optional references: set `trainer_engine.encode_timing` to `"first_use"` to start training immediately and encode each item on first draw; set `dataset_loader.optional_references` to `true` when only some targets have matching reference files. Use `free_vram` between heavy runs to release held GPU memory.
+- Agent World Models & Environments: templates 44–46 cover JEPA World Model training (`episode_dataset`, `world_model_probe`), environment rollouts/DAgger (`environment`, `environment_rollout`), and closed-loop PPO (`train_policy_in_environment`).

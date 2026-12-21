@@ -257,7 +257,7 @@ export function SettingsModal({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Studio Settings"
+      aria-label={t('menu.studio_settings')}
     >
       <div
         className="w-full max-w-4xl max-h-[90vh] rounded-2xl bg-[#0d111a] border border-slate-700/80 shadow-2xl flex flex-col overflow-hidden"
@@ -281,7 +281,7 @@ export function SettingsModal({
               type="button"
               onClick={onReset}
               className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-300 cursor-pointer"
-              title="Reset UI preferences to defaults"
+              title={t('menu.reset_ui_preferences_to_defaults')}
             >
               <RotateCcw className="w-3 h-3" />
               <span>{t('settings.reset')}</span>
@@ -290,7 +290,7 @@ export function SettingsModal({
               type="button"
               onClick={onClose}
               className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              aria-label="Close Settings"
+              aria-label={t('menu.close_settings')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -482,6 +482,19 @@ export function SettingsModal({
                 </section>
 
                 <section className="space-y-2.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">{t('settings.inspector')}</h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['side', 'modal'] as const).map(mode => (
+                      <button key={mode} type="button" aria-pressed={settings.inspectorMode === mode}
+                        onClick={() => onUpdate({ inspectorMode: mode })}
+                        className="p-3 rounded-xl text-left text-xs font-semibold text-slate-100 border border-slate-800 bg-slate-900/70 hover:border-slate-700 aria-pressed:bg-indigo-500/15 aria-pressed:border-indigo-400/60">
+                        {t(`settings.inspector.${mode}`)}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="space-y-2.5">
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">{t('settings.new_tab')}</h3>
                     <p className="text-[11px] text-slate-500">{t('settings.new_tab_desc')}</p>
@@ -648,7 +661,7 @@ export function SettingsModal({
                         type="button"
                         onClick={fetchStorage}
                         className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-                        title="Refresh disk usage"
+                        title={t('menu.refresh_disk_usage')}
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${loadingStorage ? 'animate-spin' : ''}`} />
                       </button>
@@ -816,7 +829,7 @@ export function SettingsModal({
                                 setCollapsedGroups((prev) => ({ ...prev, [grp.name]: !prev[grp.name] }))
                               }
                               className="flex items-center gap-2 min-w-0 cursor-pointer text-left hover:opacity-90"
-                              title={isGrpCollapsed ? 'Expand model files' : 'Collapse model files'}
+                              title={isGrpCollapsed ? t('menu.expand_model_files') : 'Collapse model files'}
                             >
                               {isGrpCollapsed ? (
                                 <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -846,7 +859,7 @@ export function SettingsModal({
                                       disabled={deletingGroup === grp.name}
                                       onClick={() => handleDeleteGroup(`${grp.name} (exclusive)`, exclusiveFiles)}
                                       className="px-2 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-[10px] font-semibold text-white cursor-pointer"
-                                      title="Delete only files exclusive to this model and keep shared TE/VAE files"
+                                      title={t('menu.delete_only_files_exclusive_to_this_model_and_keep_shared_te_vae_files')}
                                     >
                                       Keep Shared ({formatSize(exclusiveMb)})
                                     </button>
@@ -868,7 +881,7 @@ export function SettingsModal({
                                     onClick={() => setConfirmDeleteGroup(null)}
                                     className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 cursor-pointer"
                                   >
-                                    Cancel
+                                    {t('menu.cancel')}
                                   </button>
                                 </>
                               ) : (
@@ -953,7 +966,7 @@ export function SettingsModal({
                                           onClick={() => setConfirmDelete(null)}
                                           className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 cursor-pointer"
                                         >
-                                          Cancel
+                                          {t('menu.cancel')}
                                         </button>
                                       </>
                                     ) : (
@@ -1016,7 +1029,7 @@ export function SettingsModal({
                                   onClick={() => setConfirmDelete(null)}
                                   className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10.5px] text-slate-300 cursor-pointer"
                                 >
-                                  Cancel
+                                  {t('menu.cancel')}
                                 </button>
                               </>
                             ) : (
@@ -1130,7 +1143,7 @@ export function SettingsModal({
                           className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 cursor-pointer shrink-0"
                         >
                           {copiedWallet === w.id ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{copiedWallet === w.id ? 'Copied!' : `Copy ${w.id.toUpperCase()}`}</span>
+                          <span>{copiedWallet === w.id ? t('menu.copied') : `Copy ${w.id.toUpperCase()}`}</span>
                         </button>
                       </div>
                     ))}

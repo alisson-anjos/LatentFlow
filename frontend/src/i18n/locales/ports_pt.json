@@ -142,5 +142,22 @@
   "Probe Report": "Relatório da sonda",
   "Environment": "Ambiente",
   "Scores": "Notas",
-  "Trained World Model": "Modelo de mundo treinado"
+  "Trained World Model": "Modelo de mundo treinado",
+  "Routed Media": "Mídia Roteada",
+  "Routed Prompts": "Prompts Roteados",
+  "Routed Guide": "Guia Roteado",
+  "Schedule A (Early)": "Schedule A (Início)",
+  "Schedule B (Late)": "Schedule B (Fim)",
+  "Loss (When True)": "Loss (Se Verdadeiro)",
+  "Loss (When False / Opt.)": "Loss (Se Falso / Opc.)",
+  "Gated Loss": "Loss Controlada",
+  "Grounding Dataset": "Dataset de Grounding",
+  "Model": "Modelo",
+  "Sampled Latent": "Latent Amostrado",
+  "Translator VLM (Opt.)": "VLM Tradutor (Opc.)",
+  "Dataset": "Dataset",
+  "Language model": "Modelo de linguagem",
+  "Preference pairs": "Pares de preferências",
+  "Reward": "Recompensa",
+  "Token sequences": "Sequências de tokens"
 }

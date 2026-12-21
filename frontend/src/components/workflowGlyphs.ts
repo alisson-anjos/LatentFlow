@@ -1,0 +1,22 @@
+// Shared 40 × 40 paths keep palette and live canvas symbols consistent.
+export const workflowGlyphs = new Map<string, string>([
+  ['video_scene_split', 'M15 10H5V30H15M25 10H35V30H25M20 5V35M10 15V18M30 22V25'],
+  ['video_motion_filter', 'M5 10H35L23 22V30L17 34V22ZM13 15H27'],
+  ['video_audio_ops', 'M4 20H9L12 12L17 32L22 7L27 27L30 20H36'],
+  ['video_ref_builder', 'M6 24V6H27V13M13 14H34V33H13ZM21 20L27 24L21 28Z'],
+  ['video_subject_track_crop', 'M6 14V6H14M26 6H34V14M34 26V34H26M14 34H6V26M14 20A6 6 0 1 0 26 20A6 6 0 1 0 14 20'],
+  ['video_temporal_augment', 'M20 6A14 14 0 1 0 34 20M20 12V20L27 24M26 10H36M31 5V15'],
+  ['validation_evaluator', 'M6 7V33H34M11 25L16 18L22 22L33 9M24 9H33V17'],
+  ['prior_preservation', 'M20 6L34 12L20 18L6 12ZM6 20L20 26L34 20M6 28L20 34L34 28'],
+  ['llm_dataset_loader', 'M8 5H25L32 12V35H8ZM24 6V13H31M14 18H26M14 23H26M14 28H21'],
+  ['llm_model', 'M9 9H31V31H9ZM15 15H25V25H15ZM15 4V9M25 4V9M15 31V36M25 31V36M4 15H9M31 25H36'],
+  ['llm_chat_formatter', 'M5 7H35V27H18L10 34V27H5ZM12 14H28M12 20H23'],
+  ['llm_sequence_packer', 'M5 9H35V18H5ZM14 9V18M5 22H35V31H5ZM24 22V31'],
+  ['llm_preference_formatter', 'M7 12L11 16L18 7M23 12H34M8 24L16 32M16 24L8 32M23 28H34'],
+  ['llm_synthetic_generator', 'M17 7Q17 20 4 20Q17 20 17 34Q17 20 30 20Q17 20 17 7M30 5V13M26 9H34'],
+  ['llm_sft_loss', 'M6 6V34H34M11 10Q14 28 32 28M24 21L32 28L24 33'],
+  ['llm_evaluator', 'M6 17A11 11 0 1 0 28 17A11 11 0 1 0 6 17M25 25L34 34M12 17L16 21L23 13'],
+  ['llm_alignment_objective', 'M20 6V32M12 33H28M6 12H34M10 12L4 25H16ZM30 12L24 25H36Z'],
+  ['llm_reward_verifier', 'M7 7H33V14Q33 26 20 26Q7 26 7 14ZM20 26V33M13 33H27M14 15L19 20L26 12'],
+  ['model_export_gguf', 'M5 21V34H35V21M20 26V5M11 14L20 5L29 14'],
+]);

@@ -33,9 +33,9 @@ For Transformers inference, install `pip install -e '.[inference]'` from `backen
 | Read node types, templates, tabs; whole workflow as JSON (hidden defaults included); validate | no |
 | Draw a workflow with the problem nodes outlined; look at dataset pictures and run samples | no (pictures must be allowed) |
 | Create a workflow from a template, change settings of a tab, insert a node on a wire (for example noise after the dataset), add nodes and rewire them (for example references made from the targets: Grayscale into a Pair Builder), organise it, show a hand built one | yes |
-| Read LatentFlow's guides (datasets, models, nodes, deployment) | no |
-| Find datasets, browse and read workspace files; GPU and disk status; run history and logs; the training queue; wait for a run to finish (up to 15 minutes per call) | no |
-| Write a file, start, queue or stop a run | yes |
+| Read LatentFlow's guides (datasets, models, nodes, Model Architect, Model Atlas, multi-GPU, grounded segmentation, deployment, MCP, extending) | no |
+| Find datasets, browse (with pagination & search) and read workspace files; GPU and disk status; run history, logs and `review_training_samples` spike diagnostics; the training queue; wait for a run to finish (up to 15 minutes per call) | no |
+| Write a file, start (including Run Up To Here via `target_node_id`), queue, cancel queued, save checkpoint now, exclude/restore live samples, free VRAM, or stop a run | yes |
 | arXiv, Hugging Face Papers and Hub, GitHub, read a public page, web search (SearXNG, Brave, Tavily, Google) | no (research must be enabled) |
 | Built-in Hugging Face MCP (`hf_whoami`, `hf_fs`, `hub_repo_details`) | no for read-only tools (enabled by default) |
 

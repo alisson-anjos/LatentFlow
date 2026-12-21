@@ -89,12 +89,13 @@ interface QueuePopoverProps {
   onRestoreHistoryRun: (runId: string) => void;
 }
 
-function formatTimeAgo(ts: number): string {
+function formatTimeAgo(locale: string, ts: number): string {
   const diff = Math.max(0, Math.floor(Date.now() / 1000 - ts));
-  if (diff < 60) return `${diff}s ago`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return new Date(ts * 1000).toLocaleDateString();
+  const time = new Intl.RelativeTimeFormat(locale, { style: 'short' });
+  if (diff < 60) return time.format(-diff, 'second');
+  if (diff < 3600) return time.format(-Math.floor(diff / 60), 'minute');
+  if (diff < 86400) return time.format(-Math.floor(diff / 3600), 'hour');
+  return new Date(ts * 1000).toLocaleDateString(locale);
 }
 
 export function QueuePopover({
@@ -111,7 +112,7 @@ export function QueuePopover({
   onDeleteHistoryRun,
   onRestoreHistoryRun,
 }: QueuePopoverProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState<'queue' | 'history' | 'checkpoints'>('queue');
   const [checkpoints, setCheckpoints] = useState<CheckpointFileItem[]>([]);
@@ -166,7 +167,7 @@ export function QueuePopover({
             ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
             : 'bg-slate-900 hover:bg-slate-800 border-slate-700/80 text-slate-300'
         }`}
-        title="Execution Queue & SQLite Run History"
+        title={t('queue.tip_button')}
       >
         {runningJobs.length + serverRunningRuns.length > 0 ? (
           <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin" />
@@ -217,7 +218,7 @@ export function QueuePopover({
                       ? 'bg-emerald-600/30 text-emerald-200'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
-                  title="Browse and download saved .safetensors checkpoints"
+                  title={t('queue.tip_checkpoints')}
                 >
                   <Download className="w-3 h-3 shrink-0" />
                   <span>{t('queue.tab_files')}</span>
@@ -230,7 +231,7 @@ export function QueuePopover({
                 type="button"
                 onClick={onQueueCurrentTab}
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/40 text-[10.5px] font-semibold text-indigo-200 whitespace-nowrap cursor-pointer"
-                title="Append active tab to run automatically after current job finishes"
+                title={t('queue.tip_append_tab')}
               >
                 <Plus className="w-3 h-3 shrink-0" />
                 <span>{t('queue.queue_tab')}</span>
@@ -241,10 +242,10 @@ export function QueuePopover({
                     type="button"
                     onClick={onStopAll}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/45 text-[10.5px] font-semibold text-rose-200 whitespace-nowrap cursor-pointer transition-colors"
-                    title="Stop all running jobs, clear the entire queue, and reset any stuck queued/running entries"
+                    title={t('queue.tip_stop_all')}
                   >
                     <Square className="w-2.5 h-2.5 fill-current shrink-0" />
-                    <span>Stop All</span>
+                    <span>{t('queue.stop_all')}</span>
                   </button>
                 )}
                 {finishedHistory.length > 0 && activeSubTab === 'history' && (
@@ -252,7 +253,7 @@ export function QueuePopover({
                     type="button"
                     onClick={onClearFinished}
                     className="text-[10.5px] text-slate-400 hover:text-rose-300 whitespace-nowrap cursor-pointer"
-                    title="Clear finished runs from SQLite history"
+                    title={t('queue.tip_clear_finished')}
                   >
                     {t('common.clear')}
                   </button>
@@ -262,7 +263,7 @@ export function QueuePopover({
                     type="button"
                     onClick={refreshCheckpoints}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10.5px] text-slate-300 whitespace-nowrap cursor-pointer"
-                    title="Refresh checkpoint list"
+                    title={t('queue.tip_refresh_ckpts')}
                   >
                     <RefreshCw className={`w-3 h-3 ${loadingCkpts ? 'animate-spin' : ''}`} />
                     <span>{t('ckpt.refresh')}</span>
@@ -296,7 +297,7 @@ export function QueuePopover({
                         type="button"
                         onClick={() => onCancelPending(item.job_id)}
                         className="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 cursor-pointer"
-                        title="Remove from queue"
+                        title={t('menu.remove_from_queue')}
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -309,8 +310,7 @@ export function QueuePopover({
               {runningJobs.length === 0 && serverRunningRuns.length === 0 && pendingQueue.length === 0 ? (
                 <div className="py-5 text-center text-[11px] text-slate-500 leading-relaxed space-y-1.5">
                   <div>
-                    No active jobs running right now. Click <strong className="text-slate-300">Train</strong> or{' '}
-                    <strong className="text-slate-300">Queue Tab</strong> to chain pipelines automatically.
+                    {t('queue.no_active')} {t('menu.run_queue_hint')}
                   </div>
                   {finishedHistory.length > 0 && (
                     <button
@@ -318,7 +318,7 @@ export function QueuePopover({
                       onClick={() => setActiveSubTab('history')}
                       className="text-indigo-400 hover:text-indigo-300 underline cursor-pointer"
                     >
-                      View {finishedHistory.length} persisted run{finishedHistory.length > 1 ? 's' : ''} in History →
+                      {t('menu.view_history_count', {count: finishedHistory.length})} →
                     </button>
                   )}
                 </div>
@@ -334,7 +334,7 @@ export function QueuePopover({
                           setOpen(false);
                         }}
                         className="p-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-emerald-500/45 space-y-2 cursor-pointer transition-colors"
-                        title="Click to attach live view (graph, loss curve, samples & console)"
+                        title={t('menu.click_to_attach_live_view_graph_loss_curve_samples_console')}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
@@ -355,7 +355,7 @@ export function QueuePopover({
                             className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/40 text-[10px] font-semibold text-rose-300 cursor-pointer"
                           >
                             <Square className="w-2.5 h-2.5 fill-current" />
-                            <span>Stop</span>
+                            <span>{t('menu.stop')}</span>
                           </button>
                         </div>
 
@@ -404,7 +404,7 @@ export function QueuePopover({
                             className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/40 text-[10px] font-semibold text-rose-300 cursor-pointer"
                           >
                             <Square className="w-2.5 h-2.5 fill-current" />
-                            <span>Stop</span>
+                            <span>{t('menu.stop')}</span>
                           </button>
                         </div>
 
@@ -433,7 +433,7 @@ export function QueuePopover({
             <div className="max-h-72 overflow-y-auto space-y-2">
               {finishedHistory.length === 0 ? (
                 <div className="py-5 text-center text-[11px] text-slate-500">
-                  No completed runs recorded in SQLite yet.
+                  {t('menu.no_completed_runs_recorded_in_sqlite_yet')}
                 </div>
               ) : (
                 finishedHistory.map((item) => {
@@ -448,7 +448,7 @@ export function QueuePopover({
                           setOpen(false);
                         }
                       }}
-                      title={item.has_graph ? 'Click to open workflow snapshot & metrics in a new tab' : undefined}
+                      title={item.has_graph ? t('menu.click_to_open_workflow_snapshot_metrics_in_a_new_tab') : undefined}
                       className={`p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5 transition-colors ${
                         item.has_graph ? 'hover:bg-slate-900 hover:border-indigo-500/45 cursor-pointer' : 'hover:border-slate-700'
                       }`}
@@ -475,7 +475,7 @@ export function QueuePopover({
                               setActiveSubTab('checkpoints');
                             }}
                             className="p-1 rounded-md hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-300 cursor-pointer"
-                            title="View & download checkpoints from this run"
+                            title={t('menu.view_download_checkpoints_from_this_run')}
                           >
                             <Download className="w-3.5 h-3.5" />
                           </button>
@@ -488,7 +488,7 @@ export function QueuePopover({
                                 setOpen(false);
                               }}
                               className="p-1 rounded-md hover:bg-indigo-500/20 text-slate-400 hover:text-indigo-300 cursor-pointer"
-                              title="Open exact workflow snapshot from this run in a new tab"
+                              title={t('menu.open_exact_workflow_snapshot_from_this_run_in_a_new_tab')}
                             >
                               <FolderOpen className="w-3.5 h-3.5" />
                             </button>
@@ -500,7 +500,7 @@ export function QueuePopover({
                               onDeleteHistoryRun(item.run_id);
                             }}
                             className="p-1 rounded-md hover:bg-rose-500/20 text-slate-500 hover:text-rose-300 cursor-pointer"
-                            title="Delete run from SQLite history"
+                            title={t('menu.delete_run_from_sqlite_history')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -512,7 +512,7 @@ export function QueuePopover({
                           {item.status} · {item.current_step}/{item.max_steps || '?'} ({pct}%)
                           {item.final_loss != null ? ` · loss ${item.final_loss.toFixed(4)}` : ''}
                         </span>
-                        <span className="text-slate-500">{formatTimeAgo(item.created_at)}</span>
+                        <span className="text-slate-500">{formatTimeAgo(locale, item.created_at)}</span>
                       </div>
 
                       {item.target_node_id && (
@@ -547,7 +547,7 @@ export function QueuePopover({
                     onClick={() => setFilesFilter('')}
                     className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 cursor-pointer"
                   >
-                    Clear
+                    {t('menu.clear')}
                   </button>
                 )}
               </div>
@@ -612,7 +612,7 @@ export function QueuePopover({
                                 : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
                           }`}
                         >
-                          {ck.kind === 'platos_key' ? 'Key' : ck.kind === 'optimizer_state' ? 'State' : 'LoRA'}
+                          {ck.kind === 'platos_key' ? 'Key' : ck.kind === 'optimizer_state' ? t('menu.state') : 'LoRA'}
                         </span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold shrink-0 border ${
@@ -632,7 +632,7 @@ export function QueuePopover({
                         <span>·</span>
                         <span className="text-slate-300 shrink-0">{ck.size_mb.toFixed(1)} MB</span>
                         <span>·</span>
-                        <span className="shrink-0">{formatTimeAgo(ck.modified_at)}</span>
+                        <span className="shrink-0">{formatTimeAgo(locale, ck.modified_at)}</span>
                       </div>
                     </div>
                     <a

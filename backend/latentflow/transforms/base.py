@@ -69,10 +69,19 @@ class AppliedOp:
         return {**defaults, **dict(self.params)}
 
 
-def apply_ops(image: Image.Image, ops: Iterable[AppliedOp], seed: int = 0) -> Image.Image:
+def apply_ops(image: Image.Image, ops: Iterable[AppliedOp], seed: int = 0, *, frame: int = 0, time: float = 0, guides: bool = False) -> Image.Image:
     for index, applied in enumerate(ops):
         # the same seed for target and guides, so random operations make the same draw for a pair
-        image = applied.operation.apply(image, applied.values(), random.Random(seed * 1009 + index))
+        if guides and not applied.guides:
+            continue
+        draw = seed * 1009 + index
+        if applied.name == "image_add_noise":
+            draw += frame * 1_000_003
+        values = applied.values()
+        if timeline := values.get("timeline"):
+            position = round((time - values["origin"]) * values["rate"])
+            values["box"] = timeline[max(0, min(len(timeline)-1, position))]
+        image = applied.operation.apply(image, values, random.Random(draw))
     return image
 
 

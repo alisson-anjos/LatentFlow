@@ -291,3 +291,44 @@ def merge_streams(state: torch.Tensor, width: int) -> torch.Tensor:
     if state.shape[-1] != width and state.shape[-1] % width == 0:
         return state.unflatten(-1, (state.shape[-1] // width, width)).mean(-2)
     return state
+
+
+def load_video_features(source, device, dtype, *, detector=False):
+    """Frozen object detector or video encoder for spatial feature extraction."""
+    if detector:
+        from transformers import AutoModelForZeroShotObjectDetection as Model, AutoProcessor as Processor
+    else:
+        from transformers import VJEPA2Model as Model, AutoVideoProcessor as Processor
+    return Processor.from_pretrained(source), Model.from_pretrained(source, dtype=dtype).to(device).eval().requires_grad_(False)
+
+
+def load_frozen_vlm(source, device, dtype):
+    from transformers import AutoModelForImageTextToText, AutoProcessor
+    processor = AutoProcessor.from_pretrained(source, trust_remote_code=False)
+    model = AutoModelForImageTextToText.from_pretrained(source, dtype=dtype, trust_remote_code=False)
+    return processor, model.to(device).eval().requires_grad_(False)
+
+
+def language_processor(source, vision):
+    from transformers import AutoProcessor, AutoTokenizer
+    processor = AutoProcessor.from_pretrained(source) if vision else None
+    return (processor.tokenizer if processor else AutoTokenizer.from_pretrained(source)), processor
+
+
+def frozen_language_model(source, vision, precision):
+    """Read a frozen safetensors backbone. Adapters and objectives live in LatentFlow."""
+    from transformers import AutoModelForCausalLM, AutoModelForImageTextToText
+    cls = AutoModelForImageTextToText if vision else AutoModelForCausalLM
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    options = dict(dtype=torch.float32 if precision == "FP32" else torch.bfloat16,
+                   attn_implementation="eager", use_safetensors=True)
+    if precision == "NF4":
+        if device != "cuda":
+            raise ValueError("NF4 requires CUDA and bitsandbytes")
+        from transformers import BitsAndBytesConfig
+        options.update(quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                       bnb_4bit_compute_dtype=torch.bfloat16), device_map={"": 0})
+    net = cls.from_pretrained(source, **options)
+    if precision != "NF4":
+        net.to(device)
+    return net.requires_grad_(False).eval()

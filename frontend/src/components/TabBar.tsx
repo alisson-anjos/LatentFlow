@@ -114,7 +114,7 @@ export function TabBar({
                 setActionsOpen(false);
                 setCtxMenu({ tabId: tab.id, x: Math.min(e.clientX, window.innerWidth - 210), y: e.clientY + 4 });
               }}
-              title={`${tab.name}\nDouble-click to rename · Right-click for tab actions`}
+              title={`${tab.name}\n${t('menu.double_click_to_rename_right_click_for_tab_actions')}`}
               className={`group flex items-center gap-2 px-3 h-7 rounded-lg text-xs font-medium cursor-pointer transition-all shrink-0 max-w-[240px] border ${
                 active
                   ? 'bg-[#131926] border-indigo-500/40 text-white shadow-sm'
@@ -154,7 +154,7 @@ export function TabBar({
                     onCloseTab(tab.id);
                   }}
                   className="p-0.5 rounded hover:bg-slate-700/80 text-slate-500 hover:text-white opacity-70 group-hover:opacity-100 cursor-pointer"
-                  title="Close tab"
+                  title={t('menu.close_tab')}
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -170,7 +170,7 @@ export function TabBar({
           type="button"
           onClick={onAddTab}
           className="flex items-center gap-1 px-2 h-7 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white hover:bg-slate-900 transition-colors cursor-pointer shrink-0"
-          title="New Workflow Tab"
+          title={t('menu.new_workflow_tab')}
         >
           <Plus className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">{t('tab.new_tab')}</span>
@@ -186,7 +186,7 @@ export function TabBar({
                 setActionsOpen((v) => !v);
               }}
               className="flex items-center gap-1 px-2 h-7 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white hover:bg-slate-900 border border-slate-800/80 cursor-pointer"
-              title="All tabs and tab cleanup"
+              title={t('menu.all_tabs_and_tab_cleanup')}
             >
               <span className="text-[10px] font-mono">{tabs.length}</span>
               <ChevronDown className="w-3 h-3" />
@@ -222,7 +222,7 @@ export function TabBar({
                   onClick={() => closeBulk(getOtherTabs(activeTabId))}
                   className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
                 >
-                  Close Other Tabs ({getOtherTabs(activeTabId).length})
+                  {t('menu.close_other_tabs')} ({getOtherTabs(activeTabId).length})
                 </button>
                 <button
                   type="button"
@@ -230,7 +230,7 @@ export function TabBar({
                   onClick={() => closeBulk(getTabsToRight(activeTabId))}
                   className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
                 >
-                  Close Tabs to Right ({getTabsToRight(activeTabId).length})
+                  {t('menu.close_tabs_to_right')} ({getTabsToRight(activeTabId).length})
                 </button>
                 <button
                   type="button"
@@ -238,7 +238,7 @@ export function TabBar({
                   onClick={() => closeBulk(getTabsToLeft(activeTabId))}
                   className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
                 >
-                  Close Tabs to Left ({getTabsToLeft(activeTabId).length})
+                  {t('menu.close_tabs_to_left')} ({getTabsToLeft(activeTabId).length})
                 </button>
               </div>
             )}
@@ -265,7 +265,7 @@ export function TabBar({
             }}
             className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 cursor-pointer"
           >
-            Rename Tab
+            {t('menu.rename_tab')}
           </button>
           <div className="my-1 border-t border-slate-800" />
           <button
@@ -274,7 +274,7 @@ export function TabBar({
             onClick={() => closeBulk(getOtherTabs(ctxMenu.tabId))}
             className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
           >
-            Close Others ({getOtherTabs(ctxMenu.tabId).length})
+            {t('menu.close_other_tabs')} ({getOtherTabs(ctxMenu.tabId).length})
           </button>
           <button
             type="button"
@@ -282,7 +282,7 @@ export function TabBar({
             onClick={() => closeBulk(getTabsToRight(ctxMenu.tabId))}
             className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
           >
-            Close to the Right ({getTabsToRight(ctxMenu.tabId).length})
+            {t('menu.close_tabs_to_right')} ({getTabsToRight(ctxMenu.tabId).length})
           </button>
           <button
             type="button"
@@ -290,7 +290,7 @@ export function TabBar({
             onClick={() => closeBulk(getTabsToLeft(ctxMenu.tabId))}
             className="w-full text-left px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
           >
-            Close to the Left ({getTabsToLeft(ctxMenu.tabId).length})
+            {t('menu.close_tabs_to_left')} ({getTabsToLeft(ctxMenu.tabId).length})
           </button>
           {tabs.length > 1 && (
             <>
@@ -303,7 +303,7 @@ export function TabBar({
                 }}
                 className="w-full text-left px-2.5 py-1.5 rounded-lg text-rose-300 hover:bg-rose-500/20 cursor-pointer"
               >
-                Close Tab
+                {t('menu.close_tab')}
               </button>
             </>
           )}

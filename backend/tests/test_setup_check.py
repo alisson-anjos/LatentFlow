@@ -31,7 +31,10 @@ def test_platos_key_accepts_local_prompt_files_and_folders(tmp_path: Path) -> No
     for path in (prompt_file, tmp_path):
         loader = _node("dataset_loader", source_type="local_folder", source_uri=str(path), modality="text")
         assert not setup_issues([loader, _node("platos_key")])
-        assert setup_issues([loader])
+        if path.is_file():
+            assert setup_issues([loader])[0].code == "dataset_folder_missing"
+        else:
+            assert not setup_issues([loader])  # Local text streams accept directories.
         assert asyncio.run(validate_node_config("dataset_loader", loader.params))["valid"]
 
 

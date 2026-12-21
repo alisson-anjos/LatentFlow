@@ -1,0 +1,456 @@
+{
+  "id": "curriculum_dataset_switch_guard_lora",
+  "name": "Curriculum Control-Flow LoRA — Dataset Switch, Noise Switch, Loss Gate & Guard",
+  "description": "Two-stage curriculum FLUX.2 Klein 4B LoRA showcasing LatentFlow's conditional control-flow nodes: starts on Dataset A (broad base set) and crossfades to Dataset B (curated detail set) at step 500, shifts Noise Schedule from high-noise structure to clean-end detail at 50% progress, gates FFT perceptual loss on once EMA loss drops below 0.12 (zero GPU overhead while closed), and protects the run with Training Guard (spike skip + auto-save best EMA checkpoint).",
+  "model_family": "FLUX.2 Klein",
+  "modality": "image",
+  "badge": "Control-Flow · Curriculum",
+  "tags": [
+    "FLUX.2",
+    "LoRA",
+    "Control-Flow",
+    "Curriculum",
+    "Dataset Switch",
+    "Training Guard"
+  ],
+  "vram": "16 GB+",
+  "nodes": [
+    {
+      "id": "ds_stage_a",
+      "type": "dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 40
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/stage_a_base",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 1,
+        "trigger_word": "",
+        "iteration_mode": "all_once"
+      }
+    },
+    {
+      "id": "ds_stage_b",
+      "type": "dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 440
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/stage_b_detail",
+        "modality": "image",
+        "resolution": "1024x1024",
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 1,
+        "trigger_word": "",
+        "iteration_mode": "all_once"
+      }
+    },
+    {
+      "id": "ds_switch",
+      "type": "dataset_switch",
+      "position": {
+        "x": 380,
+        "y": 220
+      },
+      "params": {
+        "mode": "crossfade_a_to_b",
+        "condition": "step_gte",
+        "switch_step": 500,
+        "transition_steps": 100
+      }
+    },
+    {
+      "id": "te_curr",
+      "type": "text_encoder",
+      "position": {
+        "x": 720,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-8B / 4B (Multi-Layer · 4096d · FLUX.2)",
+        "quantization": "bf16",
+        "cache_embeddings": true
+      }
+    },
+    {
+      "id": "vae_curr",
+      "type": "vae_encoder",
+      "position": {
+        "x": 720,
+        "y": 360
+      },
+      "params": {
+        "vae_type": "FLUX.2 32ch VAE (32ch 8x Patch-128)",
+        "vae_dtype": "bf16",
+        "tiling": true
+      }
+    },
+    {
+      "id": "cache_curr",
+      "type": "latent_cache",
+      "position": {
+        "x": 720,
+        "y": 720
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/curriculum_control_flow",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
+    },
+    {
+      "id": "lora_curr",
+      "type": "lora_adapter",
+      "position": {
+        "x": 1080,
+        "y": 40
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit_curr",
+      "type": "dit_model",
+      "position": {
+        "x": 1080,
+        "y": 300
+      },
+      "params": {
+        "architecture": "FLUX.2-Klein-4B",
+        "model_source": "huggingface_auto",
+        "quantization": "none (bf16)",
+        "gradient_checkpointing": true,
+        "model_id": "black-forest-labs/FLUX.2-klein-base-4B"
+      }
+    },
+    {
+      "id": "loss_main",
+      "type": "custom_loss",
+      "position": {
+        "x": 1440,
+        "y": 40
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "mse(pred, target)"
+      }
+    },
+    {
+      "id": "loss_fft",
+      "type": "perceptual_loss",
+      "position": {
+        "x": 1440,
+        "y": 300
+      },
+      "params": {
+        "backbone": "FFT High-Frequency",
+        "loss_weight": 0.15,
+        "decode_to_rgb": false,
+        "max_timestep": 0.6
+      }
+    },
+    {
+      "id": "loss_gate_fft",
+      "type": "loss_gate",
+      "position": {
+        "x": 1780,
+        "y": 300
+      },
+      "params": {
+        "condition": "ema_loss_lte",
+        "loss_threshold": 0.12,
+        "ramp_steps": 50,
+        "weight_true": 1.0,
+        "weight_false": 0.0,
+        "latch": true
+      }
+    },
+    {
+      "id": "loss_mix",
+      "type": "loss_mixer",
+      "position": {
+        "x": 2040,
+        "y": 140
+      },
+      "params": {
+        "strategy": "weighted_sum",
+        "w1": 1.0,
+        "w2": 1.0
+      }
+    },
+    {
+      "id": "noise_early",
+      "type": "noise_scheduler",
+      "position": {
+        "x": 1440,
+        "y": 580
+      },
+      "params": {
+        "distribution": "logit_normal",
+        "logit_mean": -0.4,
+        "logit_std": 1.0,
+        "flow_shift": 2.5,
+        "min_t": 0.0,
+        "max_t": 1.0
+      }
+    },
+    {
+      "id": "noise_late",
+      "type": "noise_scheduler",
+      "position": {
+        "x": 1440,
+        "y": 900
+      },
+      "params": {
+        "distribution": "clean_end_likeness",
+        "logit_mean": 0.5,
+        "logit_std": 0.8,
+        "flow_shift": 1.2,
+        "min_t": 0.0,
+        "max_t": 1.0
+      }
+    },
+    {
+      "id": "noise_switch",
+      "type": "noise_schedule_switch",
+      "position": {
+        "x": 1780,
+        "y": 680
+      },
+      "params": {
+        "condition": "progress_gte",
+        "switch_progress": 0.5,
+        "transition_steps": 100
+      }
+    },
+    {
+      "id": "opt_curr",
+      "type": "optimizer",
+      "position": {
+        "x": 1780,
+        "y": 40
+      },
+      "params": {
+        "optimizer_type": "AdamW8bit",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr_curr",
+      "type": "trainer_engine",
+      "position": {
+        "x": 2380,
+        "y": 240
+      },
+      "params": {
+        "max_steps": 1500,
+        "precision": "bf16",
+        "grad_accum": 1,
+        "save_every_steps": 250,
+        "encode_timing": "first_use",
+        "output_dir": "./workspace/runs",
+        "output_name": "flux2_curriculum_lora",
+        "sample_every": 250,
+        "simulation_mode": false
+      }
+    },
+    {
+      "id": "guard_curr",
+      "type": "training_guard",
+      "position": {
+        "x": 2740,
+        "y": 240
+      },
+      "params": {
+        "ema_alpha": 0.1,
+        "min_steps": 50,
+        "save_best_checkpoint": true,
+        "best_cooldown_steps": 25,
+        "early_stop_on_plateau": false,
+        "reduce_lr_on_plateau": true,
+        "lr_patience": 120,
+        "lr_decay_factor": 0.5,
+        "skip_grad_spike": true,
+        "max_grad_spike": 10.0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_dsa",
+      "source": "ds_stage_a",
+      "sourceHandle": "media",
+      "target": "ds_switch",
+      "targetHandle": "media"
+    },
+    {
+      "id": "e_dsb",
+      "source": "ds_stage_b",
+      "sourceHandle": "media",
+      "target": "ds_switch",
+      "targetHandle": "b"
+    },
+    {
+      "id": "e_sw_te",
+      "source": "ds_switch",
+      "sourceHandle": "text",
+      "target": "te_curr",
+      "targetHandle": "text"
+    },
+    {
+      "id": "e_sw_vae",
+      "source": "ds_switch",
+      "sourceHandle": "media",
+      "target": "vae_curr",
+      "targetHandle": "media"
+    },
+    {
+      "id": "e_vae_cache",
+      "source": "vae_curr",
+      "sourceHandle": "latent",
+      "target": "cache_curr",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "e_te_cache",
+      "source": "te_curr",
+      "sourceHandle": "conditioning",
+      "target": "cache_curr",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "e_cache_dit_lat",
+      "source": "cache_curr",
+      "sourceHandle": "latent",
+      "target": "dit_curr",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "e_cache_dit_cond",
+      "source": "cache_curr",
+      "sourceHandle": "conditioning",
+      "target": "dit_curr",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "e_lora_dit",
+      "source": "lora_curr",
+      "sourceHandle": "lora",
+      "target": "dit_curr",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "e_dit_opt",
+      "source": "dit_curr",
+      "sourceHandle": "model",
+      "target": "opt_curr",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e_dit_loss",
+      "source": "dit_curr",
+      "sourceHandle": "prediction",
+      "target": "loss_main",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "e_lat_loss",
+      "source": "cache_curr",
+      "sourceHandle": "latent",
+      "target": "loss_main",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "e_dit_fft",
+      "source": "dit_curr",
+      "sourceHandle": "prediction",
+      "target": "loss_fft",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "e_lat_fft",
+      "source": "cache_curr",
+      "sourceHandle": "latent",
+      "target": "loss_fft",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "e_fft_gate",
+      "source": "loss_fft",
+      "sourceHandle": "loss",
+      "target": "loss_gate_fft",
+      "targetHandle": "loss_true"
+    },
+    {
+      "id": "e_loss_mix",
+      "source": "loss_main",
+      "sourceHandle": "loss",
+      "target": "loss_mix",
+      "targetHandle": "loss_1"
+    },
+    {
+      "id": "e_gate_mix",
+      "source": "loss_gate_fft",
+      "sourceHandle": "loss",
+      "target": "loss_mix",
+      "targetHandle": "loss_2"
+    },
+    {
+      "id": "e_mix_tr",
+      "source": "loss_mix",
+      "sourceHandle": "loss",
+      "target": "tr_curr",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "e_opt_tr",
+      "source": "opt_curr",
+      "sourceHandle": "optimizer",
+      "target": "tr_curr",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "e_na_sw",
+      "source": "noise_early",
+      "sourceHandle": "schedule",
+      "target": "noise_switch",
+      "targetHandle": "schedule_a"
+    },
+    {
+      "id": "e_nb_sw",
+      "source": "noise_late",
+      "sourceHandle": "schedule",
+      "target": "noise_switch",
+      "targetHandle": "schedule_b"
+    },
+    {
+      "id": "e_nsw_tr",
+      "source": "noise_switch",
+      "sourceHandle": "schedule",
+      "target": "tr_curr",
+      "targetHandle": "noise_schedule"
+    },
+    {
+      "id": "e_tr_guard",
+      "source": "tr_curr",
+      "sourceHandle": "metrics",
+      "target": "guard_curr",
+      "targetHandle": "metrics"
+    }
+  ]
+}

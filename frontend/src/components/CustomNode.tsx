@@ -564,15 +564,15 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                     ? 'bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/20'
                     : 'bg-slate-900 hover:bg-slate-800 border-slate-700/80 text-slate-300'
               }`}
-              title={validation?.message || 'Verify Source / Config'}
+              title={validation?.message || t('inspector.validate_now')}
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span className="break-words min-w-0">
                 {validation?.status === 'checking'
-                  ? 'Validating...'
+                  ? t('node.validating')
                   : validation?.message
                     ? validation.message
-                    : 'Verify Source / Config'}
+                    : t('inspector.validate_now')}
               </span>
             </button>
           )}

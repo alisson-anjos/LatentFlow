@@ -142,5 +142,22 @@
   "Probe Report": "Отчёт зонда",
   "Environment": "Среда",
   "Scores": "Оценки",
-  "Trained World Model": "Обученная модель мира"
+  "Trained World Model": "Обученная модель мира",
+  "Routed Media": "Маршрутизированные медиа",
+  "Routed Prompts": "Маршрутизированные промпты",
+  "Routed Guide": "Маршрутизированный гайд",
+  "Schedule A (Early)": "Расписание A (Начало)",
+  "Schedule B (Late)": "Расписание B (Конец)",
+  "Loss (When True)": "Loss (Если Истина)",
+  "Loss (When False / Opt.)": "Loss (Если Ложь / Опц.)",
+  "Gated Loss": "Управляемый Loss",
+  "Grounding Dataset": "Датасет граундинга",
+  "Model": "Модель",
+  "Sampled Latent": "Сэмплированный латент",
+  "Translator VLM (Opt.)": "VLM-переводчик (Опц.)",
+  "Dataset": "Набор данных",
+  "Language model": "Языковая модель",
+  "Preference pairs": "Пары предпочтений",
+  "Reward": "Награда",
+  "Token sequences": "Последовательности токенов"
 }

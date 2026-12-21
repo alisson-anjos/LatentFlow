@@ -10,9 +10,18 @@ from latentflow.assistant.tools.base import Tool, text
 DOCS = Path(__file__).resolve().parents[4] / "docs"
 #: guides worth a model's attention, with what each answers
 GUIDES = {
-    "DATASETS": "dataset layouts per task (T2I, edit, T2V, FL2V, R2V, V2V, A2V), reference folders, captions, how each model names inputs",
-    "NATIVE_MODELS": "the supported models, how they are verified, memory needs, local ComfyUI files",
+    "DATASETS": "dataset layouts per task (T2I, edit, T2V, FL2V, R2V, V2V, A2V), reference folders, optional references, captions, loss masks",
+    "NATIVE_MODELS": "all supported model families, verification status, memory needs, local ComfyUI files",
     "NODES": "every node with every setting and what each choice does (long: prefer get_node_type for one node)",
+    "MODEL_ARCHITECT": "from-scratch modular DiT/Omni/Audio/World-Model builder, cloning checkpoints, Euler sampling and export",
+    "MODEL_ATLAS": "live 3D/graph activation & gradient tracing and replay during training",
+    "MULTI_GPU": "native pure-PyTorch pytorch_block_parallel and pytorch_data_parallel setup and VRAM measurements",
+    "GROUNDED_SEGMENTATION": "VLM-grounded referring segmentation training and evaluation",
+    "H3_LOCAL_RESIDUAL": "MiniMax-H3 local residual / track-guided training workflow",
+    "H3_SELF_BINDING": "MiniMax-H3 self-binding alignment",
+    "MODELS_AND_GUIDE_LATENTS": "Guide Latents + Reference RoPE architecture notes",
+    "EXTENDING_NODES_AND_BACKENDS": "how to add custom nodes, transforms, streams, losses, and model backends",
+    "ARCHITECTURE": "high-level Studio, compiler, execution engine and training architecture",
     "ASSISTANT": "this assistant: providers, tools, approvals",
     "DEPLOYMENT_AND_RUNPOD": "Docker, cloud GPUs, multi GPU, authentication",
     "MCP_SERVER": "the MCP server and its tools",

@@ -397,7 +397,7 @@ def build_openworld_grounding_dataset(
 
 
 def _translate_openworld_records(json_path: Path, model_dir: str, n_translate: int = 2400) -> None:
-    from transformers import AutoModelForImageTextToText, AutoProcessor
+    from latentflow.vlm.features import load_frozen_vlm
 
     records = json.loads(json_path.read_text(encoding="utf-8"))
     cand_indices = [i for i, r in enumerate(records) if "RefCOCOplus" in r["source"] or "RefCOCOg" in r["source"]]
@@ -407,14 +407,11 @@ def _translate_openworld_records(json_path: Path, model_dir: str, n_translate: i
     if not chosen:
         return
 
-    proc = AutoProcessor.from_pretrained(model_dir, trust_remote_code=True)
+    proc, model = load_frozen_vlm(model_dir, "cuda", torch.bfloat16)
     tok = proc.tokenizer
     tok.padding_side = "left"
     if tok.pad_token_id is None:
         tok.pad_token_id = tok.eos_token_id
-    model = AutoModelForImageTextToText.from_pretrained(
-        model_dir, dtype=torch.bfloat16, trust_remote_code=True
-    ).to("cuda").eval()
 
     langs = [("pt", "Portuguese"), ("zh", "Simplified Chinese"), ("es", "Spanish"), ("ja", "Japanese")]
     per_lang = max(1, len(chosen) // len(langs))
@@ -489,7 +486,7 @@ def train_spatial_grounding_v12(
     on_status: Callable[[str, str, float, str], None] | None = None,
 ) -> dict[str, Any]:
     """Train a SuperSAM v12 Open-World 28x28 SAM-Guided Plato's Key inside LatentFlow."""
-    from transformers import AutoModelForImageTextToText, AutoProcessor
+    from latentflow.vlm.features import load_frozen_vlm
 
     from latentflow.training.platos_spatial_grounding import load_sam3_teacher
 
@@ -514,12 +511,7 @@ def train_spatial_grounding_v12(
     train_records = [records[i] for i in indices[n_val:]]
 
     status("models", "Loading Molmo-3 donor & SAM 3.1 teacher...", 0.15, donor_model_path)
-    proc = AutoProcessor.from_pretrained(donor_model_path, trust_remote_code=True)
-    donor = AutoModelForImageTextToText.from_pretrained(
-        donor_model_path, dtype=torch.bfloat16, trust_remote_code=True
-    ).to(dev).eval()
-    for p in donor.parameters():
-        p.requires_grad_(False)
+    proc, donor = load_frozen_vlm(donor_model_path, dev, torch.bfloat16)
 
     sam_model, _sam_proc = load_sam3_teacher(sam3_checkpoint, dev)
     sam_model.eval()

@@ -1,3 +1,4 @@
+import { nodeCheck } from './lib/nodeCheck';
 import { trainingNotice } from './lib/trainingNotice';
 import {
   Background,
@@ -465,6 +466,14 @@ function StudioCanvas() {
     return map;
   }, [specs]);
 
+  // Keep the original API response in history so switching languages also updates old messages.
+  const localizedLogs = useMemo(() => logs.map(entry => {
+    const match = /^\[([^\]]+)\] (.+)$/.exec(entry.message);
+    if (!match) return entry;
+    const spec = specs.find(candidate => candidate.title === match[1]);
+    return spec ? { ...entry, message: `[${tNodeTitle(spec.type, spec.title)}] ${nodeCheck(match[2], t)}` } : entry;
+  }), [logs, specs, t, tNodeTitle]);
+
   const appendLog = useCallback(
     (level: LogEntry['level'], message: string, targetTabId?: string) => {
       const tid = targetTabId || activeTabId;
@@ -918,7 +927,7 @@ function StudioCanvas() {
       const targetNode = nodesRef.current.find((n) => n.id === nodeId);
       if (!targetNode) return;
       const d = targetNode.data as FlowNodeData;
-      setNodeValidations((prev) => ({ ...prev, [nodeId]: { status: 'checking', message: 'Validating...' } }));
+      setNodeValidations((prev) => ({ ...prev, [nodeId]: { status: 'checking', message: t('node.validating') } }));
       try {
         const res = await fetch('/api/node/validate', {
           method: 'POST',
@@ -927,7 +936,7 @@ function StudioCanvas() {
         });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.message) {
-          const message = res.ok ? 'The validator returned no message.' : errorMessage(res.status, data);
+          const message = res.ok ? t('node_check.empty') : errorMessage(res.status, data);
           setNodeValidations((prev) => ({ ...prev, [nodeId]: { status: 'error', message } }));
           appendLog('warn', `[${d.spec.title}] ${message}`);
           return;
@@ -936,7 +945,7 @@ function StudioCanvas() {
           ...prev,
           [nodeId]: {
             status: data.status || (data.valid ? 'valid' : 'error'),
-            message: data.message,
+            message: nodeCheck(data.message, t),
             stats: data.stats,
           },
         }));
@@ -944,11 +953,11 @@ function StudioCanvas() {
       } catch {
         setNodeValidations((prev) => ({
           ...prev,
-          [nodeId]: { status: 'error', message: 'Validation request failed.' },
+          [nodeId]: { status: 'error', message: t('node_check.failed') },
         }));
       }
     },
-    [appendLog]
+    [appendLog, t]
   );
 
   useEffect(() => {
@@ -2311,7 +2320,7 @@ function StudioCanvas() {
       const status = issue.level === 'error' ? 'error' : 'warning';
       // Keep error priority over warning
       if (!existing || (existing.status !== 'error' && status === 'error')) {
-        map[issue.node_id] = { status, message: issue.message };
+        map[issue.node_id] = { status, message: issue.message, fromGraph: true };
       }
     }
     setNodeValidations((prev) => ({ ...prev, ...map }));
@@ -2657,7 +2666,7 @@ function StudioCanvas() {
           <div className="p-6 space-y-4">
             <div className="space-y-1">
               <p className="text-xs text-slate-400 leading-relaxed">
-                Authentication is enabled via <code className="text-indigo-300">LATENTFLOW_AUTH_ENABLED</code>. Enter your Pod password or access token to unlock the studio.
+                {t('auth.enabled_hint')}
               </p>
             </div>
             <input
@@ -2665,7 +2674,7 @@ function StudioCanvas() {
               type="password"
               value={authPassword}
               onChange={(e) => setAuthPassword(e.target.value)}
-              placeholder="Password / Access Token"
+              placeholder={t('auth.password_placeholder')}
               className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-400"
             />
             {authError && <div className="text-xs text-rose-400">{authError}</div>}
@@ -2673,7 +2682,7 @@ function StudioCanvas() {
               type="submit"
               className="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-xs font-semibold text-white cursor-pointer shadow-lg shadow-indigo-950/50 transition-all"
             >
-              Unlock Studio
+              {t('auth.unlock_studio')}
             </button>
           </div>
         </form>
@@ -2715,6 +2724,59 @@ function StudioCanvas() {
   const activeTabModality = tabs.find((x) => x.id === activeTabId)?.modality || 'image';
   const phoneTelemetry = isPhone && phoneView === 'telemetry';
   const assistantTabName = tabs.find((tab) => tab.id === activeTabId)?.name ?? activeTabId;
+
+  const modalInspector = selectedNode && settings.inspectorMode === 'modal';
+  const workflowBanner = banner && validationIssues.length === 0 && (
+    <div role={banner.kind === 'error' ? 'alert' : 'status'}
+      onClick={() => setBanner(null)}
+      title={t('diagnostics.dismiss')}
+      className={`px-3.5 py-2 rounded-xl text-xs font-medium border backdrop-blur-md shadow-xl flex items-center gap-2 cursor-pointer ${
+        banner.kind === 'ok'
+          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+          : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+      }`}
+    >
+      <span>{banner.text}<ErrorFix message={banner.text} /></span>
+      <span className="text-[11px] opacity-60 hover:opacity-100 pl-1">×</span>
+    </div>
+  );
+  const workflowIssues = validationIssues.length > 0 && !draggingPort && (
+    <div role="alert" className={`${modalInspector ? '' : 'absolute top-3 left-1/2 -translate-x-1/2 z-30'} w-full max-w-xl rounded-2xl bg-[#0e131f]/96 border border-rose-500/45 backdrop-blur-xl shadow-2xl p-3 space-y-2`}>
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-rose-300">
+          {t('diagnostics.title')} ({validationIssues.length})
+        </span>
+        <button
+          onClick={() => { setValidationIssues([]); if (modalInspector) setBanner(null); }}
+          className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
+        >
+          {t('diagnostics.dismiss')}
+        </button>
+      </div>
+      <div className="max-h-36 overflow-y-auto space-y-1.5">
+        {validationIssues.map((issue, idx) => (
+          <div
+            key={idx}
+            className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] ${
+              issue.level === 'error'
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+            }`}
+          >
+            <span className="leading-snug">{issue.message}<ErrorFix message={issue.message} /></span>
+            {issue.node_id && (
+              <button
+                onClick={() => focusNode(issue.node_id!)}
+                className="shrink-0 px-2 py-1 rounded-lg bg-slate-950/90 hover:bg-indigo-600 text-[10px] font-mono text-white border border-slate-700 cursor-pointer transition-colors"
+              >
+                {t('diagnostics.focus').replace('{node}', issue.node_id)}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#090b10] text-slate-100 overflow-hidden">
@@ -2945,60 +3007,11 @@ function StudioCanvas() {
                 />
               )}
               <TransferProgress />
-              {banner && validationIssues.length === 0 && (
-                <div
-                  onClick={() => setBanner(null)}
-                  title="Click to dismiss"
-                  className={`px-3.5 py-2 rounded-xl text-xs font-medium border backdrop-blur-md shadow-xl flex items-center gap-2 cursor-pointer ${
-                    banner.kind === 'ok'
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-                      : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
-                  }`}
-                >
-                  <span>{banner.text}<ErrorFix message={banner.text} /></span>
-                  <span className="text-[11px] opacity-60 hover:opacity-100 pl-1">×</span>
-                </div>
-              )}
+              {!modalInspector && workflowBanner}
             </div>
           )}
 
-          {validationIssues.length > 0 && !draggingPort && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 w-full max-w-xl rounded-2xl bg-[#0e131f]/96 border border-rose-500/45 backdrop-blur-xl shadow-2xl p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-rose-300">
-                  {t('diagnostics.title')} ({validationIssues.length})
-                </span>
-                <button
-                  onClick={() => setValidationIssues([])}
-                  className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
-                >
-                  {t('diagnostics.dismiss')}
-                </button>
-              </div>
-              <div className="max-h-36 overflow-y-auto space-y-1.5">
-                {validationIssues.map((issue, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] ${
-                      issue.level === 'error'
-                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
-                        : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-                    }`}
-                  >
-                    <span className="leading-snug">{issue.message}<ErrorFix message={issue.message} /></span>
-                    {issue.node_id && (
-                      <button
-                        onClick={() => focusNode(issue.node_id!)}
-                        className="shrink-0 px-2 py-1 rounded-lg bg-slate-950/90 hover:bg-indigo-600 text-[10px] font-mono text-white border border-slate-700 cursor-pointer transition-colors"
-                      >
-                        {t('diagnostics.focus').replace('{node}', issue.node_id)}
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          {!modalInspector && workflowIssues}
 
           <ReactFlow
             nodes={nodes}
@@ -3157,11 +3170,24 @@ function StudioCanvas() {
           const activeDatasetPath = dsNode ? String((dsNode.data as FlowNodeData)?.params?.source_uri || '') : '';
           return (
             <NodeInspector
+              modal={settings.inspectorMode === 'modal'}
+              workflowNotice={workflowIssues || workflowBanner}
               nodeId={selectedNode.id}
               nodeData={selectedNode.data as FlowNodeData}
               metric={perNodeMetrics[selectedNode.id]}
-              validation={nodeValidations[selectedNode.id]}
+              validation={modalInspector && nodeValidations[selectedNode.id]?.fromGraph ? undefined : nodeValidations[selectedNode.id]}
               history={perNodeHistory[selectedNode.id] || []}
+              onHistoryDeleted={(runId) => {
+                setTabRuns(previous => {
+                  const current = previous[activeTabId];
+                  if (!current || (runId && runId !== current.runId)) return previous;
+                  const perNodeHistory = { ...current.perNodeHistory };
+                  const perNodeMetrics = { ...current.perNodeMetrics };
+                  delete perNodeHistory[selectedNode.id];
+                  if (!current.isRunning) delete perNodeMetrics[selectedNode.id];
+                  return { ...previous, [activeTabId]: { ...current, perNodeHistory, perNodeMetrics } };
+                });
+              }}
               tabId={activeTabId}
               historyKey={`${isRunning}-${Math.floor(metrics.length / 25)}`}
               onParamChange={handleParamChange}
@@ -3218,7 +3244,7 @@ function StudioCanvas() {
         phaseProgress={phaseProgress}
         metrics={metrics}
         samples={samples}
-        logs={logs}
+        logs={localizedLogs}
         onNotice={appendLog}
         perNodeMetrics={perNodeMetrics}
         selectedNodeId={selectedNodeId}

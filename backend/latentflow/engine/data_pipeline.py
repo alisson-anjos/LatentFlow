@@ -50,6 +50,10 @@ class Item:
     ops: tuple[AppliedOp, ...] = ()  # image operations of the graph, applied when rendered
     start: float = 0.0  # seconds skipped at the beginning of a video
     mask: Path | None = None  # loss mask picture; the item's own path means its alpha channel (engine/masks.py)
+    stream_tag: str = ""  # routing tag set by dataset_switch (excluded from latent encode cache keys)
+
+    audio_path: Path | None = None
+    muted: bool = False
 
     @property
     def draw_seed(self) -> int:
@@ -58,6 +62,20 @@ class Item:
 
     def operated(self, image: Image.Image) -> Image.Image:
         return apply_ops(image, self.ops, self.draw_seed)
+
+    def video_transform(self, guides: bool = False):
+        """One transform per clip. Spatial draws stay aligned while grain varies."""
+        from itertools import count
+        indices = count()
+
+        def transform(image):
+            index = next(indices)
+            image = apply_ops(image, self.ops, self.draw_seed, frame=index,
+                              time=self.start + index / (self.fps or 24), guides=guides)
+            if self.augment:
+                image, _ = apply_dataset_augment(image, self.augment, self.size, random.Random(self.draw_seed))
+            return image.convert("RGB")
+        return transform
 
     def render_guides(self, short_edges: tuple[int, int] | None = None, multiple: int = 1) -> list[Image.Image]:
         """Reference images treated exactly like the target (same augmentation draw and bucket).
@@ -135,6 +153,13 @@ def _probe_video(path: str, size: int, mtime_ns: int) -> tuple[int, int, int, fl
     return width, height, count, fps
 
 
+def video_window(item: Item) -> tuple[int, float]:
+    _, _, count, source_rate = probe_video(item.path)
+    rate = item.fps or source_rate
+    available = int(max(0, count / source_rate - item.start) * rate + 1e-6)
+    return min(item.frames or available, available), rate
+
+
 def item_size(item: "Item") -> tuple[int, int]:
     """Size of an item after its operations."""
     return output_size(*media_size(item.path), item.ops)
@@ -203,7 +228,14 @@ def filter_items(items: list[Item], params: dict[str, Any], progress: Progress |
                 small += 1
                 continue
             if dedup:
-                sig = _signature(representative_frame(item.path))
+                if item.path.suffix.lower() in VIDEO_EXTS:
+                    from latentflow.engine.video import sample_frames
+                    strip = Image.new("RGB", (96, 32))
+                    for i, frame in enumerate(sample_frames(item, 3)):
+                        strip.paste(frame.resize((32, 32)), (32 * i, 0))
+                    sig = _signature(strip)
+                else:
+                    sig = _signature(representative_frame(item.path))
                 if _is_duplicate(sig, seen):
                     dupes += 1
                     continue
@@ -297,7 +329,7 @@ def plan_buckets(items: list[Item], params: dict[str, Any], progress: Progress |
                 skipped += 1
                 continue
         if temporal and is_video:
-            _, _, count, fps = probe_video(item.path)
+            count, fps = video_window(item)
             target_fps = min(fps_buckets, key=lambda f: abs(f - fps))
             available = int(count / fps * target_fps + 1e-6)
             usable = [n for n in frame_buckets if n <= available]
@@ -305,12 +337,17 @@ def plan_buckets(items: list[Item], params: dict[str, Any], progress: Progress |
                 skipped += 1
                 continue
             lengths = usable if every_length else [max(usable)]
-            changes["fps"] = float(target_fps)
+
         else:
             lengths = [None]
         # one sample per scale and length with Train at Every Resolution / Frame Count, otherwise one
         for bucket in buckets:
             for frames in lengths:
+                if frames:
+                    mode = params.get("temporal_crop_mode", "random_window")
+                    rate = frames * fps / count if mode == "uniform_stride" else float(target_fps)
+                    offset = random.Random(item.draw_seed).randint(0, available - frames) if mode == "random_window" else 0
+                    changes.update(fps=rate, start=item.start + offset / target_fps)
                 new = replace(item, **changes, **({"bucket": bucket} if bucket else {}),
                               **({"frames": frames} if frames else {}))
                 out.append(new)
@@ -363,10 +400,9 @@ def extract_frames(items: list[Item], params: dict[str, Any], out_root: Path,
             out.append(item)
             continue
         videos += 1
-        with _open_video(item.path) as container:
-            stream = container.streams.video[0]
-            fps = float(stream.average_rate or 0) or 24.0
-            frames = [f.to_image() for f in container.decode(stream)]
+        from latentflow.engine.video import iter_item
+        _, fps = video_window(item)
+        frames = list(iter_item(item))
         if not frames:
             continue
         picked = _select_indices(frames, fps, params)
@@ -375,7 +411,7 @@ def extract_frames(items: list[Item], params: dict[str, Any], out_root: Path,
             floor = 0.35 * float(np.median(list(scores.values())))
             picked = [i for i in picked if scores[i] >= floor]
         seen: list[tuple[int, np.ndarray]] = []
-        key = hashlib.sha1(f"{item.path.resolve()}|{item.path.stat().st_mtime_ns}|{sorted(params.items())}".encode()).hexdigest()[:10]
+        key = hashlib.sha1(f"{item.path.resolve()}|{item!r}|{item.path.stat().st_mtime_ns}|{sorted(params.items())}".encode()).hexdigest()[:10]
         folder = out_root / f"{item.path.stem}_{key}"
         folder.mkdir(parents=True, exist_ok=True)
         taken = 0

@@ -120,7 +120,7 @@ def test_workflow_config_reads_generic_nodes(tmp_path: Path) -> None:
     ))
     assert is_grounded_segmentation_graph(plan.nodes_by_id.values())
     cfg = collect_config(plan, tmp_path)
-    assert cfg["molmo_path"] == "allenai/Molmo3-4B" and cfg["batch_size"] == 8 and cfg["prompt_tokens"] == 4
+    assert cfg["molmo_path"] == "allenai/Molmo3-4B" and cfg["batch_size"] == 1 and cfg["prompt_tokens"] == 4
     assert cfg["annotations_source"] == "huggingface" and cfg["annotations_root"] is None
     assert cfg["out_path"] == tmp_path / "workspace/runs/grounded_prompt_adapter.safetensors"
 

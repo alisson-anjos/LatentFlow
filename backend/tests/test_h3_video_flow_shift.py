@@ -1,9 +1,11 @@
-"""MiniMax-H3 Video trainings are warned when the timestep flow shift is far below the model's 12."""
+"""MiniMax-H3 Video trainings allow any flow_shift without validation warnings; the recommendation lives in the tooltip."""
 
 import json
 from pathlib import Path
 
+import latentflow.nodes  # noqa: F401
 from latentflow.core.compiler import GraphCompiler
+from latentflow.core.registry import NodeRegistry
 from latentflow.core.types import GraphEdge, GraphNode, GraphPayload
 
 TEMPLATE = Path(__file__).resolve().parents[2] / "templates" / "09_h3_video_ref2va_guide_lora.json"
@@ -27,15 +29,15 @@ def _codes(graph):
     return [i for i in GraphCompiler.validate(graph).issues if i.code == "h3_video_flow_shift"]
 
 
-def test_the_template_shift_of_12_is_quiet():
-    assert not _codes(_graph())
+def test_any_flow_shift_is_allowed_without_blocking_or_warning():
+    for graph in (_graph(), _graph(shift=1), _graph(shift=3), _graph(drop_scheduler=True)):
+        res = GraphCompiler.validate(graph)
+        assert res.valid
+        assert not _codes(graph)
 
 
-def test_a_shift_of_1_is_warned_on_the_scheduler():
-    issues = _codes(_graph(shift=1))
-    assert len(issues) == 1 and issues[0].level == "warning" and issues[0].node_id
-    assert "12" in issues[0].message
-
-
-def test_no_scheduler_is_warned():
-    assert len(_codes(_graph(drop_scheduler=True))) == 1
+def test_flow_shift_tooltip_mentions_h3_video_recommendation():
+    spec = NodeRegistry.get("noise_scheduler").get_spec()
+    param = next(p for p in spec.params if p.name == "flow_shift")
+    assert "12" in (param.description or "")
+    assert "H3 Video" in (param.description or "")

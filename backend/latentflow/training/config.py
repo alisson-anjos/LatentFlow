@@ -22,9 +22,10 @@ SUPPORTED_NODES = {
     "dit_model", "lora_adapter", "custom_loss", "optimizer", "lr_scheduler", "noise_scheduler", "trainer_engine",
     "sample_generator", "gpu_device", "kernel_accelerator", "metrics_monitor", "trigger_alert", "checkpoint_sync",
     "perceptual_loss", "facial_pose_loss", "loss_mixer", "masked_loss", "vlm_critic", "rl_objective",
+    "dataset_switch", "noise_schedule_switch", "loss_gate", "training_guard", "validation_evaluator", "prior_preservation",
 }
 DATA_NODES = {"dataset_loader", "load_image", "dataset_augment", "dataset_filter", "bucket_planner", "video_frame_extractor", "reroute",
-              "vlm_critic"}
+              "vlm_critic", "dataset_switch"}
 
 # every image operation and dataset / caption node is part of the data side
 DATA_NODES |= set(OPERATIONS) | set(STREAMS)
@@ -138,7 +139,7 @@ class TrainConfig:
 
 #: nodes that only configure the training and therefore must be wired into the graph to count
 MUST_BE_WIRED = ("lora_adapter", "lr_scheduler", "noise_scheduler", "sample_generator", "perceptual_loss", "facial_pose_loss",
-                 "loss_mixer", "masked_loss")
+                 "loss_mixer", "masked_loss", "noise_schedule_switch", "loss_gate", "training_guard", "validation_evaluator", "prior_preservation")
 
 
 def unwired_nodes(plan: CompiledPlan) -> list[str]:
@@ -165,6 +166,12 @@ def _sample_interval(sampler: dict[str, Any], trainer: dict[str, Any]) -> int:
 
 def read_config(plan: CompiledPlan, steps: int, learning_rate: float, loss_formula: str, workspace: Path, run_id: str) -> TrainConfig:
     trainer, loader, dit = _params(plan, "trainer_engine"), _params(plan, "dataset_loader"), _params(plan, "dit_model")
+    loader_count = sum(1 for n in plan.nodes_by_id.values() if n.type == "dataset_loader")
+    noise_cfg = _wired_params(plan, "noise_scheduler")
+    custom_loss_cfg = _wired_params(plan, "custom_loss")
+    snr_gamma = max(0.0, float(custom_loss_cfg.get("snr_gamma", 0) or 0))
+    if snr_gamma == 0.0:
+        snr_gamma = max(0.0, float(noise_cfg.get("snr_gamma", 0) or 0))
     root = output_root(trainer, workspace)
     width, _, height = str(loader.get("resolution", "1024x1024")).partition("x")
     if loader.get("resolution") == "custom":
@@ -181,7 +188,7 @@ def read_config(plan: CompiledPlan, steps: int, learning_rate: float, loss_formu
         batch_size=max(1, int(loader.get("batch_size", 1) or 1)),
         grad_accum=max(1, int(trainer.get("grad_accum", 1) or 1)),
         gradient_checkpointing=bool(dit.get("gradient_checkpointing", True)),
-        resolution=resolution, trigger_word=str(loader.get("trigger_word", "")).strip(),
+        resolution=resolution, trigger_word="" if loader_count > 1 else str(loader.get("trigger_word", "")).strip(),
         atlas_trace_every=max(0, int(trainer.get("atlas_trace_every") or 0)),
         track_blocks=bool(trainer.get("track_block_grads", False)),
         preview_x0=bool(trainer.get("decode_step_preview", False)),
@@ -194,12 +201,12 @@ def read_config(plan: CompiledPlan, steps: int, learning_rate: float, loss_formu
         vram_limit_gb=max(0.0, float(trainer.get("vram_limit_gb", 0) or 0)),
         resume_from=str(trainer.get("resume_from_checkpoint", "") or "").strip(),
         resume_latest=bool(trainer.get("resume_latest", True)),
-        snr_gamma=max(0.0, float(_wired_params(plan, "custom_loss").get("snr_gamma", 0) or 0)),
+        snr_gamma=snr_gamma,
         stop_mode=str(trainer.get("stop_mode", "steps") or "steps"),
         encode_timing=str(trainer.get("encode_timing", "before_training") or "before_training"),
         epochs=max(1, int(trainer.get("max_epochs", 10) or 10)),
         save_every_epochs=max(0, int(trainer.get("save_every_epochs", 0) or 0)),
         lora=_wired_params(plan, "lora_adapter"), optimizer=_params(plan, "optimizer"),
-        lr_schedule=_wired_params(plan, "lr_scheduler"), noise=_wired_params(plan, "noise_scheduler"),
+        lr_schedule=_wired_params(plan, "lr_scheduler"), noise=noise_cfg,
         sampler=_wired_params(plan, "sample_generator"), kernel=_wired_params(plan, "kernel_accelerator"),
     )

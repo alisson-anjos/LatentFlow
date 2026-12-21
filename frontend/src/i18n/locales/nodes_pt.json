@@ -450,5 +450,97 @@
   "train_policy_in_environment": {
     "title": "Treinar Política no Ambiente",
     "desc": "Aprendizado por reforço (PPO) da política e do reflexo de um modelo de mundo com a recompensa do ambiente. Codificador e preditor ficam congelados; um termo opcional de imitação mantém a política perto do especialista."
+  },
+  "dataset_switch": {
+    "title": "Seletor de Dataset (If)",
+    "desc": "Alterna, faz crossfade ou mistura dinamicamente os lotes entre o Dataset A e o Dataset B com base em step, progresso %, EMA loss ou cadência alternada."
+  },
+  "noise_schedule_switch": {
+    "title": "Seletor de Ruído (If)",
+    "desc": "Troca ou mistura dois Noise & Timestep Schedulers durante o treino (ex.: estrutura em alto ruído no início e refinamento em baixo ruído no fim)."
+  },
+  "loss_gate": {
+    "title": "Portão de Loss Condicional (If)",
+    "desc": "Ativa ou faz rampa em perdas auxiliares (pulando a decodificação na GPU quando fechado) ou alterna fórmulas de loss primária por step, progresso % ou EMA loss."
+  },
+  "training_guard": {
+    "title": "Guardião de Treino (If / Auto-Stop)",
+    "desc": "Monitora EMA loss e norma do gradiente para pular spikes, salvar o melhor checkpoint automaticamente, reduzir LR em platô ou fazer early stop."
+  },
+  "video_scene_split": {
+    "title": "Dividir vídeo por cena",
+    "desc": "Separa as cenas nos cortes sem copiar o vídeo original."
+  },
+  "video_motion_filter": {
+    "title": "Filtro de movimento",
+    "desc": "Filtra pela diferença média entre quadros, nitidez e duplicação temporal."
+  },
+  "video_audio_ops": {
+    "title": "Áudio do vídeo",
+    "desc": "Substitui, remove ou normaliza o áudio e exclui o silêncio da supervisão."
+  },
+  "video_ref_builder": {
+    "title": "Referências de vídeo",
+    "desc": "Anexa uma imagem de fora do trecho, quadros inicial e final ou um trecho de áudio."
+  },
+  "video_subject_track_crop": {
+    "title": "Recorte com rastreamento facial",
+    "desc": "Segue o rosto com recorte suavizado aplicado também às guias alinhadas."
+  },
+  "video_temporal_augment": {
+    "title": "Aumento temporal",
+    "desc": "Amostra trechos aleatórios reproduzíveis com áudio sincronizado."
+  },
+  "validation_evaluator": {
+    "title": "Avaliação de validação",
+    "desc": "Mede o erro quadrático médio da velocidade com ruído fixo no conjunto de validação. Conecte a saída à proteção de treino."
+  },
+  "prior_preservation": {
+    "title": "Preservação do modelo base",
+    "desc": "Penaliza desvios do modelo base congelado na mesma entrada com ruído."
+  },
+  "llm_dataset_loader": {
+    "title": "Dataset de LLM",
+    "desc": "Lê JSONL, Parquet, texto ou um dataset do Hugging Face."
+  },
+  "llm_model": {
+    "title": "Modelo de linguagem",
+    "desc": "Carrega um modelo local ou do Hugging Face com adaptadores LoRA."
+  },
+  "llm_chat_formatter": {
+    "title": "Formatador de conversas",
+    "desc": "Aplica o modelo de conversa do tokenizador e mascara os tokens fora das respostas do assistente."
+  },
+  "llm_sequence_packer": {
+    "title": "Agrupamento de sequências",
+    "desc": "Agrupa sequências com blocos de atenção independentes."
+  },
+  "llm_preference_formatter": {
+    "title": "Formatador de preferências",
+    "desc": "Prepara respostas escolhidas e rejeitadas para alinhamento."
+  },
+  "llm_synthetic_generator": {
+    "title": "Respostas sintéticas",
+    "desc": "Gera respostas para os prompts do dataset."
+  },
+  "llm_sft_loss": {
+    "title": "Treino supervisionado de LLM",
+    "desc": "Treina e salva um adaptador com entropia cruzada causal."
+  },
+  "llm_evaluator": {
+    "title": "Avaliação de LLM",
+    "desc": "Mede a perplexidade e gera uma amostra fixa."
+  },
+  "llm_alignment_objective": {
+    "title": "Treino por preferências",
+    "desc": "Treina um adaptador com respostas ordenadas por preferência."
+  },
+  "llm_reward_verifier": {
+    "title": "Verificador de respostas",
+    "desc": "Verifica sintaxe JSON, padrão ou valor esperado nas respostas."
+  },
+  "model_export_gguf": {
+    "title": "Exportação GGUF",
+    "desc": "Converte um modelo local com llama.cpp e cria um Modelfile do Ollama."
   }
 }

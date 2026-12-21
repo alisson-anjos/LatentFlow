@@ -6,7 +6,7 @@
 ---
 
 ## 1. Mission & Core Philosophy
-**LatentFlow** is a 100% standalone, modular, node-based visual training & dataset-forge studio for generative AI (Image & Video today; extensible to Audio, LLM, and VLM).
+**LatentFlow** is a 100% standalone, modular, node-based visual training & dataset-forge studio for generative AI (image, video, audio and experimental language workflows).
 - **PyTorch first: our own clean, modular, optimized code, as few wrappers as possible** — inspired by best practices from *Musubi/Akendo*, *diffusion-pipe*, and *ai-toolkit* (async block-swap, disk latent caching, W8A8 `torch._int_mm` ConvRot8, Guide Latents + Reference RoPE), with **zero runtime dependency on external trainers**.
 - **Trainable Architecture Lab**: Any trainable module placed in the DAG (`LoRA / DoRA / LoKr`, `Full Fine-Tune`, `Tensor Adapter / Projection`, differentiable `VAE Decoder` + perceptual/facial losses) is registered into the graph optimizer and exported as `.safetensors`.
 - **Single-port deployment**: FastAPI serves REST API, WebSocket telemetry (`/ws/telemetry`), and the built React frontend (`frontend/dist`) on **port `8000`**, making local, Docker, RunPod, and Vast.ai deployments identical.
@@ -55,7 +55,7 @@ workspace/                   # local data, gitignored
 0. **Never fake results.** Do not report metrics, shapes, checkpoints or "completed" training that was not really computed. Enable `ModelPluginSpec.training_ready` only after verifying that the dataset changes the learned weights and the exported LoRA changes model output.
 1. **UI Language**: English is the default; every new interface string needs all of `en`, `pt`, `es`, `ru`, `zh` in `frontend/src/i18n/locales/`. Repository text (docs, comments) is English.
 2. **Public Repo & No Secrets**: Never commit API keys, passwords, or `.env` files. Secrets live in SQLite `app_config` (masked on GET) or environment variables.
-3. **Never run builds, tests or training on the maintainer's local machine**: use a cloud GPU pod unless explicitly told otherwise.
+3. **Local development is authorized.** Builds, tests, training and running the Studio may run on the maintainer's local machine without a separate confirmation for local execution. A cloud GPU pod is optional.
 4. **SQLite Crash Recovery Only on Startup**: `init_db()` is purely idempotent (`CREATE TABLE IF NOT EXISTS` + additive `ALTER TABLE`). `recover_interrupted_runs()` MUST only be called once at FastAPI startup in `main.py` — NEVER inside `start()` or `enqueue()`.
 5. **Pre-Flight Validation**: `/api/train/start` and `/api/queue/enqueue` MUST block missing/empty local datasets and missing local model checkpoints with `400 Bad Request` (unless `allow_synthetic_demo=True`).
 6. **Auth Gating in Frontend**: `App.tsx` MUST wait for `authChecked` (`/api/auth/status`) before calling any protected `/api/*` endpoint, and always verify `r.ok` + `Array.isArray(...)` so `401` responses never crash React.
@@ -135,3 +135,13 @@ docker build -t latentflow:latest .
    - A new node type is not finished until it has its own static icon in `frontend/src/components/NodeArtwork.tsx`, with its type added to the fallback exclusion list there, and its own canvas animation in `frontend/src/components/ReactiveNodeCanvas.tsx` or `ReactiveNodeExtraArt.ts`. The animation is a visual metaphor of what the node does, speeds up on `node_pulse` (`energy`) and stays quiet when idle. The generic wireframe diamond is only for third-party plugin nodes.
    - Animations are illustrations only: never draw numbers or labels that look like measured values (loss, IoU, accuracy) unless they come from real telemetry.
    - Check it in the running studio (Playwright or a browser): the node shows its art, pulses while its stage runs, and the page has no console errors after a reload during a live run.
+
+
+## Current workflow and regression guide
+
+- Follow `streams/video.py`, `engine/video.py` and `engine/data_pipeline.py` for video operations. Keep source timing, frame offsets, audio windows, guide transforms and cache keys consistent. Exercise trimmed input and non-default FPS with FFmpeg.
+- Check `training/validation.py` and `training/control_flow.py` when changing the trainer. Keep validation examples out of optimizer batches. Template 47 exercises the switch, mixer and guard wiring.
+- Language node specs live in `nodes/language.py`, handlers in `execution/nodes/language.py` and training in `training/language.py`. Keep optional model loading isolated in `vlm/features.py`. Verify assistant masks and attention isolation with a tiny local model. GGUF conversion needs separate llama.cpp tools.
+- Keep parameter help in `nodes/help/` and translate new labels, descriptions, option help and tooltips in all supported locales. Preserve placeholders, node identifiers and serialized option values. Keep API diagnostics machine-readable and localize at display time.
+- The side inspector is the default. The modal uses a native dialog, so mount tooltips and notices inside its top layer. Show a graph issue once in the modal and retain node validation in the side panel. Check dismissal, focus, history deletion and failed deletion in both modes. Keep changing GPU metrics from shifting header controls.
+- Run the backend suite from `backend/` with `.venv/bin/pytest -q` and build from `frontend/` with `npm run build`. Test template compilation and locale parity after registry changes. Test the built UI on loopback. Keep unauthenticated development instances private. Report separately which hardware, external tools and real training paths were exercised.

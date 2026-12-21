@@ -25,7 +25,15 @@ def _current(item: Item) -> Image.Image:
 
 
 def attach(operation: ImageOp, item: Item, settings: dict[str, Any], guides: bool) -> Item:
-    values = operation.prepare(_current(item), settings) if operation.needs_prepare else settings
+    if operation.name == "image_crop_face" and media_kind(item.path) == "video":
+        from latentflow.engine.video import sample_frames
+        boxes = [operation.prepare(frame, settings)["box"] for frame in sample_frames(item, 7)]
+        faces = [box for box in boxes if box != (0, 0, 1, 1)]
+        # A fixed envelope avoids per-frame crop jitter.
+        box = tuple(f(axis) for f, axis in zip((min, min, max, max), zip(*faces))) if faces else (0, 0, 1, 1)
+        values = {**settings, "box": box}
+    else:
+        values = operation.prepare(_current(item), settings) if operation.needs_prepare else settings
     return replace(item, ops=(*item.ops, AppliedOp.of(operation.name, values, guides)))
 
 

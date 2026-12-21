@@ -147,30 +147,32 @@ class MiniMaxH3VideoBackend(TrainingBackend):
         return path.parent.name.lower().startswith("guide") or (
             bool(self.params.get("align_video_refs")) and path.suffix.lower() not in IMAGE_EXTS | AUDIO_EXTS)
 
-    def _guide(self, path: Path, target: tuple[int, int], frames: int) -> dict[str, Any]:
+    def _guide(self, path: Path, target: tuple[int, int], frames: int, item: Any) -> dict[str, Any]:
         """Media anchored at the first frame of the generated video, on its canvas."""
-        steps = round(frames / FPS * STEPS_PER_SECOND)
+        fps = item.fps or FPS
+        steps = round(frames / fps * STEPS_PER_SECOND)
         suffix = path.suffix.lower()
         latent = sound = None
         if suffix in IMAGE_EXTS:
             with Image.open(path) as source:
-                latent = self.encode_image(ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"), target, Image.Resampling.LANCZOS))
+                latent = self.encode_image(ImageOps.fit(item.video_transform(guides=True)(ImageOps.exif_transpose(source).convert("RGB")), target, Image.Resampling.LANCZOS))
         elif suffix in AUDIO_EXTS:
-            wave = load_audio(path, SAMPLE_RATE, 0.0, frames / FPS)
+            wave = load_audio(path, SAMPLE_RATE, 0.0, frames / fps)
             if wave is None:
                 raise RuntimeError(f"{path.name} has no sound.")
             sound = self._sound(wave)[..., :steps]
         else:
             _, _, count, rate = probe_video(path)
-            length = fit_frames(min(frames, int(count / rate * FPS)))
-            latent = self.encode_frames(load_clip(path, target, length, FPS))
-            wave = load_audio(path, SAMPLE_RATE, 0.0, length / FPS)
-            sound = None if wave is None else self._sound(wave, round(length / FPS * STEPS_PER_SECOND))
+            length = fit_frames(min(frames, int((count / rate - item.start) * fps + 1e-6)))
+            latent = self.encode_frames(load_clip(path, target, length, fps, item.start, item.video_transform(guides=True)))
+            wave = load_audio(path, SAMPLE_RATE, item.start, length / fps)
+            sound = None if wave is None else self._sound(wave, round(length / fps * STEPS_PER_SECOND))
         return {"guide": sequence.Guide(0, 0 if latent is None else latent.shape[2], 0 if sound is None else sound.shape[-1]),
                 "video": None if latent is None else sequence.patchify_video(latent.float()),
                 "audio": None if sound is None else sequence.pack_audio(sound)}
 
-    def _reference(self, path: Path, target: tuple[int, int], frames: int) -> tuple[video_text.Shown, dict[str, Any]]:
+    def _reference(self, path: Path, target: tuple[int, int], frames: int, item: Any) -> tuple[video_text.Shown, dict[str, Any]]:
+        fps = item.fps or FPS
         edge = min(REFERENCE_SHORT_EDGE, min(target))
         suffix = path.suffix.lower()
         if suffix in AUDIO_EXTS:
@@ -182,17 +184,17 @@ class MiniMaxH3VideoBackend(TrainingBackend):
                     {"ref": sequence.Reference("audio", None, latent.shape[-1]), "video": None, "audio": sequence.pack_audio(latent)})
         if suffix in IMAGE_EXTS:
             with Image.open(path) as source:
-                picture = ImageOps.exif_transpose(source).convert("RGB")
+                picture = item.video_transform(guides=True)(ImageOps.exif_transpose(source).convert("RGB"))
             picture = picture.resize(_fitted(*picture.size, edge), Image.Resampling.LANCZOS)
             latent = self.encode_image(picture)
             return (video_text.Shown("image", picture=picture),
                     {"ref": sequence.Reference("image", tuple(latent.shape[2:])), "video": sequence.patchify_video(latent.float()), "audio": None})
         width, height, count, rate = probe_video(path)
-        length = fit_frames(min(frames, int(count / rate * FPS)))
-        clip = load_clip(path, _fitted(width, height, edge), length, FPS)
+        length = fit_frames(min(frames, int(count / rate * fps)))
+        clip = load_clip(path, _fitted(width, height, edge), length, fps, transform=item.video_transform(guides=True))
         latent = self.encode_frames(clip)
-        wave = None if self.local_mode else load_audio(path, SAMPLE_RATE, 0.0, length / FPS)
-        sound = None if wave is None else self._sound(wave, round(length / FPS * STEPS_PER_SECOND))
+        wave = None if self.local_mode else load_audio(path, SAMPLE_RATE, 0.0, length / fps)
+        sound = None if wave is None else self._sound(wave, round(length / fps * STEPS_PER_SECOND))
         return (video_text.Shown("video", frames=clip, has_audio=sound is not None),
                 {"ref": sequence.Reference("video", tuple(latent.shape[2:]), 0 if sound is None else sound.shape[-1]),
                  "video": sequence.patchify_video(latent.float()), "audio": None if sound is None else sequence.pack_audio(sound)})
@@ -203,10 +205,11 @@ class MiniMaxH3VideoBackend(TrainingBackend):
         is_image = item.path.suffix.lower() in IMAGE_EXTS
         if is_image:
             raise RuntimeError(f"{self.name} trains on video clips; '{item.path.name}' is a picture.")
+        fps = item.fps or FPS
         frames = fit_frames(item.frames or 5)
-        clip = load_clip(item.path, item.bucket, frames, FPS, item.start, item.operated)
+        clip = load_clip(item.path, item.bucket, frames, fps, item.start, item.video_transform())
         latent = self.encode_frames(clip)
-        steps = round(frames / FPS * STEPS_PER_SECOND)
+        steps = round(frames / fps * STEPS_PER_SECOND)
         if self.local_mode:
             from safetensors.torch import load_file
 
@@ -217,9 +220,9 @@ class MiniMaxH3VideoBackend(TrainingBackend):
                 raise ValueError("Expected picture and video references")
             for path in (item.path, ordered[1]):
                 width, height, count, rate = probe_video(path)
-                if (width, height) != item.bucket or count < frames or abs(rate - FPS) > 0.01:
-                    raise ValueError(f"{path.name}: expected {item.bucket} at {FPS} fps with at least {frames} frames")
-            shown, refs = zip(*(self._reference(path, item.bucket, frames) for path in ordered))
+                if (width, height) != item.bucket or count < frames or abs(rate - fps) > 0.01:
+                    raise ValueError(f"{path.name}: expected {item.bucket} at {fps} fps with at least {frames} frames")
+            shown, refs = zip(*(self._reference(path, item.bucket, frames, item) for path in ordered))
             if [r["ref"].kind for r in refs] != ["image", "video"] or refs[1]["ref"].shape != tuple(latent.shape[2:]):
                 raise ValueError("Expected one picture and a source video matching the training grid")
             track = load_file(str(item.path.parent / "track" / (item.path.stem + ".safetensors")))
@@ -232,8 +235,8 @@ class MiniMaxH3VideoBackend(TrainingBackend):
                 raise ValueError("Expected finite features and visibility in [0, 1]")
             prompt = self._prompt(video_text.reference_segments(caption, list(shown)))
             return latent, {**prompt, "features": track["features"], "visibility": track["visibility"]}, list(refs), clip[len(clip)//2]
-        wave = load_audio(item.path, SAMPLE_RATE, item.start, frames / FPS)
-        sound = self._sound(torch.zeros(2, int(round(frames / FPS * SAMPLE_RATE))) if wave is None else wave, steps)
+        wave = None if item.muted else load_audio(item.audio_path or item.path, SAMPLE_RATE, item.start, frames / fps)
+        sound = self._sound(torch.zeros(2, int(round(frames / fps * SAMPLE_RATE))) if wave is None else wave, steps)
         references: list = []
         if self.mode == "fl2va":
             keyframes = [clip[0], clip[-1]]
@@ -247,9 +250,9 @@ class MiniMaxH3VideoBackend(TrainingBackend):
             shown, native = [], []
             for path in item.guides:
                 if self._is_guide(path):
-                    references.append(self._guide(path, item.bucket, frames))
+                    references.append(self._guide(path, item.bucket, frames, item))
                 else:
-                    view, packed = self._reference(path, item.bucket, frames)
+                    view, packed = self._reference(path, item.bucket, frames, item)
                     shown.append(view)
                     native.append(packed)
             references += native  # guides come first in the sequence

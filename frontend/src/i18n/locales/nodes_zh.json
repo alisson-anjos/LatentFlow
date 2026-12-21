@@ -450,5 +450,97 @@
   "train_policy_in_environment": {
     "title": "在环境中训练策略",
     "desc": "用环境奖励对世界模型的策略和反射进行强化学习（PPO）。编码器和预测器保持冻结；可选的模仿项让策略保持在专家附近。"
+  },
+  "dataset_switch": {
+    "title": "数据集条件切换 (If)",
+    "desc": "根据步数、训练进度%、EMA 损失、平滑过渡或交替节奏，在数据集 A 和数据集 B 之间动态路由训练批次。"
+  },
+  "noise_schedule_switch": {
+    "title": "噪声调度条件切换 (If)",
+    "desc": "在训练期间切换或混合两个噪声时间步调度器（例如前期高噪声学习结构，后期低噪声精修细节）。"
+  },
+  "loss_gate": {
+    "title": "条件损失门控 (If)",
+    "desc": "按步数、进度%或 EMA 损失开关或渐入辅助损失（关闭时完全跳过 GPU 解码），或切换主损失公式。"
+  },
+  "training_guard": {
+    "title": "训练守护 (If / 自动早停)",
+    "desc": "监控 EMA 损失和梯度范数，自动跳过梯度尖峰、保存最佳检查点、平台期降学习率或触发早停。"
+  },
+  "video_scene_split": {
+    "title": "视频场景分割",
+    "desc": "按画面切换分割场景，无需复制原视频。"
+  },
+  "video_motion_filter": {
+    "title": "视频运动筛选",
+    "desc": "按平均帧差、清晰度和时序重复筛选。"
+  },
+  "video_audio_ops": {
+    "title": "视频音频",
+    "desc": "替换、移除或归一化音频，跳过静音监督。"
+  },
+  "video_ref_builder": {
+    "title": "视频参考",
+    "desc": "添加片段外的图片、首尾帧或音频片段。"
+  },
+  "video_subject_track_crop": {
+    "title": "人脸跟踪裁剪",
+    "desc": "平滑跟踪人脸并同步裁剪对齐的引导视频。"
+  },
+  "video_temporal_augment": {
+    "title": "时间增强",
+    "desc": "采样可复现的随机片段并同步音频。"
+  },
+  "validation_evaluator": {
+    "title": "验证评估",
+    "desc": "用固定噪声测量验证集速度均方误差。将输出连接到训练保护节点。"
+  },
+  "prior_preservation": {
+    "title": "先验保持",
+    "desc": "惩罚在相同噪声输入下偏离冻结基础模型的输出。"
+  },
+  "llm_dataset_loader": {
+    "title": "LLM 数据集",
+    "desc": "读取 JSONL、Parquet、文本或 Hugging Face 数据集。"
+  },
+  "llm_model": {
+    "title": "语言模型",
+    "desc": "加载本地或 Hugging Face 模型与 LoRA 适配器。"
+  },
+  "llm_chat_formatter": {
+    "title": "对话格式化",
+    "desc": "应用分词器模板并屏蔽非助手令牌。"
+  },
+  "llm_sequence_packer": {
+    "title": "序列打包",
+    "desc": "用独立注意力块打包序列。"
+  },
+  "llm_preference_formatter": {
+    "title": "偏好格式化",
+    "desc": "准备用于对齐的首选和被拒答案。"
+  },
+  "llm_synthetic_generator": {
+    "title": "合成回答",
+    "desc": "为数据集中的提示生成回答。"
+  },
+  "llm_sft_loss": {
+    "title": "LLM 监督训练",
+    "desc": "用因果交叉熵训练并保存适配器。"
+  },
+  "llm_evaluator": {
+    "title": "LLM 评估",
+    "desc": "测量困惑度并生成固定样本。"
+  },
+  "llm_alignment_objective": {
+    "title": "偏好训练",
+    "desc": "用排序后的回答训练适配器。"
+  },
+  "llm_reward_verifier": {
+    "title": "回答验证",
+    "desc": "验证回答的 JSON 语法、模式或预期值。"
+  },
+  "model_export_gguf": {
+    "title": "GGUF 导出",
+    "desc": "用 llama.cpp 转换本地模型并写入 Ollama Modelfile。"
   }
 }

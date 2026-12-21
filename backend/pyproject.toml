@@ -26,6 +26,8 @@ dependencies = [
 
 [project.optional-dependencies]
 inference = ["transformers>=5.2,<6"]
+language = ["transformers>=5.2,<6", "regex", "accelerate>=1.0"]
+qlora = ["bitsandbytes>=0.46"]
 # transformers from source, for models newer than its last release (Qwen4: GPTQ calibration and Plato's Key);
 # pinned to the tested commit. flash-linear-attention runs their linear attention fast on CUDA.
 inference-dev = [

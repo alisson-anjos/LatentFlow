@@ -19,6 +19,10 @@ import templatesEs from './locales/templates_es.json';
 import templatesPt from './locales/templates_pt.json';
 import templatesRu from './locales/templates_ru.json';
 import templatesZh from './locales/templates_zh.json';
+import tooltipsEs from './locales/tooltips_es.json';
+import tooltipsPt from './locales/tooltips_pt.json';
+import tooltipsRu from './locales/tooltips_ru.json';
+import tooltipsZh from './locales/tooltips_zh.json';
 import zh from './locales/zh.json';
 
 /** Replaces {name} placeholders in a message. */
@@ -66,6 +70,13 @@ const PARAM_TRANSLATIONS: Partial<Record<Locale, Record<string, string>>> = {
   ru: paramsRu,
 };
 
+const TOOLTIP_TRANSLATIONS: Partial<Record<Locale, Record<string, string>>> = {
+  es: tooltipsEs,
+  pt: tooltipsPt,
+  zh: tooltipsZh,
+  ru: tooltipsRu,
+};
+
 type TemplateTranslationMap = Record<string, { name: string; desc: string; badge?: string }>;
 const TEMPLATE_TRANSLATIONS: Partial<Record<Locale, TemplateTranslationMap>> = {
   es: templatesEs,
@@ -84,6 +95,7 @@ interface I18nContextValue {
   tNodeDesc: (type: string, fallbackDesc: string) => string;
   tPortLabel: (label: string) => string;
   tParamLabel: (label: string) => string;
+  tParamTooltip: (text: string) => string;
   tCategory: (category: string) => string;
   tTemplateName: (id: string, fallback: string) => string;
   tTemplateDesc: (id: string, fallback: string) => string;
@@ -98,6 +110,7 @@ const I18nContext = createContext<I18nContextValue>({
   tNodeDesc: (_type, fallback) => fallback,
   tPortLabel: (label) => label,
   tParamLabel: (label) => label,
+  tParamTooltip: (text) => text,
   tCategory: (category) => category,
   tTemplateName: (_id, fallback) => fallback,
   tTemplateDesc: (_id, fallback) => fallback,
@@ -110,7 +123,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return saved && VALID_LOCALES.has(saved) ? saved : 'en';
   });
   const [pluginLocales, setPluginLocales] = useState<
-    Record<string, { nodes?: NodeTranslationMap; ports?: Record<string, string>; params?: Record<string, string> }>
+    Record<string, { nodes?: NodeTranslationMap; ports?: Record<string, string>; params?: Record<string, string>; tooltips?: Record<string, string> }>
   >({});
 
   useEffect(() => {
@@ -141,6 +154,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const tParamLabel = (label: string) =>
     pluginLocales[locale]?.params?.[label] || PARAM_TRANSLATIONS[locale]?.[label] || label;
 
+  const tParamTooltip = (text: string) =>
+    pluginLocales[locale]?.tooltips?.[text] || TOOLTIP_TRANSLATIONS[locale]?.[text] || text;
+
   const tCategory = (category: string) =>
     MESSAGES[locale][`cat.${category}`] || MESSAGES.en[`cat.${category}`] || category;
 
@@ -163,6 +179,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         tNodeDesc,
         tPortLabel,
         tParamLabel,
+        tParamTooltip,
         tCategory,
         tTemplateName,
         tTemplateDesc,

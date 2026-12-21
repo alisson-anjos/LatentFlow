@@ -23,9 +23,11 @@ LOSS_NODES: dict[str, Callable[[GraphNode], AuxLoss]] = {
 
 
 class AuxStack:
-    def __init__(self, losses: list[AuxLoss], settings: MixerSettings) -> None:
+    def __init__(self, losses: list[AuxLoss], settings: MixerSettings,
+                 gate_controllers: dict[str, Any] | None = None) -> None:
         self.losses = losses
         self.mixer = Mixer(settings, [loss.node_id for loss in losses])
+        self.gate_controllers: dict[str, Any] = gate_controllers or {}
         self.records: dict[str, list[tuple[float, float]]] = {}
 
     def load(self, device: torch.device, dtype: torch.dtype) -> list[torch.nn.Parameter]:
@@ -58,14 +60,31 @@ class AuxStack:
 
 
 def wired_losses(plan: CompiledPlan) -> tuple[list[GraphNode], GraphNode | None, dict[str, str]]:
-    """Loss nodes whose output reaches the trainer (directly or through a mixer), that mixer and the port map."""
+    """Loss nodes whose output reaches the trainer (directly, through a loss_gate, or through a mixer)."""
+    found, mixer, ports, _ = _wired_losses_with_gates(plan)
+    return found, mixer, ports
+
+
+def _wired_losses_with_gates(
+    plan: CompiledPlan,
+) -> tuple[list[GraphNode], GraphNode | None, dict[str, str], dict[str, tuple[GraphNode, str]]]:
     nodes = plan.nodes_by_id
     mixers = {e.source for e in plan.edges
               if nodes.get(e.source) and nodes[e.source].type == "loss_mixer"
               and nodes.get(e.target) and nodes[e.target].type == "trainer_engine"}
     mixer = nodes[sorted(mixers)[0]] if mixers else None
+    active_gates: dict[str, str] = {}
+    for edge in plan.edges:
+        source, target = nodes.get(edge.source), nodes.get(edge.target)
+        if not source or not target or source.type != "loss_gate":
+            continue
+        if mixer and target.id == mixer.id:
+            active_gates[source.id] = str(edge.target_handle)
+        elif target.type == "trainer_engine":
+            active_gates[source.id] = ""
     chosen: dict[str, GraphNode] = {}
     ports: dict[str, str] = {}
+    gated: dict[str, tuple[GraphNode, str]] = {}
     for edge in plan.edges:
         source, target = nodes.get(edge.source), nodes.get(edge.target)
         if not source or not target or source.type not in LOSS_NODES:
@@ -74,12 +93,32 @@ def wired_losses(plan: CompiledPlan) -> tuple[list[GraphNode], GraphNode | None,
             chosen[source.id], ports[source.id] = source, str(edge.target_handle)
         elif target.type == "trainer_engine":
             chosen[source.id] = source
-    return list(chosen.values()), mixer, ports
+        elif target.id in active_gates:
+            chosen[source.id] = source
+            gated[source.id] = (target, str(edge.target_handle or "loss_true"))
+            if active_gates[target.id]:
+                ports[source.id] = active_gates[target.id]
+    return list(chosen.values()), mixer, ports, gated
 
 
-def build_aux_stack(plan: CompiledPlan) -> AuxStack | None:
-    found, mixer, ports = wired_losses(plan)
+def build_aux_stack(plan: CompiledPlan, state_box: list[Any] | None = None) -> AuxStack | None:
+    found, mixer, ports, gated = _wired_losses_with_gates(plan)
     if not found and mixer is None:
         return None
     settings = settings_from(mixer.params, ports) if mixer else MixerSettings()
-    return AuxStack([LOSS_NODES[node.type](node) for node in found], settings)
+    controllers: dict[str, Any] = {}
+    losses: list[AuxLoss] = []
+    if gated:
+        from latentflow.training.control_flow import GatedAuxLoss, LossGateController
+
+        for node in found:
+            inner = LOSS_NODES[node.type](node)
+            if node.id in gated:
+                gate_node, branch = gated[node.id]
+                ctrl = controllers.setdefault(gate_node.id, LossGateController(gate_node))
+                losses.append(GatedAuxLoss(inner, ctrl, branch, state_box if state_box is not None else []))
+            else:
+                losses.append(inner)
+    else:
+        losses = [LOSS_NODES[node.type](node) for node in found]
+    return AuxStack(losses, settings, gate_controllers=controllers)

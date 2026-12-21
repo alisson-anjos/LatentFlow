@@ -1,7 +1,11 @@
+import { workflowGlyphs } from './workflowGlyphs';
+
 /**
  * Bespoke 60fps reactive canvas animations for all Image, ControlNet, Caption, Dataset,
  * Model Tools, and Compute nodes so 100% of registered LatentFlow nodes have custom live visuals.
  */
+
+const paths = new Map<string, Path2D>();
 
 export function drawExtraNodeArt(
   ctx: CanvasRenderingContext2D,
@@ -14,6 +18,26 @@ export function drawExtraNodeArt(
   energy: number,
   accent: string,
 ): boolean {
+  const glyph = workflowGlyphs.get(nodeType);
+  if (glyph) {
+    const path = paths.get(nodeType) ?? new Path2D(glyph);
+    paths.set(nodeType, path);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(2, 2);
+    ctx.translate(-20, -20);
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.5;
+    ctx.stroke(path);
+    ctx.setLineDash([4, 18]);
+    ctx.lineDashOffset = -a * 10;
+    ctx.strokeStyle = 'white';
+    ctx.globalAlpha *= 0.3 + Math.min(1, energy) * 0.7;
+    ctx.stroke(path);
+    ctx.restore();
+    return true;
+  }
   switch (nodeType) {
     // ── ControlNet Preprocessors ────────────────────────────────────────────
     case 'image_depth': {
@@ -659,6 +683,211 @@ export function drawExtraNodeArt(
       ctx.beginPath();
       ctx.ellipse(cx - 6 + off, cy - off * 0.3, 20, 15, 0.15, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
+      return true;
+    }
+
+    case 'dataset_switch': {
+      // Two incoming media streams (A cyan, B violet) routed through a pivoting track switch.
+      const phase = 0.5 + 0.5 * Math.sin(a * 0.75);
+      const useB = phase > 0.5;
+      const trackAY = cy - 16;
+      const trackBY = cy + 16;
+      const pivotX = cx + 4;
+
+      // Incoming rails A and B + outgoing rail
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = useB ? `${accent}44` : accent;
+      ctx.beginPath();
+      ctx.moveTo(cx - 42, trackAY);
+      ctx.quadraticCurveTo(cx - 10, trackAY, pivotX, cy);
+      ctx.stroke();
+
+      ctx.strokeStyle = useB ? '#a78bfa' : '#a78bfa44';
+      ctx.beginPath();
+      ctx.moveTo(cx - 42, trackBY);
+      ctx.quadraticCurveTo(cx - 10, trackBY, pivotX, cy);
+      ctx.stroke();
+
+      ctx.strokeStyle = useB ? '#a78bfa' : accent;
+      ctx.lineWidth = 2 + energy;
+      ctx.beginPath();
+      ctx.moveTo(pivotX, cy);
+      ctx.lineTo(cx + 42, cy);
+      ctx.stroke();
+
+      // Moving sample cards on A, B, and routed output
+      for (let i = 0; i < 3; i++) {
+        const p = (a * (0.45 + energy * 0.4) + i / 3) % 1;
+        const ax = cx - 40 + p * 36;
+        const ay = trackAY + (cy - trackAY) * p * p;
+        ctx.fillStyle = useB ? `${accent}55` : accent;
+        ctx.fillRect(ax - 3, ay - 2.5, 6, 5);
+
+        const bx = cx - 40 + p * 36;
+        const by = trackBY + (cy - trackBY) * p * p;
+        ctx.fillStyle = useB ? '#a78bfa' : '#a78bfa55';
+        ctx.fillRect(bx - 3, by - 2.5, 6, 5);
+
+        const ox = pivotX + p * 36;
+        ctx.fillStyle = useB ? '#c4b5fd' : '#ffffff';
+        ctx.fillRect(ox - 3.5, cy - 3, 7, 6);
+      }
+
+      // Pivoting switch diamond
+      ctx.save();
+      ctx.translate(pivotX, cy);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = useB ? '#a78bfa' : accent;
+      ctx.lineWidth = 1.8 + energy;
+      ctx.fillRect(-6, -6, 12, 12);
+      ctx.strokeRect(-6, -6, 12, 12);
+      ctx.restore();
+      return true;
+    }
+
+    case 'noise_schedule_switch': {
+      // Timestep PDF curve morphing smoothly between early (high-noise) and late (low-noise) regimes.
+      const blend = 0.5 + 0.5 * Math.sin(a * 0.7);
+      const x0 = cx - 42;
+      const span = 84;
+      const baseY = cy + 20;
+
+      // Baseline
+      ctx.strokeStyle = '#47556999';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x0, baseY);
+      ctx.lineTo(x0 + span, baseY);
+      ctx.stroke();
+
+      // Ghost curves A & B
+      const drawBell = (mu: number, sigma: number, stroke: string, fill: string, width: number) => {
+        ctx.beginPath();
+        ctx.moveTo(x0, baseY);
+        for (let k = 0; k <= 32; k++) {
+          const u = k / 32;
+          const z = (u - mu) / sigma;
+          const pdf = Math.exp(-0.5 * z * z);
+          ctx.lineTo(x0 + u * span, baseY - pdf * 36);
+        }
+        ctx.lineTo(x0 + span, baseY);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      };
+
+      drawBell(0.28, 0.16, `${accent}55`, `${accent}12`, 1.1);
+      drawBell(0.72, 0.16, '#34d39955', '#34d39912', 1.1);
+      // Active morphed curve
+      const activeMu = 0.28 + (0.72 - 0.28) * blend;
+      drawBell(activeMu, 0.15, blend > 0.5 ? '#34d399' : accent, blend > 0.5 ? '#34d39933' : `${accent}33`, 1.8 + energy);
+
+      // Sweeping phase cursor
+      const curX = x0 + activeMu * span;
+      ctx.strokeStyle = '#ffffffaa';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(curX, baseY - 38);
+      ctx.lineTo(curX, baseY + 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      return true;
+    }
+
+    case 'loss_gate': {
+      // Loss waveform approaching a threshold line; when below it, the gate shutter opens.
+      const x0 = cx - 42;
+      const span = 84;
+      const threshY = cy + 2;
+      const open = 0.5 + 0.5 * Math.sin(a * 0.85);
+
+      // Threshold line
+      ctx.strokeStyle = '#ffffff66';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(x0, threshY);
+      ctx.lineTo(x0 + span, threshY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Waveform
+      ctx.beginPath();
+      for (let k = 0; k <= 36; k++) {
+        const u = k / 36;
+        const y = cy - 16 + u * 30 + Math.sin(u * 9 + a * 1.4) * 3.5;
+        if (k === 0) ctx.moveTo(x0 + u * span, y);
+        else ctx.lineTo(x0 + u * span, y);
+      }
+      ctx.strokeStyle = open > 0.5 ? '#34d399' : accent;
+      ctx.lineWidth = 1.8 + energy;
+      ctx.stroke();
+
+      // Sliding gate valve in center
+      const gap = 4 + open * 16;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 22);
+      ctx.lineTo(cx, cy - gap * 0.5);
+      ctx.moveTo(cx, cy + gap * 0.5);
+      ctx.lineTo(cx, cy + 22);
+      ctx.stroke();
+
+      if (open > 0.45) {
+        const px = cx + ((a * (0.8 + energy * 0.5)) % 1) * 38;
+        ctx.fillStyle = '#34d399';
+        ctx.beginPath();
+        ctx.arc(px, cy, 2.8 + energy, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return true;
+    }
+
+    case 'training_guard': {
+      // Shield frame enclosing a live EMA floor and spike-catching pulse.
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 26);
+      ctx.lineTo(cx + 26, cy - 16);
+      ctx.lineTo(cx + 26, cy + 4);
+      ctx.quadraticCurveTo(cx + 26, cy + 22, cx, cy + 28);
+      ctx.quadraticCurveTo(cx - 26, cy + 22, cx - 26, cy + 4);
+      ctx.lineTo(cx - 26, cy - 16);
+      ctx.closePath();
+      ctx.fillStyle = `${accent}1c`;
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.7 + energy;
+      ctx.stroke();
+
+      // Best-EMA floor line
+      ctx.strokeStyle = '#ffffff55';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(cx - 18, cy + 8);
+      ctx.lineTo(cx + 18, cy + 8);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Stabilized loss trace with dampened spike
+      ctx.beginPath();
+      for (let k = 0; k <= 24; k++) {
+        const u = k / 24;
+        const x = cx - 18 + u * 36;
+        const spike = Math.exp(-Math.pow((u - ((a * 0.25) % 1)) * 12, 2)) * 10;
+        const y = cy + 6 - u * 4 - spike * (0.4 + 0.4 * energy) + Math.sin(u * 10 + a * 2) * 1.6;
+        if (k === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
       return true;
     }

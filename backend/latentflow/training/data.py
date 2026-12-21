@@ -44,7 +44,7 @@ def _training_stream(plan: CompiledPlan, nodes: dict, edges: list, data_ids: lis
 
 
 async def collect_items(plan: CompiledPlan, ctx_factory, resolution: int, multiple: int,
-                        video_frames: int = 0, fit_frames=None, live=None, progress=None) -> list[Item]:
+                        video_frames: int = 0, fit_frames=None, live=None, progress=None, held_out=None) -> list[Item]:
     """The items the data nodes produce, bucketed and with frame counts. `progress(done, total, stage)` is called
     from a worker thread while the targets are measured: their sizes, then their frame counts."""
     data_ids = [n for n in plan.execution_order if plan.nodes_by_id[n].type in DATA_NODES]
@@ -66,6 +66,21 @@ async def collect_items(plan: CompiledPlan, ctx_factory, resolution: int, multip
         and n.params.get("architecture") == "MiniMax-H3-Video-Ref2VA"
         for n in plan.nodes_by_id.values()
     )
+    if held_out is not None:
+        from latentflow.training.validation import connected
+        evaluator = connected(plan, "validation_evaluator")
+        if evaluator:
+            edge = next((e for e in plan.edges if e.target == evaluator.id and e.target_handle == "validation"), None)
+            if not edge or edge.source not in results:
+                raise ValueError("Connect a validation stream to Validation Evaluator.")
+            validation = results[edge.source].values[edge.source_handle]
+            if {i.path.resolve() for i in validation} & {i.path.resolve() for i in items}:
+                raise ValueError("Training and validation sources overlap.")
+            limit = max(1, int(evaluator.params.get("limit", 8)))
+            held_out.extend(await asyncio.to_thread(_sized_items, validation[:limit], resolution, multiple,
+                                                    video_frames, fit_frames, None, preserve_native_grid))
+            if not held_out:
+                raise ValueError("No validation samples. Increase the split or add more source files.")
     # sizing reads every clip: in a thread, so the Studio keeps answering while a big dataset is measured
     return await asyncio.to_thread(
         _sized_items, items, resolution, multiple, video_frames, fit_frames, progress, preserve_native_grid

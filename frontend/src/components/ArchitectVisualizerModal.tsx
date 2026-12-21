@@ -1090,13 +1090,13 @@ export function ArchitectVisualizerModal({ open, onClose, architectures, issues 
                 <div className="rounded-xl border border-pink-500/40 bg-slate-950/90 p-3.5 flex flex-col gap-2.5 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-pink-300">
-                      {locale === 'pt' ? 'Escolher qualquer .safetensors (Zero VRAM):' : 'Pick any .safetensors file (Zero VRAM):'}
+                      {t('arch.pick_safetensors')}
                     </span>
                     <input
                       type="text"
                       value={customPathInput}
                       onChange={(e) => setCustomPathInput(e.target.value)}
-                      placeholder="/caminho/para/modelo.safetensors"
+                      placeholder={t('arch.path_placeholder')}
                       className="flex-1 min-w-[220px] bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100 font-mono text-[11px]"
                     />
                     <button
@@ -1104,7 +1104,7 @@ export function ArchitectVisualizerModal({ open, onClose, architectures, issues 
                       onClick={() => customPathInput.trim() && inspectFileForCompare(customPathInput.trim())}
                       className="px-3 py-1 rounded-lg bg-pink-600 hover:bg-pink-500 text-white font-semibold cursor-pointer"
                     >
-                      {locale === 'pt' ? 'Inspecionar' : 'Inspect'}
+                      {t('arch.inspect')}
                     </button>
                   </div>
                   {customError && <div className="text-rose-400 text-[11px]">{customError}</div>}

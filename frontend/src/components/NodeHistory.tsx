@@ -1,5 +1,5 @@
 import { Download, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 
 interface RunSeries {
@@ -41,44 +41,80 @@ interface Props {
   color: string;
   refresh: unknown;
   /** values of the newest stored run, to draw the node chart when nothing is streaming */
+  onDeleted: (runId?: string) => void;
   onLatest?: (values: number[]) => void;
 }
 
-export function NodeHistory({ tabId, nodeId, color, refresh, onLatest }: Props) {
+export function NodeHistory({ tabId, nodeId, color, refresh, onLatest, onDeleted }: Props) {
   const { t } = useI18n();
   const [runs, setRuns] = useState<RunSeries[]>([]);
   const query = `tab_id=${encodeURIComponent(tabId)}&node_id=${encodeURIComponent(nodeId)}`;
 
-  const load = useCallback(() => {
-    fetch(`/api/node-history?${query}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data) return;
-        setRuns(data.runs);
-        onLatest?.((data.runs[0]?.points ?? []).map((p: [number, number]) => p[1]));
-      })
-      .catch(() => {});
-  }, [query, onLatest]);
-  useEffect(load, [load, refresh]);
+  const version = useRef(0);
+  const deleting = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
-  const remove = (params: string, question: string) => {
-    if (!window.confirm(question)) return;
-    fetch(`/api/node-history?${params}`, { method: 'DELETE' }).then(load);
+  const display = useCallback((next: RunSeries[]) => {
+    setRuns(next);
+    onLatest?.((next[0]?.points ?? []).map(point => point[1]));
+  }, [onLatest]);
+
+  const load = useCallback(async () => {
+    if (deleting.current) return;
+    const request = ++version.current;
+    try {
+      const response = await fetch(`/api/node-history?${query}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!Array.isArray(data.runs)) throw new Error();
+      if (request === version.current) {
+        display(data.runs);
+        setError('');
+      }
+    } catch {
+      if (request === version.current) setError('history.load_failed');
+    }
+  }, [query, display]);
+  useEffect(() => {
+    void load();
+  }, [load, refresh]);
+  useEffect(() => () => { version.current++; }, []);
+
+  const remove = async (runId?: string) => {
+    if (deleting.current || !window.confirm(t(runId ? 'history.confirm_one' : 'history.confirm_all'))) return;
+    deleting.current = true;
+    const request = ++version.current;
+    setBusy(true);
+    setError('');
+    try {
+      const params = runId ? `${query}&run_id=${encodeURIComponent(runId)}` : query;
+      const response = await fetch(`/api/node-history?${params}`, { method: 'DELETE' });
+      if (!response.ok || !Number.isInteger((await response.json()).deleted)) throw new Error();
+      onDeleted(runId);
+      if (request === version.current) display(runId ? runs.filter(run => run.run_id !== runId) : []);
+    } catch {
+      if (request === version.current) setError('history.delete_failed');
+    } finally {
+      deleting.current = false;
+      setBusy(false);
+    }
   };
   const exportUrl = (run: string, format: string, only: boolean) =>
-    `/api/node-history/export?run_id=${run}&format=${format}${only ? `&node_id=${encodeURIComponent(nodeId)}` : ''}`;
+    `/api/node-history/export?run_id=${encodeURIComponent(run)}&format=${format}${only ? `&node_id=${encodeURIComponent(nodeId)}` : ''}`;
 
   return (
     <div className="lf-node-history">
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <span className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">{t('history.title')}</span>
         {runs.length > 0 && (
-          <button type="button" onClick={() => remove(query, t('history.confirm_all'))} className="text-[10px] text-rose-300 hover:text-rose-200 cursor-pointer">
+          <button type="button" disabled={busy} onClick={() => void remove()} className="text-[10px] text-rose-300 hover:text-rose-200 cursor-pointer">
             {t('history.clear')}
           </button>
         )}
       </div>
-      {runs.length === 0 && (
+      {error && <div role="alert" className="text-xs text-rose-300">{t(error)}</div>}
+      {!error && runs.length === 0 && (
         <div className="px-3 py-3 rounded-xl bg-slate-950/70 border border-slate-800/80 text-[11px] text-slate-500 text-center">{t('history.empty')}</div>
       )}
       <div className="space-y-2">
@@ -91,7 +127,8 @@ export function NodeHistory({ tabId, nodeId, color, refresh, onLatest }: Props) 
               <button
                 type="button"
                 title={t('history.delete')}
-                onClick={() => remove(`run_id=${run.run_id}&node_id=${encodeURIComponent(nodeId)}`, t('history.confirm_one'))}
+                disabled={busy}
+                onClick={() => void remove(run.run_id)}
                 className="text-slate-500 hover:text-rose-300 cursor-pointer shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />

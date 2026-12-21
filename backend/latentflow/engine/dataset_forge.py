@@ -149,11 +149,15 @@ def export_forged_item(
             txt_path.write_text(caption + "\n", encoding="utf-8")
         out_media_path = txt_path
     elif is_video:
-        out_media_path = out_dir / src_path.name
+        encode = (item.muted or item.audio_path or item.ops or item.start or item.frames or item.fps or item.bucket or item.augment
+                  or (save_format == "video_mp4_and_txt" and src_path.suffix.lower() != ".mp4"))
+        out_media_path = out_dir / (f"{index:05d}_{src_path.stem}.mp4" if encode else src_path.name)
         if overwrite or not out_media_path.exists():
-            if item.ops or item.start:
-                raise RuntimeError(f"Save to Disk cannot re-encode videos yet; {src_path.name} has image operations or a trim on it.")
-            shutil.copy2(src_path, out_media_path)
+            if encode:
+                from latentflow.engine.video import export_video
+                export_video(item, out_media_path)
+            else:
+                shutil.copy2(src_path, out_media_path)
         if write_txt and caption:
             txt_path = out_media_path.with_suffix(".txt")
             if overwrite or not txt_path.exists():

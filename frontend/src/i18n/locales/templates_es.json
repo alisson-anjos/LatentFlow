@@ -228,5 +228,10 @@
     "name": "Agente: Aprendizaje por Refuerzo en un Entorno (PPO sobre un Modelo de Mundo)",
     "badge": "Agentes · RL",
     "desc": "Mejora un agente de modelo de mundo ya entrenado por prueba y error dentro de un entorno: el codificador y el predictor quedan congelados, y la política, el reflejo y la compuerta aprenden con PPO (GAE, cabeza de valor sobre la creencia, exploración gaussiana con dispersión aprendida, término opcional de imitación del experto). Evalúa cada pocas iteraciones, guarda el mejor checkpoint y termina con un examen en lazo cerrado con semillas nuevas. Empieza con el modelo de la plantilla 'Modelo de Mundo de Agente'."
+  },
+  "curriculum_dataset_switch_guard_lora": {
+    "name": "LoRA Currículo con Control de Flujo — Dataset Switch, Noise Switch, Loss Gate y Guard",
+    "desc": "LoRA FLUX.2 Klein 4B en currículo de dos fases con nodos de control condicional: inicia en Dataset A y hace crossfade a Dataset B en el paso 500, cambia el Noise Schedule de estructura (alto ruido) a detalle (clean-end) al 50%, activa la loss perceptual FFT solo cuando EMA loss baja de 0.12 (cero costo de GPU cerrada) y protege la ejecución con Training Guard.",
+    "badge": "Control de Flujo · Currículo"
   }
 }

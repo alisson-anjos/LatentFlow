@@ -46,6 +46,7 @@ def node_cards(
     load_ms: float,
     stage_ms: dict[str, float],
     terms: dict[str, dict[str, Any]] | None = None,
+    control_cards: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Values measured in this step. ``stage_ms`` maps node id to the time spent in its stages."""
 
@@ -91,6 +92,16 @@ def node_cards(
             cards[node_id] = card(node_id, "Grad Norm", f"{grad_norm:.4f}", "grad_norm", grad_norm, details={"lr": f"{lr:.2e}"})
         elif kind == "lr_scheduler":
             cards[node_id] = card(node_id, "LR", f"{lr:.2e}", "lr", lr)
+        elif control_cards and node_id in control_cards:
+            info = control_cards[node_id]
+            cards[node_id] = card(
+                node_id,
+                str(info.get("primary_label", kind)),
+                str(info.get("primary_value", "")),
+                str(info.get("chart_key", "step_ms")),
+                float(info.get("chart_value", 0.0)),
+                details=info.get("details") or {},
+            )
         elif kind == "data_preview":
             cards[node_id] = card(node_id, "Probe", sample.name, "loss", loss, preview_image=sample.thumbnail,
                                   details={"kind": "media", "detected_type": "TRAINING SAMPLE", "shape": sample.latent_shape,

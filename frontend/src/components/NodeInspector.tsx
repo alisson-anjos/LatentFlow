@@ -28,6 +28,26 @@ import { NodeHistory } from './NodeHistory';
 import type { FlowNodeData, NodeMetricSnapshot, NodeValidationState } from '../types/graph';
 import { CustomSelect } from './CustomSelect';
 import { NodeArtwork } from './NodeArtwork';
+
+const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+function isColorParam(name: string, defaultVal: unknown, currentVal: unknown): boolean {
+  const def = typeof defaultVal === 'string' ? defaultVal.trim() : '';
+  if (HEX_COLOR_RE.test(def)) return true;
+  const val = typeof currentVal === 'string' ? currentVal.trim() : '';
+  if (HEX_COLOR_RE.test(val)) return true;
+  return /(?:^|_)(?:color|colour)(?:_|$)/i.test(name);
+}
+
+function toPickerHex(raw: string, fallback = '#000000'): string {
+  const s = raw.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+  if (/^#[0-9a-fA-F]{8}$/.test(s)) return s.slice(0, 7).toLowerCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
+  }
+  return fallback;
+}
 import { NoiseDistributionPlot } from './NoiseDistributionPlot';
 import { WorkspaceFilePickerModal, type PickerMode } from './WorkspaceFilePickerModal';
 import { ParamTooltip } from './ParamTooltip';
@@ -44,6 +64,9 @@ function getPathFieldConfig(
   params: Record<string, unknown>,
 ): { mode: PickerMode; initialDir: string; acceptExts?: string[] } | null {
   const n = paramName.toLowerCase();
+  if (nodeType === 'llm_dataset_loader' && n === 'path') return { mode: 'file', initialDir: 'datasets', acceptExts: ['.txt', '.jsonl', '.md', '.parquet'] };
+  if (nodeType === 'llm_model' && n === 'path') return { mode: 'folder', initialDir: 'models' };
+  if (nodeType === 'video_audio_ops' && n === 'audio') return { mode: 'file', initialDir: 'datasets', acceptExts: ['.wav', '.mp3', '.flac', '.m4a', '.ogg'] };
   if (n === 'hf_path_prefix') return null;
 
   if ((nodeType === 'model_file' && n === 'path') || (nodeType === 'model_save' && n === 'output_path')) {
@@ -124,6 +147,9 @@ function showPathEnd(input: HTMLInputElement | null) {
 }
 
 interface NodeInspectorProps {
+  modal?: boolean;
+  workflowNotice?: React.ReactNode;
+  onHistoryDeleted: (runId?: string) => void;
   nodeId: string;
   nodeData: FlowNodeData;
   metric?: NodeMetricSnapshot;
@@ -258,6 +284,9 @@ function AreaChart({ values, color }: { values: number[]; color: string }) {
 let _cachedArchCatalog: Record<string, Record<string, Record<string, unknown>>> | null = null;
 
 export function NodeInspector({
+  modal = false,
+  workflowNotice,
+  onHistoryDeleted,
   nodeId,
   nodeData,
   metric,
@@ -276,8 +305,12 @@ export function NodeInspector({
   hasTrainer,
   datasetCalibration,
   activeDatasetPath = '',
-  onOpenFileManager,
+  onOpenFileManager: openManager,
 }: NodeInspectorProps) {
+  const onOpenFileManager = openManager && ((path?: string) => {
+    if (modal) onClose();
+    openManager(path);
+  });
   const [tab, setTab] = useState<'config' | 'metrics'>('config');
   const [showFormulaDocs, setShowFormulaDocs] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -288,6 +321,13 @@ export function NodeInspector({
   const [archCatalog, setArchCatalog] = useState<Record<string, Record<string, Record<string, unknown>>> | null>(
     _cachedArchCatalog
   );
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    if (!modal || !element) return;
+    element.showModal();
+    return () => element.close();
+  }, [modal]);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const { spec, params, customTitle, customColor, isPulsing } = nodeData;
   const activeAccent = customColor || spec.accent;
@@ -305,8 +345,9 @@ export function NodeInspector({
       .catch(() => {});
   }, []);
 
-  const { t, tNodeTitle, tNodeDesc, tParamLabel } = useI18n();
+  const { t, locale, tNodeTitle, tNodeDesc, tParamLabel, tParamTooltip } = useI18n();
   const [storedValues, setStoredValues] = useState<number[]>([]);
+  useEffect(() => setStoredValues([]), [tabId, nodeId]);
   const [fsPicker, setFsPicker] = useState<{
     paramName: string;
     label: string;
@@ -457,18 +498,43 @@ export function NodeInspector({
     });
   });
 
-  return (
-    <aside className="fixed md:static right-0 top-14 bottom-0 md:top-auto md:bottom-auto w-[min(22rem,92vw)] md:w-72 lg:w-88 shrink-0 bg-[#0d111a]/98 border-l border-slate-800/80 flex flex-col overflow-hidden z-30 md:z-20 shadow-2xl md:shadow-none">
+  const [dismissed, setDismissed] = useState<NodeValidationState>();
+  const validationNotice = validation && validation.status !== 'idle' && (
+    <div role={validation.status === 'error' || validation.status === 'warning' ? 'alert' : 'status'}
+      className={`flex items-start gap-2 text-[11px] p-2 rounded-lg border ${
+        validation.status === 'valid'
+          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+          : validation.status === 'warning'
+            ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+            : validation.status === 'error'
+              ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+              : 'bg-slate-950 border-slate-800 text-slate-400'
+      }`}
+    >
+      {validation.status === 'valid' && <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />}
+      {validation.status === 'warning' && <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />}
+      {validation.status === 'error' && <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />}
+      <span className="min-w-0 flex-1 break-words">{validation.message}<ErrorFix message={validation.message ?? ''} /></span>
+      {modal && validation.status !== 'checking' && (
+        <button type="button" aria-label={t('diagnostics.dismiss')} onClick={() => setDismissed(validation)}><X className="size-4" /></button>
+      )}
+    </div>
+  );
+  const inspector = (
+    <aside className={modal
+      ? "h-full flex flex-col overflow-hidden bg-[#0d111a] rounded-2xl border border-slate-700"
+      : "fixed md:static right-0 top-14 bottom-0 md:top-auto md:bottom-auto w-[min(22rem,92vw)] md:w-72 lg:w-88 shrink-0 bg-[#0d111a]/98 border-l border-slate-800/80 flex flex-col overflow-hidden z-30 md:z-20 shadow-2xl md:shadow-none"}>
       {/* Header */}
       <div className="px-4 py-3 border-b border-slate-800/80 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <NodeArtwork type={spec.type} accent={spec.accent} active={isPulsing} size={34} />
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-white truncate">{spec.title}</div>
+            <div className="text-xs font-semibold text-white truncate">{tNodeTitle(spec.type, spec.title)}</div>
             <div className="text-[10px] font-mono text-slate-500 truncate">{nodeId}</div>
           </div>
         </div>
         <button
+          aria-label={t('common.close')}
           onClick={onClose}
           className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
         >
@@ -502,6 +568,12 @@ export function NodeInspector({
         </button>
       </div>
 
+      {modal && (workflowNotice || (validationNotice && validation !== dismissed)) && (
+        <div className="shrink-0 max-h-[28dvh] overflow-y-auto space-y-2 px-4 py-2 bg-slate-950 shadow-lg">
+          {validation !== dismissed && validationNotice}
+          {workflowNotice}
+        </div>
+      )}
       {/* Tab Body */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {tab === 'config' ? (
@@ -560,6 +632,7 @@ export function NodeInspector({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
+                    disabled={validation?.status === 'checking'}
                     onClick={() => onValidateNode(nodeId)}
                     className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-sky-300 cursor-pointer"
                   >
@@ -582,24 +655,7 @@ export function NodeInspector({
                 </div>
               </div>
 
-              {validation && validation.status !== 'idle' && (
-                <div
-                  className={`flex items-start gap-2 text-[11px] p-2 rounded-lg border ${
-                    validation.status === 'valid'
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                      : validation.status === 'warning'
-                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-                        : validation.status === 'error'
-                          ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
-                          : 'bg-slate-950 border-slate-800 text-slate-400'
-                  }`}
-                >
-                  {validation.status === 'valid' && <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />}
-                  {validation.status === 'warning' && <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />}
-                  {validation.status === 'error' && <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />}
-                  <span>{validation.message}<ErrorFix message={validation.message ?? ''} /></span>
-                </div>
-              )}
+              {!modal && validationNotice}
             </div>
 
             {/* Live Noise / Timestep Distribution Plot + One-Click Presets */}
@@ -1025,10 +1081,11 @@ export function NodeInspector({
                 const val = params[p.name] ?? p.default;
                 const sampling = p.name === 'atlas_trace_every';
                 const localizedLabel = sampling ? t('atlas.interval') : tParamLabel(p.label);
-                const tooltipText =
-                  p.description ||
-                  FALLBACK_TOOLTIPS[p.name] ||
-                  `${localizedLabel} (${tNodeTitle(spec.type, spec.title)})`;
+                const rawTooltip = p.description || FALLBACK_TOOLTIPS[p.name] || '';
+                const choiceHelp = p.option_help?.[String(val)];
+                const tooltipText = rawTooltip
+                  ? [tParamTooltip(rawTooltip), choiceHelp && (tParamTooltip(choiceHelp) !== choiceHelp || locale === 'en') ? tParamTooltip(choiceHelp) : ''].filter(Boolean).join(' ')
+                  : `${localizedLabel} (${tNodeTitle(spec.type, spec.title)})`;
                 return (
                   <div key={p.name} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
@@ -1083,6 +1140,38 @@ export function NodeInspector({
 
                     {p.kind === 'string' && (() => {
                       const pathCfg = getPathFieldConfig(spec.type, p.name, params);
+                      if (!pathCfg && isColorParam(p.name, p.default, val)) {
+                        const rawStr = String(val ?? '');
+                        const pickerHex = toPickerHex(rawStr, toPickerHex(String(p.default ?? '#000000')));
+                        const alphaSuffix = /^#[0-9a-fA-F]{8}$/.test(rawStr.trim()) ? rawStr.trim().slice(7) : '';
+                        return (
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={rawStr}
+                              placeholder={p.placeholder || '#000000'}
+                              title={rawStr}
+                              onChange={(e) => onParamChange(nodeId, p.name, e.target.value)}
+                              className="flex-1 min-w-0 rounded-xl bg-slate-900/90 border border-slate-700/80 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-indigo-400 font-mono"
+                            />
+                            <label
+                              className="relative flex items-center justify-center w-9 h-9 shrink-0 rounded-xl border border-slate-700/80 bg-slate-900/90 cursor-pointer overflow-hidden hover:border-indigo-400 transition-colors"
+                              title={pickerHex}
+                            >
+                              <span
+                                className="w-6 h-6 rounded-md border border-white/15 shadow-inner"
+                                style={{ backgroundColor: pickerHex }}
+                              />
+                              <input
+                                type="color"
+                                value={pickerHex}
+                                onChange={(e) => onParamChange(nodeId, p.name, `${e.target.value}${alphaSuffix}`)}
+                                className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                              />
+                            </label>
+                          </div>
+                        );
+                      }
                       if (!pathCfg) {
                         return (
                           <input
@@ -1477,7 +1566,7 @@ export function NodeInspector({
               <AreaChart values={history.length ? history : storedValues} color={spec.accent} />
             </div>
 
-            <NodeHistory tabId={tabId} nodeId={nodeId} color={spec.accent} refresh={historyKey} onLatest={setStoredValues} />
+            <NodeHistory key={JSON.stringify([tabId, nodeId])} onDeleted={onHistoryDeleted} tabId={tabId} nodeId={nodeId} color={spec.accent} refresh={historyKey} onLatest={setStoredValues} />
 
             {/* Module Details Breakdown */}
             <div>
@@ -1520,5 +1609,21 @@ export function NodeInspector({
         />
       )}
     </aside>
+  );
+  if (!modal) return inspector;
+  return (
+    <dialog ref={dialog} aria-modal="true" aria-label={customTitle || tNodeTitle(spec.type, spec.title)}
+      className="m-auto w-[min(36rem,94vw)] h-[min(48rem,90dvh)] bg-transparent rounded-2xl shadow-2xl backdrop:bg-black/60"
+      onKeyDown={event => event.stopPropagation()}
+      onCancel={event => {
+        event.preventDefault();
+        if (fsPicker) setFsPicker(null);
+        else onClose();
+      }}
+      onClick={event => {
+        if (event.target === event.currentTarget && !fsPicker) onClose();
+      }}>
+      {inspector}
+    </dialog>
   );
 }

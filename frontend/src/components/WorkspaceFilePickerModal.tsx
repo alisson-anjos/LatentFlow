@@ -792,7 +792,7 @@ export function WorkspaceFilePickerModal({
               {acceptExts && acceptExts.length > 0 && (
                 <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-800 text-[10.5px] font-mono text-slate-400 mb-1">
                   <span className="truncate">
-                    Allowed types: <strong className="text-cyan-300">{acceptExts.join(', ')}</strong>
+                    {t('menu.allowed_types')} <strong className="text-cyan-300">{acceptExts.join(', ')}</strong>
                   </span>
                   <button
                     type="button"
@@ -1012,7 +1012,7 @@ export function WorkspaceFilePickerModal({
                   {readOnly ? (
                     t('fs.empty_location')
                   ) : (
-                    <>Empty folder — drag &amp; drop files here or click <strong className="text-slate-300">Upload Here</strong>.</>
+                    <>{t('menu.empty_folder_drag_amp_drop_files_here_or_click')} <strong className="text-slate-300">{t('menu.upload_here')}</strong>.</>
                   )}
                 </div>
               )}

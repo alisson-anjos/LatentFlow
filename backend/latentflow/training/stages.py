@@ -14,23 +14,30 @@ from latentflow.core.types import CompiledPlan
 
 #: stage -> node types that can represent it, most specific first
 STAGES: dict[str, tuple[str, ...]] = {
+    "route_data": ("dataset_switch",),
     "load_data": ("dataset_loader", "load_image"),
     "augment": ("dataset_augment",),
     "encode_image": ("vae_encoder", "latent_cache", "segmentation_model"),
     "encode_text": ("text_encoder", "latent_cache"),
     "load_model": ("dit_model", "arch_compile", "segmentation_model"),
     "attach_lora": ("lora_adapter", "dit_model"),
-    "timestep": ("noise_scheduler",),
+    "timestep": ("noise_schedule_switch", "noise_scheduler"),
     "adapt": ("tensor_adapter",),
     "forward": ("dit_model", "arch_train_scratch", "segmentation_model"),
-    "loss": ("custom_loss", "segmentation_loss", "trainer_engine", "arch_train_scratch"),
+    "loss": ("loss_gate", "custom_loss", "segmentation_loss", "trainer_engine", "arch_train_scratch"),
     "backward": ("dit_model", "arch_train_scratch", "tensor_adapter"),
     "schedule": ("lr_scheduler",),
     "optimize": ("optimizer", "trainer_engine", "arch_train_scratch"),
     "sample": ("sample_generator", "arch_sample", "trainer_engine", "arch_train_scratch"),
     "decode": ("vae_decoder", "sample_generator", "arch_sample"),
-    "validate": ("trainer_engine",),
+    "validate": ("validation_evaluator", "trainer_engine"),
+    "prior": ("prior_preservation",),
+    "language_forward": ("llm_model",),
+    "llm_sft_loss": ("llm_sft_loss",),
+    "llm_alignment_objective": ("llm_alignment_objective",),
+    "language_optimizer": ("optimizer", "llm_sft_loss", "llm_alignment_objective"),
     "checkpoint": ("checkpoint_sync", "trainer_engine", "arch_train_scratch"),
+    "guard": ("training_guard",),
 }
 
 
@@ -73,6 +80,7 @@ class StageReporter:
             return
         self._close()
         self._current = node_id
-        event = {"type": "node_pulse", "tab_id": self._session.tab_id, "run_id": self._session.run_id,
-                 "node_id": node_id, "step": step, "stage": stage}
+        event = {"type": "node_pulse", "node_id": node_id, "step": step, "stage": stage}
+        if self._session is not None:
+            event.update(tab_id=self._session.tab_id, run_id=self._session.run_id)
         asyncio.run_coroutine_threadsafe(self._broadcast(event), self._loop)

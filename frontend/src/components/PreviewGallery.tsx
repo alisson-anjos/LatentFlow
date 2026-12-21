@@ -10,6 +10,7 @@ export interface GalleryEntry {
   size?: string;
   kind?: string;
   text?: string;
+  spans?: [string, boolean][];
   media_url?: string;
   source?: string;
 }
@@ -70,6 +71,11 @@ export default function PreviewGallery({ entries, total, expandable = false, com
           {current.size ? ` · ${current.size}` : ''}
         </div>
         {current.source && <div className={`text-slate-400 ${large ? 'break-all text-xs' : 'truncate text-[9px]'}`} title={current.source}>{current.source}</div>}
+        {current.spans && (
+          <pre className="nodrag nowheel max-h-[40dvh] overflow-auto whitespace-pre-wrap break-words text-xs">
+            {current.spans.map(([text, active], i) => <span key={i} className={active ? 'bg-emerald-500/15 text-emerald-300' : 'text-slate-400'}>{text}</span>)}
+          </pre>
+        )}
         {current.text && <pre className={`nodrag nowheel overflow-auto whitespace-pre-wrap break-words text-slate-200 ${large ? 'max-h-[45dvh] text-sm' : 'max-h-32 text-[10px]'}`}>{current.text}</pre>}
         {current.caption && <div className={`nowheel overflow-y-auto break-words leading-snug text-violet-200 ${large ? 'text-sm' : 'max-h-14 text-[9px]'}`}>{current.caption}</div>}
       </div>

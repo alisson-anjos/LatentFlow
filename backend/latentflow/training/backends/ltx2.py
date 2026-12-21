@@ -83,15 +83,16 @@ class Ltx2Backend(TrainingBackend):
         if item.path.suffix.lower() in IMAGE_EXTS:
             raise RuntimeError(f"{self.name} trains on video clips; '{item.path.name}' is a picture.")
         frames = self.fit_frames(item.frames or 1)
-        clip = load_clip(item.path, item.bucket, frames, FPS, item.start, item.operated)
+        fps = item.fps or FPS
+        clip = load_clip(item.path, item.bucket, frames, fps, item.start, item.video_transform())
         latent = self.encode_frames(clip)
-        seconds = frames / FPS
+        seconds = frames / fps
         steps = round(seconds * AUDIO_STEPS_PER_SECOND)
-        wave = load_audio(item.path, AUDIO_RATE, item.start, seconds)
+        wave = None if item.muted else load_audio(item.audio_path or item.path, AUDIO_RATE, item.start, seconds)
         silence = torch.zeros(2, int(round(seconds * AUDIO_RATE)))
         sound = self.audio(log_mel((silence if wave is None else wave).to(self.device)))[0]
         sound = F.pad(sound.t()[None], (0, max(0, steps - sound.shape[0])), mode="replicate")[0].t()[:steps]
-        conditioning = {**self.encode_prompt(caption), "audio": sound.cpu(), "audio_supervised": wave is not None}
+        conditioning = {**self.encode_prompt(caption), "fps": fps, "audio": sound.cpu(), "audio_supervised": wave is not None}
         return latent, conditioning, [], clip[len(clip) // 2]
 
     def load_transformer(self, gradient_checkpointing: bool) -> None:
@@ -150,7 +151,7 @@ class Ltx2Backend(TrainingBackend):
         with torch.autocast(self.device.type, dtype=self.dtype, enabled=self.device.type == "cuda"):
             video_context, audio_context = self._context(conditioning)
             velocity, sound_velocity = self.transformer(
-                video, video_positions(frames, height, width, FPS, self.device), level_of(video.shape[1]), video_context,
+                video, video_positions(frames, height, width, conditioning.get("fps", FPS), self.device), level_of(video.shape[1]), video_context,
                 audio, audio_positions(audio.shape[1], self.device), level_of(audio.shape[1]), audio_context,
                 torch.tensor([level], device=self.device), keyframes)
         supervised = conditioning.get("audio_supervised")

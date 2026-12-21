@@ -49,7 +49,10 @@ def _step_of(weights: Path) -> int | None:
 def find_resume_point(path: Path) -> ResumePoint:
     """``path``: a LoRA file written by a training, or a run's output folder (its newest checkpoint is taken)."""
     if path.is_dir():
-        candidates = [(step, f) for f in path.glob("*.safetensors") if (step := _step_of(f)) is not None]
+        candidates = [
+            (step, f) for f in path.glob("*.safetensors")
+            if not f.stem.endswith("_best") and (step := _step_of(f)) is not None
+        ]
         if not candidates:
             raise RuntimeError(f"Resume: no checkpoint with a known step in {path}.")
         path = max(candidates)[1]
@@ -117,3 +120,13 @@ def validate_resume_adapter(weights: Path, spec) -> None:
 def load_optimizer(optimizer: torch.optim.Optimizer, file: Path) -> None:
     saved = torch.load(file, map_location="cpu", weights_only=True)["optimizer_state_dict"]
     optimizer.load_state_dict(saved)
+
+
+def load_control_flow_state(file: Path) -> dict:
+    """Read optional control-flow resume state stored alongside optimizer_state_dict."""
+    try:
+        saved = torch.load(file, map_location="cpu", weights_only=True)
+        data = saved.get("control_flow_state") if isinstance(saved, dict) else None
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}

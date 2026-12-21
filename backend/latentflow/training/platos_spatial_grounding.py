@@ -275,7 +275,7 @@ def load_donor_vlm_with_key(
     rank: int = 32,
     donor_layers: list[int] | None = None,
 ):
-    from transformers import AutoModelForImageTextToText, AutoProcessor
+    from latentflow.vlm.features import load_frozen_vlm
 
     with safe_open(str(base_key_path), framework="pt", device="cpu") as f:
         meta = dict(f.metadata() or {})
@@ -294,14 +294,8 @@ def load_donor_vlm_with_key(
     proj = nn.Parameter((R * scale_val).to(device))
     t_mean = nn.Parameter(target_mean.clone())
 
-    molmo_proc = AutoProcessor.from_pretrained(donor_model_path, trust_remote_code=True)
-    molmo_model = AutoModelForImageTextToText.from_pretrained(
-        donor_model_path,
-        dtype=torch.bfloat16 if device.type == "cuda" else torch.float32,
-        trust_remote_code=True,
-    ).to(device).eval()
-    for p in molmo_model.parameters():
-        p.requires_grad_(False)
+    molmo_proc, molmo_model = load_frozen_vlm(
+        donor_model_path, device, torch.bfloat16 if device.type == "cuda" else torch.float32)
 
     if hasattr(molmo_model, "model") and hasattr(molmo_model.model, "transformer") and hasattr(molmo_model.model.transformer, "blocks"):
         blocks, attr_name = molmo_model.model.transformer.blocks, "blocks"

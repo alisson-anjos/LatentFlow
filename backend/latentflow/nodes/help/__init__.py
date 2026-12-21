@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from latentflow.core.registry import NodeRegistry
 from latentflow.core.types import GraphNode
-from latentflow.nodes.help import architect, compute, data, images, models, presets, training, world_models
+from latentflow.nodes.help import architect, compute, control_flow, data, images, models, presets, training, workflows, world_models
 
-SOURCES = (data, images, models, architect, world_models, training, compute, presets)
+SOURCES = (data, images, models, architect, world_models, training, control_flow, compute, presets, workflows)
 NOT_AVAILABLE = "Not available yet: "
 
 

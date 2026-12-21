@@ -73,38 +73,6 @@ def is_sampler_backbone(node_id: str, nodes: dict[str, GraphNode], edges: list[G
     )
 
 
-#: MiniMax-H3 Video samples with a video flow shift of 12, so most denoising steps (where motion and layout are
-#: decided) sit at high noise; a training shift far below that rarely visits them
-H3_VIDEO_FLOW_SHIFT = 12.0
-
-
-def _h3_video_flow_shift_issues(graph: GraphPayload, feeds: set[str]) -> list[ValidationIssue]:
-    """A warning when an H3 Video training samples its timesteps with a flow shift far below the model's 12."""
-    active = [n for n in graph.nodes if not n.bypassed]
-    if not any(n.type == "dit_model" and "H3-Video" in str(n.params.get("architecture", "")) for n in active):
-        return []
-    schedulers = [n for n in active if n.type == "noise_scheduler" and n.id in feeds]
-    hint = (f"MiniMax-H3 Video samples with a flow shift of {H3_VIDEO_FLOW_SHIFT:g}: most of its steps are at high "
-            "noise, where motion and layout are decided.")
-    if not schedulers:
-        return [ValidationIssue(
-            level="warning", code="h3_video_flow_shift",
-            message=f"{hint} Without a Noise Scheduler the training uses a flow shift of 1 and rarely visits those "
-                    f"steps. Add a Noise Scheduler (logit_normal, Resolution Flow Shift {H3_VIDEO_FLOW_SHIFT:g}).")]
-    issues = []
-    for node in schedulers:
-        try:
-            shift = float(node.params.get("flow_shift", 1.0) or 1.0)
-        except (TypeError, ValueError):
-            continue
-        if shift < 4.0:
-            issues.append(ValidationIssue(
-                level="warning", node_id=node.id, code="h3_video_flow_shift",
-                message=f"{hint} This Noise Scheduler uses {shift:g}, so the LoRA rarely trains those steps and "
-                        f"needs a high strength to show. Set Resolution Flow Shift to {H3_VIDEO_FLOW_SHIFT:g}."))
-    return issues
-
-
 class GraphCompiler:
     """Validates a node graph, checks port type compatibility, and builds a CompiledPlan."""
 
@@ -431,6 +399,10 @@ class GraphCompiler:
             for inp in node_cls.spec.inputs:
                 if node.type == "dit_model" and inp.id == "latent" and is_sampler_backbone(node.id, nodes_by_id, graph.edges):
                     continue
+                if (node.type == "platos_key" and inp.id == "text"
+                        and node.params.get("export_variant") == "spatial_grounding_sam3"
+                        and connected_inputs[(node.id, "media")]):
+                    continue
                 if inp.required and connected_inputs[(node.id, inp.id)] == 0:
                     # data a node feeding the trainer needs (targets, guides, captions) must arrive by cable; other
                     # inputs (a loss's prediction, the trainer's optimizer) have documented fallbacks
@@ -499,7 +471,6 @@ class GraphCompiler:
                 level="warning", node_id=with_masks[0].id, code="masks_unused",
                 message="The Dataset Loader reads loss masks, but no Masked Loss node uses them. Put a Masked Loss "
                         "between the Custom Loss and the Trainer Engine, or set 'Loss Mask' to none."))
-        issues.extend(_h3_video_flow_shift_issues(graph, feeds))
 
         # 4. Topological sort (detect cycles)
         queue = deque([nid for nid, deg in in_degree.items() if deg == 0])
@@ -570,6 +541,7 @@ class GraphCompiler:
             raise ValueError(f"Graph validation failed: {errors}")
 
         nodes_by_id = {n.id: n for n in graph.nodes}
+        execution_order = [nid for nid in validation.execution_order if nid in nodes_by_id]
 
         # Extract high-level summary for trainer & UI
         summary: dict = {"node_count": len(graph.nodes), "edge_count": len(graph.edges)}
@@ -593,7 +565,7 @@ class GraphCompiler:
         return CompiledPlan(
             workflow_name=graph.name,
             modality=graph.modality,
-            execution_order=validation.execution_order,
+            execution_order=execution_order,
             nodes_by_id=nodes_by_id,
             edges=graph.edges,
             summary=summary,

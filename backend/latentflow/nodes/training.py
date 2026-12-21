@@ -548,7 +548,7 @@ class NoiseSchedulerNode(BaseNode):
                 min=0.25,
                 max=16.0,
                 step=0.25,
-                description="SD3 / FLUX / H3 flow-matching timestep shift (use 2.0–3.5 for high-res 2048x1360 to spend more capacity on structure).",
+                description="SD3 / FLUX / H3 flow-matching timestep shift (use 2.0–3.5 for high-res images to spend more capacity on structure; 12 is recommended for MiniMax-H3 Video motion/layout, or lower values like 1.0–3.0 if targeting clean-end detail).",
             ),
             ParamSpec(
                 name="min_t",

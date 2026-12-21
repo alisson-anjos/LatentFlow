@@ -74,7 +74,7 @@
       "position": { "x": 1440, "y": 150 },
       "params": {
         "steps": 40,
-        "batch_size": 4,
+        "batch_size": 1,
         "lr": 0.0003,
         "precision": "bf16",
         "grad_checkpointing": false,

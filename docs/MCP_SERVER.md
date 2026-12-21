@@ -6,11 +6,12 @@ LatentFlow ships with a **100% standalone MCP Server** ([`backend/latentflow/mcp
 Any MCP-compatible AI coding agent (**Claude Code**, **Cursor**, **Antigravity**, **Windsurf**, **Codex**, etc.) can:
 
 - Inspect the visual node catalog, ports, `visible_when` parameters, and model tensor contracts
-- Load any of the built-in templates (MiniMax-H3, FLUX.2, Qwen-2.1, MOSS, LTX-2.5, Z-Image, Ideogram 4 / 4.6 dev, Plato's Key)
+- Load any of the 47 built-in templates (MiniMax-H3, FLUX.2, Qwen-2.1, MOSS, LTX-2.5, Z-Image, Ideogram 4 / 4.6 dev, Model Architect, Grounded Segmentation, Agent World Models/PPO, Curriculum Control-Flow, Plato's Key)
 - Validate graphs (tensor contracts, local paths, loss formulas) before launching
 - **Push workflows LIVE to the user's browser canvas** via `latentflow_push_workflow_to_ui` (`POST /api/workspaces/push` → WebSocket `workspace_pushed`) so you literally watch the AI build and edit the graph in real time!
 - Upload reference images for `Validation Sampler` (`latentflow_upload_ref_image`)
 - Quantize or convert models (integer W·A formats, nvfp4, fp8; GPTQ calibration) with `latentflow_convert_model`
+- Manage external **Model Locations** (ComfyUI/A1111/SwarmUI), inspect **Model Architect** graphs & `.safetensors` headers, query **Model Atlas** traces/replays, free VRAM (`latentflow_free_vram`), and stop all tabs (`latentflow_stop_all_training`)
 - Start, stop, or enqueue training & Plato's Key runs and read live metrics, logs, and optional Block Activity Heatmaps from SQLite
 
 ---

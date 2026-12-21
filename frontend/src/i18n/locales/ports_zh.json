@@ -142,5 +142,22 @@
   "Probe Report": "探针报告",
   "Environment": "环境",
   "Scores": "评分",
-  "Trained World Model": "训练后的世界模型"
+  "Trained World Model": "训练后的世界模型",
+  "Routed Media": "路由媒体",
+  "Routed Prompts": "路由提示词",
+  "Routed Guide": "路由引导",
+  "Schedule A (Early)": "调度 A（前期）",
+  "Schedule B (Late)": "调度 B（后期）",
+  "Loss (When True)": "损失（条件为真）",
+  "Loss (When False / Opt.)": "损失（条件为假/可选）",
+  "Gated Loss": "门控损失",
+  "Grounding Dataset": "定位数据集",
+  "Model": "模型",
+  "Sampled Latent": "采样潜变量",
+  "Translator VLM (Opt.)": "翻译 VLM（可选）",
+  "Dataset": "数据集",
+  "Language model": "语言模型",
+  "Preference pairs": "偏好对",
+  "Reward": "奖励",
+  "Token sequences": "令牌序列"
 }

@@ -34,40 +34,24 @@ export function SystemMonitorBar({ stats }: SystemMonitorBarProps) {
     <div className="relative">
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="flex items-center gap-2 px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-slate-700/70 text-[10.5px] font-mono whitespace-nowrap transition-colors cursor-pointer"
+        className="flex items-center gap-2 px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-slate-700/70 text-[10.5px] font-mono tabular-nums whitespace-nowrap transition-colors cursor-pointer"
         title={t('sys.tooltip')}
       >
-        {gpu ? (
-          <span className="flex items-center gap-1.5 text-emerald-300">
-            <Cpu className="max-[379px]:hidden w-3.5 h-3.5 shrink-0" />
-            <span>
-              GPU {gpu.util_pct.toFixed(0)}%
-              <span className="max-sm:hidden"> · {(gpu.vram_used_mb / 1024).toFixed(1)}/
-              {(gpu.vram_total_mb / 1024).toFixed(0)}GB</span>
-            </span>
+        <span className="flex items-center gap-1.5 text-emerald-300">
+          <Cpu className="max-[379px]:hidden w-3.5 h-3.5 shrink-0" />
+          <span>
+            GPU <span className="inline-block w-[4ch] text-right">{gpu ? `${gpu.util_pct.toFixed(0)}%` : '—'}</span>
+            <span className="max-sm:hidden"> · <span className="inline-block w-[5ch] text-right">{gpu ? (gpu.vram_used_mb / 1024).toFixed(1) : '—'}</span>/<span className="inline-block w-[3ch] text-right">{gpu ? (gpu.vram_total_mb / 1024).toFixed(0) : '—'}</span>GB</span>
           </span>
-        ) : (
-          <span className="flex items-center gap-1 text-slate-400">
-            <Cpu className="w-3.5 h-3.5 shrink-0" />
-            <span>GPU —</span>
-          </span>
-        )}
-
-        {ram && ram.total_gb > 0 && (
-          <span className="hidden 2xl:flex items-center gap-1.5 text-sky-300 border-l border-slate-700 pl-3">
-            <MemoryStick className="w-3.5 h-3.5" />
-            <span>
-              RAM {ram.used_gb.toFixed(1)}/{ram.total_gb.toFixed(0)}GB
-            </span>
-          </span>
-        )}
-
-        {gpu && (
-          <span className="hidden xl:flex items-center gap-1 text-amber-300 border-l border-slate-700 pl-3">
-            <Flame className="w-3 h-3" />
-            <span>{gpu.temp_c}°C</span>
-          </span>
-        )}
+        </span>
+        <span className="hidden 2xl:flex items-center gap-1.5 text-sky-300 border-l border-slate-700 pl-3">
+          <MemoryStick className="w-3.5 h-3.5" />
+          <span>RAM <span className="inline-block w-[6ch] text-right">{ram?.total_gb ? ram.used_gb.toFixed(1) : '—'}</span>/<span className="inline-block w-[4ch] text-right">{ram?.total_gb ? ram.total_gb.toFixed(0) : '—'}</span>GB</span>
+        </span>
+        <span className="hidden xl:flex items-center gap-1 text-amber-300 border-l border-slate-700 pl-3">
+          <Flame className="w-3 h-3" />
+          <span className="w-[5ch] text-right">{gpu ? `${gpu.temp_c.toFixed(0)}°C` : '—'}</span>
+        </span>
       </button>
 
       {expanded && stats && (

@@ -77,18 +77,20 @@ async def dataset_augment(node: GraphNode, inputs: dict[str, Any], ctx: Executio
     if variants:
         out = [
             item.augmented(params, item.bucket or fallback_size, random.Random(f"{item.draw_seed}:{variant}"))
-            if item.path.suffix.lower() in IMAGE_EXTS else item
             for variant in range(variants)
             for item in items
-            if variant == 0 or item.path.suffix.lower() in IMAGE_EXTS
         ]
-        await ctx.log("info", f"[Augment] {variants} repeatable image variation(s) per input | {len(out)} items")
+        await ctx.log("info", f"[Augment] {variants} repeatable media variation(s) per input | {len(out)} items")
     else:
         out = [item.augmented(params, item.bucket or fallback_size) for item in items]
-    preview, applied, note = None, [], "video is not augmented yet"
+    preview, applied, note = None, [], "clip augmentation"
     if items[0].path.suffix.lower() in IMAGE_EXTS:
         image, applied = await in_thread(out[0].render)
         preview, note = image_data_url(image), "unchanged (random draw selected no operation)"
+    else:
+        from latentflow.engine.video import iter_item
+        preview = image_data_url(await in_thread(lambda: next(iter_item(out[0]))))
+        applied = [note]
     summary = ", ".join(applied) or note
     await ctx.log("info", f"[Augment] {items[0].path.name} -> {summary}")
     return NodeResult(values=_outputs(out, inputs), label="Augmented" if applied else "Unchanged", value=summary,

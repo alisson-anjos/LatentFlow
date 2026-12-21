@@ -72,9 +72,12 @@ async def review_training_samples(run_id: str) -> Any:
     }
 
 
-async def start(tab_id: str) -> Any:
+async def start(tab_id: str, target_node_id: str = "") -> Any:
     graph = await read_tab(tab_id)
-    return await call("POST", "/api/train/start", {**graph, "tab_id": tab_id})
+    payload: dict[str, Any] = {**graph, "tab_id": tab_id}
+    if str(target_node_id or "").strip():
+        payload["target_node_id"] = str(target_node_id).strip()
+    return await call("POST", "/api/train/start", payload)
 
 
 async def enqueue(tab_id: str) -> Any:
@@ -117,18 +120,49 @@ async def stop(tab_id: str) -> Any:
     return await call("POST", "/api/train/stop", params={"tab_id": tab_id})
 
 
+async def free_vram() -> Any:
+    return await call("POST", "/api/system/free-vram")
+
+
+async def save_checkpoint_now(tab_id: str = "") -> Any:
+    params = {"tab_id": tab_id} if str(tab_id or "").strip() else None
+    return await call("POST", "/api/train/save-checkpoint", params=params)
+
+
+async def cancel_queued(job_id: str) -> Any:
+    return await call("DELETE", f"/api/queue/{job_id}")
+
+
+async def set_sample_exclusion(run_id: str, step: int, path: str, exclude: bool = True) -> Any:
+    return await call(
+        "PUT",
+        f"/api/runs/{run_id}/sample-exclusions",
+        params={"step": int(step), "path": path, "exclude": "true" if exclude else "false"},
+    )
+
+
 RUN_TOOLS = [
     Tool("studio_status", "GPU, memory, disk space, downloaded models and whether something is running.", {}, status),
     Tool("list_runs", "Recent runs with their state and last loss.", {"limit": {"type": "integer"}}, history),
     Tool("get_run", "One run: error, loss curve (sampled) and the end of its log.", {"run_id": text("Run id")}, run_detail, ("run_id",)),
     Tool("review_training_samples", "Find targets repeatedly present during loss spikes and their reference paths for visual review.",
          {"run_id": text("Run id")}, review_training_samples, ("run_id",)),
-    Tool("start_run", "Run the workflow of a tab (training uses the GPU, may download models and takes time).",
-         {"tab_id": text("Tab id")}, start, ("tab_id",), action=True),
+    Tool("set_sample_exclusion", "Exclude or restore a training sample path live during a run.",
+         {"run_id": text("Run id"), "step": {"type": "integer"}, "path": text("Exact sample path"),
+          "exclude": {"type": "boolean", "description": "True to exclude, False to restore"}},
+         set_sample_exclusion, ("run_id", "step", "path"), action=True),
+    Tool("start_run", "Run the workflow of a tab (training uses the GPU, may download models and takes time). "
+         "Pass target_node_id for Run Up To Here (e.g. model_save, save_to_disk, data_preview).",
+         {"tab_id": text("Tab id"), "target_node_id": text("Optional node id for Run Up To Here")},
+         start, ("tab_id",), action=True),
     Tool("enqueue_run", "Add the workflow of a tab to the training queue; queued runs start one after another (chain "
          "passes with @latest:<output_name> as the next pass's Warm-Start LoRA). The returned job_id is the run id.",
          {"tab_id": text("Tab id")}, enqueue, ("tab_id",), action=True),
     Tool("list_queue", "Runs waiting in the training queue, in order.", {}, queue),
+    Tool("cancel_queued", "Cancel a waiting job in the training queue.", {"job_id": text("Queued job id")}, cancel_queued, ("job_id",), action=True),
+    Tool("save_checkpoint_now", "Trigger an immediate LoRA checkpoint save on a running tab.",
+         {"tab_id": text("Optional tab id (defaults to active running tab)")}, save_checkpoint_now, action=True),
+    Tool("free_vram", "Release cached CUDA/GPU memory and idle models held by the Studio.", {}, free_vram, action=True),
     Tool("wait_for_run", f"Wait until a run finishes (completed, stopped or error) and return its result, or return its "
          f"progress after timeout_seconds (at most {WAIT_LIMIT}; call again to keep waiting). Works for queued runs too.",
          {"run_id": text("Run id from start_run / enqueue_run (or give tab_id)"),

@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  Single-port (<code>:8000</code>) FastAPI + ReactFlow + SQLite application · <strong>42 built-in workflow templates</strong>.
+  Single-port (<code>:8000</code>) FastAPI + ReactFlow + SQLite application · <strong>47 built-in workflow templates</strong>.
 </p>
 
 ---
@@ -59,9 +59,9 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 
 | Area | State |
 | :--- | :--- |
-| Graph editor, 42 templates, saved workflows (`.json` export), Engine Console auto-scroll, 5 full UI languages (`EN/PT/ES/ZH/RU`) | Working |
-| Datasets: local folder, zip, Hugging Face, drag and drop; single image / video / text nodes + Workspace File Manager | Working |
-| 102 nodes, including Model Architect, image operations, dataset and caption operations, video trim ([reference](docs/NODES.md)) | Working |
+| Graph editor, 47 templates, saved workflows (`.json` export), Engine Console auto-scroll, 5 full UI languages (`EN/PT/ES/ZH/RU`) | Working |
+| Datasets: local folder, zip, Hugging Face, drag and drop; single image / video / text nodes + Workspace File Manager + Optional References | Working |
+| 117 nodes, including Model Architect, Agent World Models, Control-Flow nodes (`dataset_switch`, `noise_schedule_switch`, `loss_gate`, `training_guard`), image/dataset/caption ops ([reference](docs/NODES.md)) | Working |
 | Multi-GPU training (`pytorch_block_parallel` & `pytorch_data_parallel`) across native pure-PyTorch models | Verified on 2× NVIDIA A40 for 6 families ([Multi-GPU guide](docs/MULTI_GPU.md)) |
 | LoRA / DoRA, block-targeted `target_blocks`, and reference-image edit training: FLUX.2 Klein base 4B and 9B | Working, [verified](docs/NATIVE_MODELS.md) |
 | Qwen-Image 2.1 LoRA (T2I Character/Style & Multi-Ref RGBA Edit) | Working, [verified](docs/NATIVE_MODELS.md) |
@@ -89,7 +89,8 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 
 ## Highlights
 
-- **Visual pipeline editor:** typed ports, tensor-contract validation, drop-a-wire-on-a-node auto connect, compatible-model auto-sync confirmation when changing the Generative Backbone, **42 curated templates** (including MOSS-Image Character & Style CAME, FLUX.2 Klein 9B Block-Targeted Identity & Style, MiniMax-H3 Likeness, Qwen-Image-2.1 Character & Style, Z-Image Turbo, Ideogram 4, and Ideogram 4.6 dev Edit & T2I).
+- **Visual pipeline editor:** typed ports, tensor-contract validation, drop-a-wire-on-a-node auto connect, compatible-model auto-sync confirmation when changing the Generative Backbone, **47 curated templates** (including MOSS-Image, FLUX.2 Klein 9B, MiniMax-H3, Qwen-Image-2.1, Z-Image Turbo, Ideogram 4 / 4.6 dev, Grounded Referring Segmentation, Agent World Models / PPO, and Curriculum Control-Flow LoRA).
+- **Dynamic training control-flow (`If` / Curriculum):** `dataset_switch` (step/progress/EMA-loss switching, crossfade, alternating cadence), `noise_schedule_switch`, `loss_gate` (skips aux GPU decode when closed), and `training_guard` (gradient spike skip, auto-save best EMA checkpoint, LR plateau decay, early stop), plus lazy `first_use` dataset encoding, portable latent cache, and one-click Free VRAM.
 - **Pure-PyTorch speed & quality controls:** **Auto / Partial Gradient Checkpointing** (`full`, `partial_50`, `partial_25`, `auto` — measured `+25%` step speedup on MOSS-Image & `+27%` on FLUX.2 Klein 4B on A40), genuine **`PureCAMEOptimizer`**, surgical **block-targeted LoRAs** (`target_blocks`, e.g. `single_blocks:1-16` or `double_blocks:0-7,single_blocks:0-1`), universal frozen **Assistant / Context LoRAs**, **`clean_end_likeness`** timestep curriculum, and prioritized PyTorch SDPA **Flash / Efficient** attention kernels.
 - **Native multi-GPU training:** block-parallel model distribution (`pytorch_block_parallel`) across native architectures and native data parallel (`pytorch_data_parallel`); see [docs/MULTI_GPU.md](docs/MULTI_GPU.md).
 - **Dataset tools:** folder and single-file loaders, augmentation preview, export to `.txt` / `metadata.jsonl`, VLM auto-captioning.

@@ -1,3 +1,5 @@
+import { workflowGlyphs } from './workflowGlyphs';
+
 interface NodeArtworkProps {
   type: string;
   accent: string;
@@ -530,7 +532,49 @@ export function NodeArtwork({ type, accent, active = false, size = 36 }: NodeArt
         </g>
       )}
 
-      {!['optimizer', 'dit_model', 'vlm_critic', 'rl_objective', 'dataset_loader', 'dataset_augment', 'dataset_filter', 'latent_cache', 'custom_loss', 'gpu_device', 'perceptual_loss', 'facial_pose_loss', 'loss_mixer', 'bucket_planner', 'vae_decoder', 'sample_generator', 'trigger_alert', 'noise_scheduler', 'data_preview', 'image_metrics', 'lora_adapter', 'lr_scheduler', 'metrics_monitor', 'reroute', 'save_to_disk', 'tensor_adapter', 'segmentation_model', 'segmentation_loss', 'text_encoder', 'trainer_engine', 'vae_encoder', 'video_frame_extractor', 'load_image', 'load_video', 'load_text', 'arch_clone', 'arch_input_stem', 'arch_block_stack', 'arch_output_head', 'arch_compile', 'arch_train_scratch', 'arch_sample', 'arch_export', 'episode_dataset', 'world_model_probe', 'environment', 'environment_rollout', 'train_policy_in_environment'].includes(type) && (
+      {type === 'dataset_switch' && (
+        <g>
+          {/* Dataset Switch (If): two tracks (A/B) merging at a glowing switch gate */}
+          <path d="M7 12 H16 Q21 12 24 20 H33" stroke={accent} strokeWidth="1.9" fill="none" strokeLinecap="round" />
+          <path d="M7 28 H16 Q21 28 24 20" stroke="#a78bfa" strokeWidth="1.7" fill="none" strokeLinecap="round" strokeDasharray="3 2" />
+          <circle cx="9" cy="12" r="2.2" fill={accent} className="animate-pulse" />
+          <circle cx="9" cy="28" r="2.2" fill="#a78bfa" />
+          <polygon points="24,15 28,20 24,25 20,20" fill="#ffffff" stroke={accent} strokeWidth="1.3" className={active ? 'animate-ping' : 'animate-pulse'} />
+        </g>
+      )}
+
+      {type === 'noise_schedule_switch' && (
+        <g>
+          {/* Noise Curriculum Switch: two overlapping bell curves with phase divider */}
+          <path d="M6 29 Q13 9 20 29" stroke={accent} strokeWidth="1.8" fill={`${accent}24`} strokeLinecap="round" />
+          <path d="M18 29 Q25 9 34 29" stroke="#34d399" strokeWidth="1.8" fill="#34d39924" strokeLinecap="round" />
+          <line x1="20" y1="9" x2="20" y2="31" stroke="#ffffff" strokeWidth="1.2" strokeDasharray="2 2" className={active ? 'animate-pulse' : ''} />
+          <circle cx="20" cy="20" r="2.2" fill="#ffffff" />
+        </g>
+      )}
+
+      {type === 'loss_gate' && (
+        <g>
+          {/* Conditional Loss Gate: signal curve passing through a threshold valve */}
+          <line x1="6" y1="20" x2="34" y2="20" stroke="#ffffff66" strokeWidth="1.1" strokeDasharray="3 2" />
+          <path d="M6 12 Q13 13 18 21 T34 27" stroke={accent} strokeWidth="1.9" fill="none" strokeLinecap="round" />
+          <rect x="17" y="13" width="6" height="14" rx="2" fill={`${accent}33`} stroke="#ffffff" strokeWidth="1.4" className={active ? 'animate-pulse' : ''} />
+        </g>
+      )}
+
+      {type === 'training_guard' && (
+        <g>
+          {/* Training Guard: hexagonal shield enclosing a stabilized heartbeat curve */}
+          <path d="M20 7 L31 12 V21 C31 27 26 31 20 33 C14 31 9 27 9 21 V12 Z" fill={`${accent}22`} stroke={accent} strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M13 21 H16 L18 16 L21 25 L23 19 H27" stroke="#ffffff" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" className={active ? 'animate-pulse' : ''} />
+        </g>
+      )}
+
+      {workflowGlyphs.has(type) && (
+        <path d={workflowGlyphs.get(type)} stroke={accent} strokeWidth="2" strokeLinecap="round"
+          strokeLinejoin="round" className={active ? 'animate-pulse' : ''} />
+      )}
+      {!workflowGlyphs.has(type) && !['optimizer', 'dit_model', 'vlm_critic', 'rl_objective', 'dataset_loader', 'dataset_augment', 'dataset_filter', 'latent_cache', 'custom_loss', 'gpu_device', 'perceptual_loss', 'facial_pose_loss', 'loss_mixer', 'bucket_planner', 'vae_decoder', 'sample_generator', 'trigger_alert', 'noise_scheduler', 'data_preview', 'image_metrics', 'lora_adapter', 'lr_scheduler', 'metrics_monitor', 'reroute', 'save_to_disk', 'tensor_adapter', 'segmentation_model', 'segmentation_loss', 'text_encoder', 'trainer_engine', 'vae_encoder', 'video_frame_extractor', 'load_image', 'load_video', 'load_text', 'arch_clone', 'arch_input_stem', 'arch_block_stack', 'arch_output_head', 'arch_compile', 'arch_train_scratch', 'arch_sample', 'arch_export', 'episode_dataset', 'world_model_probe', 'environment', 'environment_rollout', 'train_policy_in_environment', 'dataset_switch', 'noise_schedule_switch', 'loss_gate', 'training_guard'].includes(type) && (
         <g>
           <circle cx="20" cy="20" r="8" stroke={accent} strokeWidth="1.8" strokeDasharray={active ? '4 2' : undefined} />
           <circle cx="20" cy="20" r="3" fill={accent} />

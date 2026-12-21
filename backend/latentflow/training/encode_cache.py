@@ -21,7 +21,7 @@ from typing import Any, Callable
 
 import torch
 
-from latentflow.engine.data_pipeline import Item
+from latentflow.engine.data_pipeline import Item, VIDEO_EXTS
 
 #: raise when the way samples are encoded changes, so older entries are no longer used
 VERSION = 2
@@ -77,7 +77,14 @@ def canonical(value: Any, portable: bool = True) -> Any:
     if isinstance(value, Path):
         return stamp(value)
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return [type(value).__name__, {f.name: canonical(getattr(value, f.name), portable) for f in dataclasses.fields(value)}]
+        return [
+            type(value).__name__,
+            {
+                f.name: canonical(getattr(value, f.name), portable)
+                for f in dataclasses.fields(value)
+                if not (isinstance(value, Item) and (f.name == "stream_tag" or (f.name in {"muted", "audio_path"} and value.path.suffix.lower() not in VIDEO_EXTS)))
+            },
+        ]
     if isinstance(value, dict):
         return {str(k): canonical(v, portable) for k, v in sorted(value.items(), key=lambda pair: str(pair[0]))}
     if isinstance(value, (list, tuple)):

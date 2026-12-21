@@ -106,12 +106,15 @@ def build_gallery(items: list[tuple[Any, str, bool]], workspace: Path) -> list[d
         image.save(path, quality=82)
         return _url(path)
 
+    from latentflow.training.language import Sequence
     entries: list[dict[str, str]] = []
     for index, (item, source, text_only) in enumerate(items, 1):
         entry = {"name": f"#{index}", "kind": "json"}
         if isinstance(item, Item):
             entry = ({"name": item.path.name, "kind": "text", "text": item.caption[:4000]} if text_only
                      else gallery_entry(item, save_image))
+        elif isinstance(item, Sequence):
+            entry.update(kind="text", spans=item.preview, size=str(len(item.ids)))
         elif isinstance(item, Encoded):
             entry.update(name=item.item.path.name, caption=item.item.caption, kind="tensor")
             entry["text"] = "\n".join(f"{key}: {_tensor_description(value) if isinstance(value, torch.Tensor) else _json_text(value)}"

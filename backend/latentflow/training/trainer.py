@@ -36,6 +36,7 @@ from latentflow.training.aux_losses import StepView, build_aux_stack
 from latentflow.training.backends.base import TrainingBackend
 from latentflow.training.config import TrainConfig, read_config, unsupported_nodes, unwired_nodes
 from latentflow.training.data import collect_items
+from latentflow.training.validation import base_prediction, connected, evaluate
 from latentflow.training.memory.encoder import encoder_plan
 from latentflow.training.memory.limit import vram_limit
 from latentflow.training.diagnostics import BlockGradients
@@ -54,8 +55,10 @@ from latentflow.training.node_history import NodeHistory
 from latentflow.training.loss_weighting import clip_gradients, min_snr_weight, steps_for_epochs
 from latentflow.training.masked_loss import MaskedLoss
 from latentflow.training.run_chain import REFERENCE_PREFIX, resolve_path_reference
-from latentflow.training.resume import find_latest_tab_checkpoint, find_resume_point, load_optimizer, validate_resume_adapter
+from latentflow.training.resume import find_latest_tab_checkpoint, find_resume_point, load_control_flow_state, load_optimizer, validate_resume_adapter
 from latentflow.training.rl import build_rl_stage
+from latentflow.training.conditions import TrainingState
+from latentflow.training.control_flow import DatasetRouter, NoiseScheduleRouter, PrimaryLossGate, TrainingGuard, apply_noise_offset
 from latentflow.training.lazy_samples import LazySamples
 from latentflow.training.step_samples import step_samples
 from latentflow.training.telemetry import SampleInfo, gpu_state, node_cards
@@ -82,7 +85,7 @@ class TrainingRun:
                 raise RuntimeError("Block parallel training requires the requested number of visible CUDA GPUs.")
             self.backend.block_devices = tuple(torch.device(f"cuda:{index}") for index in range(self.config.num_gpus))
         self.backend.encoder_params = dict(next((n.params for n in plan.nodes_by_id.values() if n.type == "text_encoder"), {}))
-        self.alerts = AlertEngine(plan, session, broadcast, emit_log)
+        self.alerts = AlertEngine(plan, session, emit_log, broadcast)
         self.live = LiveGraph(session, broadcast)  # the data nodes run before the training loop
         self.sync = CheckpointSyncEngine(plan, session, emit_log)
         self.history = NodeHistory(plan, session.run_id, self.config.output_dir)
@@ -228,7 +231,7 @@ class TrainingRun:
         if item.path.suffix.lower() in IMAGE_EXTS:
             image, _ = item.render()
         else:
-            clip = load_clip(item.path, item.bucket, item.frames or 1, item.fps, item.start, item.operated)
+            clip = load_clip(item.path, item.bucket, item.frames or 1, item.fps, item.start, item.video_transform())
             image = clip[len(clip) // 2]
         guides = self._guides(item)
         if guides and not self.backend.supports_references:
@@ -326,22 +329,25 @@ class TrainingRun:
             await self.broadcast({"type": "sample_preview", "tab_id": self.session.tab_id, "run_id": self.session.run_id, **event})
             await self.log(f"[Sample] step {step}: {prompt[:80]}")
 
-    async def _checkpoint(self, step: int, final: bool) -> Path:
-        manual = self.session.save_now_event.is_set()
+    async def _checkpoint(self, step: int, final: bool, tag: str = "", control_flow_state: dict[str, Any] | None = None) -> Path:
+        manual = False if tag else self.session.save_now_event.is_set()
         # A request arriving during the write belongs to the next safe point.
         if manual:
             self.session.save_now_event.clear()
         self.stages.enter("checkpoint", step)
-        suffix = "" if final else f"_step{step:06d}"
+        suffix = f"_{tag}" if tag else ("" if final else f"_step{step:06d}")
         path = self.config.output_dir / f"{self.config.output_name}{suffix}.safetensors"
         from latentflow.training.checkpoint_metadata import checkpoint_metadata
 
         self.backend.transformer._latentflow_metadata = checkpoint_metadata(
             self.config, step, self.backend.name, self.config.save_training_metadata)
         await in_thread(self.backend.save_lora, path)
-        if self.config.save_optimizer_state and self.optimizer is not None:
+        if not tag and self.config.save_optimizer_state and self.optimizer is not None:
             state = path.parent / "latest_optimizer_state.pt"
-            await in_thread(torch.save, {"step": step, "optimizer_state_dict": self.optimizer.state_dict()}, state)
+            payload: dict[str, Any] = {"step": step, "optimizer_state_dict": self.optimizer.state_dict()}
+            if control_flow_state:
+                payload["control_flow_state"] = control_flow_state
+            await in_thread(torch.save, payload, state)
         kind = "H3 local residual" if getattr(self.backend, "local_mode", False) else "LoRA"
         await self.log(f"[Checkpoint] {kind} saved ({path.stat().st_size / 1024**2:.1f} MB) -> {path}")
         if manual:
@@ -350,10 +356,10 @@ class TrainingRun:
         await self.alerts.evaluate("checkpoint", step=step, max_steps=self.config.steps, checkpoint_path=str(path))
         return path
 
-    async def _checkpoint_after_step(self, step: int) -> None:
+    async def _checkpoint_after_step(self, step: int, control_flow_state: dict[str, Any] | None = None) -> None:
         scheduled = self.config.save_every and step % self.config.save_every == 0
         if step < self.config.steps and (scheduled or self.session.save_now_event.is_set()):
-            await self._checkpoint(step, final=False)
+            await self._checkpoint(step, final=False, control_flow_state=control_flow_state)
 
     # --- loop ----------------------------------------------------------------------
     async def run(self) -> None:
@@ -407,17 +413,26 @@ class TrainingRun:
         elif not warm:
             await self.log("[Resume] Starting fresh. No checkpoint selected." if config.resume_latest
                            else "[Resume] Automatic checkpoint selection is disabled. Starting fresh.")
-        if resume and resume.step >= config.steps:
+        if resume and config.stop_mode != "epochs" and resume.step >= config.steps:
             raise RuntimeError(f"Resume: {resume.weights.name} is already at step {resume.step}; set Max Steps above it "
                                "(it counts the total, including the steps already done).")
         if not resume and warm and not self._file(warm).is_file():
             raise RuntimeError(f"Warm start: LoRA not found: {warm}")
         # the phase bar shows the dataset being measured (every clip is opened) before anything is encoded
         report = LivePhaseReporter(asyncio.get_running_loop(), self.session, self.broadcast, self._emit)
+        held_out = []
+        evaluator = connected(self.plan, "validation_evaluator")
+        prior = connected(self.plan, "prior_preservation")
+        prior_weight = float(prior.params.get("weight", .1)) if prior else 0
+        if prior and config.distributed_strategy == "pytorch_data_parallel":
+            raise ValueError("Prior preservation requires a single training replica.")
+        guard_uses_validation = evaluator and any(
+            edge.source == evaluator.id and self.plan.nodes_by_id[edge.target].type == "training_guard"
+            for edge in self.plan.edges)
         items = await collect_items(self.plan, self._context, config.resolution, self.backend.size_multiple,
                                     config.video_frames if self.backend.supports_video else 0, self.backend.fit_frames, self.live,
                                     lambda done, total, stage: report.report(
-                                        "loading", MEASURING[stage], 100.0 * done / max(total, 1), f"{done}/{total}"))
+                                        "loading", MEASURING[stage], 100.0 * done / max(total, 1), f"{done}/{total}"), held_out=held_out)
         if config.stop_mode == "epochs":
             parallel = config.num_gpus if config.distributed_strategy == "pytorch_data_parallel" else 1
             per_step = config.batch_size * config.grad_accum * parallel
@@ -436,7 +451,7 @@ class TrainingRun:
             if items[0].path.suffix.lower() in IMAGE_EXTS:
                 first, _ = items[0].render()
             else:
-                first = load_clip(items[0].path, items[0].bucket, 1, None, items[0].start, items[0].operated)[0]
+                first = load_clip(items[0].path, items[0].bucket, 1, None, items[0].start, items[0].video_transform())[0]
             return image_data_url(first)
 
         self.session.target_image = await in_thread(target_preview)
@@ -455,8 +470,15 @@ class TrainingRun:
             lazy = False
             await self.log("[Encoding] 'first use' does not combine with "
                            + ("Cache-Only Mode" if cache_only else "data parallel") + ": encoding everything first", "warn")
-        samples, conditioning, negative = await in_thread(self._encode, items, prompts, report, decodes and not cache_only, lazy)
+        samples, conditioning, negative = await in_thread(self._encode, items + held_out, prompts, report, decodes and not cache_only, lazy)
         self.lazy_samples = samples if lazy else None
+        validation_samples = []
+        if held_out and not self.session.stop_event.is_set():
+            validation_samples = await in_thread(lambda: [samples[i] for i in range(len(items), len(items) + len(held_out))])
+            if not lazy:
+                del samples[len(items):]
+                del self.infos[len(items):]
+                del self.mask_weights[len(items):]
         if lazy:
             where = f", saved to {self.cache.folder}" if self.cache is not None else " (kept in memory for this run only)"
             await self.log(f"[Encoding] first use: each of the {len(items)} items is encoded the first time a step draws "
@@ -526,8 +548,21 @@ class TrainingRun:
             kernel_notes = apply_kernel_config(self.backend.transformer, config.kernel, self.device)
             if kernel_notes:
                 await self.log(f"[Kernel] {' | '.join(kernel_notes)}")
-        aux = build_aux_stack(self.plan)
+        state_box: list[TrainingState] = [TrainingState(step=0, max_steps=config.steps)]
+        dataset_router = DatasetRouter.from_plan(self.plan, items)
+        noise_router = NoiseScheduleRouter.from_plan(self.plan)
+        primary_loss_gate = PrimaryLossGate.from_plan(self.plan)
+        guard = TrainingGuard.from_plan(self.plan)
+        aux = build_aux_stack(self.plan, state_box=state_box)
         rl = build_rl_stage(self.plan)
+        if dataset_router:
+            await self.log(f"[Dataset Switch] mode={dataset_router.mode} | A={len(dataset_router.pool_a)} B={len(dataset_router.pool_b)}")
+        if noise_router:
+            await self.log(f"[Noise Switch] active: A={noise_router.schedule_a.get('distribution', 'uniform')} -> B={noise_router.schedule_b.get('distribution', 'uniform')}")
+        if primary_loss_gate:
+            await self.log(f"[Loss Gate] primary loss gate active (condition={primary_loss_gate.controller.params.get('condition')})")
+        if guard:
+            await self.log(f"[Training Guard] active (min_steps={guard.min_steps}, best={guard.save_best}, early_stop={guard.early_stop_enabled}, spike_skip={guard.skip_spike})")
         if aux:
             report.report("loading", "Loading auxiliary loss networks", 80.0, force=True, log_line=True)
             trainable = [*trainable, *await in_thread(aux.load, self.device, self.backend.dtype)]
@@ -600,8 +635,64 @@ class TrainingRun:
         latest: dict[str, Any] = {}
         base_lrs = [group["lr"] for group in optimizer.param_groups]
         order: list[int] = []
-        eligible = list(range(len(samples)))
+        eligible = list(range(len(items)))
         applied_exclusions: set[str] = set()
+        ema_loss: float | None = None
+        best_ema_loss: float | None = None
+        last_loss_val: float | None = None
+        last_grad_norm: float | None = None
+        lr_guard_scale: float = 1.0
+        step_notices: list[str] = []
+        last_parallel_pool_id: int | None = None
+        if resume and resume.optimizer_state:
+            cf_saved = load_control_flow_state(resume.optimizer_state)
+            if cf_saved:
+                ema_loss = cf_saved.get("ema_loss", ema_loss)
+                best_ema_loss = cf_saved.get("best_ema_loss", best_ema_loss)
+                if dataset_router and "dataset_router" in cf_saved:
+                    dataset_router.tracker.load_state_dict(cf_saved["dataset_router"])
+                if noise_router and "noise_router" in cf_saved:
+                    noise_router.tracker.load_state_dict(cf_saved["noise_router"])
+                if primary_loss_gate and "primary_loss_gate" in cf_saved:
+                    primary_loss_gate.controller.tracker.load_state_dict(cf_saved["primary_loss_gate"])
+                if aux and aux.gate_controllers and isinstance(cf_saved.get("aux_gates"), dict):
+                    for gid, ctrl in aux.gate_controllers.items():
+                        if gid in cf_saved["aux_gates"]:
+                            ctrl.tracker.load_state_dict(cf_saved["aux_gates"][gid])
+                if guard and "guard" in cf_saved:
+                    guard.load_state_dict(cf_saved["guard"])
+                    lr_guard_scale = guard.lr_scale
+        if guard and guard.skip_spike and getattr(optimizer, "fused_backward", False):
+            await self.log("[Training Guard] skip_grad_spike is ignored for fused-backward optimizers (updates happen during backward)", "warn")
+
+        def _snapshot_control_flow() -> dict[str, Any]:
+            snap: dict[str, Any] = {"ema_loss": ema_loss, "best_ema_loss": best_ema_loss}
+            if dataset_router:
+                snap["dataset_router"] = dataset_router.tracker.state_dict()
+            if noise_router:
+                snap["noise_router"] = noise_router.tracker.state_dict()
+            if primary_loss_gate:
+                snap["primary_loss_gate"] = primary_loss_gate.controller.tracker.state_dict()
+            if aux and aux.gate_controllers:
+                snap["aux_gates"] = {gid: ctrl.tracker.state_dict() for gid, ctrl in aux.gate_controllers.items()}
+            if guard:
+                snap["guard"] = guard.state_dict()
+            return snap
+
+        def _collect_control_cards() -> dict[str, dict[str, Any]]:
+            cards: dict[str, dict[str, Any]] = {}
+            if dataset_router:
+                cards[dataset_router.node_id] = dataset_router.card_info()
+            if noise_router:
+                cards[noise_router.node_id] = noise_router.card_info()
+            if primary_loss_gate:
+                cards[primary_loss_gate.node_id] = primary_loss_gate.card_info()
+            if aux and aux.gate_controllers:
+                for gid, ctrl in aux.gate_controllers.items():
+                    cards[gid] = ctrl.card_info()
+            if guard:
+                cards[guard.node_id] = guard.card_info()
+            return cards
 
         train_attention = str(config.kernel.get("attention_backend", "auto") or "auto")
         train_fallback = bool(config.kernel.get("fallback_to_sdpa", True))
@@ -612,27 +703,51 @@ class TrainingRun:
             with sdpa_context(train_attention, fallback_to_sdpa=train_fallback):
                 return _run_train_step(step)
 
-        def _run_train_step(step: int) -> tuple[float, float]:
+        def _run_train_step(step: int) -> tuple[float, float, bool]:
+            nonlocal last_parallel_pool_id
+            step_state = state_box[0]
             if self.parallel is not None:
                 optimizer.zero_grad(set_to_none=True)
-                selections = self.parallel.selections(eligible, config, order)
+                pool = dataset_router.active_pool(step_state) if dataset_router else eligible
+                if dataset_router:
+                    self.stages.enter("route_data", step)
+                    if last_parallel_pool_id is not None and id(pool) != last_parallel_pool_id:
+                        order.clear()
+                    last_parallel_pool_id = id(pool)
+                progress = (step - 1) / max(1, config.steps - 1)
+                active_noise = config.noise
+                if noise_router:
+                    active_noise, noise_notice = noise_router.resolve(step_state)
+                    if noise_notice:
+                        step_notices.append(noise_notice)
+                noise_offset = max(0.0, float(active_noise.get("noise_offset", 0.0) or 0.0))
+                selections = self.parallel.selections(pool, config, order, progress=progress, active_noise=active_noise)
                 latest["sample"] = selections[0][-1][0]
                 latest["used"] = [index for group in selections for index, _ in group]
                 self.stages.enter("forward", step)
-                total, x0 = self.parallel.backward(selections, samples, config, loss_fn, step, trace=trace)
+                total, x0 = self.parallel.backward(
+                    selections, samples, config, loss_fn, step, trace=trace,
+                    primary_loss_gate=primary_loss_gate, step_state=step_state, noise_offset=noise_offset,
+                )
                 latest["terms"] = {}
                 latest["blocks"] = blocks.measure() if blocks else None
                 if x0 is not None:
                     latest["x0"] = x0
                 self.stages.enter("optimize", step)
                 grad_norm = clip_gradients(trainable, float(config.optimizer.get("grad_clip", 1.0) if config.optimizer.get("grad_clip") is not None else 1.0))
+                if guard and guard.should_skip_step(grad_norm):
+                    self.stages.enter("guard", step)
+                    optimizer.zero_grad(set_to_none=True)
+                    step_notices.append(f"[Training Guard] step {step}: skipped optimizer update (grad_norm={grad_norm:.2f} > {guard.max_grad_spike:g})")
+                    return total, grad_norm, True
                 optimizer.step()
                 self.parallel.broadcast()
-                return total, grad_norm
+                return total, grad_norm, False
             fused = getattr(optimizer, "fused_backward", False)
             optimizer.zero_grad(set_to_none=True)
             total = 0.0
             reward_terms: dict = {}
+            prior_total = 0.0
             if rl and rl.due(step):
                 if fused:  # these gradients join the update made by the last backward of the step
                     optimizer.accumulating = True
@@ -644,11 +759,17 @@ class TrainingRun:
                 reward_terms = rl.terms(outcome)
                 self.backend.transformer.train()
             for micro in range(config.grad_accum):
-                batch = []
-                for _ in range(config.batch_size):
-                    if not order:
-                        order.extend(random.sample(eligible, len(eligible)))
-                    batch.append(order.pop())
+                if dataset_router:
+                    self.stages.enter("route_data", step)
+                    batch, router_notice = dataset_router.draw_batch(config.batch_size, step_state)
+                    if router_notice:
+                        step_notices.append(router_notice)
+                else:
+                    batch = []
+                    for _ in range(config.batch_size):
+                        if not order:
+                            order.extend(random.sample(eligible, len(eligible)))
+                        batch.append(order.pop())
                 latest["sample"] = batch[-1]
                 latest.setdefault("used", []).extend(batch)
                 for position, index in enumerate(batch):  # buckets differ in size, so images are processed one by one
@@ -658,19 +779,30 @@ class TrainingRun:
                     # t = 1 is clean data; sigma is the noise level
                     self.stages.enter("timestep", step)
                     progress = (step - 1) / max(1, config.steps - 1)
+                    active_noise = config.noise
+                    if noise_router:
+                        active_noise, noise_notice = noise_router.resolve(step_state)
+                        if noise_notice:
+                            step_notices.append(noise_notice)
                     level = (
-                        sample_sigma_grid(self.backend.sigma_grid, config.noise, progress=progress)
+                        sample_sigma_grid(self.backend.sigma_grid, active_noise, progress=progress)
                         if self.backend.sigma_grid
-                        else 1.0 - float(sample_timesteps(config.noise, 1, progress=progress)[0])
+                        else 1.0 - float(sample_timesteps(active_noise, 1, progress=progress)[0])
                     )
                     sigma = torch.tensor([level], device=self.device, dtype=torch.float32)
-                    noise = torch.randn_like(clean)
+                    noise_offset = max(0.0, float(active_noise.get("noise_offset", 0.0) or 0.0))
+                    noise = apply_noise_offset(torch.randn_like(clean), noise_offset)
                     spread = sigma.view(-1, *([1] * (clean.ndim - 1)))  # images are 4D latents, video 5D
                     noisy = (1.0 - spread) * clean + spread * noise
                     target = noise - clean
                     self.stages.enter("forward", step)
                     args = (noisy.to(self.backend.dtype), sigma, cond)
                     kwargs = {"references": references} if references else {}
+                    base = None
+                    if prior_weight:
+                        self.stages.enter("prior", step)
+                        base = base_prediction(self.backend, args, kwargs)
+                        self.stages.enter("forward", step)
                     if trace is not None and not micro and not position:
                         pred = trace.predict(self.backend, *args, **kwargs)
                     else:
@@ -680,8 +812,19 @@ class TrainingRun:
                     weights = self.mask_weights[index] if self.masked is not None else None
                     if weights is not None and not self.masked.skip_step():
                         seen, scale = self.masked.view(seen, target.float(), weights)
-                    loss = loss_fn(pred=seen, target=target.float(), noise=noise.float(), latent=clean.float(),
-                                   weight=1.0, step=step) * min_snr_weight(level, config.snr_gamma) * scale
+                    if primary_loss_gate:
+                        base_loss = primary_loss_gate(
+                            step_state, pred=seen, target=target.float(), noise=noise.float(),
+                            latent=clean.float(), weight=1.0, step=step,
+                        )
+                    else:
+                        base_loss = loss_fn(pred=seen, target=target.float(), noise=noise.float(),
+                                            latent=clean.float(), weight=1.0, step=step)
+                    loss = base_loss * min_snr_weight(level, config.snr_gamma) * scale
+                    if base is not None:
+                        preservation = torch.nn.functional.mse_loss(pred.float(), base)
+                        prior_total += preservation.detach().item() / (config.grad_accum * config.batch_size)
+                        loss = loss + prior_weight * preservation
                     further = self.backend.extra_loss()
                     if further is not None:
                         loss = loss + further
@@ -699,14 +842,22 @@ class TrainingRun:
                         # clean estimate from the velocity prediction: x0 = x_sigma - sigma * v
                         latest["x0"] = (noisy - spread * pred.detach().float()).cpu()
             latest["terms"] = {**(aux.drain() if aux else {}), **reward_terms}
+            if prior and prior_weight:
+                latest["terms"][prior.id] = dict(label="Prior MSE", color="#22d3ee", raw=prior_total,
+                                                 weight=prior_weight, weighted=prior_total * prior_weight)
             latest["blocks"] = blocks.measure(optimizer if fused else None) if blocks else None
             if fused:  # already applied during backward, with the optimizer's own clipping
                 grad_norm = optimizer.gradient_norm()
             else:
                 grad_norm = clip_gradients(trainable, float(config.optimizer.get("grad_clip", 1.0) if config.optimizer.get("grad_clip") is not None else 1.0))
+            if not fused and guard and guard.should_skip_step(grad_norm):
+                self.stages.enter("guard", step)
+                optimizer.zero_grad(set_to_none=True)
+                step_notices.append(f"[Training Guard] step {step}: skipped optimizer update (grad_norm={grad_norm:.2f} > {guard.max_grad_spike:g})")
+                return total, grad_norm, True
             self.stages.enter("optimize", step)
             optimizer.step()
-            return total, grad_norm
+            return total, grad_norm, False
 
         for notice in self.tracker.start():
             await self.log(notice)
@@ -717,9 +868,11 @@ class TrainingRun:
                 break
             exclusions = set(db_sample_exclusions(self.session.tab_id))
             if exclusions != applied_exclusions:
-                eligible = [index for index, info in enumerate(self.infos) if info.path not in exclusions]
+                eligible = [index for index, info in enumerate(self.infos[:len(items)]) if info.path not in exclusions]
                 if not eligible:
                     raise RuntimeError("All training targets are excluded. Restore at least one target before resuming.")
+                if dataset_router:
+                    dataset_router.sync_exclusions(self.infos[:len(items)], exclusions)
                 order.clear()
                 for path in sorted(exclusions - applied_exclusions):
                     await self.log(f"[Dataset] Ignoring target from step {step}: {path}", "warn")
@@ -727,7 +880,19 @@ class TrainingRun:
                     await self.log(f"[Dataset] Restoring target from step {step}: {path}")
                 applied_exclusions = exclusions
             started = time.perf_counter()
-            current = compute_scheduled_lr(config.learning_rate, step, config.steps, config.lr_schedule or {"schedule_type": "constant"})
+            step_notices.clear()
+            replicas = config.num_gpus if self.parallel is not None else 1
+            items_per_step = max(1, config.batch_size * config.grad_accum * replicas)
+            state_box[0] = TrainingState(
+                step=step,
+                max_steps=config.steps,
+                epoch=(step * items_per_step) / max(1, len(eligible)),
+                loss=last_loss_val,
+                ema_loss=ema_loss,
+                best_ema_loss=best_ema_loss,
+                grad_norm=last_grad_norm,
+            )
+            current = compute_scheduled_lr(config.learning_rate, step, config.steps, config.lr_schedule or {"schedule_type": "constant"}) * lr_guard_scale
             self.stages.enter("schedule", step)
             for group, base in zip(optimizer.param_groups, base_lrs):
                 group["lr"] = base * current / max(config.learning_rate, 1e-12)
@@ -743,7 +908,7 @@ class TrainingRun:
                     sample_trace = False
                     await self.log(f"Model Atlas unavailable ({type(exc).__name__})", "warn")
             trace = ForwardTrace(step, self.session.model_atlas) if sample_trace else None
-            loss_value, grad_norm = await in_thread(train_step, step)
+            loss_value, grad_norm, skipped_update = await in_thread(train_step, step)
             if trace is not None:
                 if trace.failed:
                     self.session.atlas_interval = trace_every = 0
@@ -758,23 +923,51 @@ class TrainingRun:
             if not math.isfinite(loss_value):
                 raise RuntimeError(f"Loss became {loss_value} at step {step}; lower the learning rate.")
             completed, final_loss = step, loss_value
+            last_loss_val, last_grad_norm = loss_value, grad_norm
+            for msg in step_notices:
+                await self.log(msg)
+            guard_action = None
+            if not skipped_update:
+                alpha = guard.ema_alpha if guard else 0.1
+                ema_loss = loss_value if ema_loss is None else (alpha * loss_value + (1.0 - alpha) * ema_loss)
+                if best_ema_loss is None or ema_loss < best_ema_loss:
+                    best_ema_loss = ema_loss
+                validation_loss = None
+                if evaluator and (step % max(1, int(evaluator.params.get("interval", 100))) == 0 or step == config.steps):
+                    self.stages.enter("validate", step)
+                    validation_loss = await in_thread(evaluate, self.backend, validation_samples, self.device)
+                    await self.log(f"[Validation] step {step}: MSE={validation_loss:.6g} ({len(validation_samples)} samples)")
+                    latest["terms"] = {**(latest.get("terms") or {}), evaluator.id: {
+                        "label": "Validation MSE", "card": "Validation MSE", "color": "#2dd4bf",
+                        "raw": validation_loss, "weight": 0.0, "weighted": 0.0}}
+                if guard and (not guard_uses_validation or validation_loss is not None):
+                    guard_action = guard.observe(step, validation_loss if guard_uses_validation else loss_value, grad_norm)
+                    lr_guard_scale = guard_action.lr_scale
+                    for msg in guard_action.notices:
+                        self.stages.enter("guard", step)
+                        await self.log(msg)
             if rl and rl.latest:
                 await self._report_rollout(step, rl)
             sample = self.infos[latest["sample"]]
             await self._report_step(step, loss_value, grad_norm, current, (time.perf_counter() - started) * 1000.0, len(items),
-                                    latest.get("blocks"), sample, step_samples(self.infos, latest.pop("used", [])), latest.get("terms") or {})
-            await self._checkpoint_after_step(step)
+                                    latest.get("blocks"), sample, step_samples(self.infos, latest.pop("used", [])), latest.get("terms") or {},
+                                    control_cards=_collect_control_cards())
+            if guard_action and guard_action.save_best:
+                await self._checkpoint(step, final=False, tag="best")
+            await self._checkpoint_after_step(step, control_flow_state=_snapshot_control_flow())
             if config.preview_x0 and config.preview_every and step % config.preview_every == 0:
                 await self._preview_x0(step, latest["x0"], sample)
             if prompts and config.sample_every and step % config.sample_every == 0 and step < config.steps:
                 await self._sample(step, prompts, conditioning, negative)
+            if guard_action and guard_action.early_stop:
+                break
 
         self.tracker.close()
         if rl:
             rl.close()
         if not completed:
             return
-        path = await self._checkpoint(completed, final=True)
+        path = await self._checkpoint(completed, final=True, control_flow_state=_snapshot_control_flow())
         if prompts:
             await self._sample(completed, prompts, conditioning, negative)
         (config.output_dir / "run_summary.json").write_text(json.dumps({
@@ -807,7 +1000,7 @@ class TrainingRun:
 
     async def _report_step(self, step: int, loss: float, grad_norm: float, lr: float, ms: float, images: int,
                            block_grads: list[float] | None, sample: SampleInfo, used: list[dict[str, Any]],
-                           terms: dict[str, dict]) -> None:
+                           terms: dict[str, dict], control_cards: dict[str, dict[str, Any]] | None = None) -> None:
         if self.device.type == "cuda":
             if self.backend.block_devices:
                 per_gpu_vram = [int(torch.cuda.max_memory_allocated(d) / 1024**2) for d in self.backend.block_devices]
@@ -821,7 +1014,8 @@ class TrainingRun:
         psnr = float(-10.0 * math.log10(max(loss, 1e-8)))
         gpu = await in_thread(gpu_state)
         nodes = node_cards(self.plan, sample, images=images, loss=loss, grad_norm=grad_norm, lr=lr, vram_mb=vram,
-                           step_ms=ms, load_ms=self.load_ms, stage_ms=self.stages.drain(), terms=terms)
+                           step_ms=ms, load_ms=self.load_ms, stage_ms=self.stages.drain(), terms=terms,
+                           control_cards=control_cards)
         event = {
             "type": "step_metrics", "tab_id": self.session.tab_id, "run_id": self.session.run_id,
             "step": step, "max_steps": self.config.steps, "loss": round(loss, 5), "grad_norm": round(grad_norm, 4),

@@ -23,7 +23,7 @@
         "y": 40
       },
       "params": {
-        "encoder_arch": "Transformers (Auto)",
+        "encoder_arch": "Molmo-3 4B (Layer 28 · 2560d · VLM)",
         "model_repo_or_path": "allenai/Molmo3-4B",
         "layer_indices": "16,22,28",
         "quantization": "bf16",
@@ -39,7 +39,7 @@
         "y": 320
       },
       "params": {
-        "encoder_arch": "Transformers (Auto)",
+        "encoder_arch": "SAM 3.1 Multiplex (Layer 25 · 256d Resizer)",
         "model_repo_or_path": "./workspace/models/sam3.1_multiplex_fp16.safetensors",
         "layer_indices": "-1",
         "quantization": "bf16",

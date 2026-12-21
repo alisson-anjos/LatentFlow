@@ -44,8 +44,8 @@ def _captioned(items: list[Item], params: dict[str, Any], folder: Path) -> list[
             caption = default
         if not caption and default:  # items without a caption of their own
             caption = default
-        if caption and trigger and trigger not in caption:
-            caption = f"{trigger}, {caption}"
+        if trigger and trigger not in caption:
+            caption = f"{trigger}, {caption}" if caption else trigger
         out.append(replace(item, caption=caption))
     return out
 
@@ -78,6 +78,8 @@ async def dataset_loader(node: GraphNode, inputs: dict[str, Any], ctx: Execution
     # Studio keeps answering while a big dataset (or one on a slow drive) is read
     items, folders, masks, masked, selection = await in_thread(_read_local_dataset, node, params, ctx,
                                                                ctx.thread_progress(node.id))
+    if text_only and params.get("modality") == "text":
+        return NodeResult(values={"text": items, "media": [], "guide": []}, label="Prompts", value=str(len(items)))
     if folders:
         await ctx.log("info", f"[Dataset] {len(folders)} reference(s) per target: {', '.join(f.name for f in folders)}")
     if masks is not None:
@@ -122,6 +124,15 @@ def _read_local_dataset(node: GraphNode, params: dict[str, Any], ctx: ExecutionC
     if not selection.files:
         raise RuntimeError(f"Dataset Loader: no matching files in '{node.params.get('source_uri', '')}'.")
     files = list(selection.files)
+    if params.get("modality") == "text":
+        prompts = []
+        for path in files:
+            content = path.read_text(encoding="utf-8-sig")
+            rows = content.splitlines() if path.suffix.lower() == ".jsonl" else [content]
+            prompts.extend(Item(path, row.strip()) for row in rows if row.strip())
+        if not prompts:
+            raise ValueError("Empty text dataset")
+        return prompts, [], None, 0, selection
     total = len(files) * (1 + bool(folders) + (masks is not None))
     progress(0, total)
     read: list[Item] = []

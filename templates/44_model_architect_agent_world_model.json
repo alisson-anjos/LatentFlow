@@ -139,7 +139,7 @@
       },
       "params": {
         "steps": 5000,
-        "batch_size": 32,
+        "batch_size": 1,
         "lr": 0.0003,
         "optimizer_type": "AdamW",
         "precision": "bf16",

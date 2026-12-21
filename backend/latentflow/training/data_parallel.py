@@ -10,8 +10,9 @@ import random
 
 import torch
 
-from latentflow.engine.noise_schedule import sample_timesteps
+from latentflow.engine.noise_schedule import sample_sigma_grid, sample_timesteps
 from latentflow.models.common.adapters import AdapterSpec
+from latentflow.training.control_flow import apply_noise_offset
 from latentflow.training.loss_weighting import min_snr_weight
 
 
@@ -68,7 +69,8 @@ class NativeDataParallel:
             for source, target in zip(self.parameters[0], group):
                 target.copy_(source.to(target.device))
 
-    def backward(self, selections, samples, config, loss_fn, step, *, trace=None):
+    def backward(self, selections, samples, config, loss_fn, step, *, trace=None,
+                 primary_loss_gate=None, step_state=None, noise_offset: float = 0.0):
         count = len(self.backends)
 
         def worker(index):
@@ -81,7 +83,7 @@ class NativeDataParallel:
                     latent, conditioning, references = samples[sample_index]
                     clean = latent.to(backend.device)
                     sigma = torch.tensor([level], device=backend.device, dtype=torch.float32)
-                    noise = torch.randn_like(clean)
+                    noise = apply_noise_offset(torch.randn_like(clean), noise_offset)
                     spread = sigma.view(-1, *([1] * (clean.ndim - 1)))
                     noisy = (1 - spread) * clean + spread * noise
                     args = (noisy.to(backend.dtype), sigma, conditioning)
@@ -90,8 +92,15 @@ class NativeDataParallel:
                         prediction = trace.predict(backend, *args, **kwargs)
                     else:
                         prediction = backend.predict(*args, **kwargs)
-                    loss = loss_fn(pred=prediction.float(), target=(noise - clean).float(), noise=noise.float(),
-                                   latent=clean.float(), weight=1.0, step=step) * min_snr_weight(level, config.snr_gamma)
+                    if primary_loss_gate is not None and step_state is not None:
+                        base_loss = primary_loss_gate(
+                            step_state, pred=prediction.float(), target=(noise - clean).float(),
+                            noise=noise.float(), latent=clean.float(), weight=1.0, step=step,
+                        )
+                    else:
+                        base_loss = loss_fn(pred=prediction.float(), target=(noise - clean).float(),
+                                            noise=noise.float(), latent=clean.float(), weight=1.0, step=step)
+                    loss = base_loss * min_snr_weight(level, config.snr_gamma)
                     extra = backend.extra_loss()
                     if extra is not None:
                         loss = loss + extra
@@ -123,14 +132,19 @@ class NativeDataParallel:
                             destination.grad.add_(gradient)
         return sum(outcome[0] for outcome in outcomes), outcomes[0][1]
 
-    def selections(self, eligible, config, order):
+    def selections(self, eligible, config, order, *, progress: float = 0.0, active_noise: dict | None = None):
+        noise_cfg = active_noise if active_noise is not None else config.noise
         groups = []
         for backend in self.backends:
             chosen = []
             for _ in range(config.grad_accum * config.batch_size):
                 if not order:
                     order.extend(random.sample(eligible, len(eligible)))
-                level = random.choice(backend.sigma_grid) if backend.sigma_grid else 1 - float(sample_timesteps(config.noise, 1)[0])
+                level = (
+                    sample_sigma_grid(backend.sigma_grid, noise_cfg, progress=progress)
+                    if backend.sigma_grid
+                    else 1.0 - float(sample_timesteps(noise_cfg, 1, progress=progress)[0])
+                )
                 chosen.append((order.pop(), level))
             groups.append(chosen)
         return groups

@@ -13,6 +13,7 @@ export interface StudioSettings {
   theme: StudioTheme;
   accent: StudioAccent;
   canvasBg: CanvasBgVariant;
+  inspectorMode: 'side' | 'modal';
   defaultNodeState: DefaultNodeState;
   animationMode: AnimationMode;
   edgeStyle: EdgeStyleMode;
@@ -28,6 +29,7 @@ export const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
   theme: 'obsidian',
   accent: 'indigo',
   canvasBg: 'dots',
+  inspectorMode: 'side',
   defaultNodeState: 'expanded',
   animationMode: 'full',
   edgeStyle: 'bezier',
