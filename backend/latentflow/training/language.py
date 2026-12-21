@@ -184,7 +184,8 @@ def train(model, rows, params, emit, stop, stages, kind, optimizer_config):
     optimizer, label = build_optimizer(model.parameters(), {"optimizer_type": "AdamW", "learning_rate": params["lr"],
                                                           **optimizer_config})
     blocks = BlockGradients(model) if optimizer_config.get("track_block_grads") else None
-    model.train()
+    from latentflow.training.language_objectives import grpo, kto, supervised
+    model.train(kind == "llm_sft_loss")
     alpha = params.get("neftune", 0)
     def perturb(module, inputs, output):
         return output + torch.empty_like(output).uniform_(-1, 1) * (alpha / math.sqrt(output.shape[-2] * output.shape[-1]))
@@ -198,10 +199,16 @@ def train(model, rows, params, emit, stop, stages, kind, optimizer_config):
             stages.enter("language_forward", i+1)
             row = rows[i % len(rows)]
             optimizer.zero_grad(set_to_none=True)
-            if "objective" in params:
+            if kind == "llm_grpo":
+                loss = grpo(model, params["tokenizer"], row, params, stop)
+            elif params.get("objective") == "KTO":
+                if len(rows) < 2:
+                    raise ValueError("KTO requires at least two preference pairs")
+                loss = kto(model, row, rows[(i+1) % len(rows)], params["beta"])
+            elif "objective" in params:
                 loss = preference_loss(model, row, params["objective"], params["beta"])
             else:
-                loss = model(**row.batch(model.device, model.dtype), use_cache=False).loss
+                loss = supervised(model, row, params)
             if not torch.isfinite(loss):
                 raise ValueError("Non-finite language model loss")
             stages.enter(kind, i+1)

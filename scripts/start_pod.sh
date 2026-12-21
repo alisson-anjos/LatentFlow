@@ -23,10 +23,17 @@ uv pip install --python .venv/bin/python -r requirements-gpu.lock \
     --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
 uv pip install --python .venv/bin/python --no-deps -e .
 
-if [ ! -d "${ROOT_DIR}/frontend/dist" ] && command -v npm >/dev/null 2>&1; then
+if command -v npm >/dev/null 2>&1; then
   cd "${ROOT_DIR}/frontend"
-  npm ci && npm run build
+  npm ci
+  npm run build
+elif [[ ! -f "${ROOT_DIR}/frontend/dist/index.html" ]]; then
+  echo "Node.js 22 and npm are required to build the Studio." >&2
+  exit 1
+else
+  echo "Using prebuilt frontend/dist. Rebuild it after source updates." >&2
 fi
+command -v ffmpeg >/dev/null || echo "FFmpeg missing. Install it for video workflows." >&2
 
 echo "==> [LatentFlow Pod] Starting single-port Studio on http://0.0.0.0:${PORT}"
 cd "${ROOT_DIR}/backend"

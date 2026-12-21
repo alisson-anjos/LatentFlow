@@ -53,6 +53,7 @@ Just point `LATENTFLOW_URL` to your pod proxy URL and set `LATENTFLOW_PASSWORD`:
 | :--- | :--- |
 | `latentflow_health` | Check Studio health, active trainer status, and live GPU/VRAM telemetry |
 | `latentflow_list_nodes` | Return the full catalog of visual nodes, ports, and parameters |
+| `latentflow_get_node` | Read one schema by exact type, e.g. `{"type":"llm_grpo"}`. See [advanced workflows](ADVANCED_WORKFLOWS.md). |
 | `latentflow_list_architectures` | Return canonical DiT, VAE, and LLM/VLM/Text Encoder tensor contracts |
 | `latentflow_list_templates` | List the validated workflow templates |
 | `latentflow_list_datasets` | List datasets inside the LatentFlow workspace |

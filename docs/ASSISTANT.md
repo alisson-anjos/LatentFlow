@@ -70,3 +70,5 @@ real external MCP server have automated tests against stand-ins at most, not aga
 ## Code
 
 `backend/latentflow/assistant/`: `mcp/` (modular MCP client: `types.py`, `transports.py` HTTP/stdio, `registry.py` built-in/SQLite/disk, `adapter.py`), `providers/` (one adapter per service), `tools/` (one module per concern), `prompt/` (written sections plus a catalogue generated from the registry), `conversation/` (loop, approvals, history). Interface in `frontend/src/components/assistant/` (`McpServersPanel.tsx` for MCP management).
+
+Use `read_guide` with `ADVANCED_WORKFLOWS` for [language, video, neural control and checkpoint examples](ADVANCED_WORKFLOWS.md). Inspect the live schema with `get_node_type` before connecting ports.

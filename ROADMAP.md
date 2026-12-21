@@ -22,7 +22,7 @@
 - Video preprocessing supports scene cuts, motion filtering, audio operations, references, face tracking, temporal augmentation and MP4 export. Verify aligned guides, speech isolation and audio timing on real H3 and LTX jobs.
 - Validation and prior preservation have native diffusion paths. Check validation-driven stopping on long training runs.
 - Language workflows include data formatting, packing, supervised LoRA, DPO, SimPO, ORPO, generation, answer verification and evaluation. Small local model tests cover the CPU path. Verify multimodal processors, NF4 and the external llama.cpp GGUF conversion with representative weights.
-- Remaining additions include neural depth, pose and flow controls, automatic aligned guide generation and XYZ checkpoint grids.
+- ONNX depth, pose and flow controls and XYZ LoRA grids are implemented. Verify export compatibility and generated maps. Automatic aligned guide generation remains open.
 
 ## Next, to make every shipped workflow functional
 - [x] Qwen-Image 2.1 reference edit sampling reviewed on photographs
@@ -51,7 +51,7 @@
 ## Later: beyond image and video diffusion
 Once the current workflows are fully functional:
 - [ ] VLM training (captioning / grounding fine-tuning)
-- [ ] Expand LLM training to KTO, GRPO, FP8, fused loss, distillation and MoE auxiliary loss
+- [ ] Verify KTO, GRPO, FP8 storage, base KL and router loss with real models. Add fused loss and external teacher distillation.
 - [ ] Upscaler / restoration training
 - [ ] Further model types
 

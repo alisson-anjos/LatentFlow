@@ -1034,5 +1034,17 @@
   "menu.allowed_types": "Tipos permitidos",
   "menu.upload_here": "Enviar aqui",
   "menu.move_failed": "Falha ao mover",
-  "menu.empty_folder_drag_amp_drop_files_here_or_click": "Pasta vazia. Arraste arquivos para cá ou clique em"
+  "menu.empty_folder_drag_amp_drop_files_here_or_click": "Pasta vazia. Arraste arquivos para cá ou clique em",
+  "execution.reading": "Lendo arquivos...",
+  "execution.blank": "Fluxo vazio criado. Arraste blocos do painel esquerdo.",
+  "execution.parse": "Não foi possível ler o JSON do fluxo.",
+  "execution.start": "Falha ao iniciar o treinamento",
+  "execution.network": "Erro de rede ao iniciar o treinamento.",
+  "execution.stopped": "Todas as execuções foram interrompidas e a fila foi limpa.",
+  "execution.save": "O checkpoint será salvo após o passo atual.",
+  "execution.missing": "Não há cópia do fluxo para esta execução.",
+  "execution.restore": "Falha ao restaurar a execução.",
+  "execution.load": "Fluxo \"{name}\" carregado",
+  "execution.run": "Executando o fluxo até '{node}'...",
+  "execution.queue": "\"{name}\" entrou na fila na posição {position}."
 }

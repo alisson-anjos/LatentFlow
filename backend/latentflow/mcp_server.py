@@ -107,6 +107,12 @@ class LatentFlowClient:
 
 MCP_TOOLS: list[dict[str, Any]] = [
     {
+        "name": "latentflow_get_node",
+        "description": "Read one live node schema including ports, defaults and choice help. Use before wiring llm_grpo, checkpoint_grid or neural_control.",
+        "inputSchema": {"type": "object", "properties": {"type": {"type": "string"}},
+                        "required": ["type"], "additionalProperties": False},
+    },
+    {
         "name": "latentflow_health",
         "description": "Check LatentFlow Studio health, version, active trainer status, and live GPU/VRAM telemetry.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
@@ -363,6 +369,11 @@ def dispatch_tool(client: LatentFlowClient, name: str, args: dict[str, Any]) -> 
         except Exception:
             sys_info = {}
         return {"health": health, "system": sys_info}
+    if name == "latentflow_get_node":
+        for spec in client.request_json("GET", "/api/nodes"):
+            if spec["type"] == args["type"]:
+                return spec
+        raise ValueError("Unknown node type. Check latentflow_list_nodes on this server.")
     if name == "latentflow_list_nodes":
         return client.request_json("GET", "/api/nodes")
     if name == "latentflow_list_architectures":

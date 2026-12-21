@@ -331,4 +331,11 @@ def frozen_language_model(source, vision, precision):
     net = cls.from_pretrained(source, **options)
     if precision != "NF4":
         net.to(device)
+    if precision == "FP8":
+        from latentflow.training.memory.quantize import quantize_linear
+        head = net.get_output_embeddings()
+        for name, layer in list(net.named_modules()):
+            if type(layer) is torch.nn.Linear and layer is not head:
+                parent, _, key = name.rpartition(".")
+                setattr(net.get_submodule(parent), key, quantize_linear(layer, "fp8_scaled", layer.weight.device))
     return net.requires_grad_(False).eval()

@@ -1034,5 +1034,17 @@
   "menu.allowed_types": "Tipos permitidos",
   "menu.upload_here": "Subir aquí",
   "menu.move_failed": "Error al mover",
-  "menu.empty_folder_drag_amp_drop_files_here_or_click": "Carpeta vacía. Arrastra archivos aquí o pulsa"
+  "menu.empty_folder_drag_amp_drop_files_here_or_click": "Carpeta vacía. Arrastra archivos aquí o pulsa",
+  "execution.reading": "Leyendo archivos...",
+  "execution.blank": "Flujo vacío creado. Arrastra bloques del panel izquierdo.",
+  "execution.parse": "No se pudo leer el JSON del flujo.",
+  "execution.start": "Error al iniciar el entrenamiento",
+  "execution.network": "Error de red al iniciar el entrenamiento.",
+  "execution.stopped": "Se detuvieron las ejecuciones y se vació la cola.",
+  "execution.save": "El checkpoint se guardará después del paso actual.",
+  "execution.missing": "No hay copia del flujo para esta ejecución.",
+  "execution.restore": "Error al restaurar la ejecución.",
+  "execution.load": "Flujo \"{name}\" cargado",
+  "execution.run": "Ejecutando el flujo hasta '{node}'...",
+  "execution.queue": "\"{name}\" está en la posición {position}."
 }

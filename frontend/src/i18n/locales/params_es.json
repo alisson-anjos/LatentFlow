@@ -714,5 +714,11 @@
   "Sequence length": "Longitud de secuencia",
   "Steps": "Pasos",
   "Validation samples": "Muestras de validación",
-  "Vision model": "Modelo visual"
+  "Vision model": "Modelo visual",
+  "Checkpoints": "Checkpoints",
+  "Strengths": "Intensidades",
+  "Seeds": "Semillas",
+  "KL weight": "Peso de divergencia KL",
+  "Router weight": "Peso del enrutador",
+  "Group size": "Tamaño del grupo"
 }

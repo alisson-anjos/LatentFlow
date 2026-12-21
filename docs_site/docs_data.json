@@ -1,7 +1,7 @@
 {
-  "version": "1.0.49",
-  "node_count": 113,
-  "template_count": 46,
+  "version": "1.0.51",
+  "node_count": 139,
+  "template_count": 47,
   "nodes": [
     {
       "type": "rl_objective",
@@ -249,7 +249,11 @@
             "full",
             "off"
           ],
-          "option_help": null,
+          "option_help": {
+            "auto": "Choose placement using available VRAM.",
+            "full": "Keep the model resident on the GPU.",
+            "off": "Disable dynamic placement."
+          },
           "min": null,
           "max": null,
           "visible_when": {
@@ -2025,6 +2029,22 @@
           "description": "Leave empty to use the control_1, control_2 (or ref_1, ref_2) subfolders of the dataset. For MiniMax-H3 Video, folders named guide* are guide latents on the video timeline and the others are references. Or give one folder (its subfolders count as slots) or several separated by commas. Files are paired with targets by name."
         },
         {
+          "name": "optional_references",
+          "label": "Optional References",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "guide_mode": [
+              "multi_control_folders"
+            ]
+          },
+          "description": "Let items skip reference folders after the first when they have no file there, so clips with one and two people (ref_1 / ref_1 + ref_2) can share one dataset. The first folder and guide* folders are always required."
+        },
+        {
           "name": "mask_source",
           "label": "Loss Mask",
           "kind": "select",
@@ -3123,6 +3143,312 @@
       "params": []
     },
     {
+      "type": "dataset_switch",
+      "title": "Dataset Switch (If)",
+      "category": "Dataset",
+      "accent": "#38bdf8",
+      "description": "Routes training batches between Dataset A and Dataset B dynamically based on step, progress %, EMA loss, crossfade, or alternating cadence.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "media",
+          "label": "Dataset A",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        },
+        {
+          "id": "b",
+          "label": "Dataset B",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Routed Media",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Routed Prompts",
+          "port_type": "TEXT_BATCH",
+          "color": "#a78bfa"
+        },
+        {
+          "id": "guide",
+          "label": "Routed Guide",
+          "port_type": "GUIDE_BATCH",
+          "color": "#f472b6"
+        }
+      ],
+      "params": [
+        {
+          "name": "mode",
+          "label": "Routing Mode",
+          "kind": "select",
+          "default": "switch_at_condition",
+          "options": [
+            "switch_at_condition",
+            "crossfade_a_to_b",
+            "alternate_steps",
+            "weighted_mix"
+          ],
+          "option_help": {
+            "switch_at_condition": "Train 100% on Dataset A until the condition becomes true, then switch to 100% Dataset B.",
+            "crossfade_a_to_b": "Ramp smoothly from Dataset A to Dataset B over Crossfade Steps once the condition becomes true.",
+            "alternate_steps": "Cycle deterministically between Steps on A and Steps on B throughout the run.",
+            "weighted_mix": "Sample Dataset B with fixed probability Dataset B Probability on every step."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "How batches are drawn from Dataset A and Dataset B during training."
+        },
+        {
+          "name": "condition",
+          "label": "Condition",
+          "kind": "select",
+          "default": "step_gte",
+          "options": [
+            "step_gte",
+            "progress_gte",
+            "ema_loss_lte"
+          ],
+          "option_help": {
+            "step_gte": "Activates when the current step reaches or exceeds Switch at Step.",
+            "progress_gte": "Activates when training progress (step / max_steps) reaches Switch at Progress.",
+            "ema_loss_lte": "Activates once the smoothed EMA training loss drops to or below EMA Loss Threshold."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "mode": [
+              "switch_at_condition",
+              "crossfade_a_to_b"
+            ]
+          },
+          "description": "Metric or step rule that activates Dataset B (used by switch and crossfade modes)."
+        },
+        {
+          "name": "switch_step",
+          "label": "Switch at Step",
+          "kind": "integer",
+          "default": 500,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 100000.0,
+          "visible_when": {
+            "mode": [
+              "switch_at_condition",
+              "crossfade_a_to_b"
+            ],
+            "condition": [
+              "step_gte"
+            ]
+          },
+          "description": "Training step at which Dataset B activates when Condition is step_gte."
+        },
+        {
+          "name": "switch_progress",
+          "label": "Switch at Progress",
+          "kind": "number",
+          "default": 0.5,
+          "options": null,
+          "option_help": null,
+          "min": 0.05,
+          "max": 0.95,
+          "visible_when": {
+            "mode": [
+              "switch_at_condition",
+              "crossfade_a_to_b"
+            ],
+            "condition": [
+              "progress_gte"
+            ]
+          },
+          "description": "Fraction of total training steps (0.05 to 0.95) at which Dataset B activates when Condition is progress_gte."
+        },
+        {
+          "name": "loss_threshold",
+          "label": "EMA Loss Threshold",
+          "kind": "number",
+          "default": 0.1,
+          "options": null,
+          "option_help": null,
+          "min": 0.001,
+          "max": 10.0,
+          "visible_when": {
+            "mode": [
+              "switch_at_condition",
+              "crossfade_a_to_b"
+            ],
+            "condition": [
+              "ema_loss_lte"
+            ]
+          },
+          "description": "EMA loss threshold below which Dataset B activates when Condition is ema_loss_lte."
+        },
+        {
+          "name": "transition_steps",
+          "label": "Crossfade Steps",
+          "kind": "integer",
+          "default": 100,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10000.0,
+          "visible_when": {
+            "mode": [
+              "crossfade_a_to_b"
+            ]
+          },
+          "description": "Number of steps over which the draw probability ramps linearly from Dataset A to Dataset B."
+        },
+        {
+          "name": "latch_switch",
+          "label": "Latch Once Triggered",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "mode": [
+              "switch_at_condition",
+              "crossfade_a_to_b"
+            ],
+            "condition": [
+              "ema_loss_lte"
+            ]
+          },
+          "description": "Keep using Dataset B once EMA loss crosses the threshold, even if loss later fluctuates upward."
+        },
+        {
+          "name": "steps_a",
+          "label": "Steps on A",
+          "kind": "integer",
+          "default": 4,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 1000.0,
+          "visible_when": {
+            "mode": [
+              "alternate_steps"
+            ]
+          },
+          "description": "Consecutive training steps drawn from Dataset A in alternate_steps mode."
+        },
+        {
+          "name": "steps_b",
+          "label": "Steps on B",
+          "kind": "integer",
+          "default": 1,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 1000.0,
+          "visible_when": {
+            "mode": [
+              "alternate_steps"
+            ]
+          },
+          "description": "Consecutive training steps drawn from Dataset B in alternate_steps mode."
+        },
+        {
+          "name": "prob_b",
+          "label": "Dataset B Probability",
+          "kind": "number",
+          "default": 0.5,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 1.0,
+          "visible_when": {
+            "mode": [
+              "weighted_mix"
+            ]
+          },
+          "description": "Fixed probability of drawing each sample from Dataset B in weighted_mix mode."
+        }
+      ]
+    },
+    {
+      "type": "video_subject_track_crop",
+      "title": "Face Tracking Crop",
+      "category": "Dataset",
+      "accent": "#22d3ee",
+      "description": "Follow a face with a smoothed crop shared with aligned guides.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "color": "#a78bfa"
+        }
+      ],
+      "params": [
+        {
+          "name": "width",
+          "label": "Width",
+          "kind": "integer",
+          "default": 576,
+          "options": null,
+          "option_help": null,
+          "min": 16.0,
+          "max": 8192.0,
+          "visible_when": null,
+          "description": "Output width in pixels."
+        },
+        {
+          "name": "height",
+          "label": "Height",
+          "kind": "integer",
+          "default": 1024,
+          "options": null,
+          "option_help": null,
+          "min": 16.0,
+          "max": 8192.0,
+          "visible_when": null,
+          "description": "Output height in pixels."
+        },
+        {
+          "name": "alpha",
+          "label": "Tracking response",
+          "kind": "number",
+          "default": 0.25,
+          "options": null,
+          "option_help": null,
+          "min": 0.01,
+          "max": 1.0,
+          "visible_when": null,
+          "description": "Higher values follow the face faster with less smoothing."
+        }
+      ]
+    },
+    {
       "type": "dataset_merge",
       "title": "Merge Datasets",
       "category": "Dataset",
@@ -3185,6 +3511,71 @@
           "max": null,
           "visible_when": null,
           "description": "Keep only one copy of a file present in several streams."
+        }
+      ]
+    },
+    {
+      "type": "neural_control",
+      "title": "Neural Control Maps",
+      "category": "Dataset",
+      "accent": "#22d3ee",
+      "description": "Create depth, single-person pose or optical flow maps with a local ONNX model.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "color": "#a78bfa"
+        }
+      ],
+      "params": [
+        {
+          "name": "mode",
+          "label": "Mode",
+          "kind": "select",
+          "default": "Depth Anything V2",
+          "options": [
+            "Depth Anything V2",
+            "DWPose",
+            "RAFT"
+          ],
+          "option_help": {
+            "Depth Anything V2": "Relative depth with a single output channel.",
+            "DWPose": "Single person with SimCC X and Y outputs.",
+            "RAFT": "Two consecutive frames to dense optical flow."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Select the network matching your ONNX file."
+        },
+        {
+          "name": "path",
+          "label": "Model path",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Local ONNX model with RGB NCHW float inputs."
         }
       ]
     },
@@ -3671,6 +4062,75 @@
       ]
     },
     {
+      "type": "video_temporal_augment",
+      "title": "Temporal Augmentation",
+      "category": "Dataset",
+      "accent": "#22d3ee",
+      "description": "Sample repeatable random windows with synchronized audio.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "color": "#a78bfa"
+        }
+      ],
+      "params": [
+        {
+          "name": "seconds",
+          "label": "Duration (s)",
+          "kind": "number",
+          "default": 2,
+          "options": null,
+          "option_help": null,
+          "min": 0.1,
+          "max": 3600.0,
+          "visible_when": null,
+          "description": "Maximum excerpt length in seconds."
+        },
+        {
+          "name": "variants",
+          "label": "Windows per clip",
+          "kind": "integer",
+          "default": 2,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 32.0,
+          "visible_when": null,
+          "description": "Number of distinct starting frames to sample."
+        },
+        {
+          "name": "seed",
+          "label": "Seed",
+          "kind": "integer",
+          "default": 42,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 2147483647.0,
+          "visible_when": null,
+          "description": "Reuse this seed to repeat the same windows."
+        }
+      ]
+    },
+    {
       "type": "dataset_split",
       "title": "Train / Validation Split",
       "category": "Dataset",
@@ -3730,6 +4190,306 @@
           "max": 2147483647.0,
           "visible_when": null,
           "description": "Same seed, same random choice: runs can be repeated."
+        }
+      ]
+    },
+    {
+      "type": "video_audio_ops",
+      "title": "Video Audio",
+      "category": "Dataset",
+      "accent": "#22d3ee",
+      "description": "Replace, strip or normalize audio and skip silent supervision.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "color": "#a78bfa"
+        }
+      ],
+      "params": [
+        {
+          "name": "strip",
+          "label": "Strip audio",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Disable audio loss and omit the track on export."
+        },
+        {
+          "name": "audio",
+          "label": "Replacement audio path",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Optional audio file aligned to the original timeline."
+        },
+        {
+          "name": "normalize",
+          "label": "Normalize loudness",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Normalize the track with FFmpeg loudnorm."
+        },
+        {
+          "name": "lufs",
+          "label": "LUFS",
+          "kind": "number",
+          "default": -16,
+          "options": null,
+          "option_help": null,
+          "min": -50.0,
+          "max": -5.0,
+          "visible_when": null,
+          "description": "Target integrated loudness."
+        },
+        {
+          "name": "silence",
+          "label": "Silence threshold (dBFS)",
+          "kind": "number",
+          "default": -60,
+          "options": null,
+          "option_help": null,
+          "min": -100.0,
+          "max": 0.0,
+          "visible_when": null,
+          "description": "Mute clips at or below this RMS level."
+        }
+      ]
+    },
+    {
+      "type": "video_motion_filter",
+      "title": "Video Motion Filter",
+      "category": "Dataset",
+      "accent": "#22d3ee",
+      "description": "Filter by mean frame difference, sharpness and temporal duplicates.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "color": "#a78bfa"
+        }
+      ],
+      "params": [
+        {
+          "name": "motion",
+          "label": "Minimum motion",
+          "kind": "number",
+          "default": 0.01,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 1.0,
+          "visible_when": null,
+          "description": "Average normalized frame difference required to keep a clip."
+        },
+        {
+          "name": "sharpness",
+          "label": "Minimum sharpness",
+          "kind": "number",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 100000.0,
+          "visible_when": null,
+          "description": "Minimum average Laplacian variance."
+        },
+        {
+          "name": "dedup",
+          "label": "Remove duplicate clips",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Compare duration and eight sampled frames."
+        }
+      ]
+    },
+    {
+      "type": "video_ref_builder",
+      "title": "Video References",
+      "category": "Dataset",
+      "accent": "#22d3ee",
+      "description": "Attach a picture outside the clip, endpoint anchors or an audio excerpt.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "color": "#a78bfa"
+        }
+      ],
+      "params": [
+        {
+          "name": "outside",
+          "label": "Outside reference",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Requires unused footage before or after the window."
+        },
+        {
+          "name": "anchors",
+          "label": "Endpoint pictures",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Attach the first and last frame as pictures."
+        },
+        {
+          "name": "voice",
+          "label": "Audio reference",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Extract audio from the start of the selected clip."
+        },
+        {
+          "name": "seconds",
+          "label": "Duration (s)",
+          "kind": "number",
+          "default": 3,
+          "options": null,
+          "option_help": null,
+          "min": 0.1,
+          "max": 60.0,
+          "visible_when": null,
+          "description": "Maximum excerpt length in seconds."
+        }
+      ]
+    },
+    {
+      "type": "video_scene_split",
+      "title": "Video Scene Split",
+      "category": "Dataset",
+      "accent": "#22d3ee",
+      "description": "Split on visual cuts without copying the source video.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Media Stream",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        },
+        {
+          "id": "text",
+          "label": "Prompts",
+          "port_type": "TEXT_BATCH",
+          "color": "#a78bfa"
+        }
+      ],
+      "params": [
+        {
+          "name": "threshold",
+          "label": "Cut threshold",
+          "kind": "number",
+          "default": 0.3,
+          "options": null,
+          "option_help": null,
+          "min": 0.01,
+          "max": 1.0,
+          "visible_when": null,
+          "description": "Minimum mean RGB change between frames, from 0 to 1."
+        },
+        {
+          "name": "minimum",
+          "label": "Minimum frames",
+          "kind": "integer",
+          "default": 5,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 10000.0,
+          "visible_when": null,
+          "description": "Discard shorter shots."
         }
       ]
     },
@@ -4110,6 +4870,7 @@
           "options": [
             "linear",
             "h3_self_binding",
+            "h3_swap_roles",
             "pk_lora",
             "pk_lora_vision",
             "vision_adapter",
@@ -4120,6 +4881,7 @@
           "option_help": {
             "linear": "A single linear map (ridge or Procrustes): no training, tiny file.",
             "h3_self_binding": "Experimental residual ridge on the same frozen H3 encoder. Use a paired JSONL manifest. See [H3 self binding](./H3_SELF_BINDING.md).",
+            "h3_swap_roles": "Experimental contextual source and replacement tagger for single swaps. Uses a labeled instruction JSONL and frozen H3 input embeddings. See [H3 self binding](./H3_SELF_BINDING.md).",
             "pk_lora": "Linear map plus a trained LoRA on the donor's text layers. Experimental: check the held-out error in the log, it must be lower than the linear key's.",
             "pk_lora_vision": "pk_lora plus a vision projection and a LoRA on the vision tower, for reference pictures.",
             "vision_adapter": "A linear text key plus a vision projection and vision tower LoRA. Connect both vision encoders, even when text states are pre-computed.",
@@ -4159,7 +4921,8 @@
           "max": null,
           "visible_when": {
             "export_variant": [
-              "h3_self_binding"
+              "h3_self_binding",
+              "h3_swap_roles"
             ]
           },
           "description": "Local tokenizer.json for the frozen H3 Qwen3-VL encoder."
@@ -4242,7 +5005,7 @@
               "pk_lora_token"
             ]
           },
-          "description": null
+          "description": "Number of adapter optimizer updates."
         },
         {
           "name": "text_adapter_lr",
@@ -4258,7 +5021,7 @@
               "pk_lora_token"
             ]
           },
-          "description": null
+          "description": "Step size for adapter updates."
         },
         {
           "name": "text_validate_every",
@@ -4274,7 +5037,7 @@
               "pk_lora_token"
             ]
           },
-          "description": null
+          "description": "Optimizer steps between validation passes."
         },
         {
           "name": "text_adapter_blocks",
@@ -8371,7 +9134,7 @@
           "min": 0.4,
           "max": 3.0,
           "visible_when": null,
-          "description": null
+          "description": "Adjust separation between depth levels."
         },
         {
           "name": "smooth",
@@ -8383,7 +9146,7 @@
           "min": 0.0,
           "max": 8.0,
           "visible_when": null,
-          "description": null
+          "description": "Reduce fine variations before rendering."
         },
         {
           "name": "invert",
@@ -8394,11 +9157,14 @@
             "near_white",
             "near_black"
           ],
-          "option_help": null,
+          "option_help": {
+            "near_white": "Nearby objects appear white.",
+            "near_black": "Nearby objects appear black."
+          },
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Select the shade for nearby objects."
         },
         {
           "name": "apply_to_guides",
@@ -8410,7 +9176,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Apply this operation to guides as well."
         }
       ]
     },
@@ -8790,11 +9556,15 @@
             "lineart_black_on_white",
             "soft_edge"
           ],
-          "option_help": null,
+          "option_help": {
+            "lineart_white_on_black": "White lines on black.",
+            "lineart_black_on_white": "Black lines on white.",
+            "soft_edge": "Preserve edge gradients."
+          },
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Choose line polarity or soft edges."
         },
         {
           "name": "detail",
@@ -8806,7 +9576,7 @@
           "min": 0.3,
           "max": 4.0,
           "visible_when": null,
-          "description": null
+          "description": "Control retention of small details."
         },
         {
           "name": "threshold",
@@ -8818,7 +9588,7 @@
           "min": 0.5,
           "max": 5.0,
           "visible_when": null,
-          "description": null
+          "description": "Minimum edge response to keep."
         },
         {
           "name": "apply_to_guides",
@@ -8830,7 +9600,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Apply this operation to guides as well."
         }
       ]
     },
@@ -8895,7 +9665,7 @@
           "min": 0.2,
           "max": 10.0,
           "visible_when": null,
-          "description": null
+          "description": "Scale surface slopes in the normal map."
         },
         {
           "name": "smooth",
@@ -8907,7 +9677,7 @@
           "min": 0.0,
           "max": 6.0,
           "visible_when": null,
-          "description": null
+          "description": "Reduce fine variations before rendering."
         },
         {
           "name": "apply_to_guides",
@@ -8919,7 +9689,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Apply this operation to guides as well."
         }
       ]
     },
@@ -9064,7 +9834,10 @@
             "append",
             "replace_all"
           ],
-          "option_help": null,
+          "option_help": {
+            "append": "Add blocks after existing layers.",
+            "replace_all": "Replace all existing blocks."
+          },
           "min": null,
           "max": null,
           "visible_when": null,
@@ -9080,7 +9853,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Name used to identify this stack."
         },
         {
           "name": "block_type",
@@ -9140,7 +9913,7 @@
           "min": 1.0,
           "max": 128.0,
           "visible_when": null,
-          "description": null
+          "description": "Number of query heads per layer."
         },
         {
           "name": "num_kv_heads",
@@ -9152,7 +9925,7 @@
           "min": 1.0,
           "max": 128.0,
           "visible_when": null,
-          "description": null
+          "description": "Number of shared key and value heads."
         },
         {
           "name": "attention_type",
@@ -9210,7 +9983,7 @@
           "min": 1.0,
           "max": 8.0,
           "visible_when": null,
-          "description": null
+          "description": "Hidden layer expansion factor."
         },
         {
           "name": "num_experts",
@@ -9226,7 +9999,7 @@
               "moe"
             ]
           },
-          "description": null
+          "description": "Total experts in each mixture."
         },
         {
           "name": "top_k",
@@ -9242,7 +10015,7 @@
               "moe"
             ]
           },
-          "description": null
+          "description": "Experts selected per token."
         },
         {
           "name": "shared_expert",
@@ -9258,7 +10031,7 @@
               "moe"
             ]
           },
-          "description": null
+          "description": "Use an expert shared by all tokens."
         },
         {
           "name": "norm_type",
@@ -9276,7 +10049,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Normalization applied inside each block."
         },
         {
           "name": "qk_norm",
@@ -9324,7 +10097,7 @@
               "hybrid_block"
             ]
           },
-          "description": null
+          "description": "Interval between full attention layers."
         },
         {
           "name": "frozen",
@@ -9336,7 +10109,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Exclude this stack from optimization."
         },
         {
           "name": "zero_init_residual",
@@ -9348,7 +10121,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Start residual outputs at zero."
         }
       ]
     },
@@ -10013,7 +10786,10 @@
             "built_in_preset",
             "safetensors_file"
           ],
-          "option_help": null,
+          "option_help": {
+            "built_in_preset": "Copy the selected architecture without its weights.",
+            "safetensors_file": "Infer shapes from the checkpoint header."
+          },
           "min": null,
           "max": null,
           "visible_when": null,
@@ -10042,7 +10818,24 @@
             "SDXL (Residual UNet 2D)",
             "KL-VAE / Latent Upscaler (Conv2D Autoencoder)"
           ],
-          "option_help": null,
+          "option_help": {
+            "FLUX.2 / FLUX.1 (MMDiT Dual + Single Stream)": "Copy the selected architecture without its weights.",
+            "MiniMax-H3-Image (33B 50L 24ch DiT)": "Copy the selected architecture without its weights.",
+            "MOSS-Image (5.1B 42L 32ch Single-Stream DiT)": "Copy the selected architecture without its weights.",
+            "Ideogram 4 (12B 34L 32ch Single-Stream DiT)": "Copy the selected architecture without its weights.",
+            "Qwen-Image-2.1 (7B 32L 64ch RGBA MMDiT)": "Copy the selected architecture without its weights.",
+            "Z-Image / Lumina2 (Single-Stream DiT)": "Copy the selected architecture without its weights.",
+            "MiniMax-H3 Omni (3D Video + 1D Audio Joint DiT)": "Copy the selected architecture without its weights.",
+            "MiniMax-H3 (3D Video DiT)": "Copy the selected architecture without its weights.",
+            "LTX-2.5 (22B 3D Video + Audio Omni DiT)": "Copy the selected architecture without its weights.",
+            "Wan 2.2 (3D Video DiT + CrossAttn)": "Copy the selected architecture without its weights.",
+            "Head-Swap / Edit DiT (Guide+Target 2D DiT)": "Copy the selected architecture without its weights.",
+            "Mini Audio DiT (1D Flow-Matching Audio)": "Copy the selected architecture without its weights.",
+            "Qwen4-35B-A3B (Hybrid Linear+Full Attn MoE LLM)": "Copy the selected architecture without its weights.",
+            "Qwen3 (GQA Dense LLM)": "Copy the selected architecture without its weights.",
+            "SDXL (Residual UNet 2D)": "Copy the selected architecture without its weights.",
+            "KL-VAE / Latent Upscaler (Conv2D Autoencoder)": "Copy the selected architecture without its weights."
+          },
           "min": null,
           "max": null,
           "visible_when": {
@@ -10440,7 +11233,11 @@
             "fp16",
             "fp32"
           ],
-          "option_help": null,
+          "option_help": {
+            "bf16": "16-bit weights with a wide exponent range.",
+            "fp16": "Half precision weights.",
+            "fp32": "Full 32-bit precision."
+          },
           "min": null,
           "max": null,
           "visible_when": null,
@@ -10645,7 +11442,7 @@
           "min": 1.0,
           "max": 12.0,
           "visible_when": null,
-          "description": null
+          "description": "Strength of prompt guidance."
         },
         {
           "name": "seed",
@@ -10670,11 +11467,16 @@
             "model_default",
             "custom"
           ],
-          "option_help": null,
+          "option_help": {
+            "match_ref_1": "Match the first reference.",
+            "match_ref_2": "Match the second reference.",
+            "model_default": "Use the model dimensions.",
+            "custom": "Use the specified width and height."
+          },
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Choose the source of output dimensions."
         },
         {
           "name": "sample_width",
@@ -10686,7 +11488,7 @@
           "min": 256.0,
           "max": 2048.0,
           "visible_when": null,
-          "description": null
+          "description": "Output width in pixels."
         },
         {
           "name": "sample_height",
@@ -10698,7 +11500,7 @@
           "min": 256.0,
           "max": 2048.0,
           "visible_when": null,
-          "description": null
+          "description": "Output height in pixels."
         },
         {
           "name": "test_prompts",
@@ -10710,7 +11512,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Prompts for sample generation."
         },
         {
           "name": "control_input_paths",
@@ -10722,7 +11524,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": null
+          "description": "Files used as control inputs."
         },
         {
           "name": "output_path",
@@ -12312,6 +13114,22 @@
           "description": "Preserves the guide image's own aspect ratio on the /32 patch grid instead of cropping/fitting to the target canvas."
         },
         {
+          "name": "h3_local_residual",
+          "label": "H3 Local Residual (experimental)",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "architecture": [
+              "MiniMax-H3-Video-Ref2VA"
+            ]
+          },
+          "description": "Train only a block 44 residual from source tracks. Requires a dedicated checkpoint loader."
+        },
+        {
           "name": "align_video_refs",
           "label": "Align Video Refs (IC-LoRA RoPE)",
           "kind": "boolean",
@@ -12735,6 +13553,12 @@
           "label": "Masks & Scores",
           "port_type": "PREDICTION",
           "color": "#34d399"
+        },
+        {
+          "id": "model",
+          "label": "Trainable Model",
+          "port_type": "MODEL",
+          "color": "#fb923c"
         }
       ],
       "params": [
@@ -12994,6 +13818,223 @@
             ]
           },
           "description": "Optional: continue from a saved adapter instead of a fresh initialisation."
+        }
+      ]
+    },
+    {
+      "type": "checkpoint_grid",
+      "title": "Checkpoint Grid",
+      "category": "Observability",
+      "accent": "#22d3ee",
+      "description": "Compare LoRA checkpoints across strengths and seeds, one grid per prompt and seed.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Trainable Model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "vae_weights",
+          "label": "VAE Weights",
+          "port_type": "MODEL_FILE",
+          "required": false,
+          "color": "#14b8a6"
+        },
+        {
+          "id": "guide",
+          "label": "Guide / Source Ref",
+          "port_type": "GUIDE_BATCH",
+          "required": false,
+          "color": "#f472b6"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "media",
+          "label": "Validation Samples",
+          "port_type": "MEDIA_BATCH",
+          "color": "#22d3ee"
+        }
+      ],
+      "params": [
+        {
+          "name": "checkpoints",
+          "label": "Checkpoints",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "LoRA .safetensors paths separated by semicolons."
+        },
+        {
+          "name": "strengths",
+          "label": "Strengths",
+          "kind": "string",
+          "default": "0,0.5,1",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Comma-separated LoRA weights. Zero shows the base model."
+        },
+        {
+          "name": "seeds",
+          "label": "Seeds",
+          "kind": "string",
+          "default": "42",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Comma-separated seeds. Up to 64 samples in total."
+        },
+        {
+          "name": "sample_attention_backend",
+          "label": "Sample Attention",
+          "kind": "select",
+          "default": "auto",
+          "options": [
+            "auto",
+            "sdpa_flash",
+            "sdpa_efficient",
+            "sdpa_math"
+          ],
+          "option_help": {
+            "auto": "Fastest PyTorch kernel.",
+            "sdpa_flash": "PyTorch FlashAttention (falls back if the shapes are not supported).",
+            "sdpa_efficient": "PyTorch memory-efficient attention.",
+            "sdpa_math": "Exact and slow; same pictures as flash within rounding."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Select the PyTorch attention kernel for validation samples."
+        },
+        {
+          "name": "test_prompts",
+          "label": "Test Prompts (1 per line)",
+          "kind": "code",
+          "default": "a cinematic studio portrait of ohwx, soft rim lighting, 85mm lens\nohwx walking in neon rain at night, volumetric fog, ultra detailed",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Each line is rendered as a validation sample so you can compare quality across checkpoints."
+        },
+        {
+          "name": "control_input_paths",
+          "label": "Guide / Input Images (1 per line)",
+          "kind": "code",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Optional source/control image paths (1 per line, paired 1:1 with Test Prompts) for Edit / Guide Latent validation inference."
+        },
+        {
+          "name": "negative_prompt",
+          "label": "Negative Prompt",
+          "kind": "string",
+          "default": "blurry, low quality, deformed, watermark",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Optional negative guidance prompt (ignored on pure CFG-distilled models)."
+        },
+        {
+          "name": "inference_steps",
+          "label": "Sampling Steps",
+          "kind": "integer",
+          "default": 6,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 50.0,
+          "visible_when": null,
+          "description": "Number of denoising steps for validation previews (6 steps for MiniMax-H3-Image, 20-28 for Flux/Qwen)."
+        },
+        {
+          "name": "cfg_scale",
+          "label": "Guidance / CFG Scale",
+          "kind": "number",
+          "default": 3.5,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 15.0,
+          "visible_when": null,
+          "description": "Classifier-Free Guidance scale for prompt adherence during validation sampling."
+        },
+        {
+          "name": "sample_resolution",
+          "label": "Sample Resolution",
+          "kind": "select",
+          "default": "1024x1024",
+          "options": [
+            "512x512",
+            "768x768",
+            "1024x1024",
+            "832x480 (Video)",
+            "1280x720 (Video)",
+            "custom"
+          ],
+          "option_help": {
+            "512x512": "Fast previews.",
+            "768x768": "Medium.",
+            "1024x1024": "Full size for most image models.",
+            "832x480 (Video)": "Small video.",
+            "1280x720 (Video)": "720p video.",
+            "custom": "Width and height of your choice."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Resolution of generated validation previews."
+        },
+        {
+          "name": "custom_width",
+          "label": "Custom Width (px)",
+          "kind": "integer",
+          "default": 1024,
+          "options": null,
+          "option_help": null,
+          "min": 256.0,
+          "max": 4096.0,
+          "visible_when": {
+            "sample_resolution": [
+              "custom"
+            ]
+          },
+          "description": "Custom validation preview width in pixels."
+        },
+        {
+          "name": "custom_height",
+          "label": "Custom Height (px)",
+          "kind": "integer",
+          "default": 1024,
+          "options": null,
+          "option_help": null,
+          "min": 256.0,
+          "max": 4096.0,
+          "visible_when": {
+            "sample_resolution": [
+              "custom"
+            ]
+          },
+          "description": "Custom validation preview height in pixels."
         }
       ]
     },
@@ -13837,6 +14878,129 @@
       ]
     },
     {
+      "type": "llm_reward_verifier",
+      "title": "Answer Verifier",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Check answers against JSON syntax, a pattern or an expected value.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "reward",
+          "label": "Reward",
+          "port_type": "REWARD",
+          "color": "#f43f5e"
+        },
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "color": "#38bdf8"
+        }
+      ],
+      "params": [
+        {
+          "name": "mode",
+          "label": "Mode",
+          "kind": "select",
+          "default": "JSON",
+          "options": [
+            "JSON",
+            "Regex",
+            "Exact"
+          ],
+          "option_help": {
+            "JSON": "Parse the answer as JSON.",
+            "Regex": "Match the whole answer against a regular expression.",
+            "Exact": "Compare trimmed text literally."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Rule for accepting an answer."
+        },
+        {
+          "name": "expected",
+          "label": "Expected answer",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Literal text or regular expression."
+        }
+      ]
+    },
+    {
+      "type": "llm_chat_formatter",
+      "title": "Chat Formatter",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Apply the tokenizer template and mask non-assistant tokens.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "tokens",
+          "label": "Token sequences",
+          "port_type": "DATASET",
+          "color": "#38bdf8"
+        }
+      ],
+      "params": [
+        {
+          "name": "length",
+          "label": "Sequence length",
+          "kind": "integer",
+          "default": 1024,
+          "options": null,
+          "option_help": null,
+          "min": 8.0,
+          "max": 32768.0,
+          "visible_when": null,
+          "description": "Maximum number of tokens per sequence."
+        },
+        {
+          "name": "assistant",
+          "label": "Assistant only",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Ignore prompt tokens in the chat loss using label -100."
+        }
+      ]
+    },
+    {
       "type": "checkpoint_sync",
       "title": "Checkpoint Sync / Upload",
       "category": "Training",
@@ -14029,6 +15193,197 @@
           "max": null,
           "visible_when": null,
           "description": "Optional: download an existing checkpoint before step 1 begins."
+        }
+      ]
+    },
+    {
+      "type": "loss_gate",
+      "title": "Conditional Loss Gate (If)",
+      "category": "Training",
+      "accent": "#f87171",
+      "description": "Gates or ramps auxiliary losses (skipping GPU decode when closed) or switches primary loss formulas based on step, progress %, or EMA loss.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "loss_true",
+          "label": "Loss (When True)",
+          "port_type": "LOSS",
+          "required": true,
+          "color": "#f87171"
+        },
+        {
+          "id": "loss_false",
+          "label": "Loss (When False / Opt.)",
+          "port_type": "LOSS",
+          "required": false,
+          "color": "#f87171"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "loss",
+          "label": "Gated Loss",
+          "port_type": "LOSS",
+          "color": "#f87171"
+        }
+      ],
+      "params": [
+        {
+          "name": "condition",
+          "label": "Condition",
+          "kind": "select",
+          "default": "ema_loss_lte",
+          "options": [
+            "step_gte",
+            "progress_gte",
+            "ema_loss_lte",
+            "step_range",
+            "every_n_steps"
+          ],
+          "option_help": {
+            "step_gte": "Open once step >= Start / Switch Step.",
+            "progress_gte": "Open once training progress >= Switch at Progress.",
+            "ema_loss_lte": "Open once EMA loss <= EMA Loss Threshold.",
+            "step_range": "Open only while Start / Switch Step <= step <= End Step.",
+            "every_n_steps": "Open only on steps divisible by Every N Steps."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Rule deciding when the True branch is active. When closed on an auxiliary loss, GPU decode and vision forward are skipped completely."
+        },
+        {
+          "name": "switch_step",
+          "label": "Start / Switch Step",
+          "kind": "integer",
+          "default": 200,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 100000.0,
+          "visible_when": {
+            "condition": [
+              "step_gte",
+              "step_range"
+            ]
+          },
+          "description": "Start or switch step when Condition is step_gte or step_range."
+        },
+        {
+          "name": "end_step",
+          "label": "End Step (0 = Run End)",
+          "kind": "integer",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 100000.0,
+          "visible_when": {
+            "condition": [
+              "step_range"
+            ]
+          },
+          "description": "Inclusive end step for step_range (0 keeps the gate open until the end of training)."
+        },
+        {
+          "name": "switch_progress",
+          "label": "Switch at Progress",
+          "kind": "number",
+          "default": 0.3,
+          "options": null,
+          "option_help": null,
+          "min": 0.05,
+          "max": 0.95,
+          "visible_when": {
+            "condition": [
+              "progress_gte"
+            ]
+          },
+          "description": "Fraction of total training steps at which the gate opens when Condition is progress_gte."
+        },
+        {
+          "name": "loss_threshold",
+          "label": "EMA Loss Threshold",
+          "kind": "number",
+          "default": 0.12,
+          "options": null,
+          "option_help": null,
+          "min": 0.001,
+          "max": 10.0,
+          "visible_when": {
+            "condition": [
+              "ema_loss_lte"
+            ]
+          },
+          "description": "EMA loss threshold below which the gate opens when Condition is ema_loss_lte."
+        },
+        {
+          "name": "every_n",
+          "label": "Every N Steps",
+          "kind": "integer",
+          "default": 4,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 1000.0,
+          "visible_when": {
+            "condition": [
+              "every_n_steps"
+            ]
+          },
+          "description": "Open the gate every N steps when Condition is every_n_steps."
+        },
+        {
+          "name": "ramp_steps",
+          "label": "Ramp-In Steps",
+          "kind": "integer",
+          "default": 50,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 5000.0,
+          "visible_when": null,
+          "description": "Linearly ramp the True branch weight from 0 to Weight (True Branch) over N steps to prevent gradient shocks."
+        },
+        {
+          "name": "weight_true",
+          "label": "Weight (True Branch)",
+          "kind": "number",
+          "default": 1.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10.0,
+          "visible_when": null,
+          "description": "Multiplier applied to Loss (When True) when the gate is open."
+        },
+        {
+          "name": "weight_false",
+          "label": "Weight (False Branch)",
+          "kind": "number",
+          "default": 0.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10.0,
+          "visible_when": null,
+          "description": "Multiplier applied to Loss (When False / Opt.) when the gate is closed."
+        },
+        {
+          "name": "latch",
+          "label": "Latch Once Triggered",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "condition": [
+              "ema_loss_lte"
+            ]
+          },
+          "description": "Keep the gate open once EMA loss crosses the threshold (applies to ema_loss_lte)."
         }
       ]
     },
@@ -14308,6 +15663,398 @@
       ]
     },
     {
+      "type": "model_export_gguf",
+      "title": "GGUF Export",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Convert a local model with llama.cpp and write an Ollama Modelfile.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "file",
+          "label": "Model File",
+          "port_type": "MODEL_FILE",
+          "color": "#14b8a6"
+        }
+      ],
+      "params": [
+        {
+          "name": "quant",
+          "label": "Quantization",
+          "kind": "select",
+          "default": "Q4_K_M",
+          "options": [
+            "Q4_K_M",
+            "Q8_0"
+          ],
+          "option_help": {
+            "Q4_K_M": "Smaller mixed four-bit output.",
+            "Q8_0": "Eight-bit output for higher fidelity."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Target llama.cpp weight format."
+        }
+      ]
+    },
+    {
+      "type": "llm_grpo",
+      "title": "Group Relative Policy Optimization",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Sample answers and train with group-relative rewards.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        },
+        {
+          "id": "optimizer",
+          "label": "Optimizer",
+          "port_type": "OPTIMIZER",
+          "required": false,
+          "color": "#fbbf24"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "color": "#fb923c"
+        },
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "color": "#2dd4bf"
+        }
+      ],
+      "params": [
+        {
+          "name": "steps",
+          "label": "Steps",
+          "kind": "integer",
+          "default": 10,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 100000.0,
+          "visible_when": null,
+          "description": "Number of adapter optimizer updates."
+        },
+        {
+          "name": "lr",
+          "label": "Learning Rate",
+          "kind": "number",
+          "default": 0.0001,
+          "options": null,
+          "option_help": null,
+          "min": 1e-07,
+          "max": 0.1,
+          "visible_when": null,
+          "description": "Step size for adapter updates."
+        },
+        {
+          "name": "new_tokens",
+          "label": "Generated tokens",
+          "kind": "integer",
+          "default": 64,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 4096.0,
+          "visible_when": null,
+          "description": "Maximum number of tokens to generate per answer."
+        },
+        {
+          "name": "group",
+          "label": "Group size",
+          "kind": "integer",
+          "default": 4,
+          "options": null,
+          "option_help": null,
+          "min": 2.0,
+          "max": 16.0,
+          "visible_when": null,
+          "description": "Answers sampled per prompt. Larger groups use more memory."
+        },
+        {
+          "name": "beta",
+          "label": "Beta",
+          "kind": "number",
+          "default": 0.04,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10.0,
+          "visible_when": null,
+          "description": "Penalty for diverging from the frozen policy."
+        },
+        {
+          "name": "mode",
+          "label": "Mode",
+          "kind": "select",
+          "default": "JSON",
+          "options": [
+            "JSON",
+            "Regex",
+            "Exact"
+          ],
+          "option_help": {
+            "JSON": "Parse the answer as JSON.",
+            "Regex": "Match the whole answer against a regular expression.",
+            "Exact": "Compare trimmed text literally."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Rule for accepting an answer."
+        },
+        {
+          "name": "expected",
+          "label": "Expected answer",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Literal text or regular expression."
+        }
+      ]
+    },
+    {
+      "type": "llm_dataset_loader",
+      "title": "LLM Dataset",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Read JSONL, Parquet, text or a Hugging Face dataset.",
+      "implemented": true,
+      "inputs": [],
+      "outputs": [
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "color": "#38bdf8"
+        }
+      ],
+      "params": [
+        {
+          "name": "path",
+          "label": "Dataset path",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "File, folder or hf://owner/repo/file.jsonl."
+        },
+        {
+          "name": "limit",
+          "label": "Record limit",
+          "kind": "integer",
+          "default": 1000,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 1000000.0,
+          "visible_when": null,
+          "description": "Stop reading after this many records."
+        }
+      ]
+    },
+    {
+      "type": "llm_evaluator",
+      "title": "LLM Evaluation",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Measure perplexity and generate a fixed sample.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "tokens",
+          "label": "Token sequences",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "color": "#2dd4bf"
+        }
+      ],
+      "params": [
+        {
+          "name": "prompt",
+          "label": "Prompt",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Leave empty to compute perplexity only."
+        },
+        {
+          "name": "new_tokens",
+          "label": "Generated tokens",
+          "kind": "integer",
+          "default": 64,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 4096.0,
+          "visible_when": null,
+          "description": "Maximum number of tokens to generate per answer."
+        }
+      ]
+    },
+    {
+      "type": "llm_sft_loss",
+      "title": "LLM Supervised Training",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Train and save an adapter using causal cross-entropy.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "tokens",
+          "label": "Token sequences",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        },
+        {
+          "id": "optimizer",
+          "label": "Optimizer",
+          "port_type": "OPTIMIZER",
+          "required": false,
+          "color": "#fbbf24"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "color": "#fb923c"
+        },
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "color": "#2dd4bf"
+        }
+      ],
+      "params": [
+        {
+          "name": "steps",
+          "label": "Steps",
+          "kind": "integer",
+          "default": 10,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 100000.0,
+          "visible_when": null,
+          "description": "Number of adapter optimizer updates."
+        },
+        {
+          "name": "lr",
+          "label": "Learning Rate",
+          "kind": "number",
+          "default": 0.0001,
+          "options": null,
+          "option_help": null,
+          "min": 1e-07,
+          "max": 0.1,
+          "visible_when": null,
+          "description": "Step size for adapter updates."
+        },
+        {
+          "name": "neftune",
+          "label": "NEFTune",
+          "kind": "number",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 100.0,
+          "visible_when": null,
+          "description": "Embedding noise strength. Zero disables noise."
+        },
+        {
+          "name": "kl",
+          "label": "KL weight",
+          "kind": "number",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10.0,
+          "visible_when": null,
+          "description": "Match the frozen base distribution on supervised tokens."
+        },
+        {
+          "name": "moe",
+          "label": "Router weight",
+          "kind": "number",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 1.0,
+          "visible_when": null,
+          "description": "Weight of the MoE load balancing loss. Requires router outputs."
+        }
+      ]
+    },
+    {
       "type": "lr_scheduler",
       "title": "LR Scheduler",
       "category": "Training",
@@ -14426,6 +16173,119 @@
             ]
           },
           "description": "Python expression of lr (the base rate), p (progress 0 to 1) and step."
+        }
+      ]
+    },
+    {
+      "type": "llm_model",
+      "title": "Language Model",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Load a local or Hugging Face model with LoRA adapters.",
+      "implemented": true,
+      "inputs": [],
+      "outputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "color": "#fb923c"
+        }
+      ],
+      "params": [
+        {
+          "name": "path",
+          "label": "Model path",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Local safetensors model folder or Hugging Face ID."
+        },
+        {
+          "name": "rank",
+          "label": "LoRA Rank",
+          "kind": "integer",
+          "default": 8,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 256.0,
+          "visible_when": null,
+          "description": "Rank of each trainable low-rank update."
+        },
+        {
+          "name": "precision",
+          "label": "Precision",
+          "kind": "select",
+          "default": "FP32",
+          "options": [
+            "FP32",
+            "BF16",
+            "NF4",
+            "FP8"
+          ],
+          "option_help": {
+            "FP32": "Full 32-bit precision.",
+            "BF16": "16-bit weights with a wide exponent range.",
+            "NF4": "Four-bit weights require CUDA and bitsandbytes.",
+            "FP8": "Store frozen linear weights in scaled FP8 and compute in BF16."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Storage precision of the frozen backbone."
+        },
+        {
+          "name": "vision",
+          "label": "Vision model",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Load the image processor and multimodal model."
+        },
+        {
+          "name": "freeze_vision",
+          "label": "Freeze vision tower",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Do not add trainable adapters to this component."
+        },
+        {
+          "name": "freeze_projector",
+          "label": "Freeze projector",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Do not add trainable adapters to this component."
+        },
+        {
+          "name": "freeze_language",
+          "label": "Freeze language model",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Do not add trainable adapters to this component."
         }
       ]
     },
@@ -14725,7 +16585,7 @@
           "min": 0.25,
           "max": 16.0,
           "visible_when": null,
-          "description": "SD3 / FLUX / H3 flow-matching timestep shift (use 2.0–3.5 for high-res 2048x1360 to spend more capacity on structure)."
+          "description": "SD3 / FLUX / H3 flow-matching timestep shift (use 2.0–3.5 for high-res images to spend more capacity on structure; 12 is recommended for MiniMax-H3 Video motion/layout, or lower values like 1.0–3.0 if targeting clean-end detail)."
         },
         {
           "name": "min_t",
@@ -14822,6 +16682,136 @@
           "max": 10.0,
           "visible_when": null,
           "description": "Optional Min-SNR loss weighting gamma (e.g. 5.0 balances gradient magnitude across noise levels)."
+        }
+      ]
+    },
+    {
+      "type": "noise_schedule_switch",
+      "title": "Noise Curriculum Switch (If)",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Switches or blends between two Noise & Timestep Schedulers during training (e.g. high-noise structure early, clean-end detail late).",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "schedule_a",
+          "label": "Schedule A (Early)",
+          "port_type": "NOISE_SCHEDULE",
+          "required": true,
+          "color": "#22d3ee"
+        },
+        {
+          "id": "schedule_b",
+          "label": "Schedule B (Late)",
+          "port_type": "NOISE_SCHEDULE",
+          "required": true,
+          "color": "#22d3ee"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "schedule",
+          "label": "Timestep Schedule",
+          "port_type": "NOISE_SCHEDULE",
+          "color": "#22d3ee"
+        }
+      ],
+      "params": [
+        {
+          "name": "condition",
+          "label": "Condition",
+          "kind": "select",
+          "default": "progress_gte",
+          "options": [
+            "step_gte",
+            "progress_gte",
+            "ema_loss_lte"
+          ],
+          "option_help": {
+            "step_gte": "Activates when the current step reaches or exceeds Switch at Step.",
+            "progress_gte": "Activates when training progress reaches Switch at Progress.",
+            "ema_loss_lte": "Activates once the smoothed EMA training loss drops to or below EMA Loss Threshold."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Rule that triggers the transition from Schedule A (Early) to Schedule B (Late)."
+        },
+        {
+          "name": "switch_step",
+          "label": "Switch at Step",
+          "kind": "integer",
+          "default": 500,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 100000.0,
+          "visible_when": {
+            "condition": [
+              "step_gte"
+            ]
+          },
+          "description": "Training step at which Schedule B activates when Condition is step_gte."
+        },
+        {
+          "name": "switch_progress",
+          "label": "Switch at Progress",
+          "kind": "number",
+          "default": 0.5,
+          "options": null,
+          "option_help": null,
+          "min": 0.05,
+          "max": 0.95,
+          "visible_when": {
+            "condition": [
+              "progress_gte"
+            ]
+          },
+          "description": "Fraction of total training steps at which Schedule B activates when Condition is progress_gte."
+        },
+        {
+          "name": "loss_threshold",
+          "label": "EMA Loss Threshold",
+          "kind": "number",
+          "default": 0.1,
+          "options": null,
+          "option_help": null,
+          "min": 0.001,
+          "max": 10.0,
+          "visible_when": {
+            "condition": [
+              "ema_loss_lte"
+            ]
+          },
+          "description": "EMA loss threshold below which Schedule B activates when Condition is ema_loss_lte."
+        },
+        {
+          "name": "transition_steps",
+          "label": "Crossfade Steps",
+          "kind": "integer",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10000.0,
+          "visible_when": null,
+          "description": "0 for a hard switch; >0 to ramp probabilistically from Schedule A to Schedule B over N steps."
+        },
+        {
+          "name": "latch_switch",
+          "label": "Latch Once Triggered",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "condition": [
+              "ema_loss_lte"
+            ]
+          },
+          "description": "Stay on Schedule B once EMA loss crosses the threshold."
         }
       ]
     },
@@ -15274,6 +17264,189 @@
       ]
     },
     {
+      "type": "llm_preference_formatter",
+      "title": "Preference Formatter",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Prepare chosen and rejected answers for alignment.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        },
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "pairs",
+          "label": "Preference pairs",
+          "port_type": "DATASET",
+          "color": "#38bdf8"
+        }
+      ],
+      "params": [
+        {
+          "name": "length",
+          "label": "Sequence length",
+          "kind": "integer",
+          "default": 1024,
+          "options": null,
+          "option_help": null,
+          "min": 8.0,
+          "max": 32768.0,
+          "visible_when": null,
+          "description": "Maximum number of tokens per sequence."
+        }
+      ]
+    },
+    {
+      "type": "llm_alignment_objective",
+      "title": "Preference Training",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Train an adapter on ranked responses.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "pairs",
+          "label": "Preference pairs",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        },
+        {
+          "id": "optimizer",
+          "label": "Optimizer",
+          "port_type": "OPTIMIZER",
+          "required": false,
+          "color": "#fbbf24"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "color": "#fb923c"
+        },
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "color": "#2dd4bf"
+        }
+      ],
+      "params": [
+        {
+          "name": "steps",
+          "label": "Steps",
+          "kind": "integer",
+          "default": 10,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 100000.0,
+          "visible_when": null,
+          "description": "Number of adapter optimizer updates."
+        },
+        {
+          "name": "lr",
+          "label": "Learning Rate",
+          "kind": "number",
+          "default": 0.0001,
+          "options": null,
+          "option_help": null,
+          "min": 1e-07,
+          "max": 0.1,
+          "visible_when": null,
+          "description": "Step size for adapter updates."
+        },
+        {
+          "name": "objective",
+          "label": "Objective",
+          "kind": "select",
+          "default": "DPO",
+          "options": [
+            "DPO",
+            "SimPO",
+            "ORPO",
+            "KTO"
+          ],
+          "option_help": {
+            "DPO": "Compare log probabilities against the frozen model.",
+            "SimPO": "Compare average log probabilities with a margin.",
+            "ORPO": "Combine supervised loss with a log odds ratio.",
+            "KTO": "Estimate the KL baseline using at least two preference pairs."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Loss used to rank answer pairs."
+        },
+        {
+          "name": "beta",
+          "label": "Beta",
+          "kind": "number",
+          "default": 0.1,
+          "options": null,
+          "option_help": null,
+          "min": 0.001,
+          "max": 10.0,
+          "visible_when": null,
+          "description": "Scale of the preference term."
+        }
+      ]
+    },
+    {
+      "type": "prior_preservation",
+      "title": "Prior Preservation",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Penalize deviation from the frozen base model on the same noisy input.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "required": true,
+          "color": "#2dd4bf"
+        }
+      ],
+      "outputs": [],
+      "params": [
+        {
+          "name": "weight",
+          "label": "Preservation weight",
+          "kind": "number",
+          "default": 0.1,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10.0,
+          "visible_when": null,
+          "description": "Multiplier for base prediction MSE. Zero disables the extra forward pass."
+        }
+      ]
+    },
+    {
       "type": "segmentation_loss",
       "title": "Segmentation Loss",
       "category": "Training",
@@ -15352,6 +17525,91 @@
           "max": 0.9,
           "visible_when": null,
           "description": "Share of training samples whose caption is swapped for another image's, with an empty target: teaches the model to answer 'not here'."
+        }
+      ]
+    },
+    {
+      "type": "llm_sequence_packer",
+      "title": "Sequence Packer",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Pack sequences with independent attention blocks.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "tokens",
+          "label": "Token sequences",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "tokens",
+          "label": "Token sequences",
+          "port_type": "DATASET",
+          "color": "#38bdf8"
+        }
+      ],
+      "params": [
+        {
+          "name": "length",
+          "label": "Sequence length",
+          "kind": "integer",
+          "default": 1024,
+          "options": null,
+          "option_help": null,
+          "min": 8.0,
+          "max": 32768.0,
+          "visible_when": null,
+          "description": "Maximum number of tokens per sequence."
+        }
+      ]
+    },
+    {
+      "type": "llm_synthetic_generator",
+      "title": "Synthetic Answers",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Generate answers for dataset prompts.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "color": "#38bdf8"
+        }
+      ],
+      "params": [
+        {
+          "name": "new_tokens",
+          "label": "Generated tokens",
+          "kind": "integer",
+          "default": 64,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 4096.0,
+          "visible_when": null,
+          "description": "Maximum number of tokens to generate per answer."
         }
       ]
     },
@@ -15757,6 +18015,252 @@
           "max": null,
           "visible_when": null,
           "description": "Records how much each transformer block changes, shown as a heatmap. Small overhead."
+        }
+      ]
+    },
+    {
+      "type": "training_guard",
+      "title": "Training Guard (If / Auto-Stop)",
+      "category": "Training",
+      "accent": "#10b981",
+      "description": "Monitors EMA loss and gradient norms to skip outlier spikes, save the best checkpoint automatically, decay LR on plateau, or early-stop.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "required": true,
+          "color": "#2dd4bf"
+        }
+      ],
+      "outputs": [],
+      "params": [
+        {
+          "name": "ema_alpha",
+          "label": "EMA Smoothing (Alpha)",
+          "kind": "number",
+          "default": 0.1,
+          "options": null,
+          "option_help": null,
+          "min": 0.01,
+          "max": 0.5,
+          "visible_when": null,
+          "description": "Exponential moving average smoothing factor (0.01 to 0.5) used to track stable training loss."
+        },
+        {
+          "name": "min_steps",
+          "label": "Warmup Min Steps",
+          "kind": "integer",
+          "default": 50,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 100000.0,
+          "visible_when": null,
+          "description": "Warmup steps before best-checkpoint saving, LR plateau reduction, or early stopping can trigger."
+        },
+        {
+          "name": "save_best_checkpoint",
+          "label": "Auto-Save Best Checkpoint",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Automatically write <output_name>_best.safetensors whenever EMA loss reaches a new minimum."
+        },
+        {
+          "name": "best_cooldown_steps",
+          "label": "Best Save Cooldown Steps",
+          "kind": "integer",
+          "default": 25,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 5000.0,
+          "visible_when": {
+            "save_best_checkpoint": [
+              true
+            ]
+          },
+          "description": "Minimum steps between consecutive _best checkpoint writes."
+        },
+        {
+          "name": "early_stop_on_plateau",
+          "label": "Early Stop on Plateau",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Stop training cleanly if EMA loss does not improve by at least Min EMA Improvement for Early Stop Patience steps."
+        },
+        {
+          "name": "patience_steps",
+          "label": "Early Stop Patience",
+          "kind": "integer",
+          "default": 150,
+          "options": null,
+          "option_help": null,
+          "min": 10.0,
+          "max": 50000.0,
+          "visible_when": {
+            "early_stop_on_plateau": [
+              true
+            ]
+          },
+          "description": "Number of non-improving steps after Warmup Min Steps before early stopping triggers."
+        },
+        {
+          "name": "min_delta",
+          "label": "Min EMA Improvement",
+          "kind": "number",
+          "default": 0.001,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 1.0,
+          "visible_when": {
+            "early_stop_on_plateau": [
+              true
+            ]
+          },
+          "description": "Minimum EMA loss decrease required to reset plateau patience counters."
+        },
+        {
+          "name": "reduce_lr_on_plateau",
+          "label": "Reduce LR on Plateau",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Multiply the scheduled learning rate by LR Decay Factor whenever EMA loss stalls for LR Plateau Patience steps."
+        },
+        {
+          "name": "lr_patience",
+          "label": "LR Plateau Patience",
+          "kind": "integer",
+          "default": 80,
+          "options": null,
+          "option_help": null,
+          "min": 10.0,
+          "max": 50000.0,
+          "visible_when": {
+            "reduce_lr_on_plateau": [
+              true
+            ]
+          },
+          "description": "Number of non-improving steps before multiplying the learning rate by LR Decay Factor."
+        },
+        {
+          "name": "lr_decay_factor",
+          "label": "LR Decay Factor",
+          "kind": "number",
+          "default": 0.5,
+          "options": null,
+          "option_help": null,
+          "min": 0.1,
+          "max": 0.95,
+          "visible_when": {
+            "reduce_lr_on_plateau": [
+              true
+            ]
+          },
+          "description": "Factor applied to the learning rate multiplier on each plateau reduction."
+        },
+        {
+          "name": "skip_grad_spike",
+          "label": "Skip Gradient Spikes",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Skip optimizer.step() on steps where grad_norm exceeds Max Grad Norm Before Skip (non-fused optimizers)."
+        },
+        {
+          "name": "max_grad_spike",
+          "label": "Max Grad Norm Before Skip",
+          "kind": "number",
+          "default": 10.0,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 1000.0,
+          "visible_when": {
+            "skip_grad_spike": [
+              true
+            ]
+          },
+          "description": "Maximum gradient norm allowed before skipping the optimizer update."
+        }
+      ]
+    },
+    {
+      "type": "validation_evaluator",
+      "title": "Validation Evaluator",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Measure held-out velocity MSE with fixed noise. Connect the output to Training Guard.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "validation",
+          "label": "Validation",
+          "port_type": "MEDIA_BATCH",
+          "required": true,
+          "color": "#22d3ee"
+        },
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "required": true,
+          "color": "#2dd4bf"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "color": "#2dd4bf"
+        }
+      ],
+      "params": [
+        {
+          "name": "interval",
+          "label": "Validate Every (Steps)",
+          "kind": "integer",
+          "default": 100,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": null,
+          "visible_when": null,
+          "description": "Optimizer steps between validation passes."
+        },
+        {
+          "name": "limit",
+          "label": "Validation samples",
+          "kind": "integer",
+          "default": 8,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 1024.0,
+          "visible_when": null,
+          "description": "Maximum held-out samples to evaluate."
         }
       ]
     }
@@ -17167,6 +19671,46 @@
       ],
       "runnable": true,
       "needs": []
+    },
+    {
+      "file": "47_curriculum_dataset_switch_guard_lora.json",
+      "number": "47",
+      "id": "curriculum_dataset_switch_guard_lora",
+      "name": "Curriculum Control-Flow LoRA — Dataset Switch, Noise Switch, Loss Gate & Guard",
+      "badge": "Control-Flow · Curriculum",
+      "modality": "image",
+      "family": "FLUX.2 Klein",
+      "tags": [
+        "FLUX.2",
+        "LoRA",
+        "Control-Flow",
+        "Curriculum",
+        "Dataset Switch",
+        "Training Guard"
+      ],
+      "vram": "16 GB+",
+      "description": "Two-stage curriculum FLUX.2 Klein 4B LoRA showcasing LatentFlow's conditional control-flow nodes: starts on Dataset A (broad base set) and crossfades to Dataset B (curated detail set) at step 500, shifts Noise Schedule from high-noise structure to clean-end detail at 50% progress, gates FFT perceptual loss on once EMA loss drops below 0.12 (zero GPU overhead while closed), and protects the run with Training Guard (spike skip + auto-save best EMA checkpoint).",
+      "node_count": 18,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dataset_switch",
+        "dit_model",
+        "latent_cache",
+        "lora_adapter",
+        "loss_gate",
+        "loss_mixer",
+        "noise_schedule_switch",
+        "noise_scheduler",
+        "optimizer",
+        "perceptual_loss",
+        "text_encoder",
+        "trainer_engine",
+        "training_guard",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     }
   ],
   "models": [
@@ -17237,7 +19781,8 @@
         "17",
         "18",
         "19",
-        "20"
+        "20",
+        "47"
       ]
     },
     {
@@ -17367,6 +19912,10 @@
   ],
   "mcp_tools": [
     {
+      "name": "latentflow_get_node",
+      "description": "Read one live node schema including ports, defaults and choice help. Use before wiring llm_grpo, checkpoint_grid or neural_control."
+    },
+    {
       "name": "latentflow_health",
       "description": "Check LatentFlow Studio health, version, active trainer status, and live GPU/VRAM telemetry."
     },
@@ -17380,7 +19929,7 @@
     },
     {
       "name": "latentflow_list_templates",
-      "description": "List all built-in validated workflow templates (MiniMax-H3, FLUX.2, Qwen-Image-2.1, MOSS, LTX-2.5, Z-Image, Ideogram 4, Plato's Key, Dataset Forge)."
+      "description": "List all built-in validated workflow templates (MiniMax-H3, FLUX.2, Qwen-Image-2.1, MOSS, LTX-2.5, Z-Image, Ideogram 4/4.6, Model Architect, Grounded Segmentation, Agent World Models/PPO, Plato's Key, Dataset Forge)."
     },
     {
       "name": "latentflow_list_datasets",
@@ -17467,6 +20016,14 @@
       "description": "Live GPU/VRAM/CPU/RAM/disk telemetry (what the Studio's status bar shows)."
     },
     {
+      "name": "latentflow_free_vram",
+      "description": "Release cached CUDA/GPU memory and idle models held by the Studio between runs."
+    },
+    {
+      "name": "latentflow_stop_all_training",
+      "description": "Stop all currently running training sessions across every tab."
+    },
+    {
       "name": "latentflow_list_queue",
       "description": "List the jobs waiting in the FIFO execution queue."
     },
@@ -17497,6 +20054,74 @@
     {
       "name": "latentflow_get_node_history",
       "description": "Per-run summary of one node of a tab across its runs (loss, step time...)."
+    },
+    {
+      "name": "latentflow_export_node_history",
+      "description": "Export full node-history records across runs for offline analysis."
+    },
+    {
+      "name": "latentflow_list_models",
+      "description": "List the built-in model catalog with family specs and download metadata."
+    },
+    {
+      "name": "latentflow_list_model_locations",
+      "description": "List configured read-only external model folders (ComfyUI, A1111, SwarmUI, HF cache)."
+    },
+    {
+      "name": "latentflow_set_model_locations",
+      "description": "Save configured external model location folders."
+    },
+    {
+      "name": "latentflow_get_model_location_presets",
+      "description": "Detect common local ComfyUI/A1111/SwarmUI/HF model folder presets."
+    },
+    {
+      "name": "latentflow_check_model_locations",
+      "description": "Check which configured external model locations exist and how many weight files they hold."
+    },
+    {
+      "name": "latentflow_list_local_model_files",
+      "description": "List mapped local_files.json model overrides."
+    },
+    {
+      "name": "latentflow_set_local_model_files",
+      "description": "Update local_files.json model overrides."
+    },
+    {
+      "name": "latentflow_auto_map_model_files",
+      "description": "Scan configured external model locations and auto-map recognized model weights."
+    },
+    {
+      "name": "latentflow_list_architect_presets",
+      "description": "List built-in Model Architect architecture presets and component templates."
+    },
+    {
+      "name": "latentflow_inspect_architect",
+      "description": "Inspect a Model Architect graph to get parameter counts, tensor shapes, and VRAM estimates."
+    },
+    {
+      "name": "latentflow_inspect_architect_file",
+      "description": "Zero-VRAM header inspection of a .safetensors/.gguf checkpoint into a Model Architect tree."
+    },
+    {
+      "name": "latentflow_get_run_atlas",
+      "description": "Get the Model Atlas structural graph for a training run."
+    },
+    {
+      "name": "latentflow_get_run_atlas_trace",
+      "description": "Get the latest live forward activation/gradient trace from Model Atlas for a run."
+    },
+    {
+      "name": "latentflow_get_run_atlas_replay",
+      "description": "Get recorded Model Atlas replay snapshots for a run."
+    },
+    {
+      "name": "latentflow_get_run_atlas_sampling",
+      "description": "Get the current Model Atlas trace sampling interval for a run."
+    },
+    {
+      "name": "latentflow_set_run_atlas_sampling",
+      "description": "Set the Model Atlas trace sampling interval (every N steps, 0 to disable) for a live run."
     },
     {
       "name": "latentflow_get_dataset_cursor",

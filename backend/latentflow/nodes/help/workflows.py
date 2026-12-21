@@ -166,3 +166,32 @@ HELP = {'video_scene_split': {'params': {'threshold': 'Minimum mean RGB change b
                                        'KL-VAE / Latent Upscaler (Conv2D Autoencoder)': 'Copy the selected '
                                                                                         'architecture without its '
                                                                                         'weights.'}}}}
+
+
+for _node, _help in {'llm_alignment_objective': {'options': {'objective': {'KTO': 'Estimate the KL baseline using at least two '
+                                                              'preference pairs.'}},
+                             'params': {}},
+ 'llm_grpo': {'options': {},
+              'params': {'beta': 'Penalty for diverging from the frozen policy.',
+                         'group': 'Answers sampled per prompt. Larger groups use more memory.'}},
+ 'llm_model': {'options': {'precision': {'FP8': 'Store frozen linear weights in scaled FP8 and compute in '
+                                                'BF16.'}},
+               'params': {}},
+ 'llm_sft_loss': {'options': {},
+                  'params': {'kl': 'Match the frozen base distribution on supervised tokens.',
+                             'moe': 'Weight of the MoE load balancing loss. Requires router outputs.'}},
+ 'neural_control': {'options': {'mode': {'DWPose': 'Single person with SimCC X and Y outputs.',
+                                         'Depth Anything V2': 'Relative depth with a single output channel.',
+                                         'RAFT': 'Two consecutive frames to dense optical flow.'}},
+                    'params': {'mode': 'Select the network matching your ONNX file.',
+                               'path': 'Local ONNX model with RGB NCHW float inputs.'}}}.items():
+    _entry = HELP.setdefault(_node, {"params": {}, "options": {}})
+    _entry["params"].update(_help["params"])
+    for _param, _choices in _help["options"].items():
+        _entry["options"].setdefault(_param, {}).update(_choices)
+
+HELP["llm_grpo"]["params"].update(HELP["llm_reward_verifier"]["params"])
+HELP["llm_grpo"]["options"].update(HELP["llm_reward_verifier"]["options"])
+HELP["llm_grpo"]["params"].update(HELP["llm_synthetic_generator"]["params"])
+for _key in ("steps", "lr"):
+    HELP["llm_grpo"]["params"][_key] = HELP["llm_sft_loss"]["params"][_key]

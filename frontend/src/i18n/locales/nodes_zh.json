@@ -542,5 +542,17 @@
   "model_export_gguf": {
     "title": "GGUF 导出",
     "desc": "用 llama.cpp 转换本地模型并写入 Ollama Modelfile。"
+  },
+  "checkpoint_grid": {
+    "title": "检查点网格",
+    "desc": "按强度和种子比较 LoRA，每个提示词和种子对应一张网格。"
+  },
+  "neural_control": {
+    "title": "神经控制图",
+    "desc": "使用本地 ONNX 模型生成深度、单人姿态或光流图。"
+  },
+  "llm_grpo": {
+    "title": "组相对策略优化",
+    "desc": "采样回答并根据组内相对奖励训练。"
   }
 }

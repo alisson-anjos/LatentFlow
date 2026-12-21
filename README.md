@@ -61,7 +61,7 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 | :--- | :--- |
 | Graph editor, 47 templates, saved workflows (`.json` export), Engine Console auto-scroll, 5 full UI languages (`EN/PT/ES/ZH/RU`) | Working |
 | Datasets: local folder, zip, Hugging Face, drag and drop; single image / video / text nodes + Workspace File Manager + Optional References | Working |
-| 117 nodes, including Model Architect, Agent World Models, Control-Flow nodes (`dataset_switch`, `noise_schedule_switch`, `loss_gate`, `training_guard`), image/dataset/caption ops ([reference](docs/NODES.md)) | Working |
+| 139 nodes, including Model Architect, Agent World Models, Control-Flow nodes (`dataset_switch`, `noise_schedule_switch`, `loss_gate`, `training_guard`), image/dataset/caption ops ([reference](docs/NODES.md)) | Working |
 | Multi-GPU training (`pytorch_block_parallel` & `pytorch_data_parallel`) across native pure-PyTorch models | Verified on 2× NVIDIA A40 for 6 families ([Multi-GPU guide](docs/MULTI_GPU.md)) |
 | LoRA / DoRA, block-targeted `target_blocks`, and reference-image edit training: FLUX.2 Klein base 4B and 9B | Working, [verified](docs/NATIVE_MODELS.md) |
 | Qwen-Image 2.1 LoRA (T2I Character/Style & Multi-Ref RGBA Edit) | Working, [verified](docs/NATIVE_MODELS.md) |
@@ -112,14 +112,16 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 Trainable today: **FLUX.2 Klein 4B / 9B**, **Qwen-Image 2.1**, **MiniMax-H3** (image and video), **MOSS-Image**, **LTX-2.5**, **Z-Image / Z-Image-Turbo**, and **Ideogram 4 / 4.6 dev (Edit & T2I)**.
 Not implemented yet: video decoding for LTX-2.5 samples, slider LoRAs.
 Gated repositories (FLUX.2 9B, DINOv3, LTX-2.5, Ideogram 4.6 dev) need a Hugging Face token with the license accepted: save it under
-**Settings > Integrations**, set `HF_TOKEN`, or run `huggingface-cli login`.
+**Settings > Integrations**, set `HF_TOKEN`, or run `hf auth login`.
 
 ---
 
 ## Simple Installation
 
+Install FFmpeg and ffprobe on PATH for video workflows and backend tests. See [advanced workflows](docs/ADVANCED_WORKFLOWS.md) for optional language, NF4 and neural control dependencies. Local launchers bind to loopback and accept the PORT environment variable. After updating the checkout, rerun the installer to rebuild the frontend before restarting.
+
 ### 1. Windows (PowerShell + NVIDIA GPU)
-**Prerequisites:** [Python 3.12](https://www.python.org/downloads/), [Node.js 20+](https://nodejs.org/), Git, and an NVIDIA driver supporting CUDA 12.8.
+**Prerequisites:** [Python 3.12](https://www.python.org/downloads/), [Node.js 22](https://nodejs.org/), Git, and an NVIDIA driver supporting CUDA 12.8.
 
 ```powershell
 git clone https://github.com/alisson-anjos/LatentFlow.git
@@ -132,13 +134,13 @@ Open **[http://localhost:8000](http://localhost:8000)** in your browser.
 ---
 
 ### 2. Linux / WSL2 (NVIDIA GPU)
-**Prerequisites:** Python 3.12, Node.js 20+, Git, and NVIDIA CUDA 12.8 driver.
+**Prerequisites:** Python 3.12, Node.js 22, Git, and NVIDIA CUDA 12.8 driver.
 
 ```bash
 git clone https://github.com/alisson-anjos/LatentFlow.git
 cd LatentFlow
 bash scripts/install.sh
-cd backend && .venv/bin/uvicorn latentflow.main:app --host 127.0.0.1 --port 8000
+bash scripts/start.sh
 ```
 Before binding to `0.0.0.0`, set `LATENTFLOW_AUTH_ENABLED=true` and `LATENTFLOW_PASSWORD`. Authenticated users have full file access on the host, so share the password only with people you trust.
 
@@ -147,7 +149,7 @@ Open **[http://localhost:8000](http://localhost:8000)** in your browser.
 ---
 
 ### 3. Docker (Local GPU — Single Command)
-Pre-built CUDA 12.8 images (PyTorch + Backend + Built Frontend) are automatically published to GHCR on every `main` push:
+Pre-built CUDA 12.8 images (PyTorch + Backend + Built Frontend) are published to GHCR after release tag tests and the image build pass:
 
 ```bash
 docker run --gpus all -p 8000:8000 \
@@ -239,8 +241,8 @@ See [docs/MCP_SERVER.md](docs/MCP_SERVER.md) for the full MCP tool reference.
 
 ## Testing & Verification
 ```bash
-cd backend && .venv/bin/pytest -q          # backend suite (isolated SQLite)
-cd frontend && npm run build               # type check and production bundle
+(cd backend && .venv/bin/pytest -q)          # backend suite (isolated SQLite)
+(cd frontend && npm run build)               # type check and production bundle
 ```
 Numerical checks against reference implementations are in `scripts/verify_*.py` and need a GPU.
 Installs use exact versions from `backend/requirements*.lock`; CI tests them daily, along with the newest allowed versions ([Pinned dependencies](docs/DEPLOYMENT_AND_RUNPOD.md#pinned-dependencies-and-the-test-workflows)).

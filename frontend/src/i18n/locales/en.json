@@ -1034,5 +1034,17 @@
   "menu.allowed_types": "Allowed types:",
   "menu.upload_here": "Upload Here",
   "menu.move_failed": "Move failed",
-  "menu.empty_folder_drag_amp_drop_files_here_or_click": "Empty folder — drag &amp; drop files here or click"
+  "menu.empty_folder_drag_amp_drop_files_here_or_click": "Empty folder — drag &amp; drop files here or click",
+  "execution.reading": "Reading dropped files...",
+  "execution.blank": "Started a clean blank canvas. Drag blocks from the left palette!",
+  "execution.parse": "Failed to parse workflow JSON file.",
+  "execution.start": "Failed to start training",
+  "execution.network": "Network error while starting training.",
+  "execution.stopped": "Stopped all runs and cleared the queue.",
+  "execution.save": "Manual checkpoint save queued — will write right after the current step!",
+  "execution.missing": "No workflow snapshot saved for this run.",
+  "execution.restore": "Failed to restore run snapshot.",
+  "execution.load": "Loaded saved workflow \"{name}\"",
+  "execution.run": "Running upstream pipeline up to '{node}'...",
+  "execution.queue": "Queued \"{name}\" (#{position} in line)."
 }

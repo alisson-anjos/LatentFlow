@@ -68,7 +68,7 @@ def is_sampler_backbone(node_id: str, nodes: dict[str, GraphNode], edges: list[G
     outputs = [edge for edge in edges if edge.source == node_id]
     return bool(outputs) and all(
         edge.source_handle == "model" and edge.target_handle == "model"
-        and edge.target in nodes and nodes[edge.target].type == "sample_generator"
+        and edge.target in nodes and nodes[edge.target].type in {"sample_generator", "checkpoint_grid"}
         for edge in outputs
     )
 
@@ -430,7 +430,7 @@ class GraphCompiler:
         if not any(node.type == "trainer_engine" for node in graph.nodes):
             for edge in graph.edges:
                 source, sampler = nodes_by_id.get(edge.source), nodes_by_id.get(edge.target)
-                if (source and sampler and sampler.type == "sample_generator"
+                if (source and sampler and sampler.type in {"sample_generator", "checkpoint_grid"}
                         and edge.source_handle == "model" and edge.target_handle == "model"
                         and uses_local_transformer_file(source) and not connected_inputs[(sampler.id, "vae_weights")]):
                     issues.append(ValidationIssue(
@@ -440,7 +440,7 @@ class GraphCompiler:
 
         for edge in graph.edges:
             source, sampler = nodes_by_id.get(edge.source), nodes_by_id.get(edge.target)
-            if (source and source.type == "model_file" and sampler and sampler.type == "sample_generator"
+            if (source and source.type == "model_file" and sampler and sampler.type in {"sample_generator", "checkpoint_grid"}
                     and edge.target_handle == "vae_weights"):
                 path = str(source.params.get("path") or "").strip()
                 if path and not path.lower().endswith(".safetensors"):

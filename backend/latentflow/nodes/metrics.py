@@ -469,3 +469,23 @@ class TriggerAlertNode(BaseNode):
             ),
         ],
     )
+
+
+@register_node
+class CheckpointGrid(BaseNode):
+    spec = NodeSpec(
+        type="checkpoint_grid", title="Checkpoint Grid", category="Observability", icon="grid", accent="#22d3ee",
+        description="Compare LoRA checkpoints across strengths and seeds, one grid per prompt and seed.",
+        inputs=[p for p in ValidationSamplerNode.spec.inputs if p.id in {"model", "vae_weights", "guide"}],
+        outputs=ValidationSamplerNode.spec.outputs,
+        params=[
+            ParamSpec(name="checkpoints", label="Checkpoints", kind="string", default="",
+                      description="LoRA .safetensors paths separated by semicolons."),
+            ParamSpec(name="strengths", label="Strengths", kind="string", default="0,0.5,1",
+                      description="Comma-separated LoRA weights. Zero shows the base model."),
+            ParamSpec(name="seeds", label="Seeds", kind="string", default="42",
+                      description="Comma-separated seeds. Up to 64 samples in total."),
+            *[p.model_copy(deep=True) for p in ValidationSamplerNode.spec.params if p.name in {
+                "test_prompts", "control_input_paths", "negative_prompt", "inference_steps", "cfg_scale",
+                "sample_resolution", "custom_width", "custom_height", "sample_attention_backend"}],
+        ])

@@ -10,6 +10,7 @@ from latentflow.assistant.tools.base import Tool, text
 DOCS = Path(__file__).resolve().parents[4] / "docs"
 #: guides worth a model's attention, with what each answers
 GUIDES = {
+    "ADVANCED_WORKFLOWS": "language training, KTO, GRPO, FP8, ONNX controls, video and LoRA grids",
     "DATASETS": "dataset layouts per task (T2I, edit, T2V, FL2V, R2V, V2V, A2V), reference folders, optional references, captions, loss masks",
     "NATIVE_MODELS": "all supported model families, verification status, memory needs, local ComfyUI files",
     "NODES": "every node with every setting and what each choice does (long: prefer get_node_type for one node)",

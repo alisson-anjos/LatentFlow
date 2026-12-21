@@ -22,6 +22,10 @@ if [[ "${INSTALL_GPU}" == "--gpu" ]] || command -v nvidia-smi >/dev/null 2>&1; t
   echo "==> NVIDIA GPU detected (or --gpu passed): installing PyTorch CUDA 12.8 + safetensors..."
   uv pip install --python .venv/bin/python -r requirements-gpu.lock \
     --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
+else
+  echo "==> Installing CPU PyTorch for the editor and CPU workflows..."
+  uv pip install --python .venv/bin/python torch==2.11.0+cpu torchvision==0.26.0+cpu safetensors \
+    --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
 fi
 
 echo "==> Checking Node.js / npm..."
@@ -31,13 +35,16 @@ if ! command -v npm >/dev/null 2>&1; then
   apt-get install -y nodejs
 fi
 
+if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+  echo "Install FFmpeg (including ffprobe) for video workflows and tests. On Ubuntu: sudo apt-get install ffmpeg" >&2
+fi
 echo "==> Installing & building LatentFlow frontend..."
 cd "${ROOT_DIR}/frontend"
-npm install
+npm ci
 npm run build
 
 echo "==> Creating workspace directories..."
 mkdir -p "${ROOT_DIR}/workspace"/{datasets,models,cache,runs}
 
 echo "==> Done! Start LatentFlow on http://localhost:8000 with:"
-echo "    cd ${ROOT_DIR}/backend && .venv/bin/uvicorn latentflow.main:app --host 0.0.0.0 --port 8000"
+printf '    bash "%s/scripts/start.sh"\n' "$ROOT_DIR"

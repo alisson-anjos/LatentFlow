@@ -542,5 +542,17 @@
   "model_export_gguf": {
     "title": "Exportação GGUF",
     "desc": "Converte um modelo local com llama.cpp e cria um Modelfile do Ollama."
+  },
+  "checkpoint_grid": {
+    "title": "Matriz de checkpoints",
+    "desc": "Compare checkpoints LoRA por intensidade e semente, com uma matriz por prompt e semente."
+  },
+  "neural_control": {
+    "title": "Mapas de controle neural",
+    "desc": "Crie mapas de profundidade, pose individual ou fluxo óptico com um modelo ONNX local."
+  },
+  "llm_grpo": {
+    "title": "Otimização de política relativa ao grupo",
+    "desc": "Gere respostas e treine com recompensas relativas ao grupo."
   }
 }

@@ -714,5 +714,11 @@
   "Sequence length": "序列长度",
   "Steps": "步数",
   "Validation samples": "验证样本数",
-  "Vision model": "视觉模型"
+  "Vision model": "视觉模型",
+  "Checkpoints": "检查点",
+  "Strengths": "强度",
+  "Seeds": "种子",
+  "KL weight": "KL 权重",
+  "Router weight": "路由权重",
+  "Group size": "组大小"
 }

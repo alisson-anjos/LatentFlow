@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.51] - 2026-12-21
+
+- Install FFmpeg in CI, align local launchers and document optional dependencies.
+- Add experimental KTO, GRPO, FP8 storage, KL and MoE objectives, ONNX control maps and LoRA checkpoint grids.
+- Extend the assistant guides, MCP schema lookup and translated help.
+
 ## [1.0.50] - 2026-12-21
 
 ### Added

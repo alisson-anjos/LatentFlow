@@ -6,10 +6,12 @@
 
 ## 1. Local Installation
 
+Run these commands from the repository root with Node.js 22 and Git. Install FFmpeg and ffprobe on PATH for video processing and tests. See [optional dependencies](ADVANCED_WORKFLOWS.md). Local start scripts use loopback and PORT (default 8000). Use `bash scripts/start_pod.sh` for an authenticated cloud deployment. It rebuilds the frontend when npm is present.
+
 ### Linux / WSL2 (CUDA 12.8)
 ```bash
 bash scripts/install.sh
-cd backend && .venv/bin/uvicorn latentflow.main:app --host 0.0.0.0 --port 8000
+bash scripts/start.sh
 ```
 
 ### Windows (PowerShell + CUDA 12.8)
@@ -18,13 +20,13 @@ cd backend && .venv/bin/uvicorn latentflow.main:app --host 0.0.0.0 --port 8000
 .\scripts\start.ps1
 ```
 
-> **Important PyTorch Rule (CUDA 12.8):** Always install `torch` and `torchvision` strictly from `https://download.pytorch.org/whl/cu128` (never mix `--extra-index-url https://pypi.org/simple`, which can pull incompatible CUDA 13.x wheels).
+The GPU lock pins CUDA 12.8 torch and torchvision builds. Keep both pinned when adding extras.
 
 ---
 
 ## Hugging Face access
 Models are downloaded on first use. For gated repositories accept the license on the model page and give the
-studio a token (Settings > Integrations, `HF_TOKEN`, or `huggingface-cli login`). Point `HF_HOME` at a large
+studio a token (Settings > Integrations, `HF_TOKEN`, or `hf auth login`). Point `HF_HOME` at a large
 volume: FLUX.2 9B needs about 35 GB, Qwen-Image 2.1 about 33 GB.
 
 ## Model locations (folders you already have)

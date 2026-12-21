@@ -35,7 +35,8 @@ STAGES: dict[str, tuple[str, ...]] = {
     "language_forward": ("llm_model",),
     "llm_sft_loss": ("llm_sft_loss",),
     "llm_alignment_objective": ("llm_alignment_objective",),
-    "language_optimizer": ("optimizer", "llm_sft_loss", "llm_alignment_objective"),
+    "llm_grpo": ("llm_grpo",),
+    "language_optimizer": ("optimizer", "llm_sft_loss", "llm_alignment_objective", "llm_grpo"),
     "checkpoint": ("checkpoint_sync", "trainer_engine", "arch_train_scratch"),
     "guard": ("training_guard",),
 }

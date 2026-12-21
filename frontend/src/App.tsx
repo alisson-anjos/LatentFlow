@@ -2197,7 +2197,7 @@ function StudioCanvas() {
   const handleFileDrop = useCallback(
     async (pending: Promise<DroppedFile[]>, position: { x: number; y: number }) => {
       try {
-        setBanner({ kind: 'ok', text: 'Reading dropped files...' });
+        setBanner({ kind: 'ok', text: t('execution.reading') });
         const source = await importFiles(await pending);
         const spec = specsByType[source.nodeType];
         if (!spec) throw new Error(`Node '${source.nodeType}' is not available.`);
@@ -2207,7 +2207,7 @@ function StudioCanvas() {
         setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
       }
     },
-    [addNodeAt, specsByType]
+    [addNodeAt, specsByType, t]
   );
 
   const buildPayload = useCallback(() => {
@@ -2258,7 +2258,7 @@ function StudioCanvas() {
       nodes: [],
       edges: [],
     });
-    setBanner({ kind: 'ok', text: 'Started a clean blank canvas. Drag blocks from the left palette!' });
+    setBanner({ kind: 'ok', text: t('execution.blank') });
   };
 
   const handleImportJson = (rawText: string) => {
@@ -2298,7 +2298,7 @@ function StudioCanvas() {
       });
       appendLog('info', `Imported workflow "${imported.name}" (${imported.nodes.length} nodes, ${imported.edges.length} edges).`);
     } catch {
-      setBanner({ kind: 'error', text: 'Failed to parse workflow JSON file.' });
+      setBanner({ kind: 'error', text: t('execution.parse') });
     }
   };
 
@@ -2387,7 +2387,7 @@ function StudioCanvas() {
           [startTabId]: { ...(prev[startTabId] || EMPTY_RUN), runId: prev[startTabId]?.runId || run_id },
         }));
         if (targetNodeId) {
-          setBanner({ kind: 'ok', text: `Running upstream pipeline up to '${targetNodeId}'...` });
+          setBanner({ kind: 'ok', text: t('execution.run', {node: targetNodeId}) });
         }
       } else {
         setTabRuns((prev) => ({
@@ -2405,8 +2405,8 @@ function StudioCanvas() {
           const firstErr = detail.issues.find((i: ValidationIssue) => i.node_id);
           if (firstErr?.node_id) focusNode(firstErr.node_id);
         } else {
-          setBanner({ kind: 'error', text: String(detail || 'Failed to start training') });
-          appendLog('error', String(detail || 'Failed to start training'));
+          setBanner({ kind: 'error', text: String(detail || t('execution.start')) });
+          appendLog('error', String(detail || t('execution.start')));
         }
       }
     } catch {
@@ -2414,7 +2414,7 @@ function StudioCanvas() {
         ...prev,
         [startTabId]: { ...(prev[startTabId] || EMPTY_RUN), isRunning: false },
       }));
-      setBanner({ kind: 'error', text: 'Network error while starting training.' });
+      setBanner({ kind: 'error', text: t('execution.network') });
     }
   };
 
@@ -2436,7 +2436,7 @@ function StudioCanvas() {
     if (res.ok) {
       const data = await res.json();
       setPendingQueue((data.queue || []).filter((q: PendingQueueItem) => q.status === 'queued'));
-      setBanner({ kind: 'ok', text: `Queued "${payload.name}" (#${data.position} in line).` });
+      setBanner({ kind: 'ok', text: t('execution.queue', {name: payload.name, position: data.position}) });
       appendLog('info', `Enqueued "${payload.name}" into chained execution queue.`);
     } else {
       const err = await res.json();
@@ -2484,7 +2484,7 @@ function StudioCanvas() {
       return next;
     });
     refreshRunHistory();
-    setBanner({ kind: 'ok', text: 'Stopped all runs and cleared the queue.' });
+    setBanner({ kind: 'ok', text: t('execution.stopped') });
   };
 
   const handleStop = async () => {
@@ -2497,7 +2497,7 @@ function StudioCanvas() {
         method: 'POST',
       });
       if (res.ok) {
-        setBanner({ kind: 'ok', text: 'Manual checkpoint save queued — will write right after the current step!' });
+        setBanner({ kind: 'ok', text: t('execution.save') });
         appendLog('info', '[Checkpoint] Manual save requested — saving after current step...', activeTabId);
       } else {
         appendLog('error', '[Checkpoint] No active training run on this tab to save.');
@@ -2530,7 +2530,7 @@ function StudioCanvas() {
       if (!res.ok) return;
       const detail = await res.json();
       if (!detail.graph || !Array.isArray(detail.graph.nodes)) {
-        setBanner({ kind: 'error', text: 'No workflow snapshot saved for this run.' });
+        setBanner({ kind: 'error', text: t('execution.missing') });
         return;
       }
       const isLiveRunning = detail.status === 'running';
@@ -2614,7 +2614,7 @@ function StudioCanvas() {
       setDockOpen(true);
       setBanner({ kind: 'ok', text: `Restored workflow, samples & metrics from run ${detail.run_id}.` });
     } catch {
-      setBanner({ kind: 'error', text: 'Failed to restore run snapshot.' });
+      setBanner({ kind: 'error', text: t('execution.restore') });
     }
   };
 
@@ -3285,7 +3285,7 @@ function StudioCanvas() {
             persistWorkspacesNow(nextTabs, activeTabId);
           }
           hydrateTabGraph(tabObj, specsByType);
-          setBanner({ kind: 'ok', text: `Loaded saved workflow "${wf.name}"` });
+          setBanner({ kind: 'ok', text: t('execution.load', {name: wf.name}) });
         }}
         onClose={() => setGalleryOpen(false)}
       />
@@ -3618,7 +3618,7 @@ function StudioCanvas() {
             setTabs((prev) => prev.map((t) => (t.id === activeTabId ? tabObj : t)));
           }
           hydrateTabGraph(tabObj, specsByType);
-          setBanner({ kind: 'ok', text: `Loaded saved workflow "${wf.name}"` });
+          setBanner({ kind: 'ok', text: t('execution.load', {name: wf.name}) });
         }}
       />
 

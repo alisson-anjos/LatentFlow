@@ -1,5 +1,8 @@
 // Shared 40 × 40 paths keep palette and live canvas symbols consistent.
 export const workflowGlyphs = new Map<string, string>([
+  ['llm_grpo', 'M5 30L15 17L25 24L35 7M24 7H35V18M5 35H35'],
+  ['checkpoint_grid', 'M5 5H35V35H5ZM15 5V35M25 5V35M5 15H35M5 25H35'],
+  ['neural_control', 'M20 5L8 19L6 34M8 19L20 26L32 19L20 5V26L14 35M20 26L26 35M32 19L34 34'],
   ['video_scene_split', 'M15 10H5V30H15M25 10H35V30H25M20 5V35M10 15V18M30 22V25'],
   ['video_motion_filter', 'M5 10H35L23 22V30L17 34V22ZM13 15H27'],
   ['video_audio_ops', 'M4 20H9L12 12L17 32L22 7L27 27L30 20H36'],

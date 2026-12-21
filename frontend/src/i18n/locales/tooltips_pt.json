@@ -840,5 +840,19 @@
   "Nearby objects appear black.": "Objetos próximos aparecem pretos.",
   "White lines on black.": "Linhas brancas sobre preto.",
   "Black lines on white.": "Linhas pretas sobre branco.",
-  "Preserve edge gradients.": "Preserva os gradientes das bordas."
+  "Preserve edge gradients.": "Preserva os gradientes das bordas.",
+  "LoRA .safetensors paths separated by semicolons.": "Caminhos dos arquivos LoRA .safetensors separados por ponto e vírgula.",
+  "Comma-separated LoRA weights. Zero shows the base model.": "Pesos LoRA separados por vírgula. Zero mostra o modelo base.",
+  "Comma-separated seeds. Up to 64 samples in total.": "Sementes separadas por vírgula. Até 64 amostras no total.",
+  "Match the frozen base distribution on supervised tokens.": "Aproxime a distribuição do modelo base nos tokens supervisionados.",
+  "Weight of the MoE load balancing loss. Requires router outputs.": "Peso da perda de balanceamento MoE. Exige saídas do roteador.",
+  "Store frozen linear weights in scaled FP8 and compute in BF16.": "Armazena pesos lineares congelados em FP8 com escala e calcula em BF16.",
+  "Estimate the KL baseline using at least two preference pairs.": "Estima a referência KL com pelo menos dois pares de preferência.",
+  "Answers sampled per prompt. Larger groups use more memory.": "Respostas por prompt. Grupos maiores usam mais memória.",
+  "Penalty for diverging from the frozen policy.": "Penalidade por divergência da política congelada.",
+  "Local ONNX model with RGB NCHW float inputs.": "Modelo ONNX local com entradas RGB NCHW de ponto flutuante.",
+  "Select the network matching your ONNX file.": "Selecione a rede compatível com seu arquivo ONNX.",
+  "Two consecutive frames to dense optical flow.": "Dois quadros consecutivos para fluxo óptico denso.",
+  "Single person with SimCC X and Y outputs.": "Uma pessoa com saídas X e Y do SimCC.",
+  "Relative depth with a single output channel.": "Profundidade relativa com um canal de saída."
 }

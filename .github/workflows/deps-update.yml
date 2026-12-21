@@ -31,6 +31,9 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
             git diff -U0 -- backend/requirements.lock backend/requirements-gpu.lock | grep -E '^[-+][a-z0-9]' | sort -u > /tmp/changes.txt
           fi
+      - name: Install FFmpeg for video tests
+        if: steps.diff.outputs.changed == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Tests with the new versions
         if: steps.diff.outputs.changed == 'true'
         working-directory: backend

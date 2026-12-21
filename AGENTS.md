@@ -83,17 +83,16 @@ workspace/                   # local data, gitignored
 ## 4. Daily Dev & Verification Commands
 ```bash
 # Backend unit & E2E tests (uses isolated temp SQLite DB via tests/conftest.py)
-cd backend && .venv/bin/pytest -v
+(cd backend && .venv/bin/pytest -v)
 
 # Frontend TypeScript check + production bundle
-cd frontend && npm run build
+(cd frontend && npm run build)
 
 # Run single-port studio locally
-cd backend && .venv/bin/uvicorn latentflow.main:app --host 0.0.0.0 --port 8000
+bash scripts/start.sh
 
 # Run with optional Cloud Pod authentication enabled
-LATENTFLOW_AUTH_ENABLED=true LATENTFLOW_PASSWORD=yourpass \
-  .venv/bin/uvicorn latentflow.main:app --host 0.0.0.0 --port 8000
+bash scripts/start_pod.sh
 
 # Build batteries-included CUDA 12.8 Docker image
 docker build -t latentflow:latest .

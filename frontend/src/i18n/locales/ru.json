@@ -1034,5 +1034,17 @@
   "menu.allowed_types": "Допустимые типы",
   "menu.upload_here": "Загрузить сюда",
   "menu.move_failed": "Ошибка перемещения",
-  "menu.empty_folder_drag_amp_drop_files_here_or_click": "Папка пуста. Перетащите файлы сюда или нажмите"
+  "menu.empty_folder_drag_amp_drop_files_here_or_click": "Папка пуста. Перетащите файлы сюда или нажмите",
+  "execution.reading": "Чтение файлов…",
+  "execution.blank": "Создан пустой граф. Перетащите блоки слева.",
+  "execution.parse": "Не удалось прочитать JSON процесса.",
+  "execution.start": "Не удалось начать обучение",
+  "execution.network": "Ошибка сети при запуске обучения.",
+  "execution.stopped": "Все запуски остановлены, очередь очищена.",
+  "execution.save": "Контрольная точка сохранится после текущего шага.",
+  "execution.missing": "Нет копии процесса для этого запуска.",
+  "execution.restore": "Не удалось восстановить запуск.",
+  "execution.load": "Процесс «{name}» загружен",
+  "execution.run": "Выполнение до узла «{node}»…",
+  "execution.queue": "«{name}» в очереди на позиции {position}."
 }

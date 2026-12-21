@@ -117,11 +117,17 @@ def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
                 if not raw or not any(f.is_file() and f.suffix.lower() in {".jsonl", ".parquet", ".txt", ".md"}
                                       and f.stat().st_size for f in (path.glob("*") if path.is_dir() else [path])):
                     found.append(_issue(node, "dataset_prompts_missing", path=raw))
+        elif node.type == "neural_control":
+            found.append(_file(node, "path", "ONNX", "model_unset", "model_missing"))
         elif node.type == "model_file":
             # a .safetensors file, a folder of shards or a Hugging Face repository id
             found.append(_file(node, "path", "Model File", "model_unset", "model_missing", folders_allowed=True,
                                repos_allowed=True))
-        elif node.type == "sample_generator":
+        elif node.type in {"sample_generator", "checkpoint_grid"}:
+            if node.type == "checkpoint_grid":
+                for path in str(node.params.get("checkpoints", "")).split(";"):
+                    if not path.strip() or not _resolve_local_path(path.strip()).is_file():
+                        found.append(_issue(node, "sampler_reference_missing", path=path.strip()))
             for path in dict.fromkeys(path for _, refs in sampling_requests(node.params) for path in refs):
                 if not _resolve_local_path(path).is_file():
                     found.append(_issue(node, "sampler_reference_missing", path=path))

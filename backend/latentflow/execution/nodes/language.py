@@ -66,7 +66,7 @@ def _gguf(model, ctx, quant):
     binary = shutil.which("llama-quantize")
     if not converter or not binary:
         raise RuntimeError("Install llama.cpp with convert_hf_to_gguf.py and llama-quantize on PATH.")
-    if model.settings["vision"] or model.settings["precision"] == "NF4":
+    if model.settings["vision"] or model.settings["precision"] in {"NF4", "FP8"}:
         raise ValueError("Export requires an unquantized text model.")
     folder = _output(ctx, "gguf-")
     target = folder / f"model-{quant}.gguf"
@@ -126,19 +126,8 @@ def _run(node, inputs, ctx, progress, loop):
             return format_row({"messages": turns}, model.tokenizer, p["length"])
         return result("pairs", [(answer(row, "chosen"), answer(row, "rejected")) for row in data])
     if kind == "llm_reward_verifier":
-        def valid(row):
-            output = str(row.get("output", row.get("text", "")))
-            if p["mode"] == "Exact":
-                return output.strip() == str(row.get("expected", p["expected"])).strip()
-            if p["mode"] == "Regex":
-                import regex
-                return bool(regex.fullmatch(p["expected"], output, timeout=.1))
-            try:
-                json.loads(output)
-                return True
-            except ValueError:
-                return False
-        rewards = [int(valid(row)) for row in data]
+        from latentflow.training.language_objectives import verify
+        rewards = [int(verify(str(r.get("output", r.get("text", ""))), r, p)) for r in data]
         return NodeResult(values={"reward": rewards, "data": [r for r,v in zip(data, rewards) if v]},
                           label=spec.title, value=f"{sum(rewards)}/{len(data)}")
     if kind == "model_export_gguf":
@@ -166,6 +155,9 @@ def _run(node, inputs, ctx, progress, loop):
         return NodeResult(values={"metrics": {"perplexity": ppl, "sample":sample}}, label="PPL",
                           value=f"{ppl:.4g}", details={"kind":"text", "text": sample})
     rows = inputs.get("tokens") or inputs.get("pairs")
+    if kind == "llm_grpo":
+        p["tokenizer"] = model.tokenizer
+        rows = data
     if not rows:
         raise ValueError("Empty training set")
     from latentflow.training.stages import StageReporter
@@ -206,5 +198,5 @@ async def run_language(node, inputs, ctx):
 
 for name in ("llm_dataset_loader", "llm_model", "llm_chat_formatter", "llm_sequence_packer",
              "llm_preference_formatter", "llm_synthetic_generator", "llm_sft_loss", "llm_evaluator",
-             "llm_alignment_objective", "llm_reward_verifier", "model_export_gguf"):
+             "llm_alignment_objective", "llm_grpo", "llm_reward_verifier", "model_export_gguf"):
     executor(name)(run_language)

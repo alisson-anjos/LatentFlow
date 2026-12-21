@@ -1034,5 +1034,17 @@
   "menu.allowed_types": "允许的类型",
   "menu.upload_here": "上传到这里",
   "menu.move_failed": "移动失败",
-  "menu.empty_folder_drag_amp_drop_files_here_or_click": "文件夹为空。将文件拖到此处或点击"
+  "menu.empty_folder_drag_amp_drop_files_here_or_click": "文件夹为空。将文件拖到此处或点击",
+  "execution.reading": "正在读取文件…",
+  "execution.blank": "已创建空白画布。请从左侧拖入模块。",
+  "execution.parse": "无法解析工作流 JSON 文件。",
+  "execution.start": "无法开始训练",
+  "execution.network": "启动训练时网络出错。",
+  "execution.stopped": "已停止所有运行并清空队列。",
+  "execution.save": "当前步骤结束后将保存检查点。",
+  "execution.missing": "本次运行没有工作流快照。",
+  "execution.restore": "无法恢复运行快照。",
+  "execution.load": "已加载工作流“{name}”",
+  "execution.run": "正在运行至“{node}”…",
+  "execution.queue": "“{name}”已加入队列，位置为 {position}。"
 }

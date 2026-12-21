@@ -840,5 +840,19 @@
   "Nearby objects appear black.": "近处物体显示为黑色。",
   "White lines on black.": "黑底白线。",
   "Black lines on white.": "白底黑线。",
-  "Preserve edge gradients.": "保持边缘梯度。"
+  "Preserve edge gradients.": "保持边缘梯度。",
+  "LoRA .safetensors paths separated by semicolons.": "用分号分隔 LoRA .safetensors 路径。",
+  "Comma-separated LoRA weights. Zero shows the base model.": "用逗号分隔 LoRA 权重。零显示基础模型。",
+  "Comma-separated seeds. Up to 64 samples in total.": "种子用逗号分隔。总计最多 64 个样本。",
+  "Match the frozen base distribution on supervised tokens.": "在受监督的词元上匹配冻结基础模型的分布。",
+  "Weight of the MoE load balancing loss. Requires router outputs.": "MoE 负载均衡损失权重。需要路由输出。",
+  "Store frozen linear weights in scaled FP8 and compute in BF16.": "冻结线性权重以缩放 FP8 存储，使用 BF16 计算。",
+  "Estimate the KL baseline using at least two preference pairs.": "使用至少两对偏好数据估计 KL 基线。",
+  "Answers sampled per prompt. Larger groups use more memory.": "每个提示词的回答数。组越大越占内存。",
+  "Penalty for diverging from the frozen policy.": "偏离冻结策略的惩罚。",
+  "Local ONNX model with RGB NCHW float inputs.": "带有 RGB NCHW 浮点输入的本地 ONNX 模型。",
+  "Select the network matching your ONNX file.": "选择与 ONNX 文件匹配的网络。",
+  "Two consecutive frames to dense optical flow.": "用连续两帧计算稠密光流。",
+  "Single person with SimCC X and Y outputs.": "单人姿态，输出 SimCC X 和 Y。",
+  "Relative depth with a single output channel.": "单通道相对深度。"
 }

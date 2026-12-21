@@ -24,6 +24,7 @@ def merged() -> dict[str, dict[str, dict]]:
             slot["options"].update(entry.get("options", {}))
         for node_type, texts in getattr(module, "LIST_SETTINGS", {}).items():
             table.setdefault(node_type, {"params": {}, "options": {}})["params"].update(texts)
+    table["checkpoint_grid"] = table["sample_generator"]
     return table
 
 

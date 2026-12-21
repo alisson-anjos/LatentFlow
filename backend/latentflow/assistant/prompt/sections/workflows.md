@@ -72,3 +72,9 @@
   - **Training Guard (`training_guard`)**: connect to `trainer_engine.metrics` for automatic gradient-spike skipping, best-EMA checkpoint saving (`_best.safetensors`), LR plateau decay, and early stopping.
 - Large datasets & optional references: set `trainer_engine.encode_timing` to `"first_use"` to start training immediately and encode each item on first draw; set `dataset_loader.optional_references` to `true` when only some targets have matching reference files. Use `free_vram` between heavy runs to release held GPU memory.
 - Agent World Models & Environments: templates 44–46 cover JEPA World Model training (`episode_dataset`, `world_model_probe`), environment rollouts/DAgger (`environment`, `environment_rollout`), and closed-loop PPO (`train_policy_in_environment`).
+
+For language, neural controls or checkpoint comparisons, read_guide ADVANCED_WORKFLOWS and get_node_type first.
+Use llm_grpo with raw prompt records, llm_alignment_objective with formatted pairs and llm_sft_loss with tokens.
+These are standalone workflows. Check optional dependencies and local weights before suggesting a run.
+Use checkpoint_grid for LoRA comparisons (64 images total). neural_control outputs derived media.
+Graph validation alone does not establish hardware or model compatibility.

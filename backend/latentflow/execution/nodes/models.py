@@ -369,3 +369,57 @@ async def sample_generator(node: GraphNode, inputs: dict[str, Any], ctx: Executi
         _free(backend)
     return NodeResult(values={"media": made}, label="Samples", value=f"{len(made)} item(s)", preview=preview,
                       details={"folder": str(folder)})
+
+
+@executor("checkpoint_grid")
+async def checkpoint_grid(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    import math
+    from PIL import Image, ImageDraw
+    from latentflow.core.sampling import sampling_requests
+    from latentflow.nodes.metrics import CheckpointGrid
+
+    params = {p.name: node.params.get(p.name, p.default) for p in CheckpointGrid.spec.params}
+    paths = [s.strip() for s in params["checkpoints"].split(";")]
+    weights = [float(s) for s in params["strengths"].split(",")]
+    seeds = [int(s) for s in params["seeds"].split(",")]
+    requests = sampling_requests(params)
+    total = len(paths) * len(weights) * len(seeds) * len(requests)
+    if not 1 <= total <= 64 or not all(math.isfinite(w) for w in weights):
+        raise ValueError("Provide prompts and finite strengths for 1 to 64 samples.")
+    for path in paths:
+        if not path.lower().endswith(".safetensors") or not ctx.resolve_path(path).is_file():
+            raise ValueError(f"Missing LoRA checkpoint: {path}")
+    root = ctx.workspace / "samples"
+    root.mkdir(exist_ok=True, parents=True)
+    folder = Path(mkdtemp(prefix="grid-", dir=root))
+    output = []
+    preview = None
+    for seed in seeds:
+        cells = []
+        for weight in weights:
+            for path in paths:
+                if ctx.should_stop():
+                    raise InterruptedError("Sampling stopped")
+                settings = dict(params, inference_lora_path=path, inference_lora_strength=weight, seed=seed)
+                result = await sample_generator(node.model_copy(update={"params": settings}), inputs, ctx)
+                if len(result.values["media"]) != len(requests):
+                    raise InterruptedError("Incomplete checkpoint grid")
+                cells.append(result.values["media"])
+        for index, (prompt, _) in enumerate(requests):
+            size = min(512, 4096 // max(len(paths), len(weights)))
+            sheet = Image.new("RGB", (size * len(paths), (size + 24) * len(weights)), "#101827")
+            draw = ImageDraw.Draw(sheet)
+            for cell, samples in enumerate(cells):
+                row, col = divmod(cell, len(paths))
+                x, y = col * size, row * (size + 24)
+                with Image.open(samples[index].path) as image:
+                    image.thumbnail((size, size))
+                    sheet.paste(image, (x + (size-image.width)//2, y + (size-image.height)//2))
+                label = f"{col+1} @ {weights[row]:g} / {seed}  {Path(paths[col]).stem}"
+                draw.text((x+3, y+size+4), label[:size//7], fill="white")
+            target = folder / f"grid_{len(output)}.png"
+            sheet.save(target)
+            output.append(Item(path=target, caption=f"{prompt} [{seed}]"))
+            preview = image_data_url(sheet)
+    return NodeResult(values={"media": output}, label="XYZ", value=str(total), preview=preview,
+                      details={"folder": str(folder), "columns": paths, "rows": weights, "seeds": seeds})

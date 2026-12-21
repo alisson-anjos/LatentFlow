@@ -714,5 +714,11 @@
   "Sequence length": "Длина последовательности",
   "Steps": "Шаги",
   "Validation samples": "Примеры валидации",
-  "Vision model": "Зрительная модель"
+  "Vision model": "Зрительная модель",
+  "Checkpoints": "Контрольные точки",
+  "Strengths": "Веса",
+  "Seeds": "Зёрна",
+  "KL weight": "Вес KL",
+  "Router weight": "Вес маршрутизатора",
+  "Group size": "Размер группы"
 }
