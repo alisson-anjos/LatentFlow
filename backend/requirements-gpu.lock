@@ -4,7 +4,7 @@ cuda-pathfinder==1.10.1 ; sys_platform == 'linux'
     # via cuda-bindings
 cuda-toolkit==12.8.1 ; sys_platform == 'linux'
     # via torch
-filelock==4.6.2
+filelock==4.7.0
     # via
     #   -c requirements.lock
     #   torch

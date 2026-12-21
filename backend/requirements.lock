@@ -25,9 +25,9 @@ colorama==0.4.6 ; sys_platform == 'win32'
     # via
     #   pytest
     #   tqdm
-fastapi==0.168.3
+fastapi==0.168.4
     # via latentflow (pyproject.toml)
-filelock==4.6.2
+filelock==4.7.0
     # via huggingface-hub
 fsspec==2026.9.0
     # via huggingface-hub
@@ -73,7 +73,7 @@ pillow==13.0.0
     # via latentflow (pyproject.toml)
 pluggy==1.7.0
     # via pytest
-pyarrow==26.0.1
+pyarrow==27.0.0
     # via latentflow (pyproject.toml)
 pydantic==2.14.4
     # via
@@ -93,7 +93,7 @@ pyyaml==6.0.5
     # via
     #   huggingface-hub
     #   uvicorn
-starlette==1.11.1
+starlette==1.11.2
     # via fastapi
 tokenizers==0.23.3
     # via latentflow (pyproject.toml)
