@@ -77,6 +77,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
     previewImage,
     targetImage,
     onValidateNode,
+    onDismissError,
     onUpdateNodeMeta,
   } = nodeData;
 
@@ -314,6 +315,27 @@ export function CustomNode({ id, data, selected }: NodeProps) {
           </button>
         </div>
       </div>
+
+      {validation?.status === 'error' && !canValidate && !collapsed && (
+        <div role="alert" title={validation.message}
+          className="flex items-start gap-1.5 px-3 py-2 text-[11px] leading-snug text-rose-200 bg-rose-950/60 break-words">
+          <span className="min-w-0 flex-1 line-clamp-3">{validation.message}</span>
+          {onDismissError && (
+            <button
+              type="button"
+              aria-label="Dismiss error"
+              title="Dismiss error"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismissError(id);
+              }}
+              className="nodrag shrink-0 -mr-1 -mt-0.5 rounded px-1 text-rose-300/80 hover:text-white hover:bg-rose-900/70 transition-colors cursor-pointer leading-none"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Equipment Visual Showcase (Hidden when minimized) */}
       {!collapsed && (

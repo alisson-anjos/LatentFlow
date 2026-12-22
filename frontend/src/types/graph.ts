@@ -265,6 +265,7 @@ export interface FlowNodeData extends Record<string, unknown> {
   targetImage?: string;
   onParamChange?: (nodeId: string, paramName: string, value: unknown) => void;
   onValidateNode?: (nodeId: string) => void;
+  onDismissError?: (nodeId: string) => void;
   onUpdateNodeMeta?: (
     nodeId: string,
     patch: Pick<FlowNodeData, 'customTitle' | 'customColor' | 'collapsed' | 'customSize'>

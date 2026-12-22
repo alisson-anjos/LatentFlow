@@ -11,6 +11,7 @@ _FINISHED = ("run_completed", "run_stopped", "run_error")
 @dataclass
 class LiveState:
     phase: dict[str, Any] | None = None  # the loading / downloading / caching bar
+    failure: dict[str, str] | None = None
     node: str | None = None  # the node working now
     cards: dict[str, Any] = field(default_factory=dict)  # latest content of the node cards
 
@@ -28,6 +29,8 @@ class LiveState:
                 self.cards = {**self.cards, **event["per_node"]} if event.get("no_loss") else dict(event["per_node"])
         elif kind in _FINISHED:
             self.phase, self.node = None, None
+            self.failure = ({"node_id": event["node_id"], "message": event.get("message", "")}
+                            if kind == "run_error" and event.get("node_id") else None)
 
     def snapshot(self) -> dict[str, Any]:
-        return {"phase_progress": self.phase, "pulsing_node_id": self.node, "per_node": self.cards}
+        return {"failed_node": self.failure, "phase_progress": self.phase, "pulsing_node_id": self.node, "per_node": self.cards}

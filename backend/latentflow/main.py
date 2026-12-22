@@ -234,7 +234,7 @@ def architect_presets(scale: str = "full") -> list[dict]:
 def architect_inspect(payload: dict) -> dict:
     from latentflow.architect.graph_inspect import inspect_graph
 
-    return inspect_graph(payload.get("nodes") or [], payload.get("edges") or [])
+    return inspect_graph(payload.get("nodes") or [], payload.get("edges") or [], live=True)
 
 
 @app.post("/api/architect/inspect-file")
@@ -558,6 +558,11 @@ def change_sample_exclusion(run_id: str, step: int, path: str, exclude: bool) ->
     if exclusions is None:
         raise HTTPException(status_code=404, detail="This target was not recorded at that step.")
     return {"sample_exclusions": exclusions}
+
+
+@app.delete("/api/runs/{tab_id}/failure")
+def clear_run_failure(tab_id: str) -> dict:
+    return {"cleared": trainer.clear_failure(tab_id)}
 
 
 @app.delete("/api/runs/{run_id}")

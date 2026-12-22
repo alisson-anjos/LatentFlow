@@ -481,6 +481,14 @@ class TrainingManager:
         await self.broadcast({"type": "queue_updated", "queue": []})
         return {"status": "stopped_all", "stopped_runs": stopped_runs, "cleared_queue": cleared_queue}
 
+    def clear_failure(self, tab_id: str) -> bool:
+        """Forget a tab's last runtime failure so reloading does not resurrect a resolved error."""
+        session = self._sessions.get(tab_id)
+        if session is None or session.live.failure is None:
+            return False
+        session.live.failure = None
+        return True
+
     def request_save_checkpoint(self, tab_id: str | None = None) -> list[str]:
         """Signal active run(s) to save a manual checkpoint immediately after the current step."""
         if tab_id is not None:
@@ -503,12 +511,14 @@ class TrainingManager:
         await self.broadcast(entry)
 
     async def _execute_plan(self, session: RunSession, plan: CompiledPlan) -> None:
+        preparing_node = None
         try:
             has_trainer = any(n.type == "trainer_engine" for n in plan.nodes_by_id.values())
             ds_node = next((n for n in plan.nodes_by_id.values() if n.type == "dataset_loader"), None)
             ds_selection = None
             # Annotation tables (referring segmentation) are read by their own training path, not as a media folder.
             if ds_node and str(ds_node.params.get("data_format", "media_captions")) != "referring_annotations":
+                preparing_node = ds_node.id
                 ds_params = ds_node.params
                 if has_trainer and str(ds_params.get("source_type", "local_folder")) != "local_folder":
                     notes: list[str] = []
@@ -531,6 +541,7 @@ class TrainingManager:
                     pass  # a missing folder is reported by the Dataset Loader itself
                 # listing a big dataset (a slow or network drive) must not freeze the Studio
                 ds_selection = await asyncio.to_thread(resolve_dataset_selection, ds_node.id, ds_params)
+                preparing_node = None
 
             if has_trainer:
                 max_steps = int(plan.summary.get("steps", 80))
@@ -706,8 +717,9 @@ class TrainingManager:
                 await self._finish_stopped(session)
                 return
             session.status = "error"
+            failed_node = getattr(exc, "latentflow_node_id", preparing_node)
             session.logs.append({"type": "log", "tab_id": session.tab_id, "run_id": session.run_id,
-                                 "level": "error", "message": str(exc)})
+                                 "level": "error", "message": str(exc), "node_id": failed_node})
             traceback.clear_frames(exc.__traceback__)  # the failed frames still hold the models
             last_per_node = session.metrics[-1].get("per_node") if session.metrics else None
             db_finish_run(
@@ -720,7 +732,8 @@ class TrainingManager:
                 per_node=last_per_node,
             )
             await self.broadcast(
-                {"type": "run_error", "tab_id": session.tab_id, "run_id": session.run_id, "message": str(exc)}
+                {"type": "run_error", "tab_id": session.tab_id, "run_id": session.run_id,
+                 "node_id": failed_node, "message": str(exc)}
             )
 
     async def _run_graph_pass(self, session: RunSession, plan: CompiledPlan) -> None:

@@ -52,3 +52,14 @@ def test_model_file_accepts_a_file_a_folder_of_shards_or_a_repository_id(tmp_pat
     for path in (str(tmp_path / "model-00001-of-00002.safetensors"), str(tmp_path), "Qwen/Qwen4-35B-A3B"):
         assert not setup_issues([_node("model_file", path=path)]), path
     assert setup_issues([_node("model_file", path=str(tmp_path / "missing" / "model.safetensors"))])[0].code == "model_missing"
+
+
+def test_explicit_warm_start_must_exist_unless_bypassed(tmp_path):
+    path = tmp_path / "model.safetensors"
+    node = _node("arch_compile", warm_start_path=str(path))
+    issue, = setup_issues([node])
+    assert (issue.node_id, issue.code) == ("n", "warm_start_missing")
+    assert not setup_issues([node.model_copy(update={"bypassed": True})])
+    assert not setup_issues([_node("arch_compile", warm_start_path="")])
+    path.write_bytes(b"test")
+    assert not setup_issues([node])

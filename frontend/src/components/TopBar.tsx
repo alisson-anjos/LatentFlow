@@ -132,7 +132,7 @@ export function TopBar({
   }, []);
 
   return (
-    <header className="relative min-h-14 shrink-0 px-2.5 py-1.5 sm:px-4 bg-[#0d111a]/95 border-b border-slate-800/80 flex flex-nowrap md:flex-wrap items-center justify-between gap-x-2 gap-y-1 z-40 min-w-0">
+    <header className="relative min-h-14 shrink-0 px-2.5 py-1.5 sm:px-4 bg-[#0d111a]/95 border-b border-slate-800/80 flex flex-nowrap md:flex-wrap xl:flex-nowrap items-center justify-between gap-x-2 gap-y-1 z-40 min-w-0">
       {/* Brand + Studio File Menu */}
       <div className="hidden md:flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
         <img
@@ -141,7 +141,7 @@ export function TopBar({
           draggable={false}
           className="hidden sm:block w-8 h-8 rounded-xl shadow-lg shadow-indigo-500/25 shrink-0 select-none"
         />
-        <div className="hidden xl:block">
+        <div className="hidden min-[1440px]:block">
           <div className="flex items-center gap-2">
             <span className="text-sm font-bold tracking-tight text-white">LatentFlow</span>
             {version && (
@@ -208,16 +208,16 @@ export function TopBar({
       </div>
 
       {/* Center: Templates Hub, Workflow Recipe & Integrations */}
-      <div className="hidden md:flex items-center gap-1.5 sm:gap-2 min-w-0">
+      <div className="hidden md:flex items-center gap-1.5 sm:gap-2 min-w-0 xl:flex-1 xl:@container xl:justify-center">
         <button
           onClick={onOpenTemplates}
           disabled={isRunning}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-indigo-500/40 text-xs font-medium text-indigo-200 transition-all cursor-pointer disabled:opacity-50 min-w-0 whitespace-nowrap"
-          title={t('topbar.tip_templates')}
+          title={activeWorkflowName ? `${t('topbar.tip_templates')} · ${activeWorkflowName}` : t('topbar.tip_templates')}
         >
           <LayoutGrid className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-          <span className="hidden md:inline-block truncate min-w-0">{t('topbar.templates')}</span>
-          <span className="hidden 2xl:inline text-[11px] text-slate-400 border-l border-slate-700 pl-2 max-w-[160px] truncate">
+          <span className="hidden md:max-xl:inline-block @min-[410px]:inline-block min-w-0 truncate">{t('topbar.templates')}</span>
+          <span className="hidden @min-[590px]:inline text-[11px] text-slate-400 border-l border-slate-700 pl-2 max-w-[160px] truncate">
             {activeWorkflowName}
           </span>
         </button>
@@ -228,7 +228,7 @@ export function TopBar({
           title={t('topbar.tip_recipe')}
         >
           <ClipboardList className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-          <span className="hidden xl:inline-block truncate min-w-0">{t('topbar.recipe')}</span>
+          <span className="hidden @min-[545px]:inline-block truncate min-w-0">{t('topbar.recipe')}</span>
         </button>
 
         {onOpenArchitect && (
@@ -239,7 +239,7 @@ export function TopBar({
           >
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <Cpu className="w-3.5 h-3.5 text-pink-400 shrink-0" />
-            <span className="hidden xl:inline-block truncate min-w-0">
+            <span className="hidden @min-[320px]:inline-block truncate min-w-0">
               {architectSummary || 'Architect'}
             </span>
           </button>
@@ -251,7 +251,7 @@ export function TopBar({
           title={t('topbar.tip_files')}
         >
           <FolderOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span className="hidden xl:inline-block truncate min-w-0">{t('topbar.files')}</span>
+          <span className="hidden @min-[545px]:inline-block truncate min-w-0">{t('topbar.files')}</span>
         </button>
 
         <button
@@ -260,12 +260,12 @@ export function TopBar({
           title={t('topbar.tip_integrations')}
         >
           <Plug className="w-3.5 h-3.5 text-pink-400 shrink-0" />
-          <span className="hidden xl:inline-block truncate min-w-0">{t('topbar.integrations')}</span>
+          <span className="hidden @min-[545px]:inline-block truncate min-w-0">{t('topbar.integrations')}</span>
         </button>
       </div>
 
       {/* Right: Queue + Live GPU/RAM Monitor + Settings + Validate + Train */}
-      <div className="flex min-w-0 max-w-full flex-nowrap md:flex-wrap items-center gap-1.5 sm:gap-2 max-md:w-full max-md:justify-between max-md:gap-1">
+      <div className="flex min-w-0 max-w-full flex-nowrap md:flex-wrap xl:flex-nowrap xl:shrink-0 items-center gap-1.5 sm:gap-2 max-md:w-full max-md:justify-between max-md:gap-1">
         <QueuePopover
           jobs={queueJobs}
           pendingQueue={pendingQueue}

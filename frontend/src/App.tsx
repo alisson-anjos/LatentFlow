@@ -129,6 +129,7 @@ export interface PhaseProgress {
 }
 
 interface TabRunState {
+  failedNode?: { node_id: string; message: string };
   runId?: string;
   isRunning: boolean;
   pulsingNodeId: string | null;
@@ -203,6 +204,8 @@ function StudioCanvas() {
   const [systemStats, setSystemStats] = useState<LiveSystemStats | null>(null);
   const [tabs, setTabs] = useState<WorkspaceTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>('tab_1');
+  const currentTab = useRef(activeTabId);
+  currentTab.current = activeTabId;
   const [tabRuns, setTabRuns] = useState<Record<string, TabRunState>>({});
   const [pendingQueue, setPendingQueue] = useState<PendingQueueItem[]>([]);
   const [runHistory, setRunHistory] = useState<PersistedRunItem[]>([]);
@@ -281,14 +284,19 @@ function StudioCanvas() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [architectModalOpen, setArchitectModalOpen] = useState(false);
   const [liveArchitectures, setLiveArchitectures] = useState<InspectedArchitecture[]>([]);
+  const focusedArchitecture = liveArchitectures.find((arch) =>
+    selectedNodeId && Object.hasOwnProperty.call(arch.parts ?? {}, selectedNodeId)
+  ) ?? liveArchitectures[0];
   const [liveArchitectureIssues, setLiveArchitectureIssues] = useState<ArchitectureIssue[]>([]);
 
   useEffect(() => {
     const hasArch = nodes.some((n) => typeof (n.data as { spec?: { type?: string } })?.spec?.type === 'string' && ((n.data as { spec?: { type?: string } }).spec!.type!).startsWith('arch_'));
     if (!hasArch) {
       setLiveArchitectures([]);
+      setLiveArchitectureIssues([]);
       return;
     }
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
       const payload = {
         nodes: nodes.map((n) => ({
@@ -307,19 +315,19 @@ function StudioCanvas() {
       };
       fetch('/api/architect/inspect', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
         .then((r) => r.json())
         .then((d) => {
-          if (Array.isArray(d?.architectures)) {
-            setLiveArchitectures(d.architectures);
-          }
+          if (controller.signal.aborted) return;
+          setLiveArchitectures(Array.isArray(d?.architectures) ? d.architectures : []);
           setLiveArchitectureIssues(Array.isArray(d?.issues) ? d.issues : []);
         })
         .catch(() => {});
     }, 220);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); controller.abort(); };
   }, [nodes, edges]);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [savedWorkflowsOpen, setSavedWorkflowsOpen] = useState(false);
@@ -374,7 +382,7 @@ function StudioCanvas() {
     [settings.showMinimap, updateSettings]
   );
 
-  const [nodeValidations, setNodeValidations] = useState<Record<string, NodeValidationState>>({});
+  const [checks, setNodeValidations] = useState<Record<string, NodeValidationState>>({});
   const [validationIssues, setValidationIssues] = useState<ValidationIssue[]>([]);
   const [validateState, setValidateState] = useState<ValidateButtonState>({ status: 'idle' });
   const [dockOpen, setDockOpen] = useState(true);
@@ -410,6 +418,10 @@ function StudioCanvas() {
   }, [banner]);
 
   const activeRun = tabRuns[activeTabId] || EMPTY_RUN;
+  const nodeValidations = useMemo<Record<string, NodeValidationState>>(() => {
+    const failure = activeRun.failedNode;
+    return failure ? { ...checks, [failure.node_id]: { status: 'error', message: failure.message } } : checks;
+  }, [checks, activeRun.failedNode]);
   useEffect(() => {
     if (!activeTabId.startsWith('history_') || activeRun.runId || !authChecked || authRequired) return;
     const runId = activeTabId.slice('history_'.length);
@@ -490,6 +502,33 @@ function StudioCanvas() {
       });
     },
     [activeTabId]
+  );
+
+  const clearTabFailure = useCallback((tabId: string) => {
+    setTabRuns((prev) =>
+      prev[tabId]?.failedNode
+        ? { ...prev, [tabId]: { ...prev[tabId], failedNode: undefined } }
+        : prev
+    );
+    fetch(`/api/runs/${encodeURIComponent(tabId)}/failure`, { method: 'DELETE' }).catch(() => {});
+  }, []);
+
+  const handleDismissNodeError = useCallback(
+    (nodeId: string) => {
+      const tab = currentTab.current;
+      setTabRuns((prev) => {
+        if (prev[tab]?.failedNode?.node_id !== nodeId) return prev;
+        fetch(`/api/runs/${encodeURIComponent(tab)}/failure`, { method: 'DELETE' }).catch(() => {});
+        return { ...prev, [tab]: { ...prev[tab], failedNode: undefined } };
+      });
+      setNodeValidations((prev) => {
+        if (!prev[nodeId]) return prev;
+        const next = { ...prev };
+        delete next[nodeId];
+        return next;
+      });
+    },
+    []
   );
 
   const handleParamChange = useCallback(
@@ -581,6 +620,12 @@ function StudioCanvas() {
         })
       );
 
+      const tab = currentTab.current;
+      setTabRuns((prev) => {
+        if (prev[tab]?.failedNode?.node_id !== nodeId) return prev;
+        fetch(`/api/runs/${encodeURIComponent(tab)}/failure`, { method: 'DELETE' }).catch(() => {});
+        return { ...prev, [tab]: { ...prev[tab], failedNode: undefined } };
+      });
       setNodeValidations((prev) => {
         if (!prev[nodeId]) return prev;
         const next = { ...prev };
@@ -1099,6 +1144,7 @@ function StudioCanvas() {
         };
       });
 
+      setNodeValidations({});
       setNodes(builtNodes);
       setEdges(builtEdges);
       setSelectedNodeId(null);
@@ -1177,9 +1223,10 @@ function StudioCanvas() {
       });
       setActiveTabId(tid);
       setActiveTemplate(tpl);
+      clearTabFailure(tid);
       hydrateTabGraph(updatedTab, catalog);
     },
-    [activeTabId, hydrateTabGraph, settings.defaultNodeState]
+    [activeTabId, clearTabFailure, hydrateTabGraph, settings.defaultNodeState]
   );
 
   const persistWorkspacesNow = useCallback((nextTabs: WorkspaceTab[], nextActiveId: string) => {
@@ -1452,6 +1499,7 @@ function StudioCanvas() {
           samples?: SamplePreview[];
           logs?: { level?: string; message: string }[];
           phase_progress?: PhaseProgress | null;
+          failed_node?: TabRunState['failedNode'];
           pulsing_node_id?: string | null;
           per_node?: Record<string, NodeMetricSnapshot>;
         }>) => {
@@ -1471,6 +1519,7 @@ function StudioCanvas() {
             }
             hydratedRuns[tid] = {
               runId: snap.run_id,
+              failedNode: snap.failed_node ?? undefined,
               isRunning: running,
               // what was on screen before a reload: the working node and the loading bar
               pulsingNodeId: running ? snap.pulsing_node_id || null : null,
@@ -1810,22 +1859,26 @@ function StudioCanvas() {
           } else if (msg.type === 'run_completed') {
             setTabRuns((prev) => ({
               ...prev,
-              [tid]: { ...(prev[tid] || EMPTY_RUN), isRunning: false, pulsingNodeId: null, phaseProgress: null },
+              [tid]: { ...(prev[tid] || EMPTY_RUN), isRunning: false, pulsingNodeId: null, phaseProgress: null, failedNode: undefined },
             }));
             appendLog('info', 'Execution completed successfully!', tid);
             refreshRunHistory();
           } else if (msg.type === 'run_stopped') {
             setTabRuns((prev) => ({
               ...prev,
-              [tid]: { ...(prev[tid] || EMPTY_RUN), isRunning: false, pulsingNodeId: null, phaseProgress: null },
+              [tid]: { ...(prev[tid] || EMPTY_RUN), isRunning: false, pulsingNodeId: null, phaseProgress: null, failedNode: undefined },
             }));
             appendLog('warn', 'Execution stopped by user.', tid);
             refreshRunHistory();
           } else if (msg.type === 'run_error') {
-            setTabRuns((prev) => ({
-              ...prev,
-              [tid]: { ...(prev[tid] || EMPTY_RUN), isRunning: false, pulsingNodeId: null, phaseProgress: null },
-            }));
+            setTabRuns((prev) => {
+              const run = prev[tid] || EMPTY_RUN;
+              if (run.isRunning && run.runId && msg.run_id && run.runId !== msg.run_id) return prev;
+              return { ...prev, [tid]: {
+                ...run, isRunning: false, pulsingNodeId: null, phaseProgress: null,
+                failedNode: msg.node_id ? { node_id: msg.node_id, message: msg.message } : undefined,
+              } };
+            });
             appendLog('error', `Execution error: ${msg.message}`, tid);
             refreshRunHistory();
           }
@@ -1928,6 +1981,7 @@ function StudioCanvas() {
             previewImage: latestPreview,
             targetImage,
             onValidateNode: handleValidateNode,
+            onDismissError: handleDismissNodeError,
             onUpdateNodeMeta: handleUpdateNodeMeta,
           };
         }
@@ -1939,7 +1993,7 @@ function StudioCanvas() {
       // returning the same array stops React here; otherwise this effect would feed itself
       return changed ? next : nds;
     });
-  }, [nodes, wiredNodeIds, isRunning, prepPhase, pulsingNodeId, settings.nodeVisualMode, draggingPort, perNodeMetrics, nodeValidations, latestLoss, lossHistory, latestPreview, targetImage, handleValidateNode, handleUpdateNodeMeta, handleUpdateNote, setNodes]);
+  }, [nodes, wiredNodeIds, isRunning, prepPhase, pulsingNodeId, settings.nodeVisualMode, draggingPort, perNodeMetrics, nodeValidations, latestLoss, lossHistory, latestPreview, targetImage, handleValidateNode, handleDismissNodeError, handleUpdateNodeMeta, handleUpdateNote, setNodes]);
 
   const onConnectStart = useCallback(
     (_event: unknown, params: OnConnectStartParams) => {
@@ -2323,7 +2377,9 @@ function StudioCanvas() {
         map[issue.node_id] = { status, message: issue.message, fromGraph: true };
       }
     }
-    setNodeValidations((prev) => ({ ...prev, ...map }));
+    setNodeValidations((prev) => ({
+      ...Object.fromEntries(Object.entries(prev).filter(([, value]) => !value.fromGraph)), ...map,
+    }));
   }, [t]);
 
   const handleValidate = async () => {
@@ -2340,10 +2396,12 @@ function StudioCanvas() {
       const issues = data.issues || [];
       applyValidationIssues(issues);
       if (data.valid && issues.length === 0) {
+        clearTabFailure(activeTabId);
         setValidateState({ status: 'valid' });
         setBanner({ kind: 'ok', text: t('validation.valid').replace('{nodes}', String(payload.nodes.length)).replace('{links}', String(payload.edges.length)) });
         appendLog('info', `Validation passed (${payload.modality.toUpperCase()} pipeline).`);
       } else if (data.valid) {
+        clearTabFailure(activeTabId);
         setValidateState({ status: 'warn', count: issues.length });
         setBanner({ kind: 'ok', text: t('validation.warnings').replace('{count}', String(issues.length)) });
         appendLog('warn', `Validation passed with ${issues.length} warning(s).`);
@@ -2365,6 +2423,7 @@ function StudioCanvas() {
   const handleStart = async (targetNodeId?: string) => {
     setBanner(null);
     setValidationIssues([]);
+    setNodeValidations((prev) => Object.fromEntries(Object.entries(prev).filter(([, value]) => !value.fromGraph)));
     const startTabId = activeTabId;
     // Optimistic instant UI feedback: clear previous run's console logs/metrics/samples (saved in SQLite History)
     setTabRuns((prev) => ({
@@ -2791,7 +2850,7 @@ function StudioCanvas() {
         }
         architectSummary={
           liveArchitectures.length > 0
-            ? `${liveArchitectures[0].summary.total_params_m}M · ${liveArchitectures[0].summary.total_layers}L`
+            ? `${focusedArchitecture.summary.total_params_m}M · ${focusedArchitecture.summary.total_layers}L`
             : liveArchitectureIssues.length > 0
               ? t('arch.badge_issue')
               : undefined
@@ -3300,6 +3359,8 @@ function StudioCanvas() {
         open={architectModalOpen}
         onClose={() => setArchitectModalOpen(false)}
         architectures={liveArchitectures}
+        focusedId={focusedArchitecture?.node_id}
+        focusedPart={selectedNodeId ? focusedArchitecture?.parts?.[selectedNodeId] : undefined}
         issues={liveArchitectureIssues}
         onExpandToCanvas={(arch, warmStartPath) => {
           const bp = arch.blueprint;

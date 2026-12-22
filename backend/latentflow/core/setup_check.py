@@ -14,6 +14,7 @@ from latentflow.engine.calibration_prompts import has_local_prompt_source
 from latentflow.engine.model_tools.sources import _REPO_ID
 
 MESSAGES = {
+    "warm_start_missing": "Compile & Inspect Model: checkpoint {path} was not found. Select an existing Warm Start file or train the base model first.",
     "dataset_unset": "Dataset Loader: no data source yet. Open the node and set 'Dataset Path' to a folder with your images or videos.",
     "dataset_folder_missing": "Dataset Loader: the folder {path} does not exist. Create it and put your images or videos there "
                               "(each caption in a .txt with the same name), or point 'Dataset Path' to your own folder.",
@@ -102,6 +103,10 @@ def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
                     found.append(_file(enc, "model_repo_or_path", "H3 Qwen3-VL", "model_unset", "model_missing"))
         elif node.type == "dit_model" and node.params.get("model_source") == "local_safetensors_or_folder":
             found.append(_file(node, "local_model_path", "Generative Backbone", "model_unset", "model_missing", folders_allowed=True))
+        elif node.type == "arch_compile" and not node.bypassed:
+            raw = str(node.params.get("warm_start_path") or "").strip()
+            if raw and not _resolve_local_path(raw).is_file():
+                found.append(_issue(node, "warm_start_missing", path=raw))
         elif node.type == "llm_model":
             raw = str(node.params.get("path", "")).strip()
             folder = _resolve_local_path(raw)

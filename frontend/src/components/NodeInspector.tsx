@@ -64,6 +64,7 @@ function getPathFieldConfig(
   params: Record<string, unknown>,
 ): { mode: PickerMode; initialDir: string; acceptExts?: string[] } | null {
   const n = paramName.toLowerCase();
+  if (nodeType === 'arch_compile' && n === 'warm_start_path') return { mode: 'file', initialDir: 'models', acceptExts: ['.safetensors'] };
   if (nodeType === 'llm_dataset_loader' && n === 'path') return { mode: 'file', initialDir: 'datasets', acceptExts: ['.txt', '.jsonl', '.md', '.parquet'] };
   if (nodeType === 'neural_control' && n === 'path') return { mode: 'file', initialDir: 'models', acceptExts: ['.onnx'] };
   if (nodeType === 'llm_model' && n === 'path') return { mode: 'folder', initialDir: 'models' };

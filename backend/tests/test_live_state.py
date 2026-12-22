@@ -24,3 +24,35 @@ def test_a_reloaded_page_gets_the_bar_and_the_working_node() -> None:
     asyncio.run(manager.broadcast({"type": "node_pulse", "tab_id": "t", "run_id": "an older run", "node_id": "x"}))
     send(type="run_completed")
     assert manager.list_runs()["t"]["pulsing_node_id"] is None
+
+
+def test_executor_failure_identifies_node_even_after_reload(tmp_path):
+    import latentflow.nodes
+    from latentflow.core import GraphCompiler, GraphNode, GraphPayload
+
+    async def scenario():
+        manager = TrainingManager()
+        events = []
+
+        async def record(event):
+            events.append(event)
+
+        manager.add_listener(record)
+        path = tmp_path / "malformed.jsonl"
+        path.write_text("{bad json}\n")
+        plan = GraphCompiler.compile(GraphPayload(nodes=[
+            GraphNode(id="records", type="llm_dataset_loader", params={"path": str(path)})
+        ], edges=[]))
+        await manager.start(plan, tab_id="failure-tab")
+        session = manager._sessions["failure-tab"]
+        await session.task
+        error, = [e for e in events if e["type"] == "run_error"]
+        assert error["node_id"] == "records"
+        snapshot = session.to_snapshot()
+        assert snapshot["failed_node"] == {"node_id": "records", "message": error["message"]}
+        assert snapshot["pulsing_node_id"] is None
+        assert manager.clear_failure("failure-tab") is True
+        assert session.to_snapshot()["failed_node"] is None
+        assert manager.clear_failure("failure-tab") is False
+
+    asyncio.run(scenario())

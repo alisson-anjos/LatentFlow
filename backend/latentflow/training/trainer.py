@@ -369,6 +369,11 @@ class TrainingRun:
         try:
             with vram_limit(self.config.vram_limit_gb, self.device):
                 await self._run()
+        except Exception as exc:
+            owner = getattr(getattr(self, "stages", None), "active_node_id", None)
+            if owner and not hasattr(exc, "latentflow_node_id"):
+                setattr(exc, "latentflow_node_id", owner)
+            raise
         finally:
             if self.parallel is not None:
                 await in_thread(self.parallel.close)
