@@ -23,6 +23,10 @@
 - MiniMax-H3 Video (Ref2VA and FL2VA): `flow_shift: 12` with `logit_normal` is recommended for full motion and layout
   (matching H3 Video sampling), while lower values (e.g. 1–3) can still be used freely when targeting clean-end detail
   or as the late stage of a `noise_schedule_switch`.
+- MiniMax-H3 Video Patch Plan & Ref2VA text-only: template 48 (`h3_video_patch_plan_distill`) pairs `patch_plan`
+  with `base_distillation` for fewer video tokens on MiniMax-H3 Video (`read_guide H3_PATCH_PLAN`).
+  `MiniMax-H3-Video-Ref2VA` also supports text-only video training without references when `is_edit_training` is
+  `False` and `guide_mode` is `none`.
 - Wire every node the way the templates do: a training runs only what is cabled to its Trainer Engine (as ComfyUI
   runs only what feeds an output). An unwired Dataset Loader is ignored, and a data input left open (Target Media,
   Guide Media) is a validation error. Every node id must be unique.
@@ -74,6 +78,11 @@
 - Agent World Models & Environments: templates 44–46 cover JEPA World Model training (`episode_dataset`, `world_model_probe`), environment rollouts/DAgger (`environment`, `environment_rollout`), and closed-loop PPO (`train_policy_in_environment`).
 
 For language, neural controls or checkpoint comparisons, read_guide ADVANCED_WORKFLOWS and get_node_type first.
+For scratch LLMs use template 49. Split llm_dataset_loader records with llm_corpus. Train llm_tokenizer on data
+only. Wire it to separate llm_token_cache nodes for data and validation. Connect training tokens to
+arch_train_scratch.dataset and validation tokens to llm_evaluator.tokens. Use llm_tokenizer_inspector for pieces.
+Template 50 feeds llm_preference_formatter pairs to llm_reward_model and its reward head to llm_ppo on the same
+backbone. Template 51 sends two llm_benchmark results on identical questions to metrics_compare (B minus A).
 Use llm_grpo with raw prompt records, llm_alignment_objective with formatted pairs and llm_sft_loss with tokens.
 These are standalone workflows. Check optional dependencies and local weights before suggesting a run.
 Use checkpoint_grid for LoRA comparisons (64 images total). neural_control outputs derived media.

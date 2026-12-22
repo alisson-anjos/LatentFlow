@@ -246,9 +246,12 @@ class MiniMaxH3VideoBackend(TrainingBackend):
                 encoded = self.encode_image(picture)
                 references.append({"guide": sequence.Guide(frame, 1), "video": sequence.patchify_video(encoded.float()), "audio": None})
             segments = video_text.keyframe_segments(caption, keyframes)
+        elif not item.guides and not self.params.get("is_edit_training", False):
+            # Text-only Ref2VA uses the same prompt segments as unconditioned-by-media validation.
+            segments = [caption or " "]
         else:
             if not item.guides:
-                raise RuntimeError(f"{self.name} needs references: set the Dataset Loader 'Guide Mode' to a folder mode.")
+                raise RuntimeError(f"{self.name} edit training needs references: set the Dataset Loader 'Guide Mode' to a folder mode.")
             shown, native = [], []
             for path in item.guides:
                 if self._is_guide(path):
@@ -336,7 +339,7 @@ class MiniMaxH3VideoBackend(TrainingBackend):
                 pictures.append(PICTURE_NOISE_TIME * clean + (1.0 - PICTURE_NOISE_TIME) * noise)
         sounds = [r["audio"].float() for r in references if r["audio"] is not None]
         generated = sequence.patchify_video(video.float())
-        route = None if groups is None else Route(flex, groups, groups.split(generated))
+        route = None if groups is None else Route(flex, groups, groups.split(generated), level)
         video_rows = torch.cat([*(p.to(self.device) for p in pictures), generated if route is None else generated[:0]])
         audio_rows = torch.cat([*(s.to(self.device) for s in sounds), sequence.pack_audio(sound.float())])
         times = torch.full((plan.rows,), 1.0 - level, device=self.device)

@@ -10,7 +10,7 @@ from latentflow.assistant.tools.base import Tool, text
 DOCS = Path(__file__).resolve().parents[4] / "docs"
 #: guides worth a model's attention, with what each answers
 GUIDES = {
-    "ADVANCED_WORKFLOWS": "language training, KTO, GRPO, FP8, ONNX controls, video and LoRA grids",
+    "ADVANCED_WORKFLOWS": "language pretraining, tokenizers, PPO, benchmarks, KTO, GRPO, FP8, ONNX controls, video and LoRA grids",
     "DATASETS": "dataset layouts per task (T2I, edit, T2V, FL2V, R2V, V2V, A2V), reference folders, optional references, captions, loss masks",
     "NATIVE_MODELS": "all supported model families, verification status, memory needs, local ComfyUI files",
     "NODES": "every node with every setting and what each choice does (long: prefer get_node_type for one node)",
@@ -19,6 +19,7 @@ GUIDES = {
     "MULTI_GPU": "native pure-PyTorch pytorch_block_parallel and pytorch_data_parallel setup and VRAM measurements",
     "GROUNDED_SEGMENTATION": "VLM-grounded referring segmentation training and evaluation",
     "H3_LOCAL_RESIDUAL": "MiniMax-H3 local residual / track-guided training workflow",
+    "H3_PATCH_PLAN": "MiniMax-H3 Video Patch Plan (fewer, larger tokens) and Distill from Base",
     "H3_SELF_BINDING": "MiniMax-H3 self-binding alignment",
     "MODELS_AND_GUIDE_LATENTS": "Guide Latents + Reference RoPE architecture notes",
     "EXTENDING_NODES_AND_BACKENDS": "how to add custom nodes, transforms, streams, losses, and model backends",

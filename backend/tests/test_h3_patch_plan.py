@@ -95,12 +95,62 @@ def test_transformer_runs_the_generated_video_in_coarse_tokens() -> None:
     assert plan.video_conditions == native.video_conditions == 4
     assert plan.video_rows.numel() == 4 + groups.tokens < native.video_rows.numel()
     generated = torch.randn(groups.native_rows, 96)
-    route = Route(flex, groups, groups.split(generated))
+    route = Route(flex, groups, groups.split(generated), 0.5)
     video, sound = model(torch.randn(4, 96), torch.randn(plan.audio_rows.numel(), 32), torch.randn(2, 16), plan,
                          torch.tensor([0.5]), torch.zeros(plan.rows, dtype=torch.long), patches=route)
     assert video.shape == (groups.native_rows, 96) and sound.shape == (6, 32)
     video.square().mean().backward()
     assert flex.proj_in["2x2x2"].weight.grad is not None and flex.proj_out["2x2x2"].weight.grad is not None
+    assert flex.skip_alpha["2x2x2"].grad is not None
+
+
+def test_wiener_skip_removes_independent_subpatch_noise_over_euler_schedule() -> None:
+    torch.manual_seed(0)
+    model = _tiny()
+    flex = _flex(model, "2x2x2")
+    with torch.no_grad():
+        flex.proj_out["2x2x2"].weight.zero_()
+        flex.proj_out["2x2x2"].bias.zero_()
+    groups = plan_groups(3, 4, 4, "2x2x2")  # steps [0] and [1, 2]
+    rows = torch.randn(groups.native_rows, 96)
+    idx_paired = groups.index[groups.keys.index("2x2x2")]
+    init_var = (rows[idx_paired[:, 0]] - rows[idx_paired[:, 1]]).var().item()
+    hidden = torch.zeros(groups.tokens, model.config.width)
+    base = torch.linspace(1.0, 0.0, 9)
+    levels = (12.0 * base / (1.0 + 11.0 * base)).tolist()
+    for i in range(8):
+        s = levels[i]
+        pred_to_data = flex.project(hidden, groups, model.final_layer.video_out, groups.split(rows), s)
+        rows = rows + (levels[i + 1] - s) * (-pred_to_data)
+    final_var = (rows[idx_paired[:, 0]] - rows[idx_paired[:, 1]]).var().item()
+    assert final_var / init_var < 0.01
+
+    # Equal sub-parts produce zero delta, and extreme levels remain finite
+    equal_rows = rows.clone()
+    equal_rows[idx_paired[:, 1]] = equal_rows[idx_paired[:, 0]]
+    for lvl in (0.0, 1.0):
+        out = flex.project(hidden, groups, model.final_layer.video_out, groups.split(equal_rows), lvl)
+        assert torch.isfinite(out).all()
+        torch.testing.assert_close(out[idx_paired[:, 0]], out[idx_paired[:, 1]], rtol=1e-5, atol=1e-5)
+
+
+def test_load_adapter_state_accepts_legacy_checkpoint_without_skip_alpha(tmp_path: Path) -> None:
+    from safetensors.torch import load_file, save_file
+
+    model = _tiny()
+    inject_lora(model, [r"attn\.qkv_proj"], 4, 4, AdapterSpec.of(False))
+    _flex(model, "2x2x2")
+    path = tmp_path / "legacy_plan.safetensors"
+    save_lora(model, path)
+    state = {k: v for k, v in load_file(str(path)).items() if "skip_alpha." not in k}
+    legacy = tmp_path / "legacy_no_skip.safetensors"
+    save_file(state, str(legacy))
+
+    restored_model = _tiny()
+    inject_lora(restored_model, [r"attn\.qkv_proj"], 4, 4, AdapterSpec.of(False))
+    restored = _flex(restored_model, "2x2x2")
+    resume_lora(restored_model, legacy)
+    assert torch.isfinite(restored.skip_alpha["2x2x2"]).all()
 
 
 def test_patch_plan_travels_with_the_adapter(tmp_path: Path) -> None:
@@ -170,3 +220,21 @@ def test_a_patch_plan_on_another_model_is_refused_before_training() -> None:
     h3 = [_node("p", "patch_plan"), _node("m", "dit_model", architecture="MiniMax-H3-Video-Ref2VA")]
     assert any("Patch Plan" in s for s in unsupported_settings(flux))
     assert not any("Patch Plan" in s for s in unsupported_settings(h3))
+
+
+def test_ref2va_text_without_guides_keeps_edit_mode_strict(monkeypatch):
+    from types import SimpleNamespace
+    from latentflow.training.backends import minimax_h3_video as h3
+
+    model = h3.MiniMaxH3VideoBackend({"architecture": "MiniMax-H3-Video-Ref2VA", "is_edit_training": False}, torch.device("cpu"))
+    monkeypatch.setattr(h3, "load_clip", lambda *args: ["frame"])
+    monkeypatch.setattr(model, "encode_frames", lambda frames: torch.zeros(1))
+    monkeypatch.setattr(model, "_sound", lambda *args: torch.zeros(1))
+    monkeypatch.setattr(model, "_prompt", lambda segments: {"segments": segments})
+    item = SimpleNamespace(path=Path("clip.mp4"), fps=24, frames=39, bucket=(512, 512), start=0,
+                           video_transform=lambda: None, guides=[], muted=True)
+    _, cond, refs, _ = model.encode_item(item, "a river")
+    assert cond["segments"] == ["a river"] and refs == [] and not cond["audio_supervised"]
+    model.params["is_edit_training"] = True
+    with pytest.raises(RuntimeError, match="needs references"):
+        model.encode_item(item, "a river")

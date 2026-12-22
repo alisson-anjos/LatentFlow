@@ -26,6 +26,7 @@ import json
 from dataclasses import dataclass, field
 
 import torch
+import torch.nn.functional as F
 from torch import Tensor, nn
 
 NATIVE = "1x2x2"
@@ -34,6 +35,8 @@ NATIVE_DIM = 96
 SIZES = {"1x2x2": (1, 1), "2x2x2": (2, 1), "1x4x4": (1, 2), "2x4x4": (2, 2)}
 BLOCK_STEPS = 5  # latent steps per VAE block; the first one holds a single frame
 FORMAT = "lf_h3_flex_patch_v1"
+#: softplus(-2.9704...) ~= 0.05 (expected intra-patch signal/noise variance ratio for paired video tokens)
+_INIT_SKIP_ALPHA = -2.9704143200926625
 
 
 def key(steps: int, side: int) -> str:
@@ -129,6 +132,7 @@ class FlexPatch(nn.Module):
         self.proj_in = nn.ModuleDict({n: nn.Linear(NATIVE_DIM * self.parts(n), width) for n in names})
         self.proj_out = nn.ModuleDict({n: nn.Linear(width, NATIVE_DIM * self.parts(n)) for n in names})
         self.level = nn.ParameterDict({n: nn.Parameter(torch.zeros(width)) for n in names}) if level_embedding else None
+        self.skip_alpha = nn.ParameterDict({n: nn.Parameter(torch.full((NATIVE_DIM,), _INIT_SKIP_ALPHA)) for n in names})
         self._groups: dict[tuple[int, int, int, str], Groups] = {}
 
     @staticmethod
@@ -180,15 +184,28 @@ class FlexPatch(nn.Module):
             out.append(token + self.level[name].to(token.dtype) if self.level is not None else token)
         return torch.cat(out)
 
-    def project(self, hidden: Tensor, groups: Groups, native_out: nn.Linear) -> Tensor:
+    def project(self, hidden: Tensor, groups: Groups, native_out: nn.Linear,
+                parts: list[Tensor] | None = None, level: float | None = None) -> Tensor:
         """Final hidden states of the tokens -> native rows ``(rows, 96)`` of the generated video."""
-        parts, start = [], 0
-        for name, index in zip(groups.keys, groups.index):
+        parts_out, start = [], 0
+        inputs = parts if parts is not None else [None] * len(groups.keys)
+        for name, index, inp in zip(groups.keys, groups.index, inputs):
             rows = hidden[start:start + index.shape[0]]
             start += index.shape[0]
-            proj = native_out if name == NATIVE else self.proj_out[name]
-            parts.append(proj(rows.to(proj.bias.dtype)).float())
-        return groups.join(parts)
+            if name == NATIVE:
+                parts_out.append(native_out(rows.to(native_out.bias.dtype)).float())
+                continue
+            proj = self.proj_out[name]
+            out = proj(rows.to(proj.bias.dtype)).float()
+            if inp is not None and level is not None:
+                x = inp.to(out.device, dtype=torch.float32).reshape(index.shape[0], -1, NATIVE_DIM)
+                delta = x - x.mean(dim=1, keepdim=True)
+                alpha = F.softplus(self.skip_alpha[name].float())
+                s = float(level)
+                weight = (s - (1.0 - s) * alpha) / (s * s + (1.0 - s) * (1.0 - s) * alpha + 1e-6)
+                out = out - (delta * weight).reshape(index.shape[0], -1)
+            parts_out.append(out)
+        return groups.join(parts_out)
 
     # --- saving with the adapter -------------------------------------------------------
     def adapter_state(self, prefix: str, dtype: torch.dtype) -> dict[str, Tensor]:
@@ -207,7 +224,11 @@ class FlexPatch(nn.Module):
         if stored.get("sizes", self.names) != self.names or ("level.%s" % self.names[0] in saved) != (self.level is not None):
             raise RuntimeError(f"{prefix}: the checkpoint was trained with another Patch Plan ({stored or 'unknown'})")
         own = self.state_dict()
-        self.load_state_dict({k: v.to(own[k].dtype) for k, v in saved.items()})
+        missing = set(own) - set(saved)
+        if any(not k.startswith("skip_alpha.") for k in missing):
+            raise RuntimeError(f"{prefix}: missing Patch Plan weights ({sorted(missing)})")
+        merged = {**own, **{k: v.to(own[k].dtype) for k, v in saved.items()}}
+        self.load_state_dict(merged)
         return {stem + k for k in saved} | ({stem + "config"} if stored else set())
 
 
@@ -218,9 +239,10 @@ class Route:
     flex: FlexPatch
     groups: Groups
     parts: list[Tensor] = field(default_factory=list)  # per size (tokens, parts * 96)
+    level: float | None = None
 
     def embed(self, native_in: nn.Linear) -> Tensor:
         return self.flex.embed(self.parts, self.groups, native_in)
 
     def project(self, hidden: Tensor, native_out: nn.Linear) -> Tensor:
-        return self.flex.project(hidden, self.groups, native_out)
+        return self.flex.project(hidden, self.groups, native_out, self.parts, self.level)

@@ -35,6 +35,10 @@ that fits in memory, because the last steps always use it.
   prediction to every part. Before any training, a coarse token therefore behaves like the native model looking at a
   blurred input.
 - **Size embedding.** An optional learned vector per size starts at zero.
+- **Noise-difference skip.** Each coarse size adds a learnable per-channel Wiener skip on the intra-patch residual
+  (`x - mean(x)`), initialized to `alpha ≈ 0.05` and saved under `diffusion_model.flex_patch.skip_alpha.*`. This removes
+  independent Gaussian noise differences between paired sub-patches during denoising instead of leaving them in the VAE
+  input. Older checkpoints without `skip_alpha` still load cleanly.
 - **Training.** The projections train with the adapter (LoRA or another algorithm) on the transformer blocks. Each size
   only sees its own noise range.
 - **Saving.** The projections are saved in the same `.safetensors` as the adapter, under
