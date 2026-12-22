@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.53] - 2026-12-22
+
+### Fixed
+- Document `LATENTFLOW_ALLOW_CPU_WITH_GPU` in `.env.example` so CI passes and publishes the `v1.0.53` universal-hardware Docker image.
+
 ## [1.0.52] - 2026-12-22
 
 ### Added
