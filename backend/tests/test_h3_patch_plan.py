@@ -277,3 +277,28 @@ def test_video_validation_sample_emits_video_url(tmp_path: Path, monkeypatch) ->
     sample_event = next(e for e in events if e["type"] == "sample_preview")
     assert sample_event["video_url"] == "/api/fs/preview?path=run%2Fsamples%2Fstep000000_0.mp4"
     assert run.session.samples[0]["video_url"] == sample_event["video_url"]
+
+
+def test_sample_resolution_and_frames_helpers() -> None:
+    from types import SimpleNamespace
+    from latentflow.core.sampling import parse_sample_resolution, sample_frames_kwargs
+
+    assert parse_sample_resolution({"sample_resolution": "512x512"}) == (512, 512)
+    assert parse_sample_resolution({"sample_resolution": "832x480 (Video)"}) == (832, 480)
+    assert parse_sample_resolution({"sample_resolution": "1280x720 (Video)"}) == (1280, 720)
+    assert parse_sample_resolution({"sample_resolution": "custom", "custom_width": 640, "custom_height": 384}) == (640, 384)
+
+    class VideoBackend:
+        supports_video = True
+        def sample(self, cond, neg, w, h, steps, cfg, seed, refs=None, frames=39):
+            pass
+
+    class ImageBackend:
+        supports_video = False
+        def sample(self, cond, neg, w, h, steps, cfg, seed):
+            pass
+
+    assert sample_frames_kwargs(VideoBackend(), {"sample_frames": 56}) == {"frames": 56}
+    assert sample_frames_kwargs(VideoBackend(), {"sample_frames": 0}) == {}
+    assert sample_frames_kwargs(ImageBackend(), {"sample_frames": 56}) == {}
+    assert sample_frames_kwargs(SimpleNamespace(supports_video=True, sample=lambda a: a), {"sample_frames": 56}) == {}

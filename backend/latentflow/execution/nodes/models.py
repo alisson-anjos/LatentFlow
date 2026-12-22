@@ -290,14 +290,12 @@ async def sample_generator(node: GraphNode, inputs: dict[str, Any], ctx: Executi
     if dit is None or dit.type != "dit_model":
         raise RuntimeError("Validation Sampler: connect Model from a Generative Backbone.")
     params = node.params
-    from latentflow.core.sampling import sampling_requests
+    from latentflow.core.sampling import parse_sample_resolution, sample_frames_kwargs, sampling_requests
 
     requests = sampling_requests(params)
     if not requests:
         raise RuntimeError("Validation Sampler: add a sample prompt.")
-    size = str(params.get("sample_resolution", "1024x1024"))
-    width, height = ((int(params.get("custom_width", 1024)), int(params.get("custom_height", 1024))) if size == "custom"
-                     else tuple(int(v) for v in size.split("x")))
+    width, height = parse_sample_resolution(params)
     raw_lora = str(params.get("inference_lora_path") or "").strip()
     strength = float(params.get("inference_lora_strength", 1.0))
     lora = ctx.resolve_path(raw_lora) if raw_lora and strength else None
@@ -350,7 +348,7 @@ async def sample_generator(node: GraphNode, inputs: dict[str, Any], ctx: Executi
         with sdpa_context(str(params.get("sample_attention_backend", "auto"))):
             return backend.sample(cond, negative, width, height, int(params.get("inference_steps", 28)),
                                   float(params.get("cfg_scale", 4.0)), int(params.get("seed", 42)),
-                                  *([latents] if latents else []))
+                                  *([latents] if latents else []), **sample_frames_kwargs(backend, params))
 
     try:
         prepared, layers = await in_thread(prepare)
@@ -362,7 +360,11 @@ async def sample_generator(node: GraphNode, inputs: dict[str, Any], ctx: Executi
             image = await in_thread(generate, cond, negative, latents)
             path = folder / f"sample_{index}.png"
             image.save(path)
-            made.append(Item(path=path, caption=prompt, guides=tuple(paths)))
+            out_path = path
+            if getattr(backend, "last_video", None):
+                out_path = folder / f"sample_{index}.mp4"
+                await in_thread(backend.save_video, out_path)
+            made.append(Item(path=out_path, caption=prompt, guides=tuple(paths)))
             preview = image_data_url(image)
             await ctx.progress(node.id, index, len(requests), preview)
     finally:

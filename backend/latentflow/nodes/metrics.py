@@ -227,6 +227,15 @@ class ValidationSamplerNode(BaseNode):
                 description="Custom validation preview height in pixels.",
             ),
             ParamSpec(
+                name="sample_frames",
+                label="Video Frames",
+                kind="integer",
+                default=0,
+                min=0,
+                max=257,
+                description="Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).",
+            ),
+            ParamSpec(
                 name="save_to_disk",
                 label="Save Samples to Disk",
                 kind="boolean",

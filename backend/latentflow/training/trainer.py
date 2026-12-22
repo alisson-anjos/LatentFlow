@@ -304,10 +304,11 @@ class TrainingRun:
 
     # --- sampling and checkpoints ------------------------------------------------
     async def _sample(self, step: int, prompts: list[str], conditioning: list, negative: Any) -> None:
+        from latentflow.core.sampling import parse_sample_resolution, sample_frames_kwargs
+
         cfg = self.config.sampler
-        size = str(cfg.get("sample_resolution", "1024x1024"))
-        width, height = ((int(cfg.get("custom_width", 1024)), int(cfg.get("custom_height", 1024))) if size == "custom"
-                         else tuple(int(v) for v in size.split("x")))
+        width, height = parse_sample_resolution(cfg)
+        frame_kw = sample_frames_kwargs(self.backend, cfg)
         self.stages.enter("sample", step)
         attention = str(cfg.get("sample_attention_backend", "auto"))
 
@@ -315,7 +316,7 @@ class TrainingRun:
             from latentflow.training.attention import sdpa_context
 
             with sdpa_context(attention):
-                return self.backend.sample(*args)
+                return self.backend.sample(*args, **frame_kw)
 
         for number, (prompt, cond) in enumerate(zip(prompts, conditioning)):
             seed = int(cfg.get("seed", 42)) + (0 if cfg.get("fixed_seed", True) else step)

@@ -875,5 +875,6 @@
   "Maximum questions to evaluate.": "Máximo de perguntas a avaliar.",
   "Allowed change in the policy probability ratio.": "Variação permitida na razão de probabilidades da política.",
   "Penalty for moving away from the frozen backbone.": "Penalidade por se afastar do modelo base congelado.",
-  "Optimizer steps per sampled response.": "Passos do otimizador por resposta gerada."
+  "Optimizer steps per sampled response.": "Passos do otimizador por resposta gerada.",
+  "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).": "Número de frames para amostras de validação em vídeo (0 usa o padrão do modelo, ex.: 39 no MiniMax-H3 Video; ignorado em modelos de imagem)."
 }

@@ -1940,6 +1940,7 @@ Generates periodic validation images or videos using fixed test prompts and seed
 | Sample Resolution `sample_resolution` | `1024x1024` | Resolution of generated validation previews.<br>• **512x512**: Fast previews.<br>• **768x768**: Medium.<br>• **1024x1024**: Full size for most image models.<br>• **832x480 (Video)**: Small video.<br>• **1280x720 (Video)**: 720p video.<br>• **custom**: Width and height of your choice. |
 | Custom Width (px) `custom_width` | `1024` | Custom validation preview width in pixels. Shown when sample_resolution is custom. |
 | Custom Height (px) `custom_height` | `1024` | Custom validation preview height in pixels. Shown when sample_resolution is custom. |
+| Video Frames `sample_frames` | `0` | Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models). |
 | Save Samples to Disk `save_to_disk` | `True` | Saves PNG/MP4 validation strips into ./runs/<run_id>/samples/. |
 
 <a id="arch_block_stack"></a>

@@ -875,5 +875,6 @@
   "Maximum questions to evaluate.": "Максимум вопросов для оценки.",
   "Allowed change in the policy probability ratio.": "Допустимое изменение отношения вероятностей политики.",
   "Penalty for moving away from the frozen backbone.": "Штраф за отклонение от замороженной базовой модели.",
-  "Optimizer steps per sampled response.": "Шагов оптимизатора на ответ."
+  "Optimizer steps per sampled response.": "Шагов оптимизатора на ответ.",
+  "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).": "Количество кадров для валидационных видеопримеров (0 использует значение модели по умолчанию, например 39 для MiniMax-H3 Video; игнорируется моделями изображений)."
 }

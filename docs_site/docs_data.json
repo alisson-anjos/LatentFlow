@@ -14960,6 +14960,18 @@
           "description": "Custom validation preview height in pixels."
         },
         {
+          "name": "sample_frames",
+          "label": "Video Frames",
+          "kind": "integer",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 257.0,
+          "visible_when": null,
+          "description": "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models)."
+        },
+        {
           "name": "save_to_disk",
           "label": "Save Samples to Disk",
           "kind": "boolean",

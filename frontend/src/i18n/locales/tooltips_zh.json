@@ -875,5 +875,6 @@
   "Maximum questions to evaluate.": "评估问题数量上限。",
   "Allowed change in the policy probability ratio.": "策略概率比的允许变化范围。",
   "Penalty for moving away from the frozen backbone.": "偏离冻结基座模型的惩罚。",
-  "Optimizer steps per sampled response.": "每条采样回答的优化步数。"
+  "Optimizer steps per sampled response.": "每条采样回答的优化步数。",
+  "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).": "视频验证样本的帧数（0 使用模型默认值，例如 MiniMax-H3 Video 为 39；图像模型会忽略此项）。"
 }
