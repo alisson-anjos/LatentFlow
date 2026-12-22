@@ -865,5 +865,15 @@
   "Two latent steps per token (inside one 17-frame VAE block): half the tokens, about 4x cheaper attention and half the activation memory.": "每个 token 两个潜在步（在同一个 17 帧 VAE 块内）：token 减半，注意力约便宜 4 倍，激活内存减半。",
   "2 x 2 native patches in space per token: a quarter of the tokens. Needs sides that are multiples of 64 px.": "每个 token 在空间上包含 2 x 2 个原生补丁：token 为四分之一。边长需为 64 px 的倍数。",
   "Two latent steps and 2 x 2 native patches: an eighth of the tokens. Needs sides that are multiples of 64 px.": "两个潜在步和 2 x 2 个原生补丁：token 为八分之一。边长需为 64 px 的倍数。",
-  "One size for every step.": "所有步骤使用同一尺寸。"
+  "One size for every step.": "所有步骤使用同一尺寸。",
+  "Text column in each record.": "每条记录中的文本列。",
+  "Fraction of unique documents held out.": "留作验证的去重文档比例。",
+  "Seed for document shuffling.": "打乱文档顺序的随机种子。",
+  "Maximum vocabulary including 256 bytes and a document boundary.": "词表上限，含 256 个字节和文档分隔符。",
+  "Text to tokenize and decode.": "用于分词和解码的文本。",
+  "Maximum input tokens per prediction window.": "每个预测窗口的最大输入词元数。",
+  "Maximum questions to evaluate.": "评估问题数量上限。",
+  "Allowed change in the policy probability ratio.": "策略概率比的允许变化范围。",
+  "Penalty for moving away from the frozen backbone.": "偏离冻结基座模型的惩罚。",
+  "Optimizer steps per sampled response.": "每条采样回答的优化步数。"
 }

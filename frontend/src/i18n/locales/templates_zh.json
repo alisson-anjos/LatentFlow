@@ -238,5 +238,20 @@
     "name": "MiniMax-H3-Video 补丁计划蒸馏（实验性）",
     "desc": "教 H3 Video 用一半的 token（2x2x2 补丁）生成视频，并从冻结的基础模型蒸馏。参见 docs/H3_PATCH_PLAN.md。",
     "badge": "补丁计划 · 蒸馏"
+  },
+  "tiny_language_model": {
+    "name": "从零训练小型语言模型",
+    "desc": "训练分词器和因果解码器，用保留的文档验证。每行一个文档。",
+    "badge": "语言"
+  },
+  "language_ppo": {
+    "name": "文本偏好与 PPO",
+    "desc": "用 prompt、chosen 和 rejected 训练奖励层，再优化 LoRA。",
+    "badge": "语言"
+  },
+  "language_comparison": {
+    "name": "比较语言模型",
+    "desc": "在相同的选择题上比较两个模型的准确率。",
+    "badge": "语言"
   }
 }

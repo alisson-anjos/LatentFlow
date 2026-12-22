@@ -1,0 +1,124 @@
+{
+  "id": "language_ppo",
+  "name": "Text Preferences and PPO",
+  "description": "Fit a reward head on prompt, chosen and rejected answers, then optimize a text LoRA.",
+  "badge": "Language",
+  "model_family": "Language",
+  "family": "Language",
+  "modality": "text",
+  "tags": [
+    "LLM"
+  ],
+  "vram": "CPU / GPU",
+  "nodes": [
+    {
+      "id": "base",
+      "type": "llm_model",
+      "position": {
+        "x": 40,
+        "y": 30
+      },
+      "params": {
+        "path": "Qwen/Qwen2.5-0.5B-Instruct"
+      }
+    },
+    {
+      "id": "examples",
+      "type": "llm_dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 440
+      },
+      "params": {
+        "path": "./templates/examples/preferences.jsonl"
+      }
+    },
+    {
+      "id": "pairs",
+      "type": "llm_preference_formatter",
+      "position": {
+        "x": 400,
+        "y": 160
+      },
+      "params": {
+        "length": 512
+      }
+    },
+    {
+      "id": "reward",
+      "type": "llm_reward_model",
+      "position": {
+        "x": 760,
+        "y": 160
+      },
+      "params": {
+        "steps": 20,
+        "lr": 0.001
+      }
+    },
+    {
+      "id": "ppo",
+      "type": "llm_ppo",
+      "position": {
+        "x": 1130,
+        "y": 360
+      },
+      "params": {
+        "steps": 10,
+        "new_tokens": 32,
+        "epochs": 2
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "source": "examples",
+      "sourceHandle": "data",
+      "target": "pairs",
+      "targetHandle": "data"
+    },
+    {
+      "id": "e1",
+      "source": "examples",
+      "sourceHandle": "data",
+      "target": "ppo",
+      "targetHandle": "data"
+    },
+    {
+      "id": "e2",
+      "source": "base",
+      "sourceHandle": "model",
+      "target": "pairs",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e3",
+      "source": "base",
+      "sourceHandle": "model",
+      "target": "reward",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e4",
+      "source": "base",
+      "sourceHandle": "model",
+      "target": "ppo",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e5",
+      "source": "pairs",
+      "sourceHandle": "pairs",
+      "target": "reward",
+      "targetHandle": "pairs"
+    },
+    {
+      "id": "e6",
+      "source": "reward",
+      "sourceHandle": "reward",
+      "target": "ppo",
+      "targetHandle": "reward"
+    }
+  ]
+}

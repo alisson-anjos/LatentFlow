@@ -15,7 +15,7 @@ import io
 import hashlib
 import json
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
@@ -84,6 +84,7 @@ class ExecutionContext:
     on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None
     reuse: GraphReuse | None = None
     reuse_scope: str = ""
+    step_offset: int | None = None
 
     async def progress(self, node_id: str, done: int, total: int, preview: str | None = None) -> None:
         """Long running nodes report every processed item."""
@@ -114,6 +115,8 @@ class ExecutionContext:
     async def emit(self, event: dict[str, Any]) -> None:
         """Send a UI event (for example an alert sound)."""
         if self.on_event:
+            if self.step_offset is not None and event.get("type") == "step_metrics" and not event.get("no_loss"):
+                event = dict(event, step=self.step_offset + event["step"], max_steps=self.plan.summary["steps"])
             await self.on_event(event)
 
     def resolve_path(self, raw: str) -> Path:
@@ -229,7 +232,16 @@ async def execute_graph(
                     versions[node.id, handle] = cached.version
                 await ctx.log("info", f"[Cache] Reused {node.type} ({node.id}).")
                 continue
-        result = await get_executor(node.type)(node, inputs, ctx)
+        offsets = ctx.plan.summary.get("step_offsets", {})
+        local = replace(ctx, step_offset=offsets[node.id]) if len(offsets) > 1 and node.id in offsets else ctx
+        try:
+            result = await get_executor(node.type)(node, inputs, local)
+        except Exception as exc:
+            # Preserve the original exception type for callers that handle specific failures.
+            # The last pulse may point at a helper node rather than the failing executor.
+            if not hasattr(exc, "latentflow_node_id"):
+                setattr(exc, "latentflow_node_id", node.id)
+            raise
         results[node.id] = result
         version = None
         if cache is not None and key is not None and not ctx.should_stop():

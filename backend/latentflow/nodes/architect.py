@@ -351,6 +351,7 @@ class ArchCompileNode(BaseNode):
 
 @register_node
 class ArchTrainScratchNode(BaseNode):
+    training_steps_param = "steps"
     spec = NodeSpec(
         type="arch_train_scratch",
         title="Train Model From Scratch",

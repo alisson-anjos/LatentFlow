@@ -1,0 +1,272 @@
+{
+  "id": "tiny_language_model",
+  "name": "Tiny LLM From Scratch",
+  "description": "Fit a tokenizer, train a causal decoder and evaluate held-out stories. Use one document per line.",
+  "badge": "Language",
+  "model_family": "Language",
+  "family": "Language",
+  "modality": "text",
+  "tags": [
+    "LLM"
+  ],
+  "vram": "CPU / GPU",
+  "nodes": [
+    {
+      "id": "docs",
+      "type": "llm_dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 60
+      },
+      "params": {
+        "path": "./templates/examples/stories.txt",
+        "limit": 10000
+      }
+    },
+    {
+      "id": "split",
+      "type": "llm_corpus",
+      "position": {
+        "x": 380,
+        "y": 60
+      },
+      "params": {
+        "field": "text",
+        "fraction": 0.1,
+        "seed": 42
+      }
+    },
+    {
+      "id": "bpe",
+      "type": "llm_tokenizer",
+      "position": {
+        "x": 740,
+        "y": 60
+      },
+      "params": {
+        "vocab": 4096
+      }
+    },
+    {
+      "id": "inspect",
+      "type": "llm_tokenizer_inspector",
+      "position": {
+        "x": 1090,
+        "y": 30
+      },
+      "params": {
+        "prompt": "Once upon a time"
+      }
+    },
+    {
+      "id": "windows",
+      "type": "llm_token_cache",
+      "position": {
+        "x": 1090,
+        "y": 380
+      },
+      "params": {
+        "length": 512
+      }
+    },
+    {
+      "id": "holdout",
+      "type": "llm_token_cache",
+      "position": {
+        "x": 1460,
+        "y": 30
+      },
+      "params": {
+        "length": 512
+      }
+    },
+    {
+      "id": "stem",
+      "type": "arch_input_stem",
+      "position": {
+        "x": 40,
+        "y": 800
+      },
+      "params": {
+        "name": "TinyStoriesLM",
+        "modality": "llm",
+        "stem_type": "token_embed",
+        "hidden_size": 384,
+        "cond_dim": 0,
+        "pos_encoding": "rope_1d",
+        "vocab_size": 4096
+      }
+    },
+    {
+      "id": "blocks",
+      "type": "arch_block_stack",
+      "position": {
+        "x": 390,
+        "y": 800
+      },
+      "params": {
+        "stack_mode": "append",
+        "stack_name": "decoder",
+        "block_type": "decoder_block",
+        "num_layers": 6,
+        "num_heads": 6,
+        "num_kv_heads": 6,
+        "attention_type": "mha",
+        "ffn_type": "swiglu",
+        "mlp_ratio": 3.0,
+        "norm_type": "rmsnorm",
+        "modulation": "none"
+      }
+    },
+    {
+      "id": "head",
+      "type": "arch_output_head",
+      "position": {
+        "x": 740,
+        "y": 800
+      },
+      "params": {
+        "head_type": "lm_head",
+        "objective": "next_token_ce",
+        "vocab_size": 4096
+      }
+    },
+    {
+      "id": "compile",
+      "type": "arch_compile",
+      "position": {
+        "x": 1090,
+        "y": 800
+      },
+      "params": {}
+    },
+    {
+      "id": "train",
+      "type": "arch_train_scratch",
+      "position": {
+        "x": 1460,
+        "y": 640
+      },
+      "params": {
+        "steps": 50,
+        "batch_size": 1,
+        "lr": 0.0003,
+        "ema_decay": 0.0,
+        "precision": "fp32",
+        "output_dir": "./workspace/models/tiny_stories_lm"
+      }
+    },
+    {
+      "id": "eval",
+      "type": "llm_evaluator",
+      "position": {
+        "x": 1830,
+        "y": 370
+      },
+      "params": {
+        "prompt": "Once upon a time",
+        "new_tokens": 32
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "source": "docs",
+      "sourceHandle": "data",
+      "target": "split",
+      "targetHandle": "data"
+    },
+    {
+      "id": "e1",
+      "source": "split",
+      "sourceHandle": "data",
+      "target": "bpe",
+      "targetHandle": "data"
+    },
+    {
+      "id": "e2",
+      "source": "split",
+      "sourceHandle": "data",
+      "target": "windows",
+      "targetHandle": "data"
+    },
+    {
+      "id": "e3",
+      "source": "split",
+      "sourceHandle": "validation",
+      "target": "holdout",
+      "targetHandle": "data"
+    },
+    {
+      "id": "e4",
+      "source": "bpe",
+      "sourceHandle": "tokenizer",
+      "target": "windows",
+      "targetHandle": "tokenizer"
+    },
+    {
+      "id": "e5",
+      "source": "bpe",
+      "sourceHandle": "tokenizer",
+      "target": "holdout",
+      "targetHandle": "tokenizer"
+    },
+    {
+      "id": "e6",
+      "source": "bpe",
+      "sourceHandle": "tokenizer",
+      "target": "inspect",
+      "targetHandle": "tokenizer"
+    },
+    {
+      "id": "e7",
+      "source": "stem",
+      "sourceHandle": "arch",
+      "target": "blocks",
+      "targetHandle": "arch"
+    },
+    {
+      "id": "e8",
+      "source": "blocks",
+      "sourceHandle": "arch",
+      "target": "head",
+      "targetHandle": "arch"
+    },
+    {
+      "id": "e9",
+      "source": "head",
+      "sourceHandle": "arch",
+      "target": "compile",
+      "targetHandle": "arch"
+    },
+    {
+      "id": "e10",
+      "source": "compile",
+      "sourceHandle": "model",
+      "target": "train",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e11",
+      "source": "windows",
+      "sourceHandle": "tokens",
+      "target": "train",
+      "targetHandle": "dataset"
+    },
+    {
+      "id": "e12",
+      "source": "train",
+      "sourceHandle": "model",
+      "target": "eval",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e13",
+      "source": "holdout",
+      "sourceHandle": "tokens",
+      "target": "eval",
+      "targetHandle": "tokens"
+    }
+  ]
+}

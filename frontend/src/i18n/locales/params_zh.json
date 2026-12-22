@@ -726,5 +726,10 @@
   "Coarse From (noise)": "粗补丁起始（噪声）",
   "Size Embedding": "尺寸嵌入",
   "Distill weight": "蒸馏权重",
-  "Data loss weight": "数据损失权重"
+  "Data loss weight": "数据损失权重",
+  "Document field": "文档字段",
+  "Validation fraction": "验证集比例",
+  "Vocabulary limit": "词表上限",
+  "PPO clip": "PPO 裁剪",
+  "Rollout updates": "每次采样的更新次数"
 }

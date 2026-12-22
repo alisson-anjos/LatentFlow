@@ -36,7 +36,9 @@ STAGES: dict[str, tuple[str, ...]] = {
     "llm_sft_loss": ("llm_sft_loss",),
     "llm_alignment_objective": ("llm_alignment_objective",),
     "llm_grpo": ("llm_grpo",),
-    "language_optimizer": ("optimizer", "llm_sft_loss", "llm_alignment_objective", "llm_grpo"),
+    "llm_reward_model": ("llm_reward_model",),
+    "llm_ppo": ("llm_ppo",),
+    "language_optimizer": ("optimizer", "llm_sft_loss", "llm_alignment_objective", "llm_grpo", "llm_ppo", "llm_reward_model"),
     "checkpoint": ("checkpoint_sync", "trainer_engine", "arch_train_scratch"),
     "guard": ("training_guard",),
 }
@@ -58,6 +60,7 @@ class StageReporter:
         for node_id, node in plan.nodes_by_id.items():
             by_type.setdefault(node.type, node_id)
         self.nodes = {stage: next((by_type[t] for t in types if t in by_type), None) for stage, types in STAGES.items()}
+        self.active_node_id: str | None = None
         self._current: str | None = None
         self._since = time.perf_counter()
         self._spent: dict[str, float] = {}
@@ -77,6 +80,7 @@ class StageReporter:
     def enter(self, stage: str, step: int = 0) -> None:
         """Safe to call from any thread. Stages without a node in the graph are skipped."""
         node_id = self.nodes.get(stage)
+        self.active_node_id = node_id
         if node_id is None or node_id == self._current:
             return
         self._close()

@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Add reusable corpus splitting, BPE training and inspection, cached token windows, language benchmarks, metric comparison, pairwise rewards and text PPO. Templates 49–51 include small example datasets.
+- Connect Model Architect to cached language data and held-out evaluation. Include the tokenizer in LLM checkpoints.
+
 - Add the experimental Patch Plan node (MiniMax-H3 Video): coarser tokens for the generated video (`2x2x2`, `1x4x4`, `2x4x4`), optionally per noise level, with projections initialised from the native ones and saved with the adapter.
 - Add the Distill from Base node: MSE to the frozen base model's prediction, with an adjustable weight for the usual data loss.
 

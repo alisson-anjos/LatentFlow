@@ -195,3 +195,7 @@ HELP["llm_grpo"]["options"].update(HELP["llm_reward_verifier"]["options"])
 HELP["llm_grpo"]["params"].update(HELP["llm_synthetic_generator"]["params"])
 for _key in ("steps", "lr"):
     HELP["llm_grpo"]["params"][_key] = HELP["llm_sft_loss"]["params"][_key]
+
+for _kind in ("llm_reward_model", "llm_ppo"):
+    HELP[_kind] = {"params": {"steps": "Total optimizer updates.", "lr": "Optimizer learning rate."}, "options": {}}
+HELP["llm_ppo"]["params"]["new_tokens"] = "Maximum response length per rollout."

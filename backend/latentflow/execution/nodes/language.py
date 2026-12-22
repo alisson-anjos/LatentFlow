@@ -104,6 +104,48 @@ def _run(node, inputs, ctx, progress, loop):
     def result(key, values):
         return NodeResult(values={key: values}, label=spec.title, value=str(len(values)))
 
+    from latentflow.training import corpus, language_metrics
+
+    def report(stats, title, value):
+        return NodeResult(values={"metrics": stats}, label=title, value=value,
+                          details={"kind": "text", "text": json.dumps(stats, ensure_ascii=False, indent=2)})
+
+    if kind == "llm_corpus":
+        split = corpus.split(data, **p)
+        return NodeResult(values={"data": split.train, "validation": split.validation},
+                          label=spec.title, value=f"{len(split.train)} / {len(split.validation)}")
+    if kind in {"llm_tokenizer", "llm_token_cache"}:
+        docs = [row["text"] for row in data]
+        if not docs or not all(isinstance(d, str) and d.strip() for d in docs):
+            raise ValueError("Provide non-empty text records")
+        if kind == "llm_tokenizer":
+            tok = corpus.fit(docs, p["vocab"])
+            path = _output(ctx, "tokenizer-") / "tokenizer.json"
+            tok.save(str(path))
+            return NodeResult(values={"tokenizer": tok}, label=spec.title, value=str(tok.get_vocab_size()),
+                              details={"path": str(path)})
+        windows = corpus.cache(docs, inputs["tokenizer"], p["length"], ctx.workspace / "cache" / "tokens", ctx.should_stop)
+        return NodeResult(values={"tokens": windows}, label=spec.title, value=f"{len(windows.ids)} tokens",
+                          details={"reused": windows.reused, "windows": len(windows)})
+    if kind == "llm_tokenizer_inspector":
+        tok = inputs["tokenizer"]
+        encoded = tok.encode(p["prompt"])
+        stats = dict(ids=encoded.ids, pieces=encoded.tokens, decoded=tok.decode(encoded.ids, skip_special_tokens=False),
+                     bytes_per_token=len(p["prompt"].encode()) / max(1, len(encoded.ids)))
+        return report(stats, spec.title, f"{len(encoded.ids)} tokens")
+    if kind == "metrics_compare":
+        a, b = inputs["a"], inputs["b"]
+        delta = language_metrics.compare(a, b)
+        return NodeResult(values={"metrics": delta}, label="B − A", value=str(delta),
+                          details={"kind": "text", "text": "\n".join(
+                              f"{k}: {a[k]:.6g} → {b[k]:.6g} ({v:+.6g})" for k, v in delta.items())})
+    if kind == "llm_benchmark":
+        stats = language_metrics.benchmark(model, data[:p["limit"]], ctx.should_stop)
+        return report(stats, spec.title, f"{stats['accuracy']:.1%}")
+    if kind == "llm_evaluator" and isinstance(inputs["tokens"], corpus.Windows):
+        stats = language_metrics.evaluate_windows(model, inputs["tokens"], p["prompt"], p["new_tokens"], ctx.should_stop)
+        return report(stats, "PPL", f"{stats['perplexity']:.4g}")
+
     if kind == "llm_dataset_loader":
         return result("data", load_rows(p["path"], ctx.resolve_path, p["limit"]))
     if kind == "llm_model":
@@ -155,7 +197,11 @@ def _run(node, inputs, ctx, progress, loop):
         return NodeResult(values={"metrics": {"perplexity": ppl, "sample":sample}}, label="PPL",
                           value=f"{ppl:.4g}", details={"kind":"text", "text": sample})
     rows = inputs.get("tokens") or inputs.get("pairs")
-    if kind == "llm_grpo":
+    if kind == "llm_ppo":
+        if model.settings["vision"] or inputs["reward"].backbone != model.path:
+            raise ValueError("Use the reward head with the same text backbone")
+        p["reward"] = inputs["reward"]
+    if kind in {"llm_grpo", "llm_ppo"}:
         p["tokenizer"] = model.tokenizer
         rows = data
     if not rows:
@@ -163,8 +209,14 @@ def _run(node, inputs, ctx, progress, loop):
     from latentflow.training.stages import StageReporter
     from latentflow.training.telemetry import gpu_state
     stages = StageReporter(loop, ctx.plan, None, ctx.emit)
+    stages.nodes[kind] = node.id
+    origins = {e.target_handle: e.source for e in ctx.plan.edges if e.target == node.id}
+    stages.nodes["language_optimizer"] = origins.get("optimizer", node.id)
+    stages.nodes["language_forward"] = origins.get("model", node.id)
     stages.enter("language_forward")
-    net = model.load(training=True)
+    from latentflow.training.language_ppo import PairwiseReward, RewardHead
+    net = PairwiseReward(model) if kind == "llm_reward_model" else model.load(training=True)
+    engine = "Reward" if kind == "llm_reward_model" else "LoRA"
     stages.drain()
     gpu = {}
     def emit(step, loss, norm, lr, optimizer, ms, gradients, index, times):
@@ -176,11 +228,18 @@ def _run(node, inputs, ctx, progress, loop):
         event = dict(type="step_metrics", step=step, max_steps=p["steps"], loss=loss, grad_norm=norm,
                      lr=lr, psnr=0, step_ms=ms, block_grads=gradients, per_node=cards,
                      vram_mb=torch.cuda.memory_allocated() // 2**20 if torch.cuda.is_available() else 0,
-                     backend_engine=f"LoRA · {optimizer}", sample_name=f"#{index+1}", sample_path="",
+                     backend_engine=f"{engine} · {optimizer}", sample_name=f"#{index+1}", sample_path="",
                      loss_breakdown={"total":dict(label=spec.title, color=spec.accent, raw=loss, weight=1., weighted=loss)}, **gpu)
         asyncio.run_coroutine_threadsafe(ctx.emit(event), loop).result()
     losses = train(net, rows, p, emit, ctx.should_stop, stages, kind, inputs.get("optimizer") or {})
     stages.enter(kind, len(losses))
+    if kind == "llm_reward_model":
+        from safetensors.torch import save_file
+        head = RewardHead(model.path, net.head.weight.detach().cpu())
+        path = _output(ctx, "reward-") / "reward.safetensors"
+        save_file({"weight": head.weight}, str(path), metadata={"backbone": head.backbone})
+        return NodeResult(values={"reward": head, "metrics": {"loss": losses[-1]}}, label=spec.title,
+                          value=f"{losses[-1]:.5g}", details={"path": str(path)})
     folder = _output(ctx, "adapter-")
     from latentflow.models.common.lora import save_lora
     save_lora(net, folder / "adapter_model.safetensors", {"base_model": model.path, "settings": json.dumps(model.settings)})
@@ -192,11 +251,12 @@ def _run(node, inputs, ctx, progress, loop):
 async def run_language(node, inputs, ctx):
     result = await in_thread(_run, node, inputs, ctx, ctx.thread_progress(node.id), asyncio.get_running_loop())
     if "path" in result.details:
-        await ctx.log("info", f"[LoRA] {result.details['path']}")
+        await ctx.log("info", f"[{node.type}] {result.details['path']}")
     return result
 
 
-for name in ("llm_dataset_loader", "llm_model", "llm_chat_formatter", "llm_sequence_packer",
+for name in ("llm_corpus", "llm_tokenizer", "llm_tokenizer_inspector", "llm_token_cache",
+             "llm_benchmark", "metrics_compare", "llm_reward_model", "llm_ppo", "llm_dataset_loader", "llm_model", "llm_chat_formatter", "llm_sequence_packer",
              "llm_preference_formatter", "llm_synthetic_generator", "llm_sft_loss", "llm_evaluator",
              "llm_alignment_objective", "llm_grpo", "llm_reward_verifier", "model_export_gguf"):
     executor(name)(run_language)

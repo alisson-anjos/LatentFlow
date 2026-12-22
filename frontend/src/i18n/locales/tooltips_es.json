@@ -865,5 +865,15 @@
   "Two latent steps per token (inside one 17-frame VAE block): half the tokens, about 4x cheaper attention and half the activation memory.": "Dos pasos latentes por token (dentro de un bloque de 17 frames del VAE): la mitad de tokens, atención unas 4x más barata y la mitad de memoria de activación.",
   "2 x 2 native patches in space per token: a quarter of the tokens. Needs sides that are multiples of 64 px.": "2 x 2 parches nativos en el espacio por token: un cuarto de los tokens. Requiere lados múltiplos de 64 px.",
   "Two latent steps and 2 x 2 native patches: an eighth of the tokens. Needs sides that are multiples of 64 px.": "Dos pasos latentes y 2 x 2 parches nativos: un octavo de los tokens. Requiere lados múltiplos de 64 px.",
-  "One size for every step.": "Un solo tamaño para todos los pasos."
+  "One size for every step.": "Un solo tamaño para todos los pasos.",
+  "Text column in each record.": "Columna de texto de cada registro.",
+  "Fraction of unique documents held out.": "Fracción de documentos únicos para validación.",
+  "Seed for document shuffling.": "Semilla para mezclar documentos.",
+  "Maximum vocabulary including 256 bytes and a document boundary.": "Vocabulario máximo con 256 bytes y el fin de documento.",
+  "Text to tokenize and decode.": "Texto para tokenizar y decodificar.",
+  "Maximum input tokens per prediction window.": "Máximo de tokens por ventana de predicción.",
+  "Maximum questions to evaluate.": "Máximo de preguntas a evaluar.",
+  "Allowed change in the policy probability ratio.": "Cambio permitido en la razón de probabilidades de la política.",
+  "Penalty for moving away from the frozen backbone.": "Penalización por alejarse del modelo base congelado.",
+  "Optimizer steps per sampled response.": "Pasos del optimizador por respuesta generada."
 }

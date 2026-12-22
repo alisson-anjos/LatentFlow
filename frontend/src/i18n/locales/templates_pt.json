@@ -238,5 +238,20 @@
     "name": "MiniMax-H3-Video Plano de patches com destilação (experimental)",
     "desc": "Ensina o H3 Video a gerar com metade dos tokens (patches 2x2x2), destilado do modelo base congelado. Veja docs/H3_PATCH_PLAN.md.",
     "badge": "Plano de patches · Destilação"
+  },
+  "tiny_language_model": {
+    "name": "Mini LLM do zero",
+    "desc": "Treine um tokenizador e um modelo causal. Reserve textos para validação. Use um documento por linha.",
+    "badge": "Linguagem"
+  },
+  "language_ppo": {
+    "name": "Preferências de texto e PPO",
+    "desc": "Treine uma recompensa com prompt, chosen e rejected e ajuste uma LoRA.",
+    "badge": "Linguagem"
+  },
+  "language_comparison": {
+    "name": "Comparar modelos de linguagem",
+    "desc": "Compare a precisão de dois modelos nas mesmas questões de múltipla escolha.",
+    "badge": "Linguagem"
   }
 }

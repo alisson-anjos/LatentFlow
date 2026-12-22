@@ -160,5 +160,10 @@
   "Preference pairs": "Пары предпочтений",
   "Reward": "Награда",
   "Token sequences": "Последовательности токенов",
-  "Patch Plan": "План патчей"
+  "Patch Plan": "План патчей",
+  "Validation dataset": "Проверочная выборка",
+  "Tokenizer": "Токенизатор",
+  "Metrics A": "Метрики A",
+  "Metrics B": "Метрики B",
+  "Reward model": "Модель награды"
 }

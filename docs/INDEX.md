@@ -8,7 +8,7 @@
 - **[README.md](../README.md)** — Simple setup guide for **Linux/WSL2**, **Windows (PowerShell)**, **Docker**, **RunPod**, and **Vast.ai**, plus supported models.
 - **[AGENTS.md](../AGENTS.md)** — Mandatory AI/developer handoff guide: coding conventions, design principles (native training backends, no external trainers), pitfall checklist, and git/environment rules.
 
-- [Advanced workflows](ADVANCED_WORKFLOWS.md) — language adapters, neural controls, video and checkpoint grids.
+- [Advanced workflows](ADVANCED_WORKFLOWS.md) — language pretraining, tokenization, PPO, benchmark comparisons, adapters, neural controls, video and checkpoint grids.
 
 ## 2. Core Architecture & Internals
 - [Model Atlas](./MODEL_ATLAS.md) — Inspect modules, observed connections and gradients, configure live capture and interpret resource usage.

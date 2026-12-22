@@ -562,6 +562,19 @@ class GraphCompiler:
                 summary["num_gpus"] = int(node.params.get("num_gpus", 1))
                 summary["precision"] = node.params.get("precision", "bf16")
 
+        if "steps" not in summary:
+            offsets = {}
+            total = 0
+            for node_id in execution_order:
+                node = nodes_by_id[node_id]
+                cls = NodeRegistry.get(node.type)
+                key = getattr(cls, "training_steps_param", None)
+                if key and not node.bypassed:
+                    offsets[node_id] = total
+                    total += int(node.params.get(key) or cls.default_params()[key])
+            if offsets:
+                summary.update(steps=total, step_offsets=offsets)
+
         return CompiledPlan(
             workflow_name=graph.name,
             modality=graph.modality,

@@ -160,5 +160,10 @@
   "Preference pairs": "Pares de preferencias",
   "Reward": "Recompensa",
   "Token sequences": "Secuencias de tokens",
-  "Patch Plan": "Plan de parches"
+  "Patch Plan": "Plan de parches",
+  "Validation dataset": "Datos de validación",
+  "Tokenizer": "Tokenizador",
+  "Metrics A": "Métricas A",
+  "Metrics B": "Métricas B",
+  "Reward model": "Modelo de recompensa"
 }

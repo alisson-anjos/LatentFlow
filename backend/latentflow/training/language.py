@@ -181,7 +181,12 @@ def preference_loss(model, pair, objective, beta):
 def train(model, rows, params, emit, stop, stages, kind, optimizer_config):
     from latentflow.engine.optimizers import build_optimizer
     from latentflow.training.diagnostics import BlockGradients
-    optimizer, label = build_optimizer(model.parameters(), {"optimizer_type": "AdamW", "learning_rate": params["lr"],
+    parameters = list(model.parameters())
+    if kind == "llm_ppo":
+        from latentflow.training.language_ppo import PolicyUpdate
+        policy = PolicyUpdate(model, params)
+        parameters.extend(policy.critic.parameters())
+    optimizer, label = build_optimizer(parameters, {"optimizer_type": "AdamW", "learning_rate": params["lr"],
                                                           **optimizer_config})
     blocks = BlockGradients(model) if optimizer_config.get("track_block_grads") else None
     from latentflow.training.language_objectives import grpo, kto, supervised
@@ -197,9 +202,16 @@ def train(model, rows, params, emit, stop, stages, kind, optimizer_config):
                 raise InterruptedError("Training stopped")
             started = time.perf_counter()
             stages.enter("language_forward", i+1)
-            row = rows[i % len(rows)]
+            index = (i // params["epochs"] if kind == "llm_ppo" else i) % len(rows)
+            row = rows[index]
             optimizer.zero_grad(set_to_none=True)
-            if kind == "llm_grpo":
+            if kind == "llm_reward_model":
+                loss = model(row)
+            elif kind == "llm_ppo":
+                if i % params["epochs"] == 0:
+                    policy.sample(row)
+                loss = policy.loss()
+            elif kind == "llm_grpo":
                 loss = grpo(model, params["tokenizer"], row, params, stop)
             elif params.get("objective") == "KTO":
                 if len(rows) < 2:
@@ -216,12 +228,12 @@ def train(model, rows, params, emit, stop, stages, kind, optimizer_config):
             gradients = blocks.measure(optimizer) if blocks else None
             stages.enter("language_optimizer", i+1)
             grad_norm = (optimizer.gradient_norm() if getattr(optimizer, "fused_backward", False) else
-                         torch.nn.utils.clip_grad_norm_(model.parameters(), optimizer_config.get("grad_clip", 1) or float("inf"),
+                         torch.nn.utils.clip_grad_norm_(parameters, optimizer_config.get("grad_clip", 1) or float("inf"),
                                                        error_if_nonfinite=True).item())
             optimizer.step()
             losses.append(loss.item())
             emit(i+1, losses[-1], float(grad_norm), optimizer.param_groups[0]["lr"], label,
-                 (time.perf_counter()-started)*1000, gradients, i % len(rows), stages.drain())
+                 (time.perf_counter()-started)*1000, gradients, index, stages.drain())
     finally:
         if handle:
             handle.remove()

@@ -1,0 +1,123 @@
+{
+  "id": "language_comparison",
+  "name": "Compare Language Models",
+  "description": "Rank multiple-choice completions on the same questions and compare accuracy.",
+  "badge": "Language",
+  "model_family": "Language",
+  "family": "Language",
+  "modality": "text",
+  "tags": [
+    "LLM"
+  ],
+  "vram": "CPU / GPU",
+  "nodes": [
+    {
+      "id": "questions",
+      "type": "llm_dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 370
+      },
+      "params": {
+        "path": "./templates/examples/questions.jsonl"
+      }
+    },
+    {
+      "id": "a",
+      "type": "llm_model",
+      "position": {
+        "x": 410,
+        "y": 40
+      },
+      "params": {
+        "path": "Qwen/Qwen2.5-0.5B"
+      }
+    },
+    {
+      "id": "testa",
+      "type": "llm_benchmark",
+      "position": {
+        "x": 770,
+        "y": 40
+      },
+      "params": {
+        "limit": 100
+      }
+    },
+    {
+      "id": "b",
+      "type": "llm_model",
+      "position": {
+        "x": 410,
+        "y": 600
+      },
+      "params": {
+        "path": "Qwen/Qwen2.5-0.5B-Instruct"
+      }
+    },
+    {
+      "id": "testb",
+      "type": "llm_benchmark",
+      "position": {
+        "x": 770,
+        "y": 600
+      },
+      "params": {
+        "limit": 100
+      }
+    },
+    {
+      "id": "delta",
+      "type": "metrics_compare",
+      "position": {
+        "x": 1130,
+        "y": 330
+      },
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "source": "a",
+      "sourceHandle": "model",
+      "target": "testa",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e1",
+      "source": "questions",
+      "sourceHandle": "data",
+      "target": "testa",
+      "targetHandle": "data"
+    },
+    {
+      "id": "e2",
+      "source": "testa",
+      "sourceHandle": "metrics",
+      "target": "delta",
+      "targetHandle": "a"
+    },
+    {
+      "id": "e3",
+      "source": "b",
+      "sourceHandle": "model",
+      "target": "testb",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e4",
+      "source": "questions",
+      "sourceHandle": "data",
+      "target": "testb",
+      "targetHandle": "data"
+    },
+    {
+      "id": "e5",
+      "source": "testb",
+      "sourceHandle": "metrics",
+      "target": "delta",
+      "targetHandle": "b"
+    }
+  ]
+}

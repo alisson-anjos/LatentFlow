@@ -726,5 +726,10 @@
   "Coarse From (noise)": "Крупный от (шум)",
   "Size Embedding": "Эмбеддинг размера",
   "Distill weight": "Вес дистилляции",
-  "Data loss weight": "Вес потерь по данным"
+  "Data loss weight": "Вес потерь по данным",
+  "Document field": "Поле текста",
+  "Validation fraction": "Доля для проверки",
+  "Vocabulary limit": "Размер словаря",
+  "PPO clip": "Ограничение PPO",
+  "Rollout updates": "Обновлений на ответ"
 }

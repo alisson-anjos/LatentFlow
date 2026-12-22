@@ -726,5 +726,10 @@
   "Coarse From (noise)": "Grueso desde (ruido)",
   "Size Embedding": "Embedding de tamaño",
   "Distill weight": "Peso de destilación",
-  "Data loss weight": "Peso de la pérdida de datos"
+  "Data loss weight": "Peso de la pérdida de datos",
+  "Document field": "Campo de texto",
+  "Validation fraction": "Fracción de validación",
+  "Vocabulary limit": "Límite de vocabulario",
+  "PPO clip": "Recorte de PPO",
+  "Rollout updates": "Actualizaciones por respuesta"
 }

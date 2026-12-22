@@ -562,5 +562,37 @@
   "base_distillation": {
     "title": "Destilar del base",
     "desc": "Enseña al modelo entrenado a dar la predicción del modelo base congelado con la misma entrada ruidosa: el base se ejecuta sin el adaptador y con su propio layout (por ejemplo, sin Plan de parches)."
+  },
+  "llm_corpus": {
+    "title": "Preparar corpus",
+    "desc": "Elimina duplicados y reserva documentos para validación con una semilla fija."
+  },
+  "llm_tokenizer": {
+    "title": "Entrenar tokenizador",
+    "desc": "Entrena un BPE por bytes con los documentos de entrenamiento y guarda tokenizer.json."
+  },
+  "llm_tokenizer_inspector": {
+    "title": "Inspeccionar tokens",
+    "desc": "Muestra identificadores, fragmentos y bytes UTF-8 por token."
+  },
+  "llm_token_cache": {
+    "title": "Caché de tokens",
+    "desc": "Guarda los tokens de los documentos para entrenamiento o validación."
+  },
+  "llm_benchmark": {
+    "title": "Prueba de opción múltiple",
+    "desc": "Compara la probabilidad de las respuestas de cada pregunta."
+  },
+  "metrics_compare": {
+    "title": "Comparar métricas",
+    "desc": "Muestra métricas numéricas comunes y diferencias entre dos ejecuciones."
+  },
+  "llm_reward_model": {
+    "title": "Entrenar modelo de recompensa",
+    "desc": "Entrena una capa de puntuación con pares de respuestas y un modelo congelado."
+  },
+  "llm_ppo": {
+    "title": "PPO para texto",
+    "desc": "Ajusta una LoRA con PPO y una recompensa aprendida."
   }
 }

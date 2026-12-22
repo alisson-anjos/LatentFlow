@@ -562,5 +562,37 @@
   "base_distillation": {
     "title": "从基础模型蒸馏",
     "desc": "让训练中的模型在相同的带噪输入上给出冻结基础模型的预测：基础模型不带适配器、并以自身的布局运行（例如不使用补丁计划）。"
+  },
+  "llm_corpus": {
+    "title": "构建语料库",
+    "desc": "去除重复文档，按固定种子划分验证集。"
+  },
+  "llm_tokenizer": {
+    "title": "训练分词器",
+    "desc": "用训练文档学习字节级 BPE，保存为 tokenizer.json。"
+  },
+  "llm_tokenizer_inspector": {
+    "title": "检查分词",
+    "desc": "显示词元 ID、片段及每个词元的 UTF-8 字节数。"
+  },
+  "llm_token_cache": {
+    "title": "词元缓存",
+    "desc": "缓存文档词元，用于训练或验证。"
+  },
+  "llm_benchmark": {
+    "title": "语言基准测试",
+    "desc": "对选择题的各个候选答案进行评分。"
+  },
+  "metrics_compare": {
+    "title": "比较指标",
+    "desc": "显示两次运行共有的数值指标及其差值。"
+  },
+  "llm_reward_model": {
+    "title": "训练奖励模型",
+    "desc": "使用冻结的模型特征和偏好回答对训练评分层。"
+  },
+  "llm_ppo": {
+    "title": "文本 PPO",
+    "desc": "使用 PPO 和学习到的奖励更新文本 LoRA。"
   }
 }

@@ -160,5 +160,10 @@
   "Preference pairs": "偏好对",
   "Reward": "奖励",
   "Token sequences": "令牌序列",
-  "Patch Plan": "补丁计划"
+  "Patch Plan": "补丁计划",
+  "Validation dataset": "验证集",
+  "Tokenizer": "分词器",
+  "Metrics A": "指标 A",
+  "Metrics B": "指标 B",
+  "Reward model": "奖励模型"
 }

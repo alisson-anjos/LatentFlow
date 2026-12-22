@@ -139,6 +139,7 @@ class EnvironmentRolloutNode(BaseNode):
 
 @register_node
 class TrainPolicyInEnvironmentNode(BaseNode):
+    training_steps_param = "iterations"
     spec = NodeSpec(
         type="train_policy_in_environment",
         title="Train Policy in Environment",

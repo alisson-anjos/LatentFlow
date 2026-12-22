@@ -8,6 +8,7 @@ class BaseNode:
     """Base class for all modular LatentFlow nodes."""
 
     spec: NodeSpec
+    training_steps_param: str | None = None  # Standalone optimizer loop in a graph pass
 
     @classmethod
     def get_spec(cls) -> NodeSpec:

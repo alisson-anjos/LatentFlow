@@ -238,5 +238,20 @@
     "name": "MiniMax-H3-Video Plan de parches con destilación (experimental)",
     "desc": "Enseña a H3 Video a generar con la mitad de tokens (parches 2x2x2), destilado del modelo base congelado. Consulta docs/H3_PATCH_PLAN.md.",
     "badge": "Plan de parches · Destilación"
+  },
+  "tiny_language_model": {
+    "name": "Mini LLM desde cero",
+    "desc": "Entrena un tokenizador y un modelo causal. Reserva textos para validación. Usa un documento por línea.",
+    "badge": "Lenguaje"
+  },
+  "language_ppo": {
+    "name": "Preferencias de texto y PPO",
+    "desc": "Entrena una recompensa con prompt, chosen y rejected y ajusta una LoRA.",
+    "badge": "Lenguaje"
+  },
+  "language_comparison": {
+    "name": "Comparar modelos de lenguaje",
+    "desc": "Compara la precisión de dos modelos en las mismas preguntas de opción múltiple.",
+    "badge": "Lenguaje"
   }
 }

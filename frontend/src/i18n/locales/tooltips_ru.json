@@ -865,5 +865,15 @@
   "Two latent steps per token (inside one 17-frame VAE block): half the tokens, about 4x cheaper attention and half the activation memory.": "Два латентных шага на токен (внутри одного 17-кадрового блока VAE): вдвое меньше токенов, внимание примерно в 4 раза дешевле и вдвое меньше памяти активаций.",
   "2 x 2 native patches in space per token: a quarter of the tokens. Needs sides that are multiples of 64 px.": "2 x 2 исходных патча в пространстве на токен: четверть токенов. Стороны должны быть кратны 64 px.",
   "Two latent steps and 2 x 2 native patches: an eighth of the tokens. Needs sides that are multiples of 64 px.": "Два латентных шага и 2 x 2 исходных патча: восьмая часть токенов. Стороны должны быть кратны 64 px.",
-  "One size for every step.": "Один размер для всех шагов."
+  "One size for every step.": "Один размер для всех шагов.",
+  "Text column in each record.": "Столбец текста каждой записи.",
+  "Fraction of unique documents held out.": "Доля уникальных документов для проверки.",
+  "Seed for document shuffling.": "Зерно перемешивания документов.",
+  "Maximum vocabulary including 256 bytes and a document boundary.": "Максимальный словарь с 256 байтами и разделителем документов.",
+  "Text to tokenize and decode.": "Текст для токенизации и декодирования.",
+  "Maximum input tokens per prediction window.": "Максимум входных токенов на окно предсказания.",
+  "Maximum questions to evaluate.": "Максимум вопросов для оценки.",
+  "Allowed change in the policy probability ratio.": "Допустимое изменение отношения вероятностей политики.",
+  "Penalty for moving away from the frozen backbone.": "Штраф за отклонение от замороженной базовой модели.",
+  "Optimizer steps per sampled response.": "Шагов оптимизатора на ответ."
 }

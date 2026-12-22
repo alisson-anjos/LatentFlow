@@ -1,7 +1,7 @@
 {
   "version": "1.0.51",
-  "node_count": 141,
-  "template_count": 48,
+  "node_count": 149,
+  "template_count": 51,
   "nodes": [
     {
       "type": "rl_objective",
@@ -15293,6 +15293,39 @@
       ]
     },
     {
+      "type": "metrics_compare",
+      "title": "Compare Metrics",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Show common numeric metrics and their differences across two runs.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "a",
+          "label": "Metrics A",
+          "port_type": "METRICS",
+          "required": true,
+          "color": "#2dd4bf"
+        },
+        {
+          "id": "b",
+          "label": "Metrics B",
+          "port_type": "METRICS",
+          "required": true,
+          "color": "#2dd4bf"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "color": "#2dd4bf"
+        }
+      ],
+      "params": []
+    },
+    {
       "type": "loss_gate",
       "title": "Conditional Loss Gate (If)",
       "category": "Training",
@@ -15480,6 +15513,75 @@
             ]
           },
           "description": "Keep the gate open once EMA loss crosses the threshold (applies to ema_loss_lte)."
+        }
+      ]
+    },
+    {
+      "type": "llm_corpus",
+      "title": "Corpus Builder",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Remove duplicate documents and reserve a reproducible validation split.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "color": "#38bdf8"
+        },
+        {
+          "id": "validation",
+          "label": "Validation dataset",
+          "port_type": "DATASET",
+          "color": "#38bdf8"
+        }
+      ],
+      "params": [
+        {
+          "name": "field",
+          "label": "Document field",
+          "kind": "string",
+          "default": "text",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Text column in each record."
+        },
+        {
+          "name": "fraction",
+          "label": "Validation fraction",
+          "kind": "number",
+          "default": 0.1,
+          "options": null,
+          "option_help": null,
+          "min": 0.01,
+          "max": 0.5,
+          "visible_when": null,
+          "description": "Fraction of unique documents held out."
+        },
+        {
+          "name": "seed",
+          "label": "Seed",
+          "kind": "integer",
+          "default": 42,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 2147483647.0,
+          "visible_when": null,
+          "description": "Seed for document shuffling."
         }
       ]
     },
@@ -16317,6 +16419,52 @@
       ]
     },
     {
+      "type": "llm_benchmark",
+      "title": "Language Benchmark",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Score candidate completions on multiple-choice questions.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "color": "#2dd4bf"
+        }
+      ],
+      "params": [
+        {
+          "name": "limit",
+          "label": "Record limit",
+          "kind": "integer",
+          "default": 100,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 100000.0,
+          "visible_when": null,
+          "description": "Maximum questions to evaluate."
+        }
+      ]
+    },
+    {
       "type": "llm_model",
       "title": "Language Model",
       "category": "Training",
@@ -16426,6 +16574,132 @@
           "max": null,
           "visible_when": null,
           "description": "Do not add trainable adapters to this component."
+        }
+      ]
+    },
+    {
+      "type": "llm_ppo",
+      "title": "Language PPO",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Update a text LoRA with clipped policy and value losses using a learned reward.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        },
+        {
+          "id": "reward",
+          "label": "Reward model",
+          "port_type": "REWARD_MODEL",
+          "required": true,
+          "color": "#c084fc"
+        },
+        {
+          "id": "optimizer",
+          "label": "Optimizer",
+          "port_type": "OPTIMIZER",
+          "required": false,
+          "color": "#fbbf24"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "color": "#fb923c"
+        },
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "color": "#2dd4bf"
+        }
+      ],
+      "params": [
+        {
+          "name": "steps",
+          "label": "Steps",
+          "kind": "integer",
+          "default": 10,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 100000.0,
+          "visible_when": null,
+          "description": "Number of adapter optimizer updates."
+        },
+        {
+          "name": "lr",
+          "label": "Learning Rate",
+          "kind": "number",
+          "default": 0.0001,
+          "options": null,
+          "option_help": null,
+          "min": 1e-07,
+          "max": 0.1,
+          "visible_when": null,
+          "description": "Step size for adapter updates."
+        },
+        {
+          "name": "new_tokens",
+          "label": "Generated tokens",
+          "kind": "integer",
+          "default": 64,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 4096.0,
+          "visible_when": null,
+          "description": "Maximum number of tokens to generate per answer."
+        },
+        {
+          "name": "clip",
+          "label": "PPO clip",
+          "kind": "number",
+          "default": 0.2,
+          "options": null,
+          "option_help": null,
+          "min": 0.01,
+          "max": 0.9,
+          "visible_when": null,
+          "description": "Allowed change in the policy probability ratio."
+        },
+        {
+          "name": "beta",
+          "label": "Beta",
+          "kind": "number",
+          "default": 0.04,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10.0,
+          "visible_when": null,
+          "description": "Penalty for moving away from the frozen backbone."
+        },
+        {
+          "name": "epochs",
+          "label": "Rollout updates",
+          "kind": "integer",
+          "default": 2,
+          "options": null,
+          "option_help": null,
+          "min": 2.0,
+          "max": 16.0,
+          "visible_when": null,
+          "description": "Optimizer steps per sampled response."
         }
       ]
     },
@@ -17587,6 +17861,77 @@
       ]
     },
     {
+      "type": "llm_reward_model",
+      "title": "Reward Model Trainer",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Fit a scalar reward head on frozen features of ranked text responses.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "model",
+          "label": "Language model",
+          "port_type": "MODEL",
+          "required": true,
+          "color": "#fb923c"
+        },
+        {
+          "id": "pairs",
+          "label": "Preference pairs",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        },
+        {
+          "id": "optimizer",
+          "label": "Optimizer",
+          "port_type": "OPTIMIZER",
+          "required": false,
+          "color": "#fbbf24"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "reward",
+          "label": "Reward model",
+          "port_type": "REWARD_MODEL",
+          "color": "#c084fc"
+        },
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "color": "#2dd4bf"
+        }
+      ],
+      "params": [
+        {
+          "name": "steps",
+          "label": "Steps",
+          "kind": "integer",
+          "default": 10,
+          "options": null,
+          "option_help": null,
+          "min": 1.0,
+          "max": 100000.0,
+          "visible_when": null,
+          "description": "Number of adapter optimizer updates."
+        },
+        {
+          "name": "lr",
+          "label": "Learning Rate",
+          "kind": "number",
+          "default": 0.0001,
+          "options": null,
+          "option_help": null,
+          "min": 1e-07,
+          "max": 0.1,
+          "visible_when": null,
+          "description": "Step size for adapter updates."
+        }
+      ]
+    },
+    {
       "type": "segmentation_loss",
       "title": "Segmentation Loss",
       "category": "Training",
@@ -17750,6 +18095,130 @@
           "max": 4096.0,
           "visible_when": null,
           "description": "Maximum number of tokens to generate per answer."
+        }
+      ]
+    },
+    {
+      "type": "llm_token_cache",
+      "title": "Tokenized Dataset Cache",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Cache document tokens for training or validation.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        },
+        {
+          "id": "tokenizer",
+          "label": "Tokenizer",
+          "port_type": "TOKENIZER",
+          "required": true,
+          "color": "#38bdf8"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "tokens",
+          "label": "Token sequences",
+          "port_type": "DATASET",
+          "color": "#38bdf8"
+        }
+      ],
+      "params": [
+        {
+          "name": "length",
+          "label": "Sequence length",
+          "kind": "integer",
+          "default": 512,
+          "options": null,
+          "option_help": null,
+          "min": 8.0,
+          "max": 2048.0,
+          "visible_when": null,
+          "description": "Maximum input tokens per prediction window."
+        }
+      ]
+    },
+    {
+      "type": "llm_tokenizer_inspector",
+      "title": "Tokenizer Inspector",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Inspect token IDs, pieces and UTF-8 bytes per token.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "tokenizer",
+          "label": "Tokenizer",
+          "port_type": "TOKENIZER",
+          "required": true,
+          "color": "#38bdf8"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "color": "#2dd4bf"
+        }
+      ],
+      "params": [
+        {
+          "name": "prompt",
+          "label": "Prompt",
+          "kind": "string",
+          "default": "Hello, world!",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Text to tokenize and decode."
+        }
+      ]
+    },
+    {
+      "type": "llm_tokenizer",
+      "title": "Tokenizer Trainer",
+      "category": "Training",
+      "accent": "#22d3ee",
+      "description": "Fit byte-level BPE on training documents and save tokenizer.json.",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "data",
+          "label": "Dataset",
+          "port_type": "DATASET",
+          "required": true,
+          "color": "#38bdf8"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "tokenizer",
+          "label": "Tokenizer",
+          "port_type": "TOKENIZER",
+          "color": "#38bdf8"
+        }
+      ],
+      "params": [
+        {
+          "name": "vocab",
+          "label": "Vocabulary limit",
+          "kind": "integer",
+          "default": 4096,
+          "options": null,
+          "option_help": null,
+          "min": 257.0,
+          "max": 262144.0,
+          "visible_when": null,
+          "description": "Maximum vocabulary including 256 bytes and a document boundary."
         }
       ]
     },
@@ -19877,6 +20346,83 @@
         "text_encoder",
         "trainer_engine",
         "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
+    },
+    {
+      "file": "49_tiny_language_model.json",
+      "number": "49",
+      "id": "tiny_language_model",
+      "name": "Tiny LLM From Scratch",
+      "badge": "Language",
+      "modality": "text",
+      "family": "Language",
+      "tags": [
+        "LLM"
+      ],
+      "vram": "CPU / GPU",
+      "description": "Fit a tokenizer, train a causal decoder and evaluate held-out stories. Use one document per line.",
+      "node_count": 12,
+      "node_types": [
+        "arch_block_stack",
+        "arch_compile",
+        "arch_input_stem",
+        "arch_output_head",
+        "arch_train_scratch",
+        "llm_corpus",
+        "llm_dataset_loader",
+        "llm_evaluator",
+        "llm_token_cache",
+        "llm_tokenizer",
+        "llm_tokenizer_inspector"
+      ],
+      "runnable": true,
+      "needs": []
+    },
+    {
+      "file": "50_language_ppo.json",
+      "number": "50",
+      "id": "language_ppo",
+      "name": "Text Preferences and PPO",
+      "badge": "Language",
+      "modality": "text",
+      "family": "Language",
+      "tags": [
+        "LLM"
+      ],
+      "vram": "CPU / GPU",
+      "description": "Fit a reward head on prompt, chosen and rejected answers, then optimize a text LoRA.",
+      "node_count": 5,
+      "node_types": [
+        "llm_dataset_loader",
+        "llm_model",
+        "llm_ppo",
+        "llm_preference_formatter",
+        "llm_reward_model"
+      ],
+      "runnable": true,
+      "needs": []
+    },
+    {
+      "file": "51_language_comparison.json",
+      "number": "51",
+      "id": "language_comparison",
+      "name": "Compare Language Models",
+      "badge": "Language",
+      "modality": "text",
+      "family": "Language",
+      "tags": [
+        "LLM"
+      ],
+      "vram": "CPU / GPU",
+      "description": "Rank multiple-choice completions on the same questions and compare accuracy.",
+      "node_count": 6,
+      "node_types": [
+        "llm_benchmark",
+        "llm_dataset_loader",
+        "llm_model",
+        "metrics_compare"
       ],
       "runnable": true,
       "needs": []

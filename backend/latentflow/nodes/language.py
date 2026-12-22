@@ -23,7 +23,8 @@ generation = integer("new_tokens", "Generated tokens", 64, 1, 4096)
 def define(name, title, description, inputs, outputs, params=()):
     spec = NodeSpec(type=name, title=title, description=description, category="Training",
                     icon="book-open", accent="#22d3ee", inputs=list(inputs), outputs=list(outputs), params=list(params))
-    register_node(type(name, (BaseNode,), {"spec": spec}))
+    step_key = next((p.name for p in params if p.name == "steps"), None)
+    register_node(type(name, (BaseNode,), {"spec": spec, "training_steps_param": step_key}))
 
 
 define("llm_dataset_loader", "LLM Dataset", "Read JSONL, Parquet, text or a Hugging Face dataset.",
@@ -56,3 +57,33 @@ define("llm_grpo", "Group Relative Policy Optimization", "Sample answers and tra
        [model, data, optimizer], [model, metrics], [*steps, generation, integer("group", "Group size", 4, 2, 16),
        number("beta", "Beta", .04, 0, 10, .01), choice("mode", "Mode", ("JSON", "Regex", "Exact")),
        text("expected", "Expected answer")])
+
+# The existing scratch trainer consumes the training split. Validation stays separate.
+reward_head = port("reward", "Reward model", PortType.REWARD_MODEL)
+tokenizer = port("tokenizer", "Tokenizer", PortType.TOKENIZER)
+validation = port("validation", "Validation dataset")
+define("llm_corpus", "Corpus Builder", "Remove duplicate documents and reserve a reproducible validation split.",
+       [data], [data, validation], [
+           text("field", "Document field", "text", description="Text column in each record."),
+           number("fraction", "Validation fraction", .1, .01, .5, .01, description="Fraction of unique documents held out."),
+           integer("seed", "Seed", 42, 0, 2147483647, description="Seed for document shuffling.")])
+define("llm_tokenizer", "Tokenizer Trainer", "Fit byte-level BPE on training documents and save tokenizer.json.",
+       [data], [tokenizer], [integer("vocab", "Vocabulary limit", 4096, 257, 262144,
+                                      description="Maximum vocabulary including 256 bytes and a document boundary.")])
+define("llm_tokenizer_inspector", "Tokenizer Inspector", "Inspect token IDs, pieces and UTF-8 bytes per token.",
+       [tokenizer], [metrics], [text("prompt", "Prompt", "Hello, world!", description="Text to tokenize and decode.")])
+define("llm_token_cache", "Tokenized Dataset Cache", "Cache document tokens for training or validation.",
+       [data, tokenizer], [tokens],
+       [integer("length", "Sequence length", 512, 8, 2048, description="Maximum input tokens per prediction window.")])
+define("llm_benchmark", "Language Benchmark", "Score candidate completions on multiple-choice questions.",
+       [model, data],
+       [metrics], [integer("limit", "Record limit", 100, 1, 100000, description="Maximum questions to evaluate.")])
+define("metrics_compare", "Compare Metrics", "Show common numeric metrics and their differences across two runs.",
+       [port("a", "Metrics A", PortType.METRICS), port("b", "Metrics B", PortType.METRICS)], [metrics])
+define("llm_reward_model", "Reward Model Trainer", "Fit a scalar reward head on frozen features of ranked text responses.",
+       [model, pairs, optimizer], [reward_head, metrics], [*steps])
+define("llm_ppo", "Language PPO", "Update a text LoRA with clipped policy and value losses using a learned reward.",
+       [model, data, reward_head, optimizer], [model, metrics], [*steps, generation,
+       number("clip", "PPO clip", .2, .01, .9, .01, description="Allowed change in the policy probability ratio."),
+       number("beta", "Beta", .04, 0, 10, .01, description="Penalty for moving away from the frozen backbone."),
+       integer("epochs", "Rollout updates", 2, 2, 16, description="Optimizer steps per sampled response.")])
