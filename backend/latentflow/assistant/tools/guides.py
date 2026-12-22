@@ -19,6 +19,7 @@ GUIDES = {
     "MULTI_GPU": "native pure-PyTorch pytorch_block_parallel and pytorch_data_parallel setup and VRAM measurements",
     "GROUNDED_SEGMENTATION": "VLM-grounded referring segmentation training and evaluation",
     "H3_LOCAL_RESIDUAL": "MiniMax-H3 local residual / track-guided training workflow",
+    "H3_SPATIAL_KEY": "MiniMax-H3 Video Merged Middle (1x4x4 tokens in the middle blocks) and the Spatial Plato's Key",
     "H3_PATCH_PLAN": "MiniMax-H3 Video Patch Plan (fewer, larger tokens) and Distill from Base",
     "H3_SELF_BINDING": "MiniMax-H3 self-binding alignment",
     "MODELS_AND_GUIDE_LATENTS": "Guide Latents + Reference RoPE architecture notes",

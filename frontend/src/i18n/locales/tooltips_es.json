@@ -876,5 +876,18 @@
   "Allowed change in the policy probability ratio.": "Cambio permitido en la razón de probabilidades de la política.",
   "Penalty for moving away from the frozen backbone.": "Penalización por alejarse del modelo base congelado.",
   "Optimizer steps per sampled response.": "Pasos del optimizador por respuesta generada.",
-  "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).": "Número de fotogramas para las muestras de validación de vídeo (0 usa el valor predeterminado del modelo, p. ej., 39 en MiniMax-H3 Video; se ignora en modelos de imagen)."
+  "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).": "Número de fotogramas para las muestras de validación de vídeo (0 usa el valor predeterminado del modelo, p. ej., 39 en MiniMax-H3 Video; se ignora en modelos de imagen).",
+  "Blocks on native tokens before the merge. H3 needs a few of them: without any, the picture breaks.": "Bloques con tokens nativos antes de la fusión. H3 necesita algunos: sin ninguno, la imagen se rompe.",
+  "Blocks on native tokens after the merge. Fewer are faster and leave more detail to the Spatial Key.": "Bloques con tokens nativos después de la fusión. Menos bloques es más rápido y deja más detalle a la Clave espacial.",
+  "Lowest noise level at which the blocks are merged (0: clean video).": "Nivel de ruido más bajo en el que se fusionan los bloques (0: vídeo limpio).",
+  "Highest noise level at which the blocks are merged (1: pure noise).": "Nivel de ruido más alto en el que se fusionan los bloques (1: ruido puro).",
+  "Off: only the Spatial Key learns, so the model and its prompt following do not change. On: the LoRA of the graph trains with it.": "Desactivado: solo aprende la Clave espacial, así que el modelo y su fidelidad al prompt no cambian. Activado: la LoRA del grafo se entrena a la vez.",
+  "Width of the key. Higher holds more detail and makes a larger file.": "Ancho de la clave. Más alto guarda más detalle y genera un archivo mayor.",
+  "Regularisation of the solution. Raise it with few clips.": "Regularización de la solución. Súbela si hay pocos clips.",
+  "Solved from paired states of the frozen model, without gradients: the best linear start.": "Se resuelve con pares de estados del modelo congelado, sin gradientes: el mejor inicio lineal.",
+  "Small trained blocks that look at neighbours in space and time.": "Bloques pequeños entrenados que miran a los vecinos en el espacio y el tiempo.",
+  "How the linear part of the key is made. It does not change during training.": "Cómo se obtiene la parte lineal de la clave. No cambia durante el entrenamiento.",
+  "Noisy clips used to solve the linear key before step 1. Each one runs the model twice. Every fifth one only checks the result.": "Clips con ruido usados para resolver la clave lineal antes del paso 1. Cada uno ejecuta el modelo dos veces. Uno de cada cinco solo comprueba el resultado.",
+  "Weight of the share of lost detail that is still missing where the merge ends (1: nothing restored, 0: perfect). Above 0 the frozen model also runs at every step.": "Peso de la parte del detalle perdido que aún falta donde termina la fusión (1: nada restaurado, 0: perfecto). Por encima de 0, el modelo congelado también se ejecuta en cada paso.",
+  "No linear part: the blocks learn everything by training.": "Sin parte lineal: los bloques lo aprenden todo al entrenar."
 }

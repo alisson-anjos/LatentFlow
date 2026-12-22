@@ -27,6 +27,7 @@ class NativeDataParallel:
                 replica = type(primary)(primary.params, torch.device(f"cuda:{index}"))
                 replica.encoder_params = primary.encoder_params
                 replica.patch_plan = primary.patch_plan
+                replica.merged_middle = primary.merged_middle
                 self.backends.append(replica)
                 with torch.cuda.device(index):
                     replica.load_transformer(config.gradient_checkpointing)

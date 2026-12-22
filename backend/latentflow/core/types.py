@@ -20,6 +20,8 @@ class PortType(str, Enum):
     TOKENIZER = "TOKENIZER"
     REWARD_MODEL = "REWARD_MODEL"
     PATCH_PLAN = "PATCH_PLAN"        # Token size of the generated video per noise level (Patch Plan)
+    MERGED_MIDDLE = "MERGED_MIDDLE"  # Which blocks of the model work on merged tokens (Merged Middle)
+    SPATIAL_KEY = "SPATIAL_KEY"      # Restores the detail lost in merged tokens (Spatial Plato's Key)
     PREDICTION = "PREDICTION"        # Model velocity / noise / x0 prediction
     REWARD = "REWARD"                # VLM / LLM scalar reward signal for RL
     LOSS = "LOSS"                    # Scalar loss function / value
@@ -48,6 +50,8 @@ PORT_COLORS: dict[PortType, str] = {
     PortType.TOKENIZER: "#38bdf8",
     PortType.REWARD_MODEL: "#c084fc",
     PortType.PATCH_PLAN: "#f59e0b",    # amber-500
+    PortType.MERGED_MIDDLE: "#e879f9",  # fuchsia-400
+    PortType.SPATIAL_KEY: "#fcd34d",   # amber-300 key
     PortType.PREDICTION: "#34d399",    # emerald
     PortType.REWARD: "#f43f5e",        # rose
     PortType.LOSS: "#f87171",          # red

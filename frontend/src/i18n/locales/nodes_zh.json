@@ -594,5 +594,13 @@
   "llm_ppo": {
     "title": "文本 PPO",
     "desc": "使用 PPO 和学习到的奖励更新文本 LoRA。"
+  },
+  "merged_middle": {
+    "title": "合并中间层",
+    "desc": "让 MiniMax-H3 Video 的中间块以每 2 x 2 一个 token（1x4x4）运行，首尾的块保持原生 token。连接空间钥匙即可训练恢复合并时丢失的细节；模型本身保持冻结。"
+  },
+  "spatial_key": {
+    "title": "空间 Plato's Key",
+    "desc": "通过对齐冻结模型的原生 token 状态，学习 2 x 2 个 token 合并为一个时丢失的内容。先求解线性钥匙，再由从零开始的小型块学习其余部分。只在每个单元内部添加细节：单元的均值始终不变。"
   }
 }

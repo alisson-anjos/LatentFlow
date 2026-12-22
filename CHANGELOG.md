@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Merged Middle and Spatial Plato's Key (experimental, MiniMax-H3 Video):** the middle blocks work on one token per 2 x 2 (`1x4x4`) while the first and last blocks keep native tokens. A small key, solved in closed form and then trained against the frozen model, restores the detail inside each cell. Template 52 and `docs/H3_SPATIAL_KEY.md`. Off unless the node is connected; other models refuse it.
+
+### Fixed
+- Help texts for the `1x4x4` and conditioning choices of the Patch Plan node.
+
 ## [1.0.53] - 2026-12-22
 
 ### Fixed

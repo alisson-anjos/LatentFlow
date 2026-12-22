@@ -29,6 +29,8 @@ from latentflow.engine.video import load_clip, probe_video, write_video
 from latentflow.models.common.adapters import AdapterSpec
 from latentflow.models.common.lora import inject_lora, matching_linears, save_lora
 from latentflow.models.minimax_h3 import video_sequence as sequence
+from latentflow.models.common.spatial_key import KeyFit, missing_share
+from latentflow.models.minimax_h3.merged_middle import MergedMiddle, MiddleRoute
 from latentflow.models.minimax_h3.video_patches import FlexPatch, Route
 from latentflow.models.minimax_h3 import video_text
 from latentflow.models.minimax_h3.audio_vae import CHANNELS, SAMPLE_RATE, STEPS_PER_SECOND
@@ -36,6 +38,7 @@ from latentflow.models.minimax_h3.image_vae import RATIO
 from latentflow.models.minimax_h3.video_vae import denormalise_video, latent_steps, normalise_video, video_to_pixels, video_to_rgb
 from latentflow.models.minimax_h3.video_weights import H3VideoFiles
 from latentflow.training.backends.base import TrainingBackend
+from latentflow.training.validation import base_prediction
 from latentflow.training.memory import apply_memory_plan, memory_plan_from
 
 FPS = 24
@@ -79,6 +82,7 @@ class MiniMaxH3VideoBackend(TrainingBackend):
     owns_samples = True
     supports_assistant = True
     supports_patch_plan = True
+    supports_merged_middle = True
 
     def __init__(self, dit_params: dict[str, Any], device: torch.device) -> None:
         super().__init__(dit_params, device)
@@ -348,8 +352,8 @@ class MiniMaxH3VideoBackend(TrainingBackend):
 
     def add_lora(self, rank: int, alpha: float, targets: str, adapter: AdapterSpec, block_filter: str = "") -> list[torch.nn.Parameter]:
         if self.local_mode:
-            if self.patch_plan:
-                raise RuntimeError("Patch Plan does not combine with H3 Local Residual.")
+            if self.patch_plan or self.merged_middle:
+                raise RuntimeError("Patch Plan and Merged Middle do not combine with H3 Local Residual.")
             from latentflow.models.minimax_h3.local_residual import LocalReferenceResidual
             self.transformer.requires_grad_(False)
             self.branch = LocalReferenceResidual(rank=rank).to(self.device)
@@ -369,7 +373,30 @@ class MiniMaxH3VideoBackend(TrainingBackend):
             block_filter=block_filter,
             exclude_prefixes=exclude,
         )
-        return trainable + self._attach_patch_plan()
+        return self._attach_merged_middle(trainable) + self._attach_patch_plan()
+
+    def _attach_merged_middle(self, trainable: list[torch.nn.Parameter]) -> list[torch.nn.Parameter]:
+        """Middle blocks on 1x4x4 tokens (Merged Middle node), with the Spatial Key that restores the detail."""
+        p = self.merged_middle
+        if not p:
+            return trainable
+        if self.patch_plan:
+            raise RuntimeError("Merged Middle does not combine with a Patch Plan: both change the size of the tokens.")
+        key = p.get("key")
+        middle = MergedMiddle(self.transformer.config.width, int(p.get("first_blocks", 4)), int(p.get("last_blocks", 16)),
+                              float(p.get("noise_from", 0.0)), float(p.get("noise_to", 1.0)),
+                              {"rank": int(key.get("rank", 256)), "blocks": int(key.get("flow_blocks", 2))} if key else None)
+        middle.span(len(self.transformer.blocks))
+        middle.to(self.transformer.video_patch_proj.weight.device)  # the solved part of the key stays fixed
+        self.transformer.merged_middle = middle
+        own = [p for p in middle.parameters() if p.requires_grad]
+        if bool(p.get("train_lora", False)):
+            return trainable + own
+        if not own:
+            raise RuntimeError("Merged Middle: nothing to train. Connect a Spatial Key or turn on 'Train the LoRA too'.")
+        for parameter in trainable:
+            parameter.requires_grad_(False)
+        return own
 
     def _attach_patch_plan(self) -> list[torch.nn.Parameter]:
         """Coarser tokens for the generated video (Patch Plan node), trained with the adapter."""
@@ -421,10 +448,16 @@ class MiniMaxH3VideoBackend(TrainingBackend):
             dst = int(plan.video_rows[plan.video_conditions])
             local = (start, src, dst, dst + len(pictures[1]), conditioning["features"].reshape(-1, 1024).to(self.device),
                      conditioning["visibility"].flatten().to(self.device))
+        module = getattr(self.transformer, "merged_middle", None)
+        middle = None
+        if module is not None:
+            begin, stop = module.span(len(self.transformer.blocks))
+            middle = MiddleRoute(module, (size[0], size[1] // 2, size[2] // 2), level, begin, stop)
         unique, index = torch.unique(times, return_inverse=True)
         with torch.autocast(self.device.type, dtype=self.dtype, enabled=self.device.type == "cuda"):
             pictures_out, sounds_out = self.transformer(video_rows, audio_rows, conditioning["embeds"].to(self.device), plan, unique,
-                                                        index, local, **({} if route is None else {"patches": route}))
+                                                        index, local, **({} if route is None else {"patches": route}),
+                                                        **({} if middle is None else {"middle": middle}))
         velocity = -sequence.unpatchify_video(pictures_out if route is not None else pictures_out[plan.video_conditions :], *size)
         sound_velocity = -sequence.unpack_audio(sounds_out[plan.audio_conditions :], steps)
         return velocity, sound_velocity
@@ -446,6 +479,49 @@ class MiniMaxH3VideoBackend(TrainingBackend):
     def extra_loss(self) -> torch.Tensor | None:
         extra, self._extra = self._extra, None
         return extra
+
+    # --- merged middle ---------------------------------------------------------------------
+    def capture_inner_states(self, on: bool) -> None:
+        module = getattr(self.transformer, "merged_middle", None)
+        if module is not None:
+            module.capture = on
+
+    def inner_match_loss(self) -> torch.Tensor | None:
+        module = getattr(self.transformer, "merged_middle", None)
+        return module.match_loss() if module is not None else None
+
+    @torch.no_grad()
+    def fit_spatial_key(self, pairs, ridge: float, linear: bool = True) -> tuple[float, float | None] | None:
+        """Measure the size of the lost detail and solve the linear part of the key (``linear``). ``pairs``
+        yields ``predict`` arguments; every one runs the frozen model and the merged one on the same input. Every fifth
+        pair (four at most) is kept out of the solution to check it. Noise levels outside the merged range are skipped.
+        Returns the share of the lost detail explained on the used and on the unseen pairs."""
+        module = getattr(self.transformer, "merged_middle", None)
+        if module is None or module.key is None:
+            return None
+        fit, unseen = KeyFit(self.transformer.config.width, self.device), []
+        module.capture = True
+        try:
+            for index, (args, kwargs) in enumerate(pairs):
+                base_prediction(self, args, kwargs)
+                self.predict(*args, **kwargs)
+                self._extra = None
+                pair = module.take_pair()
+                if pair is None:
+                    continue
+                fine, change, target, grid = pair
+                if index % 5 == 4 and len(unseen) < 4:
+                    unseen.append((fine.cpu(), change.cpu(), target.cpu(), grid, float(args[1])))
+                else:
+                    fit.add(fine, change, target, grid)
+        finally:
+            module.capture, module.last_open, module.target = False, None, None
+        explained = fit.solve(module.key, ridge, anchor=linear)
+        checks = []
+        for fine, change, target, grid, level in unseen:
+            fine, change, target = (t.to(self.device) for t in (fine, change, target))
+            checks.append(1.0 - float(missing_share(module.key(fine, change, grid, level), fine, target, grid)))
+        return explained, sum(checks) / len(checks) if checks else None
 
     # --- outputs ---------------------------------------------------------------------------
     @torch.no_grad()

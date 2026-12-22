@@ -21,6 +21,8 @@ STAGES: dict[str, tuple[str, ...]] = {
     "encode_text": ("text_encoder", "latent_cache"),
     "load_model": ("dit_model", "arch_compile", "segmentation_model"),
     "attach_lora": ("lora_adapter", "patch_plan", "dit_model"),
+    "fit_key": ("spatial_key", "merged_middle"),
+    "match": ("spatial_key", "merged_middle", "trainer_engine"),
     "timestep": ("noise_schedule_switch", "noise_scheduler"),
     "adapt": ("tensor_adapter",),
     "forward": ("dit_model", "arch_train_scratch", "segmentation_model"),

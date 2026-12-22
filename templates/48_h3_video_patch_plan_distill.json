@@ -61,7 +61,7 @@
       "type": "lora_adapter",
       "position": {
         "x": 720,
-        "y": 712
+        "y": 780
       },
       "params": {
         "adapter_type": "LoRA",
@@ -138,7 +138,7 @@
       "type": "latent_cache",
       "position": {
         "x": 550,
-        "y": 970
+        "y": 1010
       },
       "params": {
         "cache_dir": "./workspace/cache/h3_video_fl2va_anchor_lora",

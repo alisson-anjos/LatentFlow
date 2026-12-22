@@ -165,5 +165,7 @@
   "Tokenizer": "Токенизатор",
   "Metrics A": "Метрики A",
   "Metrics B": "Метрики B",
-  "Reward model": "Модель награды"
+  "Reward model": "Модель награды",
+  "Merged Middle": "Объединённая середина",
+  "Spatial Key": "Пространственный ключ"
 }

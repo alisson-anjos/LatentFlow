@@ -57,13 +57,15 @@ class VideoTransformer(nn.Module):
         self.adaln_t_table = nn.Parameter(torch.empty(c.time_grid, c.time_coordinates), requires_grad=False)
 
     def forward(self, video: Tensor, audio: Tensor, text: Tensor, layout: Layout, times: Tensor,
-                time_index: Tensor, local=None, patches=None) -> tuple[Tensor, Tensor]:
+                time_index: Tensor, local=None, patches=None, middle=None) -> tuple[Tensor, Tensor]:
         """``video``: (visual rows, 96), conditions first; ``audio``: (audio rows, 32), conditions first;
         ``text``: (text rows, 5120); ``times``: distinct time values in [0, 1] (1 is clean) and ``time_index``
         which one each row of the sequence uses. Returns velocities towards the data for all visual and audio rows.
 
         With ``patches`` (a ``video_patches.Route``), ``video`` holds only the condition rows, the generated video
-        comes in the route's coarser tokens, and the first output is the native rows of the generated video."""
+        comes in the route's coarser tokens, and the first output is the native rows of the generated video.
+
+        With ``middle`` (a ``merged_middle.MiddleRoute``), its range of blocks sees one token per 2 x 2 cell."""
         dtype = self.condition_proj.bias.dtype
         words = self.token_refiner(self.condition_proj(text.to(dtype)))
         pictures = self.video_patch_proj(video.to(self.video_patch_proj.bias.dtype))
@@ -78,7 +80,11 @@ class VideoTransformer(nn.Module):
         rows = time_index * MODALITIES + layout.tags
         cos, sin = rotary(layout.positions)
         limit = self.gradient_checkpoint_blocks
+        generated_rows = layout.video_rows[layout.video_conditions:] if middle is not None else None
+        opened, outside = None, (rows, cos, sin)
         for idx, block in enumerate(self.blocks):
+            if middle is not None and middle.merges and idx == middle.begin:
+                opened, x, rows, cos, sin = middle.module.open(x, rows, layout.positions, generated_rows, middle.grid)
             call = block if self.block_runner is None else (lambda *a, block=block: self.block_runner(block, *a))
             args = (x, time, rows, cos, sin)
             if local is not None and hasattr(block, "local_residual"):
@@ -87,6 +93,12 @@ class VideoTransformer(nn.Module):
                 x = checkpoint(call, *args, use_reentrant=False)
             else:
                 x = call(*args)
+            if middle is not None and idx == middle.stop:
+                if opened is not None:
+                    x = middle.module.close(opened, x, middle.grid, middle.level)
+                    opened, (rows, cos, sin) = None, outside
+                elif middle.module.capture and not middle.module.enabled and middle.module.in_range(middle.level):
+                    middle.module.target = x.detach().index_select(0, generated_rows)
         final = self.final_layer
         shift, scale = final.adaln_proj(time)
         x = modulate(final.norm(x), shift, scale, time_index)

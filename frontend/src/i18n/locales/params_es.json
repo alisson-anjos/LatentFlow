@@ -731,5 +731,15 @@
   "Validation fraction": "Fracción de validación",
   "Vocabulary limit": "Límite de vocabulario",
   "PPO clip": "Recorte de PPO",
-  "Rollout updates": "Actualizaciones por respuesta"
+  "Rollout updates": "Actualizaciones por respuesta",
+  "Native Blocks at Start": "Bloques nativos al inicio",
+  "Native Blocks at End": "Bloques nativos al final",
+  "Active From (noise)": "Activo desde (ruido)",
+  "Active To (noise)": "Activo hasta (ruido)",
+  "Train the LoRA Too": "Entrenar también la LoRA",
+  "Key Rank": "Rango de la clave",
+  "Flow Blocks": "Bloques de flujo",
+  "Start": "Inicio",
+  "Clips for the Linear Key": "Clips para la clave lineal",
+  "Inner Match Weight": "Peso del ajuste interno"
 }

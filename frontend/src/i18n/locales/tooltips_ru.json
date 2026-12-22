@@ -876,5 +876,18 @@
   "Allowed change in the policy probability ratio.": "Допустимое изменение отношения вероятностей политики.",
   "Penalty for moving away from the frozen backbone.": "Штраф за отклонение от замороженной базовой модели.",
   "Optimizer steps per sampled response.": "Шагов оптимизатора на ответ.",
-  "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).": "Количество кадров для валидационных видеопримеров (0 использует значение модели по умолчанию, например 39 для MiniMax-H3 Video; игнорируется моделями изображений)."
+  "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).": "Количество кадров для валидационных видеопримеров (0 использует значение модели по умолчанию, например 39 для MiniMax-H3 Video; игнорируется моделями изображений).",
+  "Blocks on native tokens before the merge. H3 needs a few of them: without any, the picture breaks.": "Блоки с исходными токенами до объединения. H3 нужно несколько таких блоков: без них картинка разрушается.",
+  "Blocks on native tokens after the merge. Fewer are faster and leave more detail to the Spatial Key.": "Блоки с исходными токенами после объединения. Чем их меньше, тем быстрее и тем больше деталей остаётся Пространственному ключу.",
+  "Lowest noise level at which the blocks are merged (0: clean video).": "Наименьший уровень шума, при котором блоки объединены (0: чистое видео).",
+  "Highest noise level at which the blocks are merged (1: pure noise).": "Наибольший уровень шума, при котором блоки объединены (1: чистый шум).",
+  "Off: only the Spatial Key learns, so the model and its prompt following do not change. On: the LoRA of the graph trains with it.": "Выключено: учится только Пространственный ключ, поэтому модель и следование промпту не меняются. Включено: вместе с ним обучается LoRA графа.",
+  "Width of the key. Higher holds more detail and makes a larger file.": "Ширина ключа. Больше значение хранит больше деталей и увеличивает файл.",
+  "Regularisation of the solution. Raise it with few clips.": "Регуляризация решения. Увеличьте, если клипов мало.",
+  "Solved from paired states of the frozen model, without gradients: the best linear start.": "Решается по парам состояний замороженной модели без градиентов: лучшее линейное начало.",
+  "Small trained blocks that look at neighbours in space and time.": "Небольшие обучаемые блоки, которые смотрят на соседей в пространстве и времени.",
+  "How the linear part of the key is made. It does not change during training.": "Как получается линейная часть ключа. Во время обучения она не меняется.",
+  "Noisy clips used to solve the linear key before step 1. Each one runs the model twice. Every fifth one only checks the result.": "Зашумлённые клипы для решения линейного ключа до шага 1. Каждый запускает модель дважды. Каждый пятый только проверяет результат.",
+  "Weight of the share of lost detail that is still missing where the merge ends (1: nothing restored, 0: perfect). Above 0 the frozen model also runs at every step.": "Вес доли потерянных деталей, которых ещё не хватает там, где объединение заканчивается (1: ничего не восстановлено, 0: идеально). Выше 0 замороженная модель тоже запускается на каждом шаге.",
+  "No linear part: the blocks learn everything by training.": "Без линейной части: блоки учат всё в ходе обучения."
 }

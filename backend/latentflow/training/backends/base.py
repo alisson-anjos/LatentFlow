@@ -30,6 +30,9 @@ class TrainingBackend(ABC):
     #: settings of a Patch Plan node wired into the model; backends that train coarser tokens say so
     patch_plan: dict = {}
     supports_patch_plan: bool = False
+    #: settings of a Merged Middle node wired into the model (with its Spatial Key under "key")
+    merged_middle: dict = {}
+    supports_merged_middle: bool = False
     #: block model parallelism across multiple GPUs
     supports_block_parallel: bool = False
     block_devices: tuple[torch.device, ...] = ()
@@ -42,6 +45,18 @@ class TrainingBackend(ABC):
     def extra_loss(self) -> "torch.Tensor | None":
         """A further loss of the last ``predict`` call (for example on the sound track)."""
         return None
+
+    def capture_inner_states(self, on: bool) -> None:
+        """Keep the inner states that ``inner_match_loss`` compares."""
+
+    def inner_match_loss(self) -> "torch.Tensor | None":
+        """Distance between an inner state of the trained model and of the frozen one, after both ran."""
+        return None
+
+    def fit_spatial_key(self, pairs: Any, ridge: float, linear: bool = True) -> "tuple[float, float | None] | None":
+        """Closed-form start of a Spatial Key, for backends that have one."""
+        return None
+
     #: noise levels a distilled model must be trained on; empty: the Noise & Timestep Sampler decides
     sigma_grid: tuple[float, ...] = ()
     #: (lowest, highest) short edge for models that take references at their own shape; None: references follow

@@ -253,5 +253,10 @@
     "name": "比较语言模型",
     "desc": "在相同的选择题上比较两个模型的准确率。",
     "badge": "语言"
+  },
+  "h3_video_spatial_key": {
+    "name": "MiniMax-H3-Video 合并 token 的空间钥匙（实验性）",
+    "desc": "让 H3 Video 的中间部分以 1x4x4 token 运行，并训练一个小型钥匙恢复丢失的细节，模型保持冻结。参见 docs/H3_SPATIAL_KEY.md。",
+    "badge": "合并 token · Plato's Key"
   }
 }

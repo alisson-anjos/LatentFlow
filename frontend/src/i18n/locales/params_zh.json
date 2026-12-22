@@ -731,5 +731,15 @@
   "Validation fraction": "验证集比例",
   "Vocabulary limit": "词表上限",
   "PPO clip": "PPO 裁剪",
-  "Rollout updates": "每次采样的更新次数"
+  "Rollout updates": "每次采样的更新次数",
+  "Native Blocks at Start": "开头的原生块",
+  "Native Blocks at End": "结尾的原生块",
+  "Active From (noise)": "起始（噪声）",
+  "Active To (noise)": "结束（噪声）",
+  "Train the LoRA Too": "同时训练 LoRA",
+  "Key Rank": "钥匙秩",
+  "Flow Blocks": "流块数量",
+  "Start": "起点",
+  "Clips for the Linear Key": "线性钥匙所用片段",
+  "Inner Match Weight": "内部匹配权重"
 }

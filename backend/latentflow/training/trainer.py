@@ -37,7 +37,7 @@ from latentflow.execution.core import image_data_url, input_previews, in_thread
 from latentflow.execution.live import LiveGraph
 from latentflow.training.aux_losses import StepView, build_aux_stack
 from latentflow.training.backends.base import TrainingBackend
-from latentflow.training.config import TrainConfig, patch_plan_params, read_config, unsupported_nodes, unwired_nodes
+from latentflow.training.config import TrainConfig, merged_middle_params, patch_plan_params, read_config, unsupported_nodes, unwired_nodes
 from latentflow.training.data import collect_items
 from latentflow.training.validation import base_prediction, connected, evaluate
 from latentflow.training.memory.encoder import encoder_plan
@@ -108,6 +108,11 @@ class TrainingRun:
         self.backend.patch_plan = patch_plan_params(plan)
         if self.backend.patch_plan and not self.backend.supports_patch_plan:
             raise RuntimeError(f"Patch Plan is not available for {self.backend.name} yet (MiniMax-H3 Video only).")
+        self.backend.merged_middle = merged_middle_params(plan)
+        if self.backend.merged_middle and not self.backend.supports_merged_middle:
+            raise RuntimeError(f"Merged Middle is not available for {self.backend.name} yet (MiniMax-H3 Video only).")
+        if self.backend.merged_middle:
+            self.backend.size_multiple = max(64, self.backend.size_multiple)  # one merged token covers 64 px
         self.alerts = AlertEngine(plan, session, emit_log, broadcast)
         self.live = LiveGraph(session, broadcast)  # the data nodes run before the training loop
         self.sync = CheckpointSyncEngine(plan, session, emit_log)
@@ -322,6 +327,39 @@ class TrainingRun:
         return latent, conditioning, references, torch.from_numpy(np.array(picture.convert("RGB")))
 
     # --- sampling and checkpoints ------------------------------------------------
+    async def _fit_spatial_key(self, params: dict[str, Any], samples: Any, count: int, config: TrainConfig) -> None:
+        """Closed-form start of the Spatial Key: the frozen model and the merged one see the same noisy clips."""
+        wanted = max(1, int(params.get("fit_samples", 32)))
+        linear = str(params.get("start", "ridge")) == "ridge"
+        await self.log(f"[Spatial Key] solving the start from {wanted} noisy clip(s)...")
+
+        def fit() -> tuple[float, float | None] | None:
+            self.stages.enter("fit_key", 0)
+            rng = random.Random(1729)
+            generator = torch.Generator(self.device).manual_seed(1729)
+
+            order = [i for _ in range(-(-wanted // count)) for i in rng.sample(range(count), count)]
+
+            def pairs():
+                for index in range(wanted):
+                    latent, cond, references = samples[order[index]]
+                    clean = latent.to(self.device)
+                    # the noise levels of the training, so the key fits the levels it is used at
+                    level = (sample_sigma_grid(self.backend.sigma_grid, config.noise, progress=0.0) if self.backend.sigma_grid
+                             else 1.0 - float(sample_timesteps(config.noise, 1, seed=1729 + index)[0]))
+                    noise = torch.randn(clean.shape, generator=generator, device=self.device, dtype=clean.dtype)
+                    sigma = torch.tensor([level], device=self.device, dtype=torch.float32)
+                    noisy = ((1.0 - level) * clean + level * noise).to(self.backend.dtype)
+                    yield (noisy, sigma, cond), ({"references": references} if references else {})
+
+            return self.backend.fit_spatial_key(pairs(), float(params.get("ridge", 0.03)), linear)
+
+        explained = await in_thread(fit)
+        if explained is not None and linear:
+            used, unseen = explained
+            await self.log(f"[Spatial Key] the linear key restores {100.0 * used:.1f}% of the detail lost in the merged blocks"
+                           + ("" if unseen is None else f", {100.0 * unseen:.1f}% on inputs it was not solved from"))
+
     async def _sample(self, step: int, prompts: list[str], conditioning: list, negative: Any) -> None:
         from latentflow.core.sampling import parse_sample_resolution, sample_frames_kwargs
 
@@ -416,6 +454,9 @@ class TrainingRun:
         # checked before any encoding, so an impossible combination fails at once and not after the cache
         named = str(config.lora.get("distillation_adapter_path", "") or "").strip()
         wanted = named or self.backend.default_assistant
+        only_key = bool(self.backend.merged_middle) and not self.backend.merged_middle.get("train_lora")
+        if only_key and not named:
+            wanted = ""  # nothing of the model is trained, and the key must fit the model as it generates
         if wanted and wanted.lower() != "none" and not spec.runs_base_layer:
             kind = f"{adapter} with weight decomposition" if spec.weight_decompose else adapter
             if named:
@@ -466,6 +507,10 @@ class TrainingRun:
         data_weight = float(distill.params.get("data_weight", 0.0)) if distill else 1.0
         if distill and config.distributed_strategy == "pytorch_data_parallel":
             raise ValueError("Distill from Base requires a single training replica.")
+        middle = self.backend.merged_middle
+        match_weight = float(middle["key"].get("match_weight", 1.0)) if middle.get("key") else 0.0
+        if middle and config.distributed_strategy == "pytorch_data_parallel":
+            raise ValueError("Merged Middle requires a single training replica.")
         guard_uses_validation = evaluator and any(
             edge.source == evaluator.id and self.plan.nodes_by_id[edge.target].type == "training_guard"
             for edge in self.plan.edges)
@@ -567,7 +612,7 @@ class TrainingRun:
             layers = await in_thread(self.backend.load_assistant, wanted,
                                              float(config.lora.get("distillation_adapter_weight", 1.0) or 1.0))
             await self.log(f"[{self.backend.name}] training adapter on {layers} layers (off in samples, not exported): {wanted}")
-        elif self.backend.default_assistant and spec.runs_base_layer:
+        elif self.backend.default_assistant and spec.runs_base_layer and not only_key:
             await self.log(f"[{self.backend.name}] training WITHOUT the de-distillation adapter: long runs on this checkpoint "
                            "tend to break the pictures", "warn")
         self.stages.enter("attach_lora")
@@ -588,6 +633,11 @@ class TrainingRun:
                            + f" | trains the projections of {', '.join(flex.names)} with the adapter")
         elif self.backend.patch_plan:
             await self.log("[Patch Plan] fine 1x2x2 without a coarse size is the native model: nothing changes", "warn")
+        if middle:
+            first, last = int(middle.get("first_blocks", 4)), int(middle.get("last_blocks", 16))
+            await self.log(f"[Merged Middle] native tokens in the first {first} and last {last} blocks, 1x4x4 between them | "
+                           + ("trains the Spatial Key" if middle.get("key") else "no Spatial Key")
+                           + (" and the LoRA" if middle.get("train_lora") else ", the model and the LoRA stay frozen"))
         if block_filter:
             await self.log(f"[LoRA] block filter active: {block_filter}")
         if config.kernel:
@@ -663,6 +713,8 @@ class TrainingRun:
             else:
                 await self.log(f"[{self.backend.name}] distilled checkpoint: noise levels are drawn from its "
                                f"{len(self.backend.sigma_grid)} step grid, the timestep sampler is not used")
+        if middle and middle.get("key") and not resume and not warm:
+            await self._fit_spatial_key(middle["key"], samples, len(items), config)
         self.backend.transformer.train()
         blocks = BlockGradients(self.backend.transformer) if config.track_blocks else None
         trace_every = config.atlas_trace_every
@@ -795,7 +847,7 @@ class TrainingRun:
             optimizer.zero_grad(set_to_none=True)
             total = 0.0
             reward_terms: dict = {}
-            prior_total = distill_total = 0.0
+            prior_total = distill_total = match_total = 0.0
             if rl and rl.due(step):
                 if fused:  # these gradients join the update made by the last backward of the step
                     optimizer.accumulating = True
@@ -847,8 +899,9 @@ class TrainingRun:
                     args = (noisy.to(self.backend.dtype), sigma, cond)
                     kwargs = {"references": references} if references else {}
                     base = None
-                    if prior_weight or distill_weight:
+                    if prior_weight or distill_weight or match_weight:
                         self.stages.enter("prior", step)
+                        self.backend.capture_inner_states(bool(match_weight))
                         base = base_prediction(self.backend, args, kwargs)
                         self.stages.enter("forward", step)
                     if trace is not None and not micro and not position:
@@ -875,6 +928,13 @@ class TrainingRun:
                         prior_total += share if prior_weight else 0.0
                         distill_total += share if distill_weight else 0.0
                         loss = loss + (prior_weight + distill_weight) * preservation
+                    if match_weight:
+                        matched = self.backend.inner_match_loss()
+                        self.backend.capture_inner_states(False)
+                        if matched is not None:
+                            self.stages.enter("match", step)
+                            match_total += matched.detach().item() / (config.grad_accum * config.batch_size)
+                            loss = loss + match_weight * matched
                     further = self.backend.extra_loss()
                     if further is not None and data_weight > 0.0:
                         loss = loss + further * data_weight
@@ -898,6 +958,9 @@ class TrainingRun:
             if distill and distill_weight:
                 latest["terms"][distill.id] = dict(label="Distill MSE", color="#a78bfa", raw=distill_total,
                                                    weight=distill_weight, weighted=distill_total * distill_weight)
+            if match_weight:
+                latest["terms"][middle["key"]["id"]] = dict(label="Inner Match", color="#fcd34d", raw=match_total,
+                                                            weight=match_weight, weighted=match_total * match_weight)
             latest["blocks"] = blocks.measure(optimizer if fused else None) if blocks else None
             if fused:  # already applied during backward, with the optimizer's own clipping
                 grad_norm = optimizer.gradient_norm()

@@ -594,5 +594,13 @@
   "llm_ppo": {
     "title": "PPO para texto",
     "desc": "Ajusta una LoRA con PPO y una recompensa aprendida."
+  },
+  "merged_middle": {
+    "title": "Centro fusionado",
+    "desc": "Ejecuta los bloques centrales de MiniMax-H3 Video con un token por cada 2 x 2 (1x4x4) y mantiene los tokens nativos en los primeros y últimos bloques. Conecta una Clave espacial para entrenar la recuperación del detalle que se pierde al fusionar; el modelo sigue congelado."
+  },
+  "spatial_key": {
+    "title": "Plato's Key espacial",
+    "desc": "Aprende lo que se pierde cuando 2 x 2 tokens pasan a ser uno, igualando al modelo congelado con tokens nativos. Primero resuelve una clave lineal; después, bloques pequeños que empiezan en cero aprenden el resto. Solo añade detalle dentro de cada celda: la media de la celda nunca cambia."
   }
 }

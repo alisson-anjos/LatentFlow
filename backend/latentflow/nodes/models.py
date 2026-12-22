@@ -171,6 +171,7 @@ class DiTModelNode(BaseNode):
             PortSpec(id="lora", label="LoRA Adapter", port_type=PortType.LORA, required=False),
             PortSpec(id="device", label="GPU Target", port_type=PortType.DEVICE, required=False),
             PortSpec(id="patch_plan", label="Patch Plan", port_type=PortType.PATCH_PLAN, required=False),
+            PortSpec(id="merged_middle", label="Merged Middle", port_type=PortType.MERGED_MIDDLE, required=False),
         ],
         outputs=[
             PortSpec(id="prediction", label="Model Pred", port_type=PortType.PREDICTION),
@@ -576,5 +577,67 @@ class PatchPlanNode(BaseNode):
                       options=["dataset", "mixed_t2v_fl2va_ref2va"],
                       description="For Ref2VA Patch Plan self-distillation without guide folders: 'mixed_t2v_fl2va_ref2va' "
                                   "deterministically pairs clips as T2V, FL2VA (first frame), and Ref2VA (<Picture 1> from a cropped clip frame)."),
+        ],
+    )
+
+
+@register_node
+class MergedMiddleNode(BaseNode):
+    spec = NodeSpec(
+        type="merged_middle",
+        title="Merged Middle",
+        category="Models",
+        icon="layers",
+        accent="#e879f9",
+        description="Runs the middle blocks of MiniMax-H3 Video on one token per 2 x 2 (1x4x4) and keeps native tokens in the "
+                    "first and last blocks. Connect a Spatial Key to train back the detail that merging loses; the model "
+                    "itself stays frozen.",
+        inputs=[PortSpec(id="spatial_key", label="Spatial Key", port_type=PortType.SPATIAL_KEY, required=False)],
+        outputs=[PortSpec(id="merged_middle", label="Merged Middle", port_type=PortType.MERGED_MIDDLE)],
+        params=[
+            ParamSpec(name="first_blocks", label="Native Blocks at Start", kind="integer", default=4, min=0, max=48,
+                      description="Blocks on native tokens before the merge. H3 needs a few of them: without any, the picture breaks."),
+            ParamSpec(name="last_blocks", label="Native Blocks at End", kind="integer", default=16, min=0, max=48,
+                      description="Blocks on native tokens after the merge. Fewer are faster and leave more detail to the Spatial Key."),
+            ParamSpec(name="noise_from", label="Active From (noise)", kind="number", default=0.0, min=0.0, max=0.99, step=0.01,
+                      description="Lowest noise level at which the blocks are merged (0: clean video)."),
+            ParamSpec(name="noise_to", label="Active To (noise)", kind="number", default=1.0, min=0.01, max=1.0, step=0.01,
+                      description="Highest noise level at which the blocks are merged (1: pure noise)."),
+            ParamSpec(name="train_lora", label="Train the LoRA Too", kind="boolean", default=False,
+                      description="Off: only the Spatial Key learns, so the model and its prompt following do not change. "
+                                  "On: the LoRA of the graph trains with it."),
+        ],
+    )
+
+
+@register_node
+class SpatialKeyNode(BaseNode):
+    spec = NodeSpec(
+        type="spatial_key",
+        title="Spatial Plato's Key",
+        category="Models",
+        icon="key",
+        accent="#fcd34d",
+        description="Learns what is lost when 2 x 2 tokens become one, by matching the frozen model on native tokens. A linear key "
+                    "is solved first, then small blocks that start at zero learn the rest. It only adds detail inside each "
+                    "cell: the average of the cell never changes.",
+        inputs=[],
+        outputs=[PortSpec(id="spatial_key", label="Spatial Key", port_type=PortType.SPATIAL_KEY)],
+        params=[
+            ParamSpec(name="rank", label="Key Rank", kind="integer", default=256, min=16, max=2048, step=16,
+                      description="Width of the key. Higher holds more detail and makes a larger file."),
+            ParamSpec(name="flow_blocks", label="Flow Blocks", kind="integer", default=2, min=1, max=8,
+                      description="Small trained blocks that look at neighbours in space and time."),
+            ParamSpec(name="start", label="Start", kind="select", default="ridge", options=["ridge", "zero"],
+                      description="How the linear part of the key is made. It does not change during training."),
+            ParamSpec(name="fit_samples", label="Clips for the Linear Key", kind="integer", default=32, min=1, max=512,
+                      description="Noisy clips used to solve the linear key before step 1. Each one runs the model twice. "
+                                  "Every fifth one only checks the result."),
+            ParamSpec(name="ridge", label="Ridge", kind="number", default=0.03, min=0.0001, max=10.0, step=0.01,
+                      visible_when={"start": ["ridge"]},
+                      description="Regularisation of the solution. Raise it with few clips."),
+            ParamSpec(name="match_weight", label="Inner Match Weight", kind="number", default=1.0, min=0.0, max=100.0, step=0.1,
+                      description="Weight of the share of lost detail that is still missing where the merge ends (1: nothing restored, "
+                                  "0: perfect). Above 0 the frozen model also runs at every step."),
         ],
     )

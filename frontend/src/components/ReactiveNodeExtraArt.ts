@@ -19,6 +19,8 @@ export function drawExtraNodeArt(
   accent: string,
 ): boolean {
   if (nodeType === 'patch_plan') return drawPatchPlan(ctx, cx, cy, a, energy, accent);
+  if (nodeType === 'merged_middle') return drawMergedMiddle(ctx, cx, cy, a, energy, accent);
+  if (nodeType === 'spatial_key') return drawSpatialKey(ctx, cx, cy, a, energy, accent);
   if (nodeType === 'base_distillation') return drawDistillFromBase(ctx, cx, cy, a, energy, accent);
   const glyph = workflowGlyphs.get(nodeType);
   if (glyph) {
@@ -936,6 +938,72 @@ function drawPatchPlan(ctx: CanvasRenderingContext2D, cx: number, cy: number, a:
   ctx.fillRect(gx, y0, 5, gh);
   ctx.fillStyle = accent;
   ctx.fillRect(gx, y0 + gh * (1 - merge), 5, gh * merge);
+  ctx.restore();
+  return true;
+}
+
+/** Merged Middle: tokens travel through native blocks, a middle on one token per 2 x 2, and native blocks again. */
+function drawMergedMiddle(ctx: CanvasRenderingContext2D, cx: number, cy: number, a: number, energy: number, accent: string): boolean {
+  const cell = 7, half = 52;
+  const grid = (x: number, n: number, size: number, gap: number, strong: number) => {
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        ctx.globalAlpha = 0.25 + strong * 0.6;
+        ctx.fillRect(x + (i - n / 2) * size + gap / 2, cy + (j - n / 2) * size + gap / 2, size - gap, size - gap);
+      }
+    }
+  };
+  ctx.save();
+  const at = ((a * 0.25) % 1 + 1) % 1; // where the pass is now
+  const lit = (place: number) => Math.max(0, 1 - Math.abs(at - place) * 4) * (0.5 + Math.min(1, energy) * 0.5);
+  ctx.fillStyle = 'rgba(226,232,240,0.9)';
+  grid(cx - half, 4, cell, 1.6, lit(0.12));
+  grid(cx + half, 4, cell, 1.6, lit(0.88));
+  ctx.fillStyle = accent;
+  for (const [offset, place] of [[-17, 0.36], [0, 0.5], [17, 0.64]]) {
+    ctx.save();
+    ctx.translate(offset, 0);
+    grid(cx, 2, cell, 1.6, lit(place));
+    ctx.restore();
+  }
+  ctx.globalAlpha = 0.8;
+  ctx.beginPath();
+  ctx.arc(cx - half + at * half * 2, cy + 24, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.25;
+  ctx.fillRect(cx - half, cy + 23.5, half * 2, 1);
+  ctx.restore();
+  return true;
+}
+
+/** Spatial Plato's Key: a flat cell receives the key and its four tokens become different again. */
+function drawSpatialKey(ctx: CanvasRenderingContext2D, cx: number, cy: number, a: number, energy: number, accent: string): boolean {
+  const open = Math.sin(a * 0.9) * 0.5 + 0.5; // 0: flat cell, 1: detail restored
+  const size = 21, gx = cx + 26;
+  ctx.save();
+  ctx.fillStyle = accent;
+  const tone = [0.95, 0.35, 0.2, 0.75];
+  for (let k = 0; k < 4; k++) {
+    const i = k % 2, j = k >> 1, gap = 0.5 + open * 2;
+    ctx.globalAlpha = 0.56 + (tone[k] - 0.56) * open * (0.7 + Math.min(1, energy) * 0.3); // the mean stays the same
+    ctx.fillRect(gx + (i - 1) * size + gap / 2, cy + (j - 1) * size + gap / 2, size - gap, size - gap);
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(gx - size - 2, cy - size - 2, size * 2 + 4, size * 2 + 4);
+  const kx = cx - 44 + open * 8;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(kx, cy, 9, 0, Math.PI * 2);
+  ctx.moveTo(kx + 9, cy);
+  ctx.lineTo(kx + 34, cy);
+  ctx.moveTo(kx + 25, cy);
+  ctx.lineTo(kx + 25, cy + 7);
+  ctx.moveTo(kx + 32, cy);
+  ctx.lineTo(kx + 32, cy + 9);
+  ctx.stroke();
   ctx.restore();
   return true;
 }

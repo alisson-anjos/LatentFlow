@@ -594,5 +594,13 @@
   "llm_ppo": {
     "title": "PPO para texto",
     "desc": "Ajusta uma LoRA com PPO e uma recompensa aprendida."
+  },
+  "merged_middle": {
+    "title": "Miolo mesclado",
+    "desc": "Roda os blocos do meio do MiniMax-H3 Video com um token para cada 2 x 2 (1x4x4) e mantém os tokens nativos nos primeiros e nos últimos blocos. Conecte uma Chave espacial para treinar a volta do detalhe que a mescla perde; o modelo continua congelado."
+  },
+  "spatial_key": {
+    "title": "Plato's Key espacial",
+    "desc": "Aprende o que se perde quando 2 x 2 tokens viram um, igualando o modelo congelado nos tokens nativos. Primeiro resolve uma chave linear; depois, blocos pequenos que começam em zero aprendem o resto. Só acrescenta detalhe dentro de cada célula: a média da célula nunca muda."
   }
 }

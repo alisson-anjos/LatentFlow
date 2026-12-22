@@ -731,5 +731,15 @@
   "Validation fraction": "Доля для проверки",
   "Vocabulary limit": "Размер словаря",
   "PPO clip": "Ограничение PPO",
-  "Rollout updates": "Обновлений на ответ"
+  "Rollout updates": "Обновлений на ответ",
+  "Native Blocks at Start": "Исходные блоки в начале",
+  "Native Blocks at End": "Исходные блоки в конце",
+  "Active From (noise)": "Активно от (шум)",
+  "Active To (noise)": "Активно до (шум)",
+  "Train the LoRA Too": "Обучать и LoRA",
+  "Key Rank": "Ранг ключа",
+  "Flow Blocks": "Блоки потока",
+  "Start": "Начало",
+  "Clips for the Linear Key": "Клипы для линейного ключа",
+  "Inner Match Weight": "Вес внутреннего совпадения"
 }

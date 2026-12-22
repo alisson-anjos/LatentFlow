@@ -253,5 +253,10 @@
     "name": "Comparar modelos de linguagem",
     "desc": "Compare a precisão de dois modelos nas mesmas questões de múltipla escolha.",
     "badge": "Linguagem"
+  },
+  "h3_video_spatial_key": {
+    "name": "MiniMax-H3-Video Chave espacial para tokens mesclados (experimental)",
+    "desc": "Roda o meio do H3 Video em tokens 1x4x4 e treina uma chave pequena que devolve o detalhe perdido, com o modelo congelado. Veja docs/H3_SPATIAL_KEY.md.",
+    "badge": "Tokens mesclados · Plato's Key"
   }
 }

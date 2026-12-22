@@ -23,7 +23,7 @@ SUPPORTED_NODES = {
     "sample_generator", "gpu_device", "kernel_accelerator", "metrics_monitor", "trigger_alert", "checkpoint_sync",
     "perceptual_loss", "facial_pose_loss", "loss_mixer", "masked_loss", "vlm_critic", "rl_objective",
     "dataset_switch", "noise_schedule_switch", "loss_gate", "training_guard", "validation_evaluator", "prior_preservation",
-    "patch_plan", "base_distillation",
+    "patch_plan", "base_distillation", "merged_middle", "spatial_key",
 }
 DATA_NODES = {"dataset_loader", "load_image", "dataset_augment", "dataset_filter", "bucket_planner", "video_frame_extractor", "reroute",
               "vlm_critic", "dataset_switch"}
@@ -42,6 +42,28 @@ def patch_plan_params(plan: CompiledPlan) -> dict[str, Any]:
     if len({n.id for n in found}) > 1:
         raise ValueError("Only one Patch Plan can shape the model's tokens.")
     return dict(found[0].params) if found else {}
+
+
+def merged_middle_params(plan: CompiledPlan) -> dict[str, Any]:
+    """Settings of the Merged Middle wired into the model, with its Spatial Key under ``key`` ({} without one)."""
+    nodes = plan.nodes_by_id
+
+    def sources(kind: str, target: str) -> dict[str, GraphNode]:
+        return {e.source: nodes[e.source] for e in plan.edges if nodes.get(e.source) and nodes[e.source].type == kind
+                and nodes.get(e.target) and nodes[e.target].type == target}
+
+    middles = sources("merged_middle", "dit_model")
+    if len(middles) > 1:
+        raise ValueError("Only one Merged Middle can shape the model's tokens.")
+    if not middles:
+        return {}
+    node_id, node = next(iter(middles.items()))
+    keys = {e.source: nodes[e.source] for e in plan.edges if e.target == node_id and nodes.get(e.source)
+            and nodes[e.source].type == "spatial_key"}
+    if len(keys) > 1:
+        raise ValueError("Merged Middle takes one Spatial Key.")
+    key_id, key = next(iter(keys.items()), (None, None))
+    return {**node.params, "id": node_id, "key": {**key.params, "id": key_id} if key else None}
 
 
 def unsupported_nodes(nodes: list[GraphNode]) -> list[str]:
@@ -65,6 +87,9 @@ def unsupported_settings(nodes: list[GraphNode]) -> list[str]:
         if node.type == "patch_plan" and any(n.type == "dit_model" and not str(n.params.get("architecture", "")).startswith(
                 "MiniMax-H3-Video") for n in nodes):
             found.append("Patch Plan on this model (MiniMax-H3 Video only)")
+        if node.type == "merged_middle" and any(n.type == "dit_model" and not str(n.params.get("architecture", "")).startswith(
+                "MiniMax-H3-Video") for n in nodes):
+            found.append("Merged Middle on this model (MiniMax-H3 Video only)")
         if node.type == "perceptual_loss":
             if str(p.get("backbone", "")) == "DreamSim":
                 found.append("the DreamSim perceptual backbone (pick DINOv3, DINOv2, SigLIP, LPIPS or FFT)")
@@ -155,7 +180,7 @@ class TrainConfig:
 #: nodes that only configure the training and therefore must be wired into the graph to count
 MUST_BE_WIRED = ("lora_adapter", "lr_scheduler", "noise_scheduler", "sample_generator", "perceptual_loss", "facial_pose_loss",
                  "loss_mixer", "masked_loss", "noise_schedule_switch", "loss_gate", "training_guard", "validation_evaluator", "prior_preservation",
-                 "patch_plan", "base_distillation")
+                 "patch_plan", "base_distillation", "merged_middle", "spatial_key")
 
 
 def unwired_nodes(plan: CompiledPlan) -> list[str]:

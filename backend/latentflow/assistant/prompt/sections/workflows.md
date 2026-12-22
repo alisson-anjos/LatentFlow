@@ -25,6 +25,8 @@
   or as the late stage of a `noise_schedule_switch`.
 - MiniMax-H3 Video Patch Plan & Ref2VA text-only: template 48 (`h3_video_patch_plan_distill`) pairs `patch_plan`
   with `base_distillation` for fewer video tokens on MiniMax-H3 Video (`read_guide H3_PATCH_PLAN`).
+  Template 52 (`h3_video_spatial_key`) wires `spatial_key` -> `merged_middle` -> the model: middle blocks on 1x4x4 tokens
+  and a small key that restores the detail (`read_guide H3_SPATIAL_KEY`). It does not combine with `patch_plan`.
   `MiniMax-H3-Video-Ref2VA` also supports text-only video training without references when `is_edit_training` is
   `False` and `guide_mode` is `none`.
 - Wire every node the way the templates do: a training runs only what is cabled to its Trainer Engine (as ComfyUI

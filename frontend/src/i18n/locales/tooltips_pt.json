@@ -876,5 +876,18 @@
   "Allowed change in the policy probability ratio.": "Variação permitida na razão de probabilidades da política.",
   "Penalty for moving away from the frozen backbone.": "Penalidade por se afastar do modelo base congelado.",
   "Optimizer steps per sampled response.": "Passos do otimizador por resposta gerada.",
-  "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).": "Número de frames para amostras de validação em vídeo (0 usa o padrão do modelo, ex.: 39 no MiniMax-H3 Video; ignorado em modelos de imagem)."
+  "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).": "Número de frames para amostras de validação em vídeo (0 usa o padrão do modelo, ex.: 39 no MiniMax-H3 Video; ignorado em modelos de imagem).",
+  "Blocks on native tokens before the merge. H3 needs a few of them: without any, the picture breaks.": "Blocos com tokens nativos antes da mescla. O H3 precisa de alguns: sem nenhum, a imagem quebra.",
+  "Blocks on native tokens after the merge. Fewer are faster and leave more detail to the Spatial Key.": "Blocos com tokens nativos depois da mescla. Menos blocos é mais rápido e deixa mais detalhe para a Chave espacial.",
+  "Lowest noise level at which the blocks are merged (0: clean video).": "Menor nível de ruído em que os blocos são mesclados (0: vídeo limpo).",
+  "Highest noise level at which the blocks are merged (1: pure noise).": "Maior nível de ruído em que os blocos são mesclados (1: ruído puro).",
+  "Off: only the Spatial Key learns, so the model and its prompt following do not change. On: the LoRA of the graph trains with it.": "Desligado: só a Chave espacial aprende, então o modelo e a obediência ao prompt não mudam. Ligado: a LoRA do grafo treina junto.",
+  "Width of the key. Higher holds more detail and makes a larger file.": "Largura da chave. Maior guarda mais detalhe e gera um arquivo maior.",
+  "Regularisation of the solution. Raise it with few clips.": "Regularização da solução. Aumente quando houver poucos clipes.",
+  "Solved from paired states of the frozen model, without gradients: the best linear start.": "Resolvida com pares de estados do modelo congelado, sem gradientes: o melhor início linear.",
+  "Small trained blocks that look at neighbours in space and time.": "Blocos pequenos treinados que olham os vizinhos no espaço e no tempo.",
+  "How the linear part of the key is made. It does not change during training.": "Como a parte linear da chave é feita. Ela não muda durante o treino.",
+  "Noisy clips used to solve the linear key before step 1. Each one runs the model twice. Every fifth one only checks the result.": "Clipes com ruído usados para resolver a chave linear antes do passo 1. Cada um roda o modelo duas vezes. Um em cada cinco só confere o resultado.",
+  "Weight of the share of lost detail that is still missing where the merge ends (1: nothing restored, 0: perfect). Above 0 the frozen model also runs at every step.": "Peso da parcela do detalhe perdido que ainda falta onde a mescla termina (1: nada restaurado, 0: perfeito). Acima de 0, o modelo congelado também roda em cada passo.",
+  "No linear part: the blocks learn everything by training.": "Sem parte linear: os blocos aprendem tudo no treino."
 }

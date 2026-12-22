@@ -38,6 +38,21 @@ async def masked_loss(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCon
     return NodeResult(values={"loss": {**shown, "mask": dict(node.params)}}, label="Mask", value=settings.summary())
 
 
+@executor("merged_middle")
+async def merged_middle(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    p = node.params
+    first, last = int(p.get("first_blocks", 4)), int(p.get("last_blocks", 16))
+    return NodeResult(values={"merged_middle": {**p, "key": inputs.get("spatial_key")}}, label="Merged Middle",
+                      value=f"{first} native → 1x4x4 → {last} native")
+
+
+@executor("spatial_key")
+async def spatial_key(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    p = node.params
+    return NodeResult(values={"spatial_key": dict(p)}, label="Spatial Key",
+                      value=f"rank {int(p.get('rank', 256))} + {int(p.get('flow_blocks', 2))} blocks")
+
+
 @executor("patch_plan")
 async def patch_plan(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
     from latentflow.models.minimax_h3.video_patches import FlexPatch

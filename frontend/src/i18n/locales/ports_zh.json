@@ -165,5 +165,7 @@
   "Tokenizer": "分词器",
   "Metrics A": "指标 A",
   "Metrics B": "指标 B",
-  "Reward model": "奖励模型"
+  "Reward model": "奖励模型",
+  "Merged Middle": "合并中间层",
+  "Spatial Key": "空间钥匙"
 }

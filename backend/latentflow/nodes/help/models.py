@@ -18,10 +18,21 @@ _PATCHES = {
 }
 
 HELP = {
+    "spatial_key": {
+        "params": {},
+        "options": {
+            "start": {"ridge": "Solved from paired states of the frozen model, without gradients: the best linear start.",
+                      "zero": "No linear part: the blocks learn everything by training."},
+        },
+    },
     "patch_plan": {
         "params": {},
         "options": {
-            "fine_patch": {k: _PATCHES[k] for k in ("1x2x2", "2x2x2")},
+            "fine_patch": {k: _PATCHES[k] for k in ("1x2x2", "2x2x2", "1x4x4")},
+            "conditioning_mix": {
+                "dataset": "Every clip keeps the references and guides of the dataset.",
+                "mixed_t2v_fl2va_ref2va": "Clips take turns as text only, first frame, and one reference picture cut from the clip.",
+            },
             "coarse_patch": {"none": "One size for every step.", **{k: _PATCHES[k] for k in ("2x2x2", "1x4x4", "2x4x4")}},
         },
     },

@@ -876,5 +876,18 @@
   "Allowed change in the policy probability ratio.": "策略概率比的允许变化范围。",
   "Penalty for moving away from the frozen backbone.": "偏离冻结基座模型的惩罚。",
   "Optimizer steps per sampled response.": "每条采样回答的优化步数。",
-  "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).": "视频验证样本的帧数（0 使用模型默认值，例如 MiniMax-H3 Video 为 39；图像模型会忽略此项）。"
+  "Number of frames for video validation samples (0 uses the model default, e.g. 39 for MiniMax-H3 Video; ignored by image models).": "视频验证样本的帧数（0 使用模型默认值，例如 MiniMax-H3 Video 为 39；图像模型会忽略此项）。",
+  "Blocks on native tokens before the merge. H3 needs a few of them: without any, the picture breaks.": "合并之前使用原生 token 的块。H3 需要保留几个：一个都没有时画面会崩坏。",
+  "Blocks on native tokens after the merge. Fewer are faster and leave more detail to the Spatial Key.": "合并之后使用原生 token 的块。越少越快，留给空间钥匙的细节也越多。",
+  "Lowest noise level at which the blocks are merged (0: clean video).": "合并生效的最低噪声水平（0：干净视频）。",
+  "Highest noise level at which the blocks are merged (1: pure noise).": "合并生效的最高噪声水平（1：纯噪声）。",
+  "Off: only the Spatial Key learns, so the model and its prompt following do not change. On: the LoRA of the graph trains with it.": "关闭：只训练空间钥匙，模型及其对提示词的遵循不变。开启：图中的 LoRA 一起训练。",
+  "Width of the key. Higher holds more detail and makes a larger file.": "钥匙的宽度。越大能保存的细节越多，文件也越大。",
+  "Regularisation of the solution. Raise it with few clips.": "求解的正则化。片段较少时调高。",
+  "Solved from paired states of the frozen model, without gradients: the best linear start.": "由冻结模型的成对状态求解，无需梯度：最好的线性起点。",
+  "Small trained blocks that look at neighbours in space and time.": "观察空间和时间邻域的可训练小型块。",
+  "How the linear part of the key is made. It does not change during training.": "钥匙线性部分的来源。训练期间保持不变。",
+  "Noisy clips used to solve the linear key before step 1. Each one runs the model twice. Every fifth one only checks the result.": "在第 1 步之前用于求解线性钥匙的加噪片段。每个片段会运行模型两次，其中每五个有一个只用于检验结果。",
+  "Weight of the share of lost detail that is still missing where the merge ends (1: nothing restored, 0: perfect). Above 0 the frozen model also runs at every step.": "合并结束处仍缺失的丢失细节所占比例的权重（1：完全未恢复，0：完美）。大于 0 时，每一步也会运行冻结模型。",
+  "No linear part: the blocks learn everything by training.": "没有线性部分：全部由这些块通过训练学习。"
 }
