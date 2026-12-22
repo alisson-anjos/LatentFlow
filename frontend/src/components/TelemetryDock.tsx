@@ -1735,11 +1735,30 @@ export function TelemetryDock({
                           title={`Click to inspect Input → Output & Prompt at step ${s.step}`}
                         >
                           <div className="relative">
-                            <img
-                              src={s.image}
-                              alt={`Step ${s.step}`}
-                              className="w-24 h-24 object-cover rounded-md"
-                            />
+                            {s.video_url ? (
+                              <>
+                                <video
+                                  src={s.video_url}
+                                  poster={s.image}
+                                  muted
+                                  loop
+                                  playsInline
+                                  preload="metadata"
+                                  onMouseEnter={(e) => { void e.currentTarget.play().catch(() => {}); }}
+                                  onMouseLeave={(e) => { e.currentTarget.pause(); e.currentTarget.currentTime = 0; }}
+                                  className="w-24 h-24 object-cover rounded-md"
+                                />
+                                <span className="pointer-events-none absolute top-1 right-1 px-1 py-0.5 rounded bg-black/75 text-[8px] font-mono text-emerald-300 border border-emerald-400/40 leading-none">
+                                  ▶ MP4
+                                </span>
+                              </>
+                            ) : (
+                              <img
+                                src={s.image}
+                                alt={`Step ${s.step}`}
+                                className="w-24 h-24 object-cover rounded-md"
+                              />
+                            )}
                             {s.ref_images && s.ref_images.length > 0 && (
                               <div className="absolute bottom-1 left-1 flex items-center gap-0.5 bg-black/65 p-0.5 rounded-md backdrop-blur-xs">
                                 {s.ref_images.slice(0, 3).map((refUrl, rIdx) => (
@@ -2156,20 +2175,35 @@ export function TelemetryDock({
                       )}
                       <div className="h-full min-h-0 flex flex-col items-center gap-1.5 bg-slate-900/70 p-2 rounded-xl border border-emerald-500/35 overflow-hidden">
                         <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-300 shrink-0">
-                          {metrics.length === 0 && typeof cur.loss !== 'number' && !cur.noisy_image
-                            ? `Workflow Output · ${cur.sample_name || `Item #${cur.step}`}`
-                            : `Predicted x₀ (Step ${cur.step})`}
+                          {cur.video_url
+                            ? `Validation Video (Step ${cur.step})`
+                            : metrics.length === 0 && typeof cur.loss !== 'number' && !cur.noisy_image
+                              ? `Workflow Output · ${cur.sample_name || `Item #${cur.step}`}`
+                              : `Predicted x₀ (Step ${cur.step})`}
                         </span>
                         <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
-                          <img
-                            src={
-                              cur.sample_path && !predictedX0
-                                ? `/api/dataset/image?path=${encodeURIComponent(cur.sample_path)}&max_size=768`
-                                : cur.image
-                            }
-                            alt={`Step ${cur.step}`}
-                            className="max-h-full max-w-full object-contain rounded-lg"
-                          />
+                          {cur.video_url ? (
+                            <video
+                              key={cur.video_url}
+                              src={cur.video_url}
+                              poster={cur.image}
+                              controls
+                              autoPlay
+                              loop
+                              playsInline
+                              className="max-h-full max-w-full rounded-lg"
+                            />
+                          ) : (
+                            <img
+                              src={
+                                cur.sample_path && !predictedX0
+                                  ? `/api/dataset/image?path=${encodeURIComponent(cur.sample_path)}&max_size=768`
+                                  : cur.image
+                              }
+                              alt={`Step ${cur.step}`}
+                              className="max-h-full max-w-full object-contain rounded-lg"
+                            />
+                          )}
                         </div>
                       </div>
                       {cur.target_image && (

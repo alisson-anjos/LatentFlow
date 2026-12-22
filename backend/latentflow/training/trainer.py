@@ -10,6 +10,7 @@ import random
 import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable
+from urllib.parse import quote
 
 import numpy as np
 import torch
@@ -325,9 +326,15 @@ class TrainingRun:
             folder = self.config.output_dir / "samples"
             folder.mkdir(parents=True, exist_ok=True)
             image.save(folder / f"step{step:06d}_{number}.png")
+            event: dict[str, Any] = {"step": step, "image": image_data_url(image), "prompt": prompt}
             if getattr(self.backend, "last_video", None):
-                await in_thread(self.backend.save_video, folder / f"step{step:06d}_{number}.mp4")
-            event = {"step": step, "image": image_data_url(image), "prompt": prompt}
+                video_path = folder / f"step{step:06d}_{number}.mp4"
+                await in_thread(self.backend.save_video, video_path)
+                try:
+                    rel = video_path.resolve().relative_to(WORKSPACE.resolve()).as_posix()
+                except ValueError:
+                    rel = str(video_path.resolve())
+                event["video_url"] = f"/api/fs/preview?path={quote(rel, safe='')}"
             self.session.samples = (self.session.samples + [event])[-16:]
             await self.broadcast({"type": "sample_preview", "tab_id": self.session.tab_id, "run_id": self.session.run_id, **event})
             await self.log(f"[Sample] step {step}: {prompt[:80]}")

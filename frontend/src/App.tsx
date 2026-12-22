@@ -1803,6 +1803,7 @@ function StudioCanvas() {
                     {
                       step: msg.step,
                       image: msg.image,
+                      video_url: msg.video_url ?? null,
                       preview_kind: msg.preview_kind ?? null,
                       noisy_image: msg.noisy_image ?? null,
                       input_image: msg.input_image ?? null,

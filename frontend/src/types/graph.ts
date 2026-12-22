@@ -211,6 +211,7 @@ export interface StepMetric {
 export interface SamplePreview {
   step: number;
   image: string;
+  video_url?: string | null;
   preview_kind?: 'predicted_x0' | null;
   noisy_image?: string | null;
   input_image?: string | null;

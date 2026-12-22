@@ -238,3 +238,42 @@ def test_ref2va_text_without_guides_keeps_edit_mode_strict(monkeypatch):
     model.params["is_edit_training"] = True
     with pytest.raises(RuntimeError, match="needs references"):
         model.encode_item(item, "a river")
+
+
+def test_video_validation_sample_emits_video_url(tmp_path: Path, monkeypatch) -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from PIL import Image
+    from latentflow.training import trainer as tr
+
+    events = []
+    fake_backend = SimpleNamespace(
+        last_video=[Image.new("RGB", (16, 16))],
+        sample=lambda *args: Image.new("RGB", (16, 16)),
+        save_video=lambda path: Path(path).write_bytes(b"mp4"),
+    )
+    run = tr.TrainingRun.__new__(tr.TrainingRun)
+    run.backend = fake_backend
+    run.config = SimpleNamespace(
+        output_dir=tmp_path / "run",
+        sampler={"sample_resolution": "512x512", "inference_steps": 4, "cfg_scale": 1.0, "seed": 7},
+    )
+    run.session = SimpleNamespace(tab_id="t", run_id="r", samples=[])
+    run.sample_references = [[]]
+    run.stages = SimpleNamespace(enter=lambda *a, **k: None)
+
+    async def broadcast(ev):
+        events.append(ev)
+
+    async def log(msg):
+        pass
+
+    run.broadcast = broadcast
+    run.log = log
+    monkeypatch.setattr(tr, "WORKSPACE", tmp_path)
+    asyncio.run(run._sample(0, ["waterfall"], [{}], [{}]))
+    assert (tmp_path / "run/samples/step000000_0.png").is_file()
+    assert (tmp_path / "run/samples/step000000_0.mp4").is_file()
+    sample_event = next(e for e in events if e["type"] == "sample_preview")
+    assert sample_event["video_url"] == "/api/fs/preview?path=run%2Fsamples%2Fstep000000_0.mp4"
+    assert run.session.samples[0]["video_url"] == sample_event["video_url"]
