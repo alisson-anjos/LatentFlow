@@ -11,6 +11,8 @@ import torch
 import numpy as np
 from PIL import Image
 
+from latentflow.training.corpus import Windows
+
 try:
     import torchvision.transforms.functional as TF
 except ImportError:
@@ -414,7 +416,7 @@ def train_from_scratch(
     model: CompiledArchitecture,
     output_dir: str | Path,
     *,
-    dataset_items: list[Any] | None = None,
+    dataset_items: list[Any] | Windows | None = None,
     latents: list[Any] | None = None,
     conditioning: list[Any] | None = None,
     guides: list[Any] | None = None,
@@ -454,6 +456,11 @@ def train_from_scratch(
     import random as _rnd
     from latentflow.engine.optimizers import build_optimizer
 
+    if isinstance(dataset_items, Windows):
+        dataset_items.check(model)
+        model.tokenizer = dataset_items.tokenizer
+        if latents:
+            raise ValueError("Choose token windows or latent inputs")
     if device_str == "auto":
         device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     else:
@@ -569,6 +576,9 @@ def train_from_scratch(
         optimizer.zero_grad(set_to_none=True)
         if latents:
             x, cond, guide, audio = _encoded_latent_batch(model, latents, conditioning, guides, step - 1, batch_size, device, input_dtype)
+        elif isinstance(dataset_items, Windows):
+            x = dataset_items.batch(step - 1, batch_size, device)
+            cond = guide = audio = None
         elif dataset_items:
             x, cond, guide, audio = _dataset_batch(model, dataset_items, step - 1, batch_size, device, input_dtype)
         else:

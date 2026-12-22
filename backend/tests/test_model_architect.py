@@ -338,3 +338,27 @@ def test_model_surgery_freeze_and_controlnet_preprocessors(tmp_path: Path):
     assert DepthMap().work(img, {"contrast": 1.3, "smooth": 1.0, "invert": "near_white"}, rng).size == (64, 64)
     assert NormalMap().work(img, {"strength": 2.0, "smooth": 1.0}, rng).size == (64, 64)
     assert Lineart().work(img, {"style": "lineart_white_on_black", "detail": 1.5, "threshold": 1.8}, rng).size == (64, 64)
+
+
+def test_live_decoder_matches_compiled_model_and_bypass():
+    import json
+    from pathlib import Path
+    import latentflow.nodes
+    from latentflow.architect.graph_inspect import inspect_graph
+
+    path = Path(__file__).parents[2] / "templates/49_tiny_language_model.json"
+    graph = json.loads(path.read_text())
+    inspected = inspect_graph(graph["nodes"], graph["edges"], live=True)
+    assert not inspected["issues"]
+    live, = inspected["architectures"]
+    assert live["node_id"] == "compile"
+    assert live["parts"] == {"compile": "", "head": "head", "blocks": "stack:0", "stem": "stem"}
+    assert live["summary"]["total_params"] == 14_653_056
+    assert live["summary"]["exact_count"]
+    assert live["blueprint"]["stacks"][0]["modulation"] == "none"
+    assert live["blueprint"]["head"]["objective"] == "next_token_ce"
+    next(n for n in graph["nodes"] if n["id"] == "blocks")["bypassed"] = True
+    bypassed, = inspect_graph(graph["nodes"], graph["edges"], live=True)["architectures"]
+    assert bypassed["node_id"] == "compile"
+    assert bypassed["blueprint"]["stacks"] == []
+    assert bypassed["blueprint"]["head"]["vocab_size"] == 4096

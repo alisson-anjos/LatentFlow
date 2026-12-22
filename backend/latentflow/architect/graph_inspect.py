@@ -7,13 +7,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from .blueprint import (
-    ArchitectureBlueprint,
-    BlockStackSpec,
-    InputStemSpec,
-    OutputHeadSpec,
-    inspect_blueprint,
-)
+from .assembly import apply_head, apply_stack, build_stem
+from .blueprint import ArchitectureBlueprint, inspect_blueprint
 from .presets import CLONE_PRESET_NAMES, clone_preset_blueprint, describe_safetensors, infer_blueprint_from_safetensors
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]  # the folder that holds workspace/
@@ -64,14 +59,46 @@ def list_preset_summaries(scale: str = "full") -> list[dict[str, Any]]:
     return out
 
 
+@lru_cache(maxsize=64)
+def _live_counts(serialized: str) -> dict[str, int | float]:
+    """Count the compiled modules without allocating weights. Bound work for large MoE presets."""
+    import torch
+    from .modules import CompiledArchitecture, SparseMoEFFN
+
+    bp = ArchitectureBlueprint.model_validate_json(serialized)
+    if bp.modality == "world_model" or not bp.stacks:
+        return {}
+    if bp.total_layers() > 128 or sum(s.num_experts * s.num_layers for s in bp.stacks if s.ffn_type == "moe") > 256:
+        return {}
+    with torch.device("meta"):
+        model = CompiledArchitecture(bp)
+    counts = model.exact_param_counts()
+    inactive = sum((m.num_experts - m.top_k) * sum(p.numel() for p in m.experts[0].parameters())
+                   for m in model.modules() if isinstance(m, SparseMoEFFN))
+    active = counts["total_params"] - inactive
+    frozen = counts["total_params"] - counts["trainable_params"]
+    return {**counts, "active_params": active, "active_params_m": round(active / 1e6, 2),
+            "frozen_params": frozen, "frozen_params_m": round(frozen / 1e6, 2)}
+
+
 def resolve_graph_blueprints(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Statically evaluate all Model Architect chains in a canvas graph (<2ms, zero GPU) for live UI visualization."""
+    """Statically evaluate all Model Architect chains in a canvas graph (zero GPU) for live UI visualization."""
     return inspect_graph(nodes, edges)["architectures"]
 
 
-def inspect_graph(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+def inspect_graph(nodes: list[dict[str, Any]], edges: list[dict[str, Any]], *, live: bool = False) -> dict[str, list[dict[str, Any]]]:
     """``architectures`` as in ``resolve_graph_blueprints``, and ``issues``: nodes whose architecture could not be read."""
     arch_types = {"arch_clone", "arch_input_stem", "arch_block_stack", "arch_output_head", "arch_compile"}
+    if any(n.get("bypassed") for n in nodes):
+        from latentflow.core import GraphCompiler, GraphPayload
+        graph = GraphPayload(nodes=nodes, edges=[
+            {"id": e.get("id", str(i)), "source": e["source"], "target": e["target"],
+             "source_handle": e.get("source_handle", e.get("sourceHandle", "arch")),
+             "target_handle": e.get("target_handle", e.get("targetHandle", "arch"))}
+            for i, e in enumerate(edges)
+        ])
+        active = GraphCompiler.strip_bypassed(graph)
+        edges = [edge.model_dump() for edge in active.edges]
     by_id = {str(n.get("id")): n for n in nodes if str(n.get("type")) in arch_types and not n.get("bypassed")}
     issues: list[dict[str, str]] = []
     if not by_id:
@@ -121,92 +148,20 @@ def inspect_graph(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> d
                 bp.name = custom
             bps[nid] = bp
         elif ntype == "arch_input_stem":
-            modality = str(p.get("modality") or "image_dit")
-            stem = InputStemSpec(
-                stem_type=str(p.get("stem_type") or "patch_embed_2d"),
-                in_channels=int(p.get("in_channels") or 16),
-                guide_channels=int(p.get("guide_channels") or 0),
-                patch_size=int(p.get("patch_size") or 2),
-                temporal_patch_size=int(p.get("temporal_patch_size") or 1),
-                audio_channels=int(p.get("audio_channels") or 16),
-                audio_patch_size=int(p.get("audio_patch_size") or 2),
-                sample_audio_len=int(p.get("sample_audio_len") or 64),
-                vocab_size=int(p.get("vocab_size") or 32768),
-                hidden_size=int(p.get("hidden_size") or 512),
-                cond_dim=int(p.get("cond_dim") or 0),
-                pos_encoding=str(p.get("pos_encoding") or "rope_2d"),
-                sample_height=int(p.get("sample_height") or 32),
-                sample_width=int(p.get("sample_width") or 32),
-                sample_frames=int(p.get("sample_frames") or 1),
-                frozen=bool(p.get("frozen", False)),
-            )
-            default_head = {
-                "image_dit": OutputHeadSpec(head_type="unpatchify_2d", out_channels=stem.in_channels, patch_size=stem.patch_size, objective="flow_matching"),
-                "video_dit": OutputHeadSpec(head_type="unpatchify_3d", out_channels=stem.in_channels, patch_size=stem.patch_size, temporal_patch_size=stem.temporal_patch_size, objective="flow_matching"),
-                "omni_av_dit": OutputHeadSpec(head_type="unpatchify_3d", out_channels=stem.in_channels, audio_channels=stem.audio_channels, patch_size=stem.patch_size, temporal_patch_size=stem.temporal_patch_size, audio_patch_size=stem.audio_patch_size, objective="flow_matching"),
-                "audio_dit": OutputHeadSpec(head_type="unpatchify_1d", out_channels=stem.in_channels, audio_patch_size=stem.audio_patch_size, objective="flow_matching"),
-                "llm": OutputHeadSpec(head_type="lm_head", vocab_size=stem.vocab_size, objective="next_token_ce"),
-                "unet": OutputHeadSpec(head_type="conv_out_2d", out_channels=stem.in_channels, objective="epsilon"),
-                "vae": OutputHeadSpec(head_type="conv_out_2d", out_channels=stem.in_channels, objective="reconstruction_l1_mse"),
-            }.get(modality, OutputHeadSpec())
-            bps[nid] = ArchitectureBlueprint(
-                name=str(p.get("name") or "MyScratchModel"),
-                source_preset="from_scratch",
-                modality=modality,
-                stem=stem,
-                stacks=[],
-                head=default_head,
-            )
-        elif ntype == "arch_block_stack":
+            bps[nid] = build_stem(p)
+        elif ntype in ("arch_block_stack", "arch_output_head"):
             parent_id = next((src for src in incoming[nid] if src in bps), None)
             if not parent_id:
                 continue
             bp = bps[parent_id].model_copy(deep=True)
-            inherited_h = bp.stacks[-1].hidden_size if bp.stacks else bp.stem.hidden_size
-            hidden = int(p.get("hidden_size") or 0) or inherited_h
-            stack = BlockStackSpec(
-                name=str(p.get("stack_name") or "main_blocks"),
-                block_type=str(p.get("block_type") or "dit_block"),
-                num_layers=int(p.get("num_layers") or 8),
-                hidden_size=hidden,
-                num_heads=int(p.get("num_heads") or 8),
-                num_kv_heads=int(p.get("num_kv_heads") or 8),
-                attention_type=str(p.get("attention_type") or "mha"),
-                ffn_type=str(p.get("ffn_type") or "swiglu"),
-                mlp_ratio=float(p.get("mlp_ratio") or 4.0),
-                num_experts=int(p.get("num_experts") or 8),
-                top_k=int(p.get("top_k") or 2),
-                shared_expert=bool(p.get("shared_expert", True)),
-                norm_type=str(p.get("norm_type") or "rmsnorm"),
-                qk_norm=bool(p.get("qk_norm", True)),
-                modulation=str(p.get("modulation") or "adaln_zero"),
-                hybrid_full_every=int(p.get("hybrid_full_every") or 4),
-                frozen=bool(p.get("frozen", False)),
-                zero_init_residual=bool(p.get("zero_init_residual", False)),
-            )
-            if parent_id in sources:
-                sources[nid] = {**sources[parent_id], "edited": True}
-            if str(p.get("stack_mode") or "append") == "replace_all":
-                bp.stacks = [stack]
-            else:
-                bp.stacks.append(stack)
-            bps[nid] = bp
-        elif ntype == "arch_output_head":
-            parent_id = next((src for src in incoming[nid] if src in bps), None)
-            if not parent_id:
+            try:
+                if ntype == "arch_block_stack":
+                    apply_stack(bp, p)
+                else:
+                    apply_head(bp, p)
+            except (ValueError, RuntimeError) as exc:
+                issues.append({"node_id": nid, "message": str(exc)})
                 continue
-            bp = bps[parent_id].model_copy(deep=True)
-            bp.head = OutputHeadSpec(
-                head_type=str(p.get("head_type") or bp.head.head_type),
-                out_channels=int(p.get("out_channels") or bp.head.out_channels),
-                audio_channels=int(p.get("audio_channels") or bp.head.audio_channels),
-                patch_size=int(p.get("patch_size") or bp.head.patch_size),
-                temporal_patch_size=int(p.get("temporal_patch_size") or bp.head.temporal_patch_size),
-                audio_patch_size=int(p.get("audio_patch_size") or bp.head.audio_patch_size),
-                vocab_size=int(p.get("vocab_size") or bp.head.vocab_size),
-                objective=str(p.get("objective") or bp.head.objective),
-                frozen=bool(p.get("frozen", False)),
-            )
             if parent_id in sources:
                 sources[nid] = {**sources[parent_id], "edited": True}
             bps[nid] = bp
@@ -225,7 +180,43 @@ def inspect_graph(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> d
     results: list[dict[str, Any]] = []
     for nid in leaves:
         bp = bps[nid]
-        entry = {"node_id": nid, "blueprint": bp.model_dump(), "summary": inspect_blueprint(bp)}
+        summary = inspect_blueprint(bp)
+        if live:
+            try:
+                counts = _live_counts(bp.model_dump_json())
+            except (RuntimeError, ValueError, AssertionError) as exc:
+                issues.append({"node_id": nid, "message": str(exc)})
+                counts = {}
+            if counts:
+                trainable = counts["trainable_params"]
+                frozen = counts["frozen_params"]
+                summary["est_vram_train_gb"] = round((trainable * 16 + frozen * 2) / 1024**3 + .8, 2)
+                summary["est_vram_infer_gb"] = round(counts["total_params"] * 2 / 1024**3 + .3, 2)
+            summary.update(counts)
+            summary["exact_count"] = bool(counts) or bp.modality == "world_model"
+        entry = {"node_id": nid, "blueprint": bp.model_dump(), "summary": summary}
+        if live:
+            # Follow the same parent as assembly. A replace_all stack hides earlier stacks.
+            parts = {}
+            cursor = nid
+            index = len(bp.stacks) - 1
+            while cursor in bps:
+                kind = by_id[cursor]["type"]
+                if kind == "arch_input_stem":
+                    parts[cursor] = "stem"
+                elif kind == "arch_output_head":
+                    parts.setdefault(cursor, "head")
+                elif kind == "arch_block_stack" and index >= 0:
+                    parts[cursor] = f"stack:{index}"
+                    index -= 1
+                elif kind == "arch_clone":
+                    parts[cursor] = ""
+                parent = next((src for src in incoming[cursor] if src in bps), None)
+                if parent is None:
+                    break
+                cursor = parent
+            parts.setdefault(nid, "")
+            entry["parts"] = parts
         if nid in sources:
             entry["source_file"] = sources[nid]
         results.append(entry)

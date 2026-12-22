@@ -11,6 +11,7 @@ export interface LiveBlueprintInput {
   est_vram_train_gb: number;
   stem: {
     stem_type: string;
+    vocab_size: number;
     in_channels: number;
     guide_channels?: number;
     audio_channels?: number;
@@ -33,9 +34,11 @@ export interface LiveBlueprintInput {
     norm_type: string;
     qk_norm: boolean;
     modulation: string;
+    hybrid_full_every: number;
   }>;
   head: {
     head_type: string;
+    vocab_size: number;
     out_channels: number;
     objective: string;
   };
@@ -733,16 +736,18 @@ function quadPoint(
 function buildLiveBlueprintGraph(bp: LiveBlueprintInput): XRayGraphDef {
   const nodes: XRayNode[] = [];
   const edges: XRayEdge[] = [];
-  const hasCond = (bp.stem.cond_dim || 0) > 0;
-  const hasGuide = (bp.stem.guide_channels || 0) > 0;
-  const hasAudio = bp.modality === 'omni_av_dit' || (bp.stem.audio_channels || 0) > 0;
-  const stacks = bp.stacks.slice(0, 4); // keep clean horizontal spacing even on deep multi-stage graphs
+  const tokens = bp.stem.stem_type === 'token_embed';
+  const languageHead = bp.head.head_type === 'lm_head';
+  const hasCond = !tokens && bp.modality !== 'world_model' && bp.stem.cond_dim > 0;
+  const hasGuide = !tokens && (bp.stem.guide_channels || 0) > 0;
+  const hasAudio = bp.modality === 'omni_av_dit';
+  const stacks = bp.stacks;
   const totalCols = 2 + Math.max(1, stacks.length); // stem + stacks + head
   const colX = (colIdx: number) => 0.10 + (colIdx / Math.max(1, totalCols - 1)) * 0.80;
   const mainY = hasCond || hasAudio ? 0.36 : 0.48;
 
   // 1. Input Stem node
-  const chDesc = hasGuide ? `${bp.stem.in_channels}+${bp.stem.guide_channels}ch` : `${bp.stem.in_channels}ch`;
+  const chDesc = tokens ? `IDs (V=${bp.stem.vocab_size})` : hasGuide ? `${bp.stem.in_channels}+${bp.stem.guide_channels}ch` : `${bp.stem.in_channels}ch`;
   nodes.push({
     id: 'live_stem',
     label: `${bp.stem.stem_type}`,
@@ -753,14 +758,14 @@ function buildLiveBlueprintGraph(bp: LiveBlueprintInput): XRayGraphDef {
     h: 62,
     color: '#22d3ee',
     kind: 'tensor',
-    formulaFwd: `x₀ = ${bp.stem.stem_type}(${hasGuide ? 'z_t ‖ guide' : 'x_in'}) + ${bp.stem.pos_encoding}`,
+    formulaFwd: tokens ? `E[ids] → [B, S, ${bp.stem.hidden_size}]` : `x₀ = ${bp.stem.stem_type}(${hasGuide ? 'z_t ‖ guide' : 'x_in'}) + ${bp.stem.pos_encoding}`,
     formulaBwd: '∂L/∂W_stem ← gradiente do 1º bloco + residual',
     descPt: `Stem da sua arquitetura (${bp.name}): converte entrada ${chDesc} em tokens d=${bp.stem.hidden_size} com ${bp.stem.pos_encoding}.`,
     descEn: `Your architecture's stem (${bp.name}): converts ${chDesc} input into d=${bp.stem.hidden_size} tokens with ${bp.stem.pos_encoding}.`,
-    bwdPt: 'Ajusta a projeção inicial de patches/tokens para extrair bordas, cores e alinhamento espacial do guide.',
-    bwdEn: 'Updates the initial patch/token projection to capture edges, colors, and guide alignment.',
+    bwdPt: tokens ? 'O gradiente chega às linhas dos tokens usados na entrada.' : 'Ajusta a projeção inicial de patches/tokens para extrair bordas, cores e alinhamento espacial do guide.',
+    bwdEn: tokens ? 'Gradients reach the embedding rows for the input tokens.' : 'Updates the initial patch/token projection to capture edges, colors, and guide alignment.',
     sampleFwd: `d=${bp.stem.hidden_size} · ${bp.stem.pos_encoding}`,
-    sampleBwd: '‖∇stem‖ = 0.038',
+    sampleBwd: '∇L → stem',
   });
 
   // Optional parallel Conditioning / Ref / Audio stream
@@ -788,7 +793,7 @@ function buildLiveBlueprintGraph(bp: LiveBlueprintInput): XRayGraphDef {
       bwdPt: 'Propaga o gradiente de volta para a projeção das referências/texto.',
       bwdEn: 'Backpropagates gradients into the reference/text conditioning projection.',
       sampleFwd: hasAudio ? `aud=${bp.stem.audio_channels}ch` : `c=${bp.stem.cond_dim}d`,
-      sampleBwd: '‖∇cond‖ = 0.024',
+      sampleBwd: '∇L → cond',
     });
   }
 
@@ -796,7 +801,9 @@ function buildLiveBlueprintGraph(bp: LiveBlueprintInput): XRayGraphDef {
   let prevId = 'live_stem';
   stacks.forEach((st, idx) => {
     const id = `live_stack_${idx}`;
-    const isAttnHeavy = st.block_type === 'mmdit_block' || st.block_type === 'dit_block' || st.block_type === 'hybrid_block';
+    const hybrid = st.block_type === 'hybrid_block';
+    const isAttnHeavy = st.block_type !== 'unet_resblock' && (hybrid || st.attention_type !== 'none');
+    const attention = hybrid ? `linear_attn / GQA × ${st.hybrid_full_every}` : st.attention_type;
     const isMoe = st.ffn_type === 'moe';
     const accent = isMoe ? '#f59e0b' : st.block_type === 'mmdit_block' ? '#ec4899' : '#38bdf8';
     const ffnTag = isMoe ? `MoE ${st.num_experts}E top-${st.top_k}` : st.ffn_type;
@@ -810,14 +817,14 @@ function buildLiveBlueprintGraph(bp: LiveBlueprintInput): XRayGraphDef {
       h: isAttnHeavy ? 88 : 66,
       color: accent,
       kind: isAttnHeavy ? 'attn' : isMoe ? 'router' : 'ffn',
-      formulaFwd: `${st.num_layers}L: ${st.norm_type}${st.qk_norm ? '+QK' : ''} → ${st.attention_type} → ${ffnTag} (${st.modulation})`,
+      formulaFwd: `${st.num_layers}L: ${st.norm_type}${st.qk_norm ? '+QK' : ''} → ${attention} → ${ffnTag} (${st.modulation})`,
       formulaBwd: `∂L/∂W em cada uma das ${st.num_layers} camadas (visível em Blocks!)`,
-      descPt: `Estágio "${st.name}": ${st.num_layers} camadas com atenção ${st.attention_type}, FFN ${ffnTag}, ${st.norm_type}${st.qk_norm ? ' + QK-Norm' : ''} e modulação ${st.modulation}.`,
-      descEn: `Stage "${st.name}": ${st.num_layers} layers using ${st.attention_type} attention, ${ffnTag} FFN, ${st.norm_type}${st.qk_norm ? ' + QK-Norm' : ''}, and ${st.modulation} modulation.`,
+      descPt: `Estágio "${st.name}": ${st.num_layers} camadas com atenção ${attention}, FFN ${ffnTag}, ${st.norm_type}${st.qk_norm ? ' + QK-Norm' : ''} e modulação ${st.modulation}.`,
+      descEn: `Stage "${st.name}": ${st.num_layers} layers using ${attention} attention, ${ffnTag} FFN, ${st.norm_type}${st.qk_norm ? ' + QK-Norm' : ''}, and ${st.modulation} modulation.`,
       bwdPt: `Os gradientes passam pelas ${st.num_layers} camadas e também pela rodovia residual (+ x), alimentando o heatmap Blocks da telemetria.`,
       bwdEn: `Gradients flow through all ${st.num_layers} layers plus the residual highway (+ x), feeding the telemetry Blocks heatmap.`,
-      sampleFwd: `${st.attention_type} · ${ffnTag}`,
-      sampleBwd: `‖∇L${idx + 1}‖ = ${(0.032 + idx * 0.009).toFixed(3)}`,
+      sampleFwd: `${attention} · ${ffnTag}`,
+      sampleBwd: `∇L → ${st.name}`,
     });
 
     edges.push({
@@ -827,7 +834,7 @@ function buildLiveBlueprintGraph(bp: LiveBlueprintInput): XRayGraphDef {
       label: idx === 0 ? `d=${st.hidden_size}` : `${stacks[idx - 1].num_layers}L out`,
     });
 
-    if (hasCond || hasAudio) {
+    if (hasCond && (st.block_type === 'mmdit_block' || st.modulation === 'cross_attn' || st.attention_type === 'cross_attn')) {
       edges.push({
         from: 'live_cond',
         to: id,
@@ -844,7 +851,7 @@ function buildLiveBlueprintGraph(bp: LiveBlueprintInput): XRayGraphDef {
   nodes.push({
     id: 'live_head',
     label: bp.head.head_type,
-    sub: `${bp.head.out_channels}ch · ${bp.head.objective}`,
+    sub: languageHead ? `V=${bp.head.vocab_size}` : `${bp.head.out_channels}ch · ${bp.head.objective}`,
     nx: colX(totalCols - 1),
     ny: mainY,
     w: 132,
@@ -853,32 +860,20 @@ function buildLiveBlueprintGraph(bp: LiveBlueprintInput): XRayGraphDef {
     kind: 'output',
     formulaFwd: `y = ${bp.head.head_type}(Norm(h)) → ${bp.head.objective}`,
     formulaBwd: `∇Loss (${bp.head.objective}) → inicia backprop`,
-    descPt: `Saída da sua arquitetura (${bp.total_params_m}M params · ${bp.total_layers}L · ~${bp.est_vram_train_gb}GB VRAM): projeta para ${bp.head.out_channels} canais e calcula ${bp.head.objective}.`,
-    descEn: `Your architecture's output (${bp.total_params_m}M params · ${bp.total_layers}L · ~${bp.est_vram_train_gb}GB VRAM): projects to ${bp.head.out_channels} channels and computes ${bp.head.objective}.`,
+    descPt: languageHead ? `Projeta cada posição em ${bp.head.vocab_size} logits. Objetivo: ${bp.head.objective}.` : `Saída da sua arquitetura (${bp.total_params_m}M params · ${bp.total_layers}L · ~${bp.est_vram_train_gb}GB VRAM): projeta para ${bp.head.out_channels} canais e calcula ${bp.head.objective}.`,
+    descEn: languageHead ? `Projects each position to ${bp.head.vocab_size} logits. Objective: ${bp.head.objective}.` : `Your architecture's output (${bp.total_params_m}M params · ${bp.total_layers}L · ~${bp.est_vram_train_gb}GB VRAM): projects to ${bp.head.out_channels} channels and computes ${bp.head.objective}.`,
     bwdPt: 'Calcula o erro contra o alvo e dispara o sinal ∇Loss de volta por todos os estágios!',
     bwdEn: 'Computes the error against the target and sends ∇Loss back across every stage!',
     sampleFwd: `${bp.total_params_m}M · ${bp.total_layers}L`,
-    sampleBwd: '∇L = -0.054',
+    sampleBwd: '∇L → head',
   });
 
   edges.push({ from: prevId, to: 'live_head', color: '#34d399' });
-  if (stacks.length > 0) {
-    edges.push({
-      from: 'live_stem',
-      to: `live_stack_${stacks.length - 1}`,
-      color: '#22d3ee',
-      curve: -96,
-      dashed: true,
-      residual: true,
-      label: 'Residual Highway (+ x)',
-    });
-  }
-
   return {
     titlePt: `Sua Arquitetura ao Vivo: ${bp.name} (${bp.total_params_m}M · ${bp.total_layers}L)`,
     titleEn: `Your Live Architecture: ${bp.name} (${bp.total_params_m}M · ${bp.total_layers}L)`,
-    whenPt: `Este é o raio-x exato do modelo montado no seu canvas (${bp.modality}, ~${bp.est_vram_train_gb} GB VRAM). Alterne Forward ↔ Backward ou clique em qualquer estágio para inspecionar!`,
-    whenEn: `This is the exact live X-Ray of the model built on your canvas (${bp.modality}, ~${bp.est_vram_train_gb} GB VRAM). Toggle Forward ↔ Backward or click any stage to inspect!`,
+    whenPt: `Este é o raio-x do modelo montado no seu canvas (${bp.modality}, ~${bp.est_vram_train_gb} GB VRAM). Alterne Forward ↔ Backward ou clique em qualquer estágio para inspecionar!`,
+    whenEn: `This is the live X-Ray of the model built on your canvas (${bp.modality}, ~${bp.est_vram_train_gb} GB VRAM). Toggle Forward ↔ Backward or click any stage to inspect!`,
     nodes,
     edges,
   };
@@ -909,8 +904,8 @@ export function NeuralXRayCanvas({ archId, liveBlueprint, direction, onDirection
 
   // Reset selected node when switching architecture
   useEffect(() => {
-    setSelectedNodeId(graph.nodes[Math.min(2, graph.nodes.length - 1)]?.id || graph.nodes[0]?.id || '');
-  }, [archId, graph.nodes]);
+    setSelectedNodeId(archId === 'live_blueprint' ? 'live_stack_0' : graph.nodes[2]?.id ?? '');
+  }, [archId, graph.titleEn]);
 
   const activeNode = useMemo(
     () => graph.nodes.find((n) => n.id === selectedNodeId) || graph.nodes[0],
@@ -1274,10 +1269,10 @@ export function NeuralXRayCanvas({ archId, liveBlueprint, direction, onDirection
       </div>
 
       {/* Interactive 60fps Neural Canvas */}
-      <div className="relative rounded-2xl border border-cyan-500/30 bg-[#050811] overflow-hidden shadow-inner">
+      <div className="relative rounded-2xl border border-cyan-500/30 bg-[#050811] overflow-x-auto shadow-inner">
         <canvas
           ref={canvasRef}
-          style={{ width: '100%', height: 370, display: 'block', cursor: hoveredNodeId ? 'pointer' : 'default' }}
+          style={{ width: '100%', minWidth: archId === 'live_blueprint' ? graph.nodes.length * 196 : undefined, height: 370, display: 'block', cursor: hoveredNodeId ? 'pointer' : 'default' }}
           onMouseMove={(e) => setHoveredNodeId(hitTest(e.clientX, e.clientY))}
           onMouseLeave={() => setHoveredNodeId('')}
           onClick={(e) => {

@@ -34,6 +34,7 @@ interface StackSpec {
   norm_type: string;
   qk_norm: boolean;
   modulation: string;
+  hybrid_full_every: number;
   frozen?: boolean;
   zero_init_residual?: boolean;
 }
@@ -44,6 +45,8 @@ interface BlueprintData {
   modality: string;
   stem: {
     stem_type: string;
+    vocab_size: number;
+    sensors: string;
     in_channels: number;
     guide_channels?: number;
     audio_channels?: number;
@@ -55,6 +58,7 @@ interface BlueprintData {
   stacks: StackSpec[];
   head: {
     head_type: string;
+    vocab_size: number;
     out_channels: number;
     objective: string;
     frozen?: boolean;
@@ -66,6 +70,7 @@ interface SummaryData {
   modality: string;
   total_layers: number;
   total_params: number;
+  exact_count?: boolean;
   total_params_m: number;
   trainable_params_m?: number;
   frozen_params_m?: number;
@@ -205,6 +210,7 @@ function CheckpointStructure({
 }
 
 export interface InspectedArchitecture {
+  parts?: Record<string, string>;
   node_id?: string;
   preset?: string;
   blueprint: BlueprintData;
@@ -248,6 +254,8 @@ interface Props {
   open: boolean;
   onClose: () => void;
   architectures: InspectedArchitecture[];
+  focusedId?: string;
+  focusedPart?: string;
   issues?: ArchitectureIssue[];
   onExpandToCanvas?: (arch: InspectedArchitecture, warmStartPath?: string) => void;
 }
@@ -446,10 +454,11 @@ function buildCoachTips(
     tips.push({ kind: 'warn', text: t('arch.coach_vram_high', { vram: summary.est_vram_train_gb }) });
   }
 
-  const anyNoQk = bp.stacks.some((s) => s.block_type !== 'unet_resblock' && !s.qk_norm);
+  const attention = bp.stacks.filter((s) => s.block_type !== 'unet_resblock' && s.attention_type !== 'none');
+  const anyNoQk = attention.some((s) => !s.qk_norm);
   if (anyNoQk) {
     tips.push({ kind: 'warn', text: t('arch.coach_qknorm_warn') });
-  } else if (bp.stacks.some((s) => s.qk_norm)) {
+  } else if (attention.some((s) => s.qk_norm)) {
     tips.push({ kind: 'good', text: t('arch.coach_qknorm_good') });
   }
 
@@ -470,36 +479,52 @@ function buildCoachTips(
   return tips;
 }
 
-function inferVaeAndTextLabels(bp: BlueprintData, isPt: boolean): { vae: string; te: string } {
-  const src = (bp.source_preset || bp.name || '').toLowerCase();
-  if (bp.modality === 'llm') {
-    return {
-      vae: isPt ? 'Tokenizer (IDs de Texto)' : 'Tokenizer (Text Token IDs)',
-      te: isPt ? 'Autoregressivo (Sem TE externo)' : 'Autoregressive (No external TE)',
-    };
-  }
-  let vae = `${bp.stem.in_channels}ch VAE`;
-  if (src.includes('minimax') || src.includes('h3')) vae = 'MiniMax-H3 24ch (16× VAE)';
-  else if (src.includes('moss') || src.includes('ideogram') || src.includes('flux.2')) vae = 'FLUX.2 32ch (8× VAE)';
-  else if (src.includes('qwen-image')) vae = 'Qwen-Image 64ch RGBA (16× VAE)';
-  else if (src.includes('ltx')) vae = 'LTX-2.5 128ch 3D (32×8× VAE)';
-  else if (src.includes('wan')) vae = 'Wan 16ch 3D Causal VAE';
-  else if (src.includes('sdxl')) vae = 'SDXL 4ch (8× KL VAE)';
-  else if (bp.stem.in_channels === 16) vae = 'FLUX.1 16ch (8× KL VAE)';
+type Translate = ReturnType<typeof useI18n>['t'];
 
-  let te = bp.stem.cond_dim > 0 ? `Conditioning (${bp.stem.cond_dim}d)` : isPt ? 'Incondicional (Sem TE)' : 'Unconditional (No TE)';
-  if (src.includes('minimax') || src.includes('h3')) te = 'Qwen3-VL-32B (5120d)';
-  else if (src.includes('moss')) te = 'Qwen3.5-9B (4096d)';
-  else if (src.includes('ideogram')) te = 'Qwen3-VL-8B 13L (4096d)';
-  else if (src.includes('qwen-image')) te = 'Qwen3-VL-8B (3584d)';
-  else if (src.includes('z-image')) te = 'Qwen3-4B (2560d)';
-  else if (src.includes('flux')) te = 'T5-XXL / Qwen3-8B (4096d)';
-  else if (src.includes('wan')) te = 'UMT5-XXL (4096d)';
-  else if (src.includes('ltx')) te = 'Gemma / T5 (4096d)';
-  else if (bp.stem.cond_dim === 64 && (bp.stem.guide_channels ?? 0) > 0) {
-    te = isPt ? 'Ref Image In-Context (64d)' : 'In-Context Ref Image (64d)';
+function describeSelection(bp: BlueprintData, selected: string, t: Translate, concepts: Record<string, ConceptInfo>): ConceptInfo {
+  const { stem, head } = bp;
+  const [part, index] = selected.split(':');
+  const st = bp.stacks[Number(index)];
+  const base = { usedBy: bp.name, tip: '', howItWorks: '', tagline: '', title: '' };
+  if (part === 'guide') return { ...concepts.guide_channels, usedBy: bp.name };
+  if (part === 'head') {
+    const title = head.head_type + ' · ' + head.objective;
+    if (head.head_type === 'lm_head') return {
+      ...base, title, tagline: `[B, S, ${bp.stacks[bp.stacks.length - 1]?.hidden_size ?? stem.hidden_size}] → [B, S, ${head.vocab_size}]`,
+      howItWorks: t('arch.lm_projection', { vocab: head.vocab_size }),
+      tip: head.objective === 'next_token_ce' ? t('arch.shift_targets') : '',
+    };
+    return { ...base, ...concepts[head.objective], title, usedBy: bp.name,
+      tagline: head.objective, howItWorks: concepts[head.objective]?.howItWorks ?? t('arch.head_role', { objective: head.objective }) };
   }
-  return { vae, te };
+  if (!st) {
+    if (stem.stem_type === 'token_embed') return {
+      ...base, title: t('arch.input_stem') + ' · token_embed', tagline: `[B, S] → [B, S, ${stem.hidden_size}]`,
+      howItWorks: t('arch.token_lookup', { vocab: stem.vocab_size, width: stem.hidden_size }),
+      tip: `pos: ${stem.pos_encoding}`,
+    };
+    const type = bp.modality === 'omni_av_dit' ? bp.modality : stem.stem_type;
+    return { ...base, ...concepts[type], title: t('arch.input_stem') + ' · ' + stem.stem_type,
+      tagline: `d=${stem.hidden_size} · ${stem.pos_encoding}`, usedBy: bp.name,
+      howItWorks: concepts[type]?.howItWorks ?? (stem.stem_type === 'sensor_embed' ? stem.sensors : bp.modality) };
+  }
+  const title = `${st.num_layers}× ${st.block_type}`;
+  const usedBy = `${bp.name} · ${st.name} (#${Number(index) + 1})`;
+  if (st.block_type === 'unet_resblock') return { ...base, title, usedBy,
+    tagline: `d=${st.hidden_size}`, howItWorks: t('arch.residual_conv') };
+  const hybrid = st.block_type === 'hybrid_block';
+  const attention = hybrid ? `linear_attn / GQA × ${st.hybrid_full_every}` : st.attention_type;
+  const tagline = `d=${st.hidden_size} · ${attention} · ${st.ffn_type} · ${st.norm_type}`;
+  const causal = bp.modality === 'llm' && st.block_type !== 'mmdit_block' && (hybrid || st.attention_type !== 'none');
+  const description = [
+    causal && t('arch.causal_mask'),
+    hybrid && t('arch.hybrid_interval', { interval: st.hybrid_full_every }),
+    st.block_type === 'mmdit_block' && concepts.mmdit_block.howItWorks,
+    st.block_type === 'dit_block' && st.modulation === 'adaln_zero' && concepts.dit_block.howItWorks,
+    st.ffn_type === 'moe' && t('arch.routing', { experts: st.num_experts, k: st.top_k }),
+  ].filter(Boolean).join(' ');
+  return { title, usedBy, tagline, howItWorks: description || t('arch.stack_role', { ffn: st.ffn_type }),
+    tip: `modulation: ${st.modulation} · pos: ${stem.pos_encoding}` };
 }
 
 interface XRayStep {
@@ -617,10 +642,13 @@ function ArchitectureCard({
   onSelectConcept?: (key: string) => void;
   selectedConcept?: string;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { blueprint: bp, summary } = item;
   const pick = (k: string) => onSelectConcept?.(k);
-  const { vae: vaeLabel, te: teLabel } = inferVaeAndTextLabels(bp, locale === 'pt');
+  const tokens = bp.stem.stem_type === 'token_embed';
+  const sensors = bp.stem.stem_type === 'sensor_embed';
+  const vaeLabel = tokens ? `IDs · V=${bp.stem.vocab_size}` : sensors ? bp.stem.sensors : `${bp.stem.stem_type} · ${bp.stem.in_channels}ch`;
+  const teLabel = tokens ? bp.head.objective : sensors ? bp.head.head_type : `cond_dim=${bp.stem.cond_dim}`;
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/85 p-4">
@@ -634,7 +662,7 @@ function ArchitectureCard({
           </div>
         </div>
         <div className="text-right">
-          <div className="text-lg font-bold text-pink-300">{summary.total_params_m}M</div>
+          <div className="text-lg font-bold text-pink-300" title={String(summary.total_params)}>{summary.exact_count ? '' : '≈'}{summary.total_params_m}M</div>
           <div className="text-[11px] text-slate-400">
             {summary.active_params_m !== summary.total_params_m
               ? t('arch.active_moe', { params: summary.active_params_m })
@@ -664,11 +692,11 @@ function ArchitectureCard({
         {/* External Encoders Row: VAE + Text Encoder / Conditioning */}
         <div className="w-full grid grid-cols-2 gap-2 text-[11px]">
           <div className="rounded-xl border border-indigo-500/40 bg-indigo-950/30 px-2.5 py-1.5">
-            <div className="text-[9px] uppercase tracking-wider text-indigo-300 font-bold">VAE / Input Encoder</div>
+            <div className="text-[9px] uppercase tracking-wider text-indigo-300 font-bold">{t('arch.input_stem')}</div>
             <div className="text-slate-100 font-mono truncate">{vaeLabel}</div>
           </div>
           <div className="rounded-xl border border-purple-500/40 bg-purple-950/30 px-2.5 py-1.5">
-            <div className="text-[9px] uppercase tracking-wider text-purple-300 font-bold">Text / Cond Stream</div>
+            <div className="text-[9px] uppercase tracking-wider text-purple-300 font-bold">{tokens || sensors ? t('arch.output_head') : 'cond_dim'}</div>
             <div className="text-slate-100 font-mono truncate">{teLabel}</div>
           </div>
         </div>
@@ -677,9 +705,9 @@ function ArchitectureCard({
         {/* Stem */}
         <button
           type="button"
-          onClick={() => pick(bp.modality === 'omni_av_dit' ? 'omni_av_dit' : bp.stem.stem_type)}
+          onClick={() => pick('stem')}
           className={`w-full text-left rounded-xl border px-3 py-2.5 text-xs transition-all cursor-pointer ${
-            selectedConcept === bp.stem.stem_type || selectedConcept === 'omni_av_dit'
+            selectedConcept === 'stem' || selectedConcept === 'guide'
               ? 'border-cyan-400 bg-cyan-950/50 ring-1 ring-cyan-400/50'
               : 'border-cyan-500/40 bg-cyan-950/25 hover:border-cyan-400/80'
           }`}
@@ -692,12 +720,12 @@ function ArchitectureCard({
           </div>
           <div className="text-[11px] text-slate-300 mt-1 flex flex-wrap gap-1.5">
             <span className="px-1.5 py-0.5 rounded bg-slate-900/80">pos: {bp.stem.pos_encoding}</span>
-            {bp.stem.cond_dim > 0 && <span className="px-1.5 py-0.5 rounded bg-slate-900/80">cond: {bp.stem.cond_dim}d</span>}
+            {!tokens && !sensors && bp.stem.cond_dim > 0 && <span className="px-1.5 py-0.5 rounded bg-slate-900/80">cond: {bp.stem.cond_dim}d</span>}
             {(bp.stem.guide_channels ?? 0) > 0 && (
               <span
                 onClick={(e) => {
                   e.stopPropagation();
-                  pick('guide_channels');
+                  pick('guide');
                 }}
                 className="px-1.5 py-0.5 rounded bg-pink-900/70 text-pink-200 hover:bg-pink-800"
               >
@@ -720,9 +748,9 @@ function ArchitectureCard({
             </div>
             <button
               type="button"
-              onClick={() => pick(st.ffn_type === 'moe' ? 'moe' : st.block_type)}
+              onClick={() => pick(`stack:${idx}`)}
               className={`w-full text-left rounded-xl border px-3 py-2.5 text-xs transition-all cursor-pointer ${
-                selectedConcept === st.block_type || (st.ffn_type === 'moe' && selectedConcept === 'moe')
+                selectedConcept === `stack:${idx}`
                   ? 'border-pink-400 bg-pink-950/45 ring-1 ring-pink-400/50'
                   : 'border-pink-500/40 bg-pink-950/20 hover:border-pink-400/80'
               }`}
@@ -734,16 +762,16 @@ function ArchitectureCard({
                 </span>
                 <span className="font-mono text-[11px] text-slate-300">
                   d={st.hidden_size} · h={st.num_heads}
-                  {st.num_kv_heads !== st.num_heads ? ` (kv=${st.num_kv_heads})` : ''}
+                  {st.attention_type === 'gqa' && st.num_kv_heads !== st.num_heads ? ` (kv=${st.num_kv_heads})` : ''}
                 </span>
               </div>
-              <div className="flex flex-wrap gap-1.5 mt-1.5 text-[10px]">
-                <span className="px-1.5 py-0.5 rounded bg-indigo-900/60 text-indigo-200">attn: {st.attention_type}</span>
+              {st.block_type !== 'unet_resblock' && <div className="flex flex-wrap gap-1.5 mt-1.5 text-[10px]">
+                <span className="px-1.5 py-0.5 rounded bg-indigo-900/60 text-indigo-200">attn: {st.block_type === 'hybrid_block' ? `linear_attn / GQA × ${st.hybrid_full_every}` : st.attention_type}</span>
                 <span
                   onClick={(e) => {
                     if (st.ffn_type === 'moe') {
                       e.stopPropagation();
-                      pick('moe');
+                      pick(`stack:${idx}`);
                     }
                   }}
                   className="px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-200"
@@ -753,7 +781,7 @@ function ArchitectureCard({
                 </span>
                 <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">
                   {st.norm_type}
-                  {st.qk_norm ? ' + QK-Norm' : ''}
+                  {st.attention_type !== 'none' && st.qk_norm ? ' + QK-Norm' : ''}
                 </span>
                 {st.modulation !== 'none' && (
                   <span className="px-1.5 py-0.5 rounded bg-emerald-900/60 text-emerald-200">{st.modulation}</span>
@@ -768,7 +796,7 @@ function ArchitectureCard({
                     ⚡ ZERO-INIT CONTROL
                   </span>
                 )}
-              </div>
+              </div>}
             </button>
           </div>
         ))}
@@ -777,9 +805,9 @@ function ArchitectureCard({
         <ArrowDown className="w-3.5 h-3.5 text-emerald-400/70" />
         <button
           type="button"
-          onClick={() => pick(bp.head.objective)}
+          onClick={() => pick('head')}
           className={`w-full text-left rounded-xl border px-3 py-2 text-xs transition-all cursor-pointer ${
-            selectedConcept === bp.head.objective
+            selectedConcept === 'head'
               ? 'border-emerald-400 bg-emerald-950/50 ring-1 ring-emerald-400/50'
               : 'border-emerald-500/40 bg-emerald-950/25 hover:border-emerald-400/80'
           }`}
@@ -808,7 +836,7 @@ function ArchitectureCard({
   );
 }
 
-export function ArchitectVisualizerModal({ open, onClose, architectures, issues = [], onExpandToCanvas }: Props) {
+export function ArchitectVisualizerModal({ open, onClose, architectures, focusedId, focusedPart, issues = [], onExpandToCanvas }: Props) {
   const { t, locale } = useI18n();
   const [tab, setTab] = useState<'live' | 'compare' | 'xray'>('live');
   const [xrayBlock, setXrayBlock] = useState<XRayArchId>('live_blueprint');
@@ -816,7 +844,15 @@ export function ArchitectVisualizerModal({ open, onClose, architectures, issues 
   const [presets, setPresets] = useState<InspectedArchitecture[]>([]);
   const [comparePreset, setComparePreset] = useState<string>('');
   const [compareScale, setCompareScale] = useState<string>('full');
-  const [selectedConcept, setSelectedConcept] = useState<string>('dit_block');
+  const [selectedId, setSelectedId] = useState('');
+  const [selection, setSelection] = useState<{ id: string; part: string }>();
+  useEffect(() => {
+    if (!open) {
+      setSelectedId('');
+      setSelection(undefined);
+      setXrayBlock('live_blueprint');
+    }
+  }, [open]);
 
   // File Manager .safetensors comparator state
   const [customRef, setCustomRef] = useState<InspectedArchitecture | null>(null);
@@ -875,11 +911,15 @@ export function ArchitectVisualizerModal({ open, onClose, architectures, issues 
       .catch(() => {});
   }, [open, compareScale, comparePreset]);
 
-  const current = architectures[0] || null;
+  const current = architectures.find((a) => a.node_id === (selectedId || focusedId)) ?? architectures[0];
+  const id = current?.node_id ?? '';
+  const part = selection?.id === id ? selection.part : id === focusedId ? focusedPart : undefined;
+  const selectedConcept = part && (!part.startsWith('stack:') || current?.blueprint.stacks[Number(part.split(':')[1])])
+    && (part !== 'guide' || current?.blueprint.stem.guide_channels) ? part : current?.blueprint.stacks.length ? 'stack:0' : 'stem';
   const reference = customRef || presets.find((p) => p.preset === comparePreset) || presets[0] || null;
   const coachTips = useMemo(() => (current ? buildCoachTips(current, t) : []), [current, t]);
   const conceptMap = locale === 'pt' ? CONCEPTS_PT : CONCEPTS;
-  const concept = conceptMap[selectedConcept] || conceptMap.dit_block;
+  const concept = current && describeSelection(current.blueprint, selectedConcept, t, conceptMap);
 
   if (!open) return null;
 
@@ -946,6 +986,12 @@ export function ArchitectVisualizerModal({ open, onClose, architectures, issues 
 
         {/* Body */}
         <div className="p-5 overflow-y-auto flex-1">
+          {architectures.length > 1 && (
+            <select className="mb-3 rounded-lg bg-slate-900 p-2 text-sm text-white" value={id}
+              aria-label={t('arch.card_yours_click')} onChange={(e) => { setSelectedId(e.target.value); setXrayBlock('live_blueprint'); }}>
+              {architectures.map((a) => <option key={a.node_id} value={a.node_id}>{a.blueprint.name} · {a.node_id}</option>)}
+            </select>
+          )}
           {issues.map((issue) => (
             <div
               key={issue.node_id}
@@ -958,7 +1004,7 @@ export function ArchitectVisualizerModal({ open, onClose, architectures, issues 
             <SourceFileNotice source={current.source_file} diagramParamsM={current.summary.total_params_m} t={t} />
           )}
           {current?.source_file?.structure && <CheckpointStructure structure={current.source_file.structure} t={t} />}
-          {!current ? (
+          {!current || !concept ? (
             <div className="text-center py-12 text-slate-400 text-sm">{t('arch.empty_hint')}</div>
           ) : tab === 'live' ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -967,7 +1013,7 @@ export function ArchitectVisualizerModal({ open, onClose, architectures, issues 
                 <ArchitectureCard
                   item={current}
                   title={t('arch.card_yours_click')}
-                  onSelectConcept={setSelectedConcept}
+                  onSelectConcept={(part) => setSelection({ id, part })}
                   selectedConcept={selectedConcept}
                 />
               </div>
@@ -1020,10 +1066,10 @@ export function ArchitectVisualizerModal({ open, onClose, architectures, issues 
                       <span className="text-slate-400 font-semibold">{t('arch.used_in')} </span>
                       <span className="text-slate-200">{concept.usedBy}</span>
                     </div>
-                    <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 text-amber-200/95">
+                    {concept.tip && <div className="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 text-amber-200/95">
                       <span className="font-bold text-amber-400">{t('arch.pro_tip')} </span>
                       {concept.tip}
-                    </div>
+                    </div>}
                   </div>
                 </div>
               </div>

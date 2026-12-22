@@ -43,6 +43,9 @@ def export_standalone_model(
     config_path = out / "config.json"
     code_path = out / "model.py"
 
+    if bp.modality == "llm" and getattr(model, "tokenizer", None) is not None:
+        model.tokenizer.save(str(out / "tokenizer.json"))
+        metadata["lf_tokenizer"] = "tokenizer.json"
     save_file(tensors, str(weights_path), metadata=metadata)
     config_path.write_text(json.dumps({"blueprint": bp.model_dump(), "summary": summary}, indent=2), encoding="utf-8")
 
@@ -51,6 +54,11 @@ def export_standalone_model(
         model_import, model_cls = "from latentflow.architect.world_model import WorldModelArchitecture", "WorldModelArchitecture"
     else:
         model_import, model_cls = "from latentflow.architect.modules import CompiledArchitecture", "CompiledArchitecture"
+    tokenizer_code = ""
+    if metadata.get("lf_tokenizer"):
+        tokenizer_code = """
+    from tokenizers import Tokenizer
+    model.tokenizer = Tokenizer.from_file(str(root / "tokenizer.json"))"""
     code = f'''"""Auto-generated standalone loader for {bp.name} (exported by LatentFlow Model Architect)."""
 
 from pathlib import Path
@@ -67,7 +75,7 @@ def load_model(checkpoint_dir: str | Path = Path(__file__).parent, device: str =
     bp = ArchitectureBlueprint.model_validate(cfg["blueprint"])
     model = {model_cls}(bp)
     sd = load_file(str(root / "model.safetensors"))
-    model.load_state_dict(sd, strict=True)
+    model.load_state_dict(sd, strict=True){tokenizer_code}
     return model.to(device=device, dtype=dtype)
 
 
