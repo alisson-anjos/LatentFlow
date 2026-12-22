@@ -1056,5 +1056,14 @@
   "execution.restore": "Falha ao restaurar a execução.",
   "execution.load": "Fluxo \"{name}\" carregado",
   "execution.run": "Executando o fluxo até '{node}'...",
-  "execution.queue": "\"{name}\" entrou na fila na posição {position}."
+  "execution.queue": "\"{name}\" entrou na fila na posição {position}.",
+  "telemetry.compare_single": "Individual",
+  "telemetry.compare_side_by_side": "Lado a lado",
+  "telemetry.compare_slider": "Cortina",
+  "telemetry.compare_overlay": "Sobrepor",
+  "telemetry.compare_diff": "Diferença",
+  "telemetry.compare_vs": "vs",
+  "telemetry.compare_boost": "Realçar 3×",
+  "telemetry.same_sample_prev": "Step anterior da mesma amostra (↑)",
+  "telemetry.same_sample_next": "Próximo step da mesma amostra (↓)"
 }

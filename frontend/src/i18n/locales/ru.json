@@ -1056,5 +1056,14 @@
   "execution.restore": "Не удалось восстановить запуск.",
   "execution.load": "Процесс «{name}» загружен",
   "execution.run": "Выполнение до узла «{node}»…",
-  "execution.queue": "«{name}» в очереди на позиции {position}."
+  "execution.queue": "«{name}» в очереди на позиции {position}.",
+  "telemetry.compare_single": "Один",
+  "telemetry.compare_side_by_side": "Рядом",
+  "telemetry.compare_slider": "Слайдер",
+  "telemetry.compare_overlay": "Наложение",
+  "telemetry.compare_diff": "Разница",
+  "telemetry.compare_vs": "vs",
+  "telemetry.compare_boost": "Усилить 3×",
+  "telemetry.same_sample_prev": "Предыдущий шаг того же примера (↑)",
+  "telemetry.same_sample_next": "Следующий шаг того же примера (↓)"
 }

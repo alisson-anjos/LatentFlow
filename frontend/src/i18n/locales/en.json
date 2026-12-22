@@ -1056,5 +1056,14 @@
   "execution.restore": "Failed to restore run snapshot.",
   "execution.load": "Loaded saved workflow \"{name}\"",
   "execution.run": "Running upstream pipeline up to '{node}'...",
-  "execution.queue": "Queued \"{name}\" (#{position} in line)."
+  "execution.queue": "Queued \"{name}\" (#{position} in line).",
+  "telemetry.compare_single": "Single",
+  "telemetry.compare_side_by_side": "Side-by-Side",
+  "telemetry.compare_slider": "Slider",
+  "telemetry.compare_overlay": "Overlay",
+  "telemetry.compare_diff": "Diff",
+  "telemetry.compare_vs": "vs",
+  "telemetry.compare_boost": "Boost 3×",
+  "telemetry.same_sample_prev": "Older step of same sample (↑)",
+  "telemetry.same_sample_next": "Newer step of same sample (↓)"
 }

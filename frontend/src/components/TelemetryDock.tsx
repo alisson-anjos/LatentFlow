@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { AlignmentPlot } from './AlignmentPlot';
 import { ArtifactMedia } from './ArtifactMedia';
+import { SampleCompareView, type SampleCompareMode } from './SampleCompareView';
 import { StepSamples } from './StepSamples';
 import { ErrorFix } from './ErrorFix';
 import PreviewGallery, { type GalleryEntry } from './PreviewGallery';
@@ -740,6 +741,10 @@ function BlockActivityHeatmap({
   );
 }
 
+function sameSampleKey(s: SamplePreview): string {
+  return (s.prompt?.trim() || s.sample_name || s.sample_path || '').toLowerCase();
+}
+
 export function TelemetryDock({
   open: openProp,
   fill = false,
@@ -783,13 +788,20 @@ export function TelemetryDock({
   const [expandedModal, setExpandedModal] = useState<boolean>(false);
   const [sampleLightbox, setSampleLightbox] = useState<StepArtifact | null>(null);
   const [timelineIdx, setTimelineIdx] = useState<number | null>(null);
+  const [compareMode, setCompareMode] = useState<'single' | SampleCompareMode>('single');
+  const [compareBaseIdx, setCompareBaseIdx] = useState<number | null>(null);
+  const [compareSplit, setCompareSplit] = useState<number>(50);
+  const [compareOpacity, setCompareOpacity] = useState<number>(50);
+  const [diffBoost, setDiffBoost] = useState<boolean>(true);
   const [sampleWindow, setSampleWindow] = useState<'6' | '12' | 'all'>('6');
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Keyboard navigation (← / → / Esc) for the Sample Timeline Lightbox
+  // Keyboard navigation (← / → across all, ↑ / ↓ across the same sample, Esc to close)
   useEffect(() => {
     if (timelineIdx === null) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'Escape') {
         setTimelineIdx(null);
       } else if (e.key === 'ArrowLeft') {
@@ -798,11 +810,26 @@ export function TelemetryDock({
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         setTimelineIdx((prev) => (prev !== null && prev < samples.length - 1 ? prev + 1 : prev));
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setTimelineIdx((prev) => {
+          if (prev === null || !samples[prev]) return prev;
+          const key = sameSampleKey(samples[prev]);
+          if (!key) return prev;
+          const series = samples
+            .map((item, idx) => (sameSampleKey(item) === key ? idx : -1))
+            .filter((idx) => idx >= 0);
+          const pos = series.indexOf(prev);
+          if (series.length < 2 || pos < 0) return prev;
+          if (e.key === 'ArrowUp' && pos > 0) return series[pos - 1];
+          if (e.key === 'ArrowDown' && pos < series.length - 1) return series[pos + 1];
+          return prev;
+        });
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [timelineIdx, samples.length]);
+  }, [timelineIdx, samples]);
   const [artifactInfo, setArtifactInfo] = useState<{
     filename: string;
     width: number;
@@ -2065,6 +2092,40 @@ export function TelemetryDock({
           : cur.prompt;
         const hasPrev = timelineIdx > 0;
         const hasNext = timelineIdx < samples.length - 1;
+        const curKey = sameSampleKey(cur);
+        const sameSeries = curKey
+          ? samples
+              .map((item, idx) => (sameSampleKey(item) === curKey ? idx : -1))
+              .filter((idx) => idx >= 0)
+          : [timelineIdx];
+        const seriesPos = sameSeries.indexOf(timelineIdx);
+        const hasSamePrev = sameSeries.length > 1 && seriesPos > 0;
+        const hasSameNext = sameSeries.length > 1 && seriesPos >= 0 && seriesPos < sameSeries.length - 1;
+        const effectiveBaseIdx =
+          compareBaseIdx !== null &&
+          compareBaseIdx >= 0 &&
+          compareBaseIdx < samples.length &&
+          compareBaseIdx !== timelineIdx
+            ? compareBaseIdx
+            : sameSeries.length > 1
+              ? (sameSeries[0] !== timelineIdx ? sameSeries[0] : sameSeries[sameSeries.length - 1])
+              : timelineIdx > 0
+                ? timelineIdx - 1
+                : samples.length > 1
+                  ? 1
+                  : null;
+        const baseSample = effectiveBaseIdx !== null ? samples[effectiveBaseIdx] : null;
+        const sampleSrc = (item: SamplePreview) =>
+          item.sample_path && !isPredictedX0(item)
+            ? `/api/dataset/image?path=${encodeURIComponent(item.sample_path)}&max_size=768`
+            : item.image;
+        const modeOptions: Array<{ id: 'single' | SampleCompareMode; label: string }> = [
+          { id: 'single', label: t('telemetry.compare_single') },
+          { id: 'side_by_side', label: t('telemetry.compare_side_by_side') },
+          { id: 'slider', label: t('telemetry.compare_slider') },
+          { id: 'overlay', label: t('telemetry.compare_overlay') },
+          { id: 'diff', label: t('telemetry.compare_diff') },
+        ];
         return (
           <div
             onClick={() => setTimelineIdx(null)}
@@ -2097,6 +2158,38 @@ export function TelemetryDock({
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {sameSeries.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={!hasSamePrev}
+                        onClick={() => hasSamePrev && setTimelineIdx(sameSeries[seriesPos - 1])}
+                        title={
+                          hasSamePrev
+                            ? `${t('telemetry.same_sample_prev')} (Step #${samples[sameSeries[seriesPos - 1]].step})`
+                            : t('telemetry.same_sample_prev')
+                        }
+                        aria-label={t('telemetry.same_sample_prev')}
+                        className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-[12px] font-mono text-sky-200 cursor-pointer shrink-0"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!hasSameNext}
+                        onClick={() => hasSameNext && setTimelineIdx(sameSeries[seriesPos + 1])}
+                        title={
+                          hasSameNext
+                            ? `${t('telemetry.same_sample_next')} (Step #${samples[sameSeries[seriesPos + 1]].step})`
+                            : t('telemetry.same_sample_next')
+                        }
+                        aria-label={t('telemetry.same_sample_next')}
+                        className="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-[12px] font-mono text-sky-200 cursor-pointer shrink-0"
+                      >
+                        ↓
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     disabled={!hasPrev}
@@ -2123,8 +2216,91 @@ export function TelemetryDock({
                 </div>
               </div>
 
+              {samples.length >= 2 && (
+                <div className="px-4 py-1.5 border-b border-slate-800/80 bg-slate-900/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-1 overflow-x-auto min-w-0">
+                    {sameSeries.length > 1 && sameSeries.map((idx) => {
+                      const item = samples[idx];
+                      const active = idx === timelineIdx;
+                      const isBase = compareMode !== 'single' && idx === effectiveBaseIdx;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setTimelineIdx(idx)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-mono whitespace-nowrap border cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                              : isBase
+                                ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                                : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-700'
+                          }`}
+                        >
+                          #{item.step}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1">
+                      {modeOptions.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setCompareMode(opt.id)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-mono whitespace-nowrap border cursor-pointer transition-colors ${
+                            compareMode === opt.id
+                              ? 'bg-indigo-500/25 border-indigo-400/70 text-indigo-100'
+                              : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    {compareMode !== 'single' && effectiveBaseIdx !== null && (
+                      <label className="flex items-center gap-1 text-[10px] font-mono text-slate-400">
+                        <span>{t('telemetry.compare_vs')}</span>
+                        <select
+                          value={effectiveBaseIdx}
+                          onChange={(e) => setCompareBaseIdx(Number(e.target.value))}
+                          className="bg-slate-950 border border-slate-700 rounded-md px-1.5 py-0.5 text-[10px] font-mono text-sky-200 max-w-[180px] focus:outline-none focus:border-indigo-400"
+                        >
+                          {samples.map((item, idx) =>
+                            idx === timelineIdx ? null : (
+                              <option key={idx} value={idx}>
+                                Step #{item.step} · {(item.prompt || item.sample_name || `#${idx + 1}`).slice(0, 28)}
+                              </option>
+                            )
+                          )}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div className="flex-1 min-h-0 p-4 flex flex-col gap-3 bg-slate-950 overflow-hidden">
-                {(() => {
+                {compareMode !== 'single' && baseSample ? (
+                  <SampleCompareView
+                    mode={compareMode}
+                    baseSample={baseSample}
+                    currentSample={cur}
+                    baseSrc={sampleSrc(baseSample)}
+                    currentSrc={sampleSrc(cur)}
+                    split={compareSplit}
+                    onSplitChange={setCompareSplit}
+                    opacity={compareOpacity}
+                    onOpacityChange={setCompareOpacity}
+                    diffBoost={diffBoost}
+                    onDiffBoostChange={setDiffBoost}
+                    labels={{
+                      boost: t('telemetry.compare_boost'),
+                      play: 'Play',
+                      pause: 'Pause',
+                    }}
+                  />
+                ) : (() => {
                   const refs = cur.ref_images && cur.ref_images.length > 0
                     ? cur.ref_images
                     : cur.input_image

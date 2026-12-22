@@ -1056,5 +1056,14 @@
   "execution.restore": "Error al restaurar la ejecución.",
   "execution.load": "Flujo \"{name}\" cargado",
   "execution.run": "Ejecutando el flujo hasta '{node}'...",
-  "execution.queue": "\"{name}\" está en la posición {position}."
+  "execution.queue": "\"{name}\" está en la posición {position}.",
+  "telemetry.compare_single": "Individual",
+  "telemetry.compare_side_by_side": "Lado a lado",
+  "telemetry.compare_slider": "Deslizador",
+  "telemetry.compare_overlay": "Superponer",
+  "telemetry.compare_diff": "Diferencia",
+  "telemetry.compare_vs": "vs",
+  "telemetry.compare_boost": "Realzar 3×",
+  "telemetry.same_sample_prev": "Paso anterior de la misma muestra (↑)",
+  "telemetry.same_sample_next": "Siguiente paso de la misma muestra (↓)"
 }

@@ -1056,5 +1056,14 @@
   "execution.restore": "无法恢复运行快照。",
   "execution.load": "已加载工作流“{name}”",
   "execution.run": "正在运行至“{node}”…",
-  "execution.queue": "“{name}”已加入队列，位置为 {position}。"
+  "execution.queue": "“{name}”已加入队列，位置为 {position}。",
+  "telemetry.compare_single": "单张",
+  "telemetry.compare_side_by_side": "并排",
+  "telemetry.compare_slider": "滑块对比",
+  "telemetry.compare_overlay": "叠加",
+  "telemetry.compare_diff": "差异",
+  "telemetry.compare_vs": "对比",
+  "telemetry.compare_boost": "增强 3×",
+  "telemetry.same_sample_prev": "同一样本的更早步数 (↑)",
+  "telemetry.same_sample_next": "同一样本的更晚步数 (↓)"
 }
