@@ -82,14 +82,20 @@ def matches_block_filter(name: str, spec: str) -> bool:
     return any((target is None or target == container) and lo <= index <= hi for target, lo, hi in clauses)
 
 
-def matching_linears(model: nn.Module, patterns: Sequence[str], block_filter: str = "") -> list[str]:
-    """Names of the linear layers selected by regexes (and optional ``block_filter``)."""
+def matching_linears(
+    model: nn.Module,
+    patterns: Sequence[str],
+    block_filter: str = "",
+    exclude_prefixes: Sequence[str] = (),
+) -> list[str]:
+    """Names of the linear layers selected by regexes (and optional ``block_filter`` / ``exclude_prefixes``)."""
     compiled = [re.compile(rf"(^|\.)(?:{p})$") for p in patterns]
     parse_block_filter(block_filter)
     return [
         name
         for name, module in model.named_modules()
         if isinstance(module, nn.Linear)
+        and not any(name.startswith(prefix) for prefix in exclude_prefixes)
         and any(c.search(name) for c in compiled)
         and matches_block_filter(name, block_filter)
     ]
@@ -103,9 +109,10 @@ def inject_lora(
     adapter: AdapterSpec | bool = False,
     device: torch.device | None = None,
     block_filter: str = "",
+    exclude_prefixes: Sequence[str] = (),
 ) -> list[nn.Parameter]:
     """Wrap the selected layers in place and return the trainable parameters. Everything else is frozen."""
-    names = matching_linears(model, patterns, block_filter=block_filter)
+    names = matching_linears(model, patterns, block_filter=block_filter, exclude_prefixes=exclude_prefixes)
     if not names:
         detail = f" matching block filter '{block_filter}'" if block_filter.strip() else ""
         raise RuntimeError(f"No linear layer matches the LoRA target modules ({', '.join(patterns)}){detail}")

@@ -55,7 +55,10 @@ class TrainingBackend(ABC):
     def __init__(self, dit_params: dict[str, Any], device: torch.device) -> None:
         self.params = dit_params
         self.device = device
-        self.dtype = torch.bfloat16
+        if device.type == "cuda" and not torch.cuda.is_bf16_supported():
+            self.dtype = torch.float16
+        else:
+            self.dtype = torch.bfloat16
 
     # --- preparation (encoders are dropped before the transformer is loaded) ---
     @abstractmethod

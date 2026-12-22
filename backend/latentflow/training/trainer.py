@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import math
+import os
 import random
 import time
 from pathlib import Path
@@ -24,6 +25,7 @@ from latentflow.engine.alerts import AlertEngine
 from latentflow.engine.checkpoint_sync import CheckpointSyncEngine
 from latentflow.engine.data_pipeline import Item, fit_short_edge
 from latentflow.engine.download_progress import LivePhaseReporter
+from latentflow.engine.gpu import detect_hardware
 from latentflow.engine.lr_schedule import compute_scheduled_lr
 from latentflow.engine.trackers import ExperimentTracker
 from latentflow.engine.noise_schedule import sample_sigma_grid, sample_timesteps
@@ -76,6 +78,23 @@ class TrainingRun:
                  broadcast: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
         self.session, self.plan, self.broadcast, self._emit = session, plan, broadcast, emit_log
         self.config: TrainConfig = read_config(plan, steps, lr, loss_formula, WORKSPACE, session.run_id)
+        if not torch.cuda.is_available() and os.environ.get("LATENTFLOW_ALLOW_CPU_WITH_GPU", "").lower() not in ("1", "true", "yes"):
+            hw = detect_hardware()
+            if hw.get("cuda_mismatch"):
+                gpu_names = ", ".join(g.get("name", "NVIDIA GPU") for g in hw.get("gpus", [])) or "NVIDIA GPU"
+                err_text = str(hw.get("cuda_error") or "")
+                host_note = (
+                    " (Host NVIDIA Fabric Manager is down on this SXM/NVSwitch node; redeploy on a healthy machine.)"
+                    if ("802" in err_text or "system not yet initialized" in err_text.lower())
+                    else ""
+                )
+                raise RuntimeError(
+                    f"CUDA mismatch detected: found {gpu_names} (driver CUDA {hw.get('driver_cuda')}), "
+                    f"but PyTorch {hw.get('torch_version')} (CUDA {hw.get('torch_cuda')}) cannot initialize CUDA "
+                    f"({err_text}). Refusing silent CPU fallback.{host_note} "
+                    f"Run '/app/scripts/ensure_gpu_runtime.py' to install a matching PyTorch wheel "
+                    f"(or set LATENTFLOW_ALLOW_CPU_WITH_GPU=1 to override)."
+                )
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         params = training_text_encoder_params(plan, training_vae_params(plan, dit_params, WORKSPACE), WORKSPACE)
         self.backend = backend_cls(params, self.device)
@@ -857,8 +876,8 @@ class TrainingRun:
                         distill_total += share if distill_weight else 0.0
                         loss = loss + (prior_weight + distill_weight) * preservation
                     further = self.backend.extra_loss()
-                    if further is not None:
-                        loss = loss + further
+                    if further is not None and data_weight > 0.0:
+                        loss = loss + further * data_weight
                     if aux:
                         # clean estimate from the velocity prediction: x0 = x_sigma - sigma * v
                         view = StepView(step, config.steps, float(sigma[0]), noisy - spread * pred.float(), clean, self.backend.decode_pixels)

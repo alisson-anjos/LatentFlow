@@ -13,6 +13,8 @@ Ref2VA takes two kinds of conditioning, freely mixed:
 from __future__ import annotations
 
 import gc
+import random
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -247,8 +249,70 @@ class MiniMaxH3VideoBackend(TrainingBackend):
                 references.append({"guide": sequence.Guide(frame, 1), "video": sequence.patchify_video(encoded.float()), "audio": None})
             segments = video_text.keyframe_segments(caption, keyframes)
         elif not item.guides and not self.params.get("is_edit_training", False):
-            # Text-only Ref2VA uses the same prompt segments as unconditioned-by-media validation.
-            segments = [caption or " "]
+            mix = str((self.patch_plan or {}).get("conditioning_mix", "dataset"))
+            if mix == "mixed_t2v_fl2va_ref2va":
+                stem = item.path.stem
+                crc = zlib.crc32(stem.encode("utf-8"))
+                if stem.startswith("t2v__"):
+                    kind = "t2v"
+                elif stem.startswith("fl2va__"):
+                    kind = "fl2va"
+                elif stem.startswith("ref2va__"):
+                    kind = "ref2va"
+                else:
+                    kind = ("t2v", "fl2va", "ref2va")[crc % 3]
+                if kind == "t2v":
+                    segments = [caption or " "]
+                elif kind == "fl2va":
+                    first = clip[0]
+                    encoded = self.encode_image(first)
+                    references.append(
+                        {"guide": sequence.Guide(0, 1), "video": sequence.patchify_video(encoded.float()), "audio": None}
+                    )
+                    segments = video_text.keyframe_segments(caption, [first])
+                else:
+                    rng = random.Random(crc)
+                    pick = rng.randint(max(1, len(clip) // 3), len(clip) - 1) if len(clip) > 1 else 0
+                    pic = clip[pick]
+                    w, h = pic.size
+                    cw = max(32, int(round(w * rng.uniform(0.82, 0.96))))
+                    ch = max(32, int(round(h * rng.uniform(0.82, 0.96))))
+                    cw, ch = min(w, cw), min(h, ch)
+                    x0 = rng.randint(0, max(0, w - cw))
+                    y0 = rng.randint(0, max(0, h - ch))
+                    pic = pic.crop((x0, y0, x0 + cw, y0 + ch))
+                    if rng.random() < 0.35:
+                        pic = ImageOps.mirror(pic)
+                    edge = min(REFERENCE_SHORT_EDGE, min(item.bucket))
+                    ref_pic = pic.resize(_fitted(*pic.size, edge), Image.Resampling.LANCZOS)
+                    encoded = self.encode_image(ref_pic)
+                    references.append(
+                        {
+                            "ref": sequence.Reference("image", tuple(encoded.shape[2:])),
+                            "video": sequence.patchify_video(encoded.float()),
+                            "audio": None,
+                        }
+                    )
+                    if "<Picture 1>" in (caption or ""):
+                        ref_caption = caption
+                    elif (crc >> 8) % 2 == 0:
+                        ref_caption = f"Featuring the subject and scene from <Picture 1>. {caption or ''}".strip()
+                    else:
+                        base_cap = (caption or "A cinematic video shot.").strip()
+                        ref_caption = (
+                            "subject_definitions:\n"
+                            "<Subject 1> is the main subject and visual environment shown in <Picture 1>.\n\n"
+                            "retention_analysis:\n"
+                            "<Subject 1> (appears in [Shot 1]): fully_preserved - retains visual identity, textures, and scene details from <Picture 1>.\n\n"
+                            "detailed_description:\n"
+                            f"[Shot 1] Featuring <Subject 1> from <Picture 1>. {base_cap}"
+                        )
+                    segments = video_text.reference_segments(
+                        ref_caption, [video_text.Shown("image", picture=ref_pic)]
+                    )
+            else:
+                # Text-only Ref2VA uses the same prompt segments as unconditioned-by-media validation.
+                segments = [caption or " "]
         else:
             if not item.guides:
                 raise RuntimeError(f"{self.name} edit training needs references: set the Dataset Loader 'Guide Mode' to a folder mode.")
@@ -292,7 +356,8 @@ class MiniMaxH3VideoBackend(TrainingBackend):
             self.transformer.blocks[self.local_block].local_residual = self.branch
             return list(self.branch.parameters())
         requested = [t.strip().replace(".", r"\.") for t in targets.split(",") if t.strip()]
-        usable = [t for t in requested if matching_linears(self.transformer, [t], block_filter=block_filter)]
+        exclude = ("token_refiner.",) if self.patch_plan else ()
+        usable = [t for t in requested if matching_linears(self.transformer, [t], block_filter=block_filter, exclude_prefixes=exclude)]
         self.lora_targets = usable if requested and len(usable) == len(requested) else list(DEFAULT_TARGETS)
         trainable = inject_lora(
             self.transformer,
@@ -302,6 +367,7 @@ class MiniMaxH3VideoBackend(TrainingBackend):
             adapter,
             None if self.block_devices else self.device,
             block_filter=block_filter,
+            exclude_prefixes=exclude,
         )
         return trainable + self._attach_patch_plan()
 

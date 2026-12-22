@@ -6,12 +6,14 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-# Stage 2: Batteries-included CUDA 12.8 GPU + FastAPI + SQLite single-port runtime (Local Docker / RunPod / Vast.ai)
-FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04
+# Stage 2: Driver-agnostic GPU + FastAPI + SQLite single-port runtime (Local Docker / RunPod / Vast.ai)
+FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
     HF_XET_HIGH_PERFORMANCE=1 \
+    NVIDIA_VISIBLE_DEVICES=all \
+    NVIDIA_DRIVER_CAPABILITIES=compute,utility \
     PORT=8000 \
     LATENTFLOW_AUTH_ENABLED=true \
     LATENTFLOW_DB_PATH=/app/workspace/latentflow.db
@@ -41,16 +43,20 @@ RUN uv venv --python python3.12 \
     && uv pip install --no-cache --python .venv/bin/python -r requirements.lock \
     && uv pip install --no-cache --python .venv/bin/python --no-deps -e .
 
-# Bake the PyTorch CUDA 12.8 + safetensors + hf-xet stack by default
+# Bake the PyTorch CUDA + safetensors + hf-xet stack by default (override PYTORCH_CUDA e.g. cu126/cu124)
 ARG INSTALL_GPU_STACK=true
+ARG PYTORCH_CUDA=cu128
 RUN if [ "$INSTALL_GPU_STACK" = "true" ]; then \
       uv pip install --no-cache --python .venv/bin/python -r requirements-gpu.lock \
-        --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu128 \
+        --index-url https://pypi.org/simple --extra-index-url "https://download.pytorch.org/whl/${PYTORCH_CUDA}" \
         --index-strategy unsafe-best-match; \
     fi && rm -rf /root/.cache
+
+RUN chmod +x /app/scripts/docker-entrypoint.sh
 
 VOLUME ["/app/workspace"]
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD curl -fsS http://127.0.0.1:8000/api/health || exit 1
 
+ENTRYPOINT ["/app/scripts/docker-entrypoint.sh"]
 CMD ["/app/backend/.venv/bin/uvicorn", "latentflow.main:app", "--host", "0.0.0.0", "--port", "8000"]

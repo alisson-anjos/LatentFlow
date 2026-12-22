@@ -64,15 +64,27 @@ def resolve_and_apply_kernels(params: dict[str, Any] | None = None, for_training
     info = probe_installed_kernels()
     warnings: list[str] = []
 
-    if info["has_cuda"]:
+    if info["has_cuda"] and info["sm_num"] >= 80:
         torch.backends.cuda.matmul.allow_tf32 = enable_tf32
         torch.backends.cudnn.allow_tf32 = enable_tf32
+    else:
+        enable_tf32 = False
 
-    resolved = "sdpa_flash" if info["has_cuda"] else "sdpa_math"
+    if not info["has_cuda"]:
+        resolved = "sdpa_math"
+    elif info["sm_num"] < 80:
+        resolved = "sdpa_math"
+    else:
+        resolved = "sdpa_flash"
 
     if requested == "auto":
         if not info["has_cuda"]:
             resolved = "sdpa_math"
+        elif info["sm_num"] < 80:
+            resolved = "sdpa_math"
+            warnings.append(
+                f"Pre-Ampere GPU detected ({info['sm']}); disabling TF32/FlashAttention and using PyTorch SDPA math/mem-efficient backend."
+            )
         elif info["flash_attn_3"] and info["sm_num"] >= 90:
             resolved = "flash_attn_3"
         elif info["flash_attn_2"] and info["sm_num"] >= 80:
@@ -86,7 +98,7 @@ def resolve_and_apply_kernels(params: dict[str, Any] | None = None, for_training
             msg = f"FlashAttention-3 requires Hopper/Blackwell (sm>=90) + compiled wheel (detected {info['sm']})."
             if not allow_fallback:
                 raise RuntimeError(msg)
-            warnings.append(f"{msg} Falling back to PyTorch SDPA Flash.")
+            warnings.append(f"{msg} Falling back to {'PyTorch SDPA Flash' if info['sm_num'] >= 80 else 'PyTorch SDPA math'}.")
     elif requested == "flash_attn_2":
         if info["flash_attn_2"] and info["sm_num"] >= 80:
             resolved = "flash_attn_2"
@@ -94,20 +106,20 @@ def resolve_and_apply_kernels(params: dict[str, Any] | None = None, for_training
             msg = f"flash-attn not compiled/installed on this machine ({info['sm']}). Install: pip install flash-attn --no-build-isolation."
             if not allow_fallback:
                 raise RuntimeError(msg)
-            warnings.append(f"{msg} Falling back to PyTorch SDPA Flash.")
+            warnings.append(f"{msg} Falling back to {'PyTorch SDPA Flash' if info['sm_num'] >= 80 else 'PyTorch SDPA math'}.")
     elif requested == "sage_attn":
         if for_training:
             warnings.append(
                 "SageAttention is optimized for quantized forward/inference (no full backward grad kernel); using PyTorch SDPA Flash for training backward pass."
             )
-            resolved = "sdpa_flash" if info["has_cuda"] else "sdpa_math"
+            resolved = "sdpa_flash" if (info["has_cuda"] and info["sm_num"] >= 80) else "sdpa_math"
         elif info["sage_attn"]:
             resolved = "sage_attn"
         else:
             msg = "sageattention package not installed on this machine. Install: pip install sageattention."
             if not allow_fallback:
                 raise RuntimeError(msg)
-            warnings.append(f"{msg} Falling back to PyTorch SDPA Flash.")
+            warnings.append(f"{msg} Falling back to {'PyTorch SDPA Flash' if info['sm_num'] >= 80 else 'PyTorch SDPA math'}.")
     elif requested == "xformers":
         if info["xformers"]:
             resolved = "xformers"
@@ -115,9 +127,15 @@ def resolve_and_apply_kernels(params: dict[str, Any] | None = None, for_training
             msg = "xformers not installed on this machine."
             if not allow_fallback:
                 raise RuntimeError(msg)
-            warnings.append(f"{msg} Falling back to PyTorch SDPA Flash.")
+            warnings.append(f"{msg} Falling back to {'PyTorch SDPA Flash' if info['sm_num'] >= 80 else 'PyTorch SDPA math'}.")
     elif requested in ("sdpa_flash", "sdpa_math"):
-        resolved = requested
+        if requested == "sdpa_flash" and info["has_cuda"] and info["sm_num"] < 80:
+            resolved = "sdpa_math"
+            warnings.append(
+                f"SDPA FlashAttention requires Ampere+ (sm>=80); detected {info['sm']}. Falling back to PyTorch SDPA math."
+            )
+        else:
+            resolved = requested
 
     # Configure PyTorch native SDPA backend switches cleanly
     if info["has_cuda"] and hasattr(torch.backends.cuda, "enable_flash_sdp"):

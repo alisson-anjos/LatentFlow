@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -86,28 +87,68 @@ def _query_nvidia_smi_live() -> list[dict[str, Any]]:
     return gpus
 
 
+def _query_driver_info() -> tuple[str | None, str | None]:
+    """Return (driver_version, driver_cuda) parsed from ``nvidia-smi`` header."""
+    try:
+        out = subprocess.check_output(["nvidia-smi"], stderr=subprocess.DEVNULL, text=True, timeout=2)
+    except Exception:
+        return None, None
+    m_drv = re.search(r"Driver Version:\s*([\d.]+)", out)
+    m_cuda = re.search(r"CUDA Version:\s*(\d+\.\d+)", out)
+    return (m_drv.group(1) if m_drv else None, m_cuda.group(1) if m_cuda else None)
+
+
 def detect_hardware() -> dict[str, Any]:
     """Static + live hardware summary for startup and device selection."""
     live_gpus = _query_nvidia_smi_live()
+    driver_version, driver_cuda = _query_driver_info() if live_gpus else (None, None)
     torch_available = False
     cuda_available = False
     torch_version = None
+    torch_cuda = None
+    gpu_arch = None
+    bf16_supported = False
+    fp8_supported = False
+    mps_available = False
+    cuda_error = None
 
     try:
         import torch
 
         torch_available = True
         torch_version = torch.__version__
-        cuda_available = torch.cuda.is_available()
+        torch_cuda = getattr(torch.version, "cuda", None)
+        mps_backend = getattr(torch.backends, "mps", None)
+        mps_available = bool(mps_backend is not None and mps_backend.is_available())
+        cuda_available = bool(torch.cuda.is_available())
+        if cuda_available:
+            maj, mn = torch.cuda.get_device_capability(0)
+            gpu_arch = f"sm_{maj}{mn}"
+            bf16_supported = bool(torch.cuda.is_bf16_supported())
+            fp8_supported = (maj * 10 + mn) >= 89
+        elif live_gpus:
+            try:
+                torch.cuda.init()
+            except Exception as exc:
+                cuda_error = repr(exc)
     except ImportError:
         pass
 
     return {
         "gpu_count": len(live_gpus),
         "gpus": live_gpus,
+        "driver_version": driver_version,
+        "driver_cuda": driver_cuda,
         "torch_available": torch_available,
         "torch_version": torch_version,
+        "torch_cuda": torch_cuda,
         "cuda_available": cuda_available,
+        "cuda_mismatch": bool(live_gpus and not cuda_available),
+        "cuda_error": cuda_error,
+        "gpu_arch": gpu_arch,
+        "bf16_supported": bf16_supported,
+        "fp8_supported": fp8_supported,
+        "mps_available": mps_available,
         "multi_gpu_ready": len(live_gpus) > 1,
     }
 

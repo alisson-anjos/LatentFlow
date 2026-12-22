@@ -560,7 +560,7 @@ class PatchPlanNode(BaseNode):
         inputs=[],
         outputs=[PortSpec(id="patch_plan", label="Patch Plan", port_type=PortType.PATCH_PLAN)],
         params=[
-            ParamSpec(name="fine_patch", label="Fine Patch", kind="select", default="2x2x2", options=["1x2x2", "2x2x2"],
+            ParamSpec(name="fine_patch", label="Fine Patch", kind="select", default="2x2x2", options=["1x2x2", "2x2x2", "1x4x4"],
                       description="Token size used at every noise level (or below 'Coarse From' when a coarse size is set). "
                                   "It sets the largest video that fits, since the last steps always use it."),
             ParamSpec(name="coarse_patch", label="Coarse Patch", kind="select", default="none",
@@ -572,5 +572,9 @@ class PatchPlanNode(BaseNode):
                       description="Noise level (1 = pure noise) at and above which the coarse size is used."),
             ParamSpec(name="level_embedding", label="Size Embedding", kind="boolean", default=True,
                       description="A learned vector per token size, starting at zero, that tells the blocks which size they see."),
+            ParamSpec(name="conditioning_mix", label="Self-Distill Conditioning", kind="select", default="dataset",
+                      options=["dataset", "mixed_t2v_fl2va_ref2va"],
+                      description="For Ref2VA Patch Plan self-distillation without guide folders: 'mixed_t2v_fl2va_ref2va' "
+                                  "deterministically pairs clips as T2V, FL2VA (first frame), and Ref2VA (<Picture 1> from a cropped clip frame)."),
         ],
     )
