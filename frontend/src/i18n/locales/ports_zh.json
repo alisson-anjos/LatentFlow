@@ -159,5 +159,6 @@
   "Language model": "语言模型",
   "Preference pairs": "偏好对",
   "Reward": "奖励",
-  "Token sequences": "令牌序列"
+  "Token sequences": "令牌序列",
+  "Patch Plan": "补丁计划"
 }

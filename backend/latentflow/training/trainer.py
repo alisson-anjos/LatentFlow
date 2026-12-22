@@ -34,7 +34,7 @@ from latentflow.execution.core import image_data_url, input_previews, in_thread
 from latentflow.execution.live import LiveGraph
 from latentflow.training.aux_losses import StepView, build_aux_stack
 from latentflow.training.backends.base import TrainingBackend
-from latentflow.training.config import TrainConfig, read_config, unsupported_nodes, unwired_nodes
+from latentflow.training.config import TrainConfig, patch_plan_params, read_config, unsupported_nodes, unwired_nodes
 from latentflow.training.data import collect_items
 from latentflow.training.validation import base_prediction, connected, evaluate
 from latentflow.training.memory.encoder import encoder_plan
@@ -85,6 +85,9 @@ class TrainingRun:
                 raise RuntimeError("Block parallel training requires the requested number of visible CUDA GPUs.")
             self.backend.block_devices = tuple(torch.device(f"cuda:{index}") for index in range(self.config.num_gpus))
         self.backend.encoder_params = dict(next((n.params for n in plan.nodes_by_id.values() if n.type == "text_encoder"), {}))
+        self.backend.patch_plan = patch_plan_params(plan)
+        if self.backend.patch_plan and not self.backend.supports_patch_plan:
+            raise RuntimeError(f"Patch Plan is not available for {self.backend.name} yet (MiniMax-H3 Video only).")
         self.alerts = AlertEngine(plan, session, emit_log, broadcast)
         self.live = LiveGraph(session, broadcast)  # the data nodes run before the training loop
         self.sync = CheckpointSyncEngine(plan, session, emit_log)
@@ -426,6 +429,11 @@ class TrainingRun:
         prior_weight = float(prior.params.get("weight", .1)) if prior else 0
         if prior and config.distributed_strategy == "pytorch_data_parallel":
             raise ValueError("Prior preservation requires a single training replica.")
+        distill = connected(self.plan, "base_distillation")
+        distill_weight = float(distill.params.get("weight", 1.0)) if distill else 0.0
+        data_weight = float(distill.params.get("data_weight", 0.0)) if distill else 1.0
+        if distill and config.distributed_strategy == "pytorch_data_parallel":
+            raise ValueError("Distill from Base requires a single training replica.")
         guard_uses_validation = evaluator and any(
             edge.source == evaluator.id and self.plan.nodes_by_id[edge.target].type == "training_guard"
             for edge in self.plan.edges)
@@ -540,6 +548,14 @@ class TrainingRun:
             spec,
         )
         trainable = self.backend.add_lora(*lora_args, block_filter=block_filter) if block_filter else self.backend.add_lora(*lora_args)
+        flex = getattr(self.backend.transformer, "flex_patch", None)
+        if flex is not None:
+            plan_note = flex.config()
+            await self.log(f"[Patch Plan] fine {plan_note['fine']}, coarse {plan_note['coarse']}"
+                           + (f" from noise {plan_note['coarse_from']:g}" if plan_note["coarse"] != "none" else "")
+                           + f" | trains the projections of {', '.join(flex.names)} with the adapter")
+        elif self.backend.patch_plan:
+            await self.log("[Patch Plan] fine 1x2x2 without a coarse size is the native model: nothing changes", "warn")
         if block_filter:
             await self.log(f"[LoRA] block filter active: {block_filter}")
         if config.kernel:
@@ -747,7 +763,7 @@ class TrainingRun:
             optimizer.zero_grad(set_to_none=True)
             total = 0.0
             reward_terms: dict = {}
-            prior_total = 0.0
+            prior_total = distill_total = 0.0
             if rl and rl.due(step):
                 if fused:  # these gradients join the update made by the last backward of the step
                     optimizer.accumulating = True
@@ -799,7 +815,7 @@ class TrainingRun:
                     args = (noisy.to(self.backend.dtype), sigma, cond)
                     kwargs = {"references": references} if references else {}
                     base = None
-                    if prior_weight:
+                    if prior_weight or distill_weight:
                         self.stages.enter("prior", step)
                         base = base_prediction(self.backend, args, kwargs)
                         self.stages.enter("forward", step)
@@ -820,11 +836,13 @@ class TrainingRun:
                     else:
                         base_loss = loss_fn(pred=seen, target=target.float(), noise=noise.float(),
                                             latent=clean.float(), weight=1.0, step=step)
-                    loss = base_loss * min_snr_weight(level, config.snr_gamma) * scale
+                    loss = base_loss * min_snr_weight(level, config.snr_gamma) * scale * data_weight
                     if base is not None:
                         preservation = torch.nn.functional.mse_loss(pred.float(), base)
-                        prior_total += preservation.detach().item() / (config.grad_accum * config.batch_size)
-                        loss = loss + prior_weight * preservation
+                        share = preservation.detach().item() / (config.grad_accum * config.batch_size)
+                        prior_total += share if prior_weight else 0.0
+                        distill_total += share if distill_weight else 0.0
+                        loss = loss + (prior_weight + distill_weight) * preservation
                     further = self.backend.extra_loss()
                     if further is not None:
                         loss = loss + further
@@ -845,6 +863,9 @@ class TrainingRun:
             if prior and prior_weight:
                 latest["terms"][prior.id] = dict(label="Prior MSE", color="#22d3ee", raw=prior_total,
                                                  weight=prior_weight, weighted=prior_total * prior_weight)
+            if distill and distill_weight:
+                latest["terms"][distill.id] = dict(label="Distill MSE", color="#a78bfa", raw=distill_total,
+                                                   weight=distill_weight, weighted=distill_total * distill_weight)
             latest["blocks"] = blocks.measure(optimizer if fused else None) if blocks else None
             if fused:  # already applied during backward, with the optimizer's own clipping
                 grad_norm = optimizer.gradient_norm()

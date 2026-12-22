@@ -92,13 +92,15 @@ class _Builder:
         positions[:, 0], positions[:, 1:] = time, frame
         self._add(positions, VIDEO_TAG, self.video)
 
-    def video_frames(self, steps: int, height: int, width: int, origin: float) -> None:
+    def video_frames(self, steps: int, height: int, width: int, origin: float, groups=None) -> None:
+        """``groups`` (``video_patches.Groups``): coarser tokens, each at the mean of the positions it covers."""
         frame, _ = _frame(height, width)
         spans = _spans(steps)
         clock = origin + torch.cat((torch.zeros(1, dtype=torch.float64), spans[:-1].cumsum(0)))
         positions = torch.empty(steps, frame.shape[0], 3, dtype=torch.float64)
         positions[:, :, 0], positions[:, :, 1:] = clock[:, None], frame[None]
-        self._add(positions.reshape(-1, 3), VIDEO_TAG, self.video)
+        positions = positions.reshape(-1, 3)
+        self._add(positions if groups is None else groups.positions(positions), VIDEO_TAG, self.video)
 
     def sound(self, steps: int, across: np.ndarray, origin: float) -> None:
         """Both channels share the clock; they sit at the two edges of the width axis."""
@@ -126,8 +128,9 @@ def _span(reference: Reference) -> float:
 
 
 def packed_sequence(text_tags: Tensor, video: tuple[int, int, int], audio_steps: int, device: torch.device,
-                    guides: list[Guide] | None = None, references: list[Reference] | None = None) -> Sequence:
-    """``video``: latent (steps, height, width) of the generated video."""
+                    guides: list[Guide] | None = None, references: list[Reference] | None = None,
+                    groups=None) -> Sequence:
+    """``video``: latent (steps, height, width) of the generated video; ``groups``: its tokens under a Patch Plan."""
     guides, references = guides or [], references or []
     builder = _Builder(text_tags)
     _, height, width = video
@@ -161,7 +164,7 @@ def packed_sequence(text_tags: Tensor, video: tuple[int, int, int], audio_steps:
             audio_conditions += reference.audio_steps * STEREO
         clock += _span(reference)
     builder.sound(audio_steps, target_across, start)
-    builder.video_frames(video[0], height, width, start)
+    builder.video_frames(video[0], height, width, start, groups)
     return builder.build(video_conditions, audio_conditions, device)
 
 

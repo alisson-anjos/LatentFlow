@@ -233,5 +233,10 @@
     "name": "LoRA Currículo con Control de Flujo — Dataset Switch, Noise Switch, Loss Gate y Guard",
     "desc": "LoRA FLUX.2 Klein 4B en currículo de dos fases con nodos de control condicional: inicia en Dataset A y hace crossfade a Dataset B en el paso 500, cambia el Noise Schedule de estructura (alto ruido) a detalle (clean-end) al 50%, activa la loss perceptual FFT solo cuando EMA loss baja de 0.12 (cero costo de GPU cerrada) y protege la ejecución con Training Guard.",
     "badge": "Control de Flujo · Currículo"
+  },
+  "h3_video_patch_plan_distill": {
+    "name": "MiniMax-H3-Video Plan de parches con destilación (experimental)",
+    "desc": "Enseña a H3 Video a generar con la mitad de tokens (parches 2x2x2), destilado del modelo base congelado. Consulta docs/H3_PATCH_PLAN.md.",
+    "badge": "Plan de parches · Destilación"
   }
 }

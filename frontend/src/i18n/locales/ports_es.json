@@ -159,5 +159,6 @@
   "Language model": "Modelo de lenguaje",
   "Preference pairs": "Pares de preferencias",
   "Reward": "Recompensa",
-  "Token sequences": "Secuencias de tokens"
+  "Token sequences": "Secuencias de tokens",
+  "Patch Plan": "Plan de parches"
 }

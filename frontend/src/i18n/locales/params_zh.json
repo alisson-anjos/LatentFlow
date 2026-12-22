@@ -720,5 +720,11 @@
   "Seeds": "种子",
   "KL weight": "KL 权重",
   "Router weight": "路由权重",
-  "Group size": "组大小"
+  "Group size": "组大小",
+  "Fine Patch": "精细补丁",
+  "Coarse Patch": "粗补丁",
+  "Coarse From (noise)": "粗补丁起始（噪声）",
+  "Size Embedding": "尺寸嵌入",
+  "Distill weight": "蒸馏权重",
+  "Data loss weight": "数据损失权重"
 }

@@ -854,5 +854,16 @@
   "Select the network matching your ONNX file.": "Elige la red correspondiente al archivo ONNX.",
   "Two consecutive frames to dense optical flow.": "Dos fotogramas consecutivos para flujo óptico denso.",
   "Single person with SimCC X and Y outputs.": "Una persona con salidas X e Y de SimCC.",
-  "Relative depth with a single output channel.": "Profundidad relativa con un canal de salida."
+  "Relative depth with a single output channel.": "Profundidad relativa con un canal de salida.",
+  "Token size used at every noise level (or below 'Coarse From' when a coarse size is set). It sets the largest video that fits, since the last steps always use it.": "Tamaño de token usado en todos los niveles de ruido (o por debajo de 'Grueso desde' cuando hay un tamaño grueso). Fija el vídeo más grande que cabe, ya que los últimos pasos siempre lo usan.",
+  "Larger tokens for the noisy steps, where the model settles layout and motion; detail comes in the fine steps. Each size trains only on its own noise range.": "Tokens más grandes en los pasos con mucho ruido, donde el modelo fija composición y movimiento; el detalle llega en los pasos finos. Cada tamaño se entrena solo en su propio rango de ruido.",
+  "Noise level (1 = pure noise) at and above which the coarse size is used.": "Nivel de ruido (1 = ruido puro) a partir del cual se usa el tamaño grueso.",
+  "A learned vector per token size, starting at zero, that tells the blocks which size they see.": "Un vector aprendido por tamaño de token, que empieza en cero y dice a los bloques qué tamaño ven.",
+  "Multiplier of the MSE between the trained model's and the base model's predictions.": "Multiplicador del MSE entre las predicciones del modelo entrenado y del modelo base.",
+  "Multiplier of the usual loss against the dataset. 0 learns only from the base model, so captions and clips only need to look like what the model will generate.": "Multiplicador de la pérdida habitual contra el dataset. 0 aprende solo del modelo base, así que captions y clips solo tienen que parecerse a lo que el modelo generará.",
+  "The model's own token: one latent step and 2 x 2 latent pixels (no change).": "El token propio del modelo: un paso latente y 2 x 2 píxeles latentes (sin cambios).",
+  "Two latent steps per token (inside one 17-frame VAE block): half the tokens, about 4x cheaper attention and half the activation memory.": "Dos pasos latentes por token (dentro de un bloque de 17 frames del VAE): la mitad de tokens, atención unas 4x más barata y la mitad de memoria de activación.",
+  "2 x 2 native patches in space per token: a quarter of the tokens. Needs sides that are multiples of 64 px.": "2 x 2 parches nativos en el espacio por token: un cuarto de los tokens. Requiere lados múltiplos de 64 px.",
+  "Two latent steps and 2 x 2 native patches: an eighth of the tokens. Needs sides that are multiples of 64 px.": "Dos pasos latentes y 2 x 2 parches nativos: un octavo de los tokens. Requiere lados múltiplos de 64 px.",
+  "One size for every step.": "Un solo tamaño para todos los pasos."
 }

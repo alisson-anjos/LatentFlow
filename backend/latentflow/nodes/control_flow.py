@@ -436,3 +436,20 @@ class PriorPreservation(BaseNode):
         params=[ParamSpec(name="weight", label="Preservation weight", kind="number",
                           default=.1, min=0, max=10, step=.01)],
     )
+
+
+@register_node
+class DistillFromBase(BaseNode):
+    spec = NodeSpec(
+        type="base_distillation", title="Distill from Base", category="Training",
+        icon="graduation-cap", accent="#a78bfa",
+        description="Teaches the trained model to give the frozen base model's prediction on the same noisy input: the "
+                    "base runs without the adapter and in its own layout (for example without a Patch Plan).",
+        inputs=[PortSpec(id="metrics", label="Telemetry Stream", port_type=PortType.METRICS)],
+        outputs=[],
+        params=[ParamSpec(name="weight", label="Distill weight", kind="number", default=1.0, min=0, max=10, step=.01,
+                          description="Multiplier of the MSE between the trained model's and the base model's predictions."),
+                ParamSpec(name="data_weight", label="Data loss weight", kind="number", default=0.0, min=0, max=10, step=.01,
+                          description="Multiplier of the usual loss against the dataset. 0 learns only from the base model, "
+                                      "so captions and clips only need to look like what the model will generate.")],
+    )

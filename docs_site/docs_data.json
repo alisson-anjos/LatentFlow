@@ -1,7 +1,7 @@
 {
   "version": "1.0.51",
-  "node_count": 139,
-  "template_count": 47,
+  "node_count": 141,
+  "template_count": 48,
   "nodes": [
     {
       "type": "rl_objective",
@@ -12787,7 +12787,7 @@
       "title": "Generative Backbone",
       "category": "Models",
       "accent": "#fb923c",
-      "description": "Pluggable Model Adapter node supporting H3 Image (MoE), Qwen-Image-2.1, FLUX.2 Klein, LTX-2.5, Flux.1, and Wan2.1.",
+      "description": "The Architecture field selects the model to train. Configure its weights, quantization and block swapping here.",
       "implemented": true,
       "inputs": [
         {
@@ -12831,6 +12831,13 @@
           "port_type": "DEVICE",
           "required": false,
           "color": "#10b981"
+        },
+        {
+          "id": "patch_plan",
+          "label": "Patch Plan",
+          "port_type": "PATCH_PLAN",
+          "required": false,
+          "color": "#f59e0b"
         }
       ],
       "outputs": [
@@ -13521,6 +13528,95 @@
           "max": null,
           "visible_when": null,
           "description": "Output checkpoint weight naming convention (.safetensors)."
+        }
+      ]
+    },
+    {
+      "type": "patch_plan",
+      "title": "Patch Plan",
+      "category": "Models",
+      "accent": "#f59e0b",
+      "description": "Generates the video with fewer, larger tokens (MiniMax-H3 Video): a fine size for every step and an optional coarser size at high noise. New projections start from the model's own and train with the adapter; pair it with Distill from Base.",
+      "implemented": true,
+      "inputs": [],
+      "outputs": [
+        {
+          "id": "patch_plan",
+          "label": "Patch Plan",
+          "port_type": "PATCH_PLAN",
+          "color": "#f59e0b"
+        }
+      ],
+      "params": [
+        {
+          "name": "fine_patch",
+          "label": "Fine Patch",
+          "kind": "select",
+          "default": "2x2x2",
+          "options": [
+            "1x2x2",
+            "2x2x2"
+          ],
+          "option_help": {
+            "1x2x2": "The model's own token: one latent step and 2 x 2 latent pixels (no change).",
+            "2x2x2": "Two latent steps per token (inside one 17-frame VAE block): half the tokens, about 4x cheaper attention and half the activation memory."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Token size used at every noise level (or below 'Coarse From' when a coarse size is set). It sets the largest video that fits, since the last steps always use it."
+        },
+        {
+          "name": "coarse_patch",
+          "label": "Coarse Patch",
+          "kind": "select",
+          "default": "none",
+          "options": [
+            "none",
+            "2x2x2",
+            "1x4x4",
+            "2x4x4"
+          ],
+          "option_help": {
+            "none": "One size for every step.",
+            "2x2x2": "Two latent steps per token (inside one 17-frame VAE block): half the tokens, about 4x cheaper attention and half the activation memory.",
+            "1x4x4": "2 x 2 native patches in space per token: a quarter of the tokens. Needs sides that are multiples of 64 px.",
+            "2x4x4": "Two latent steps and 2 x 2 native patches: an eighth of the tokens. Needs sides that are multiples of 64 px."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Larger tokens for the noisy steps, where the model settles layout and motion; detail comes in the fine steps. Each size trains only on its own noise range."
+        },
+        {
+          "name": "coarse_from",
+          "label": "Coarse From (noise)",
+          "kind": "number",
+          "default": 0.7,
+          "options": null,
+          "option_help": null,
+          "min": 0.05,
+          "max": 0.999,
+          "visible_when": {
+            "coarse_patch": [
+              "2x2x2",
+              "1x4x4",
+              "2x4x4"
+            ]
+          },
+          "description": "Noise level (1 = pure noise) at and above which the coarse size is used."
+        },
+        {
+          "name": "level_embedding",
+          "label": "Size Embedding",
+          "kind": "boolean",
+          "default": true,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "A learned vector per token size, starting at zero, that tells the blocks which size they see."
         }
       ]
     },
@@ -15462,6 +15558,50 @@
           "max": 20.0,
           "visible_when": null,
           "description": "Min-SNR-gamma weighting (0: off). Weights each step by min(SNR, gamma) / (SNR + 1), so easy, low-noise steps stop dominating; 5 is the usual value. It also lowers the loss value shown."
+        }
+      ]
+    },
+    {
+      "type": "base_distillation",
+      "title": "Distill from Base",
+      "category": "Training",
+      "accent": "#a78bfa",
+      "description": "Teaches the trained model to give the frozen base model's prediction on the same noisy input: the base runs without the adapter and in its own layout (for example without a Patch Plan).",
+      "implemented": true,
+      "inputs": [
+        {
+          "id": "metrics",
+          "label": "Telemetry Stream",
+          "port_type": "METRICS",
+          "required": true,
+          "color": "#2dd4bf"
+        }
+      ],
+      "outputs": [],
+      "params": [
+        {
+          "name": "weight",
+          "label": "Distill weight",
+          "kind": "number",
+          "default": 1.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10.0,
+          "visible_when": null,
+          "description": "Multiplier of the MSE between the trained model's and the base model's predictions."
+        },
+        {
+          "name": "data_weight",
+          "label": "Data loss weight",
+          "kind": "number",
+          "default": 0.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10.0,
+          "visible_when": null,
+          "description": "Multiplier of the usual loss against the dataset. 0 learns only from the base model, so captions and clips only need to look like what the model will generate."
         }
       ]
     },
@@ -19711,6 +19851,35 @@
       ],
       "runnable": true,
       "needs": []
+    },
+    {
+      "file": "48_h3_video_patch_plan_distill.json",
+      "number": "48",
+      "id": "h3_video_patch_plan_distill",
+      "name": "MiniMax-H3-Video Patch Plan Distill (experimental)",
+      "badge": "Patch Plan · Distill",
+      "modality": "video",
+      "family": "MiniMax-H3",
+      "tags": [],
+      "vram": "32-96 GB (Int8ConvRot + Block Swap at 480p)",
+      "description": "Teach H3 Video to generate with half the tokens (2x2x2 patches), distilled from the frozen base model. See docs/H3_PATCH_PLAN.md.",
+      "node_count": 12,
+      "node_types": [
+        "base_distillation",
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "latent_cache",
+        "lora_adapter",
+        "noise_scheduler",
+        "optimizer",
+        "patch_plan",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
     }
   ],
   "models": [
@@ -19760,7 +19929,8 @@
       "trains": true,
       "summary": "MiniMax-H3 video from first and last frame to video and audio.",
       "templates": [
-        "10"
+        "10",
+        "48"
       ]
     },
     {

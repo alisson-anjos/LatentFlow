@@ -18,6 +18,8 @@ export function drawExtraNodeArt(
   energy: number,
   accent: string,
 ): boolean {
+  if (nodeType === 'patch_plan') return drawPatchPlan(ctx, cx, cy, a, energy, accent);
+  if (nodeType === 'base_distillation') return drawDistillFromBase(ctx, cx, cy, a, energy, accent);
   const glyph = workflowGlyphs.get(nodeType);
   if (glyph) {
     const path = paths.get(nodeType) ?? new Path2D(glyph);
@@ -897,4 +899,84 @@ export function drawExtraNodeArt(
       void h;
       return false;
   }
+}
+
+/** Patch Plan: fine tokens merging into coarse ones as the noise rises, beside a noise gauge. */
+function drawPatchPlan(ctx: CanvasRenderingContext2D, cx: number, cy: number, a: number, energy: number, accent: string): boolean {
+  const merge = Math.sin(a * 0.9) * 0.5 + 0.5; // 1: high noise, coarse tokens
+  const cell = 9, gap = 2.2 * (1 - merge) + 0.4, n = 8;
+  const x0 = cx - (n * cell) / 2 - 8, y0 = cy - (n * cell) / 2;
+  ctx.save();
+  for (let frame = 1; frame >= 0; frame--) {
+    // a second frame behind: paired latent steps share one token when merged
+    const shift = frame * 6 * (1 - merge);
+    ctx.globalAlpha = frame ? 0.35 : 1;
+    for (let by = 0; by < n; by += 2) {
+      for (let bx = 0; bx < n; bx += 2) {
+        const wave = Math.sin(a * 2 + (bx + by) * 0.45) * 0.5 + 0.5;
+        ctx.fillStyle = accent;
+        ctx.globalAlpha = (frame ? 0.25 : 0.45) + wave * 0.35 * (0.4 + Math.min(1, energy));
+        for (let j = 0; j < 2; j++) {
+          for (let i = 0; i < 2; i++) {
+            const px = x0 + shift + (bx + i) * cell + (i ? -gap / 2 * merge : 0);
+            const py = y0 - shift + (by + j) * cell + (j ? -gap / 2 * merge : 0);
+            const size = cell - gap + (merge * gap) / 2;
+            ctx.fillRect(px, py, size, size);
+          }
+        }
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x0 - 2, y0 - 2, n * cell + 3, n * cell + 3);
+  const gx = cx + (n * cell) / 2 + 2, gh = n * cell;
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(gx, y0, 5, gh);
+  ctx.fillStyle = accent;
+  ctx.fillRect(gx, y0 + gh * (1 - merge), 5, gh * merge);
+  ctx.restore();
+  return true;
+}
+
+/** Distill from Base: the frozen base sends its prediction to the trained model; the gap between them closes. */
+function drawDistillFromBase(ctx: CanvasRenderingContext2D, cx: number, cy: number, a: number, energy: number, accent: string): boolean {
+  const left = cx - 30, right = cx + 30, r = 15;
+  ctx.save();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = 'rgba(148,163,184,0.9)';
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.arc(left, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(148,163,184,0.25)';
+  ctx.beginPath();
+  ctx.arc(left, cy, r - 4, 0, Math.PI * 2);
+  ctx.fill();
+  const pulse = 1 + Math.sin(a * 3) * 0.06 * (0.5 + Math.min(1, energy));
+  ctx.strokeStyle = accent;
+  ctx.beginPath();
+  ctx.arc(right, cy, r * pulse, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let k = 0; k < 6; k++) {
+    const t = ((a * 0.6 + k / 6) % 1 + 1) % 1;
+    const x = left + r + t * (right - left - 2 * r);
+    const y = cy - Math.sin(t * Math.PI) * 14;
+    ctx.globalAlpha = Math.sin(t * Math.PI);
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(x, y, 2 + Math.min(1, energy), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const gapNow = 10 * (Math.cos(a * 0.7) * 0.5 + 0.5);
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.beginPath();
+  ctx.moveTo(cx - gapNow, cy + 26);
+  ctx.lineTo(cx + gapNow, cy + 26);
+  ctx.stroke();
+  ctx.restore();
+  return true;
 }

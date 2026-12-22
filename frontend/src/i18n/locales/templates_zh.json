@@ -233,5 +233,10 @@
     "name": "课程流控 LoRA — 数据集切换、噪声切换、损失门控与训练守护",
     "desc": "两阶段课程式 FLUX.2 Klein 4B LoRA，展示条件流控节点：第 500 步从数据集 A 平滑过渡到数据集 B，进度 50% 时将噪声调度从高噪声结构切换为 clean-end 细节，仅在 EMA 损失 <= 0.12 时开启 FFT 感知损失（关闭时零 GPU 开销），并由训练守护跳过尖峰与自动保存最佳检查点。",
     "badge": "条件流控 · 课程训练"
+  },
+  "h3_video_patch_plan_distill": {
+    "name": "MiniMax-H3-Video 补丁计划蒸馏（实验性）",
+    "desc": "教 H3 Video 用一半的 token（2x2x2 补丁）生成视频，并从冻结的基础模型蒸馏。参见 docs/H3_PATCH_PLAN.md。",
+    "badge": "补丁计划 · 蒸馏"
   }
 }

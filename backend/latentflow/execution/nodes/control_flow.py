@@ -136,3 +136,8 @@ async def validation_evaluator(node, inputs, ctx):
 @executor("prior_preservation")
 async def prior_preservation(node, inputs, ctx):
     return NodeResult(values={}, label="Prior Preservation", value=str(node.params.get("weight", .1)))
+
+
+@executor("base_distillation")
+async def base_distillation(node, inputs, ctx):
+    return NodeResult(values={}, label="Distill from Base", value=f"x{float(node.params.get('weight', 1.0)):g}")

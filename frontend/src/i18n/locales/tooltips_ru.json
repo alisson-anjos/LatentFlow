@@ -854,5 +854,16 @@
   "Select the network matching your ONNX file.": "Выберите сеть для файла ONNX.",
   "Two consecutive frames to dense optical flow.": "Плотный оптический поток по двум кадрам.",
   "Single person with SimCC X and Y outputs.": "Один человек, выходы SimCC X и Y.",
-  "Relative depth with a single output channel.": "Относительная глубина с одним выходным каналом."
+  "Relative depth with a single output channel.": "Относительная глубина с одним выходным каналом.",
+  "Token size used at every noise level (or below 'Coarse From' when a coarse size is set). It sets the largest video that fits, since the last steps always use it.": "Размер токена на всех уровнях шума (или ниже «Крупный от», если задан крупный размер). Определяет самое большое помещающееся видео, так как последние шаги всегда используют его.",
+  "Larger tokens for the noisy steps, where the model settles layout and motion; detail comes in the fine steps. Each size trains only on its own noise range.": "Более крупные токены на шумных шагах, где модель задаёт композицию и движение; детали появляются на мелких шагах. Каждый размер обучается только в своём диапазоне шума.",
+  "Noise level (1 = pure noise) at and above which the coarse size is used.": "Уровень шума (1 = чистый шум), начиная с которого используется крупный размер.",
+  "A learned vector per token size, starting at zero, that tells the blocks which size they see.": "Обучаемый вектор для каждого размера токена, начинающийся с нуля, который сообщает блокам, какой размер они видят.",
+  "Multiplier of the MSE between the trained model's and the base model's predictions.": "Множитель MSE между предсказаниями обучаемой и базовой модели.",
+  "Multiplier of the usual loss against the dataset. 0 learns only from the base model, so captions and clips only need to look like what the model will generate.": "Множитель обычной функции потерь по датасету. 0 — обучение только по базовой модели, поэтому подписи и клипы должны лишь походить на то, что модель будет генерировать.",
+  "The model's own token: one latent step and 2 x 2 latent pixels (no change).": "Собственный токен модели: один латентный шаг и 2 x 2 латентных пикселя (без изменений).",
+  "Two latent steps per token (inside one 17-frame VAE block): half the tokens, about 4x cheaper attention and half the activation memory.": "Два латентных шага на токен (внутри одного 17-кадрового блока VAE): вдвое меньше токенов, внимание примерно в 4 раза дешевле и вдвое меньше памяти активаций.",
+  "2 x 2 native patches in space per token: a quarter of the tokens. Needs sides that are multiples of 64 px.": "2 x 2 исходных патча в пространстве на токен: четверть токенов. Стороны должны быть кратны 64 px.",
+  "Two latent steps and 2 x 2 native patches: an eighth of the tokens. Needs sides that are multiples of 64 px.": "Два латентных шага и 2 x 2 исходных патча: восьмая часть токенов. Стороны должны быть кратны 64 px.",
+  "One size for every step.": "Один размер для всех шагов."
 }

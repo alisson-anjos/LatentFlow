@@ -720,5 +720,11 @@
   "Seeds": "Зёрна",
   "KL weight": "Вес KL",
   "Router weight": "Вес маршрутизатора",
-  "Group size": "Размер группы"
+  "Group size": "Размер группы",
+  "Fine Patch": "Мелкий патч",
+  "Coarse Patch": "Крупный патч",
+  "Coarse From (noise)": "Крупный от (шум)",
+  "Size Embedding": "Эмбеддинг размера",
+  "Distill weight": "Вес дистилляции",
+  "Data loss weight": "Вес потерь по данным"
 }

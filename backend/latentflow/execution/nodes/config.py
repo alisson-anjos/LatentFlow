@@ -36,3 +36,16 @@ async def masked_loss(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionCon
     settings = MaskedLoss.from_params(node.params)
     shown = upstream if isinstance(upstream, dict) else {"value": upstream}
     return NodeResult(values={"loss": {**shown, "mask": dict(node.params)}}, label="Mask", value=settings.summary())
+
+
+@executor("patch_plan")
+async def patch_plan(node: GraphNode, inputs: dict[str, Any], ctx: ExecutionContext) -> NodeResult:
+    from latentflow.models.minimax_h3.video_patches import FlexPatch
+
+    p = node.params
+    coarse = str(p.get("coarse_patch", "none"))
+    plan = FlexPatch(8, str(p.get("fine_patch", "2x2x2")), coarse, float(p.get("coarse_from", 0.7)),
+                     bool(p.get("level_embedding", True)))
+    fine = plan.fine
+    value = fine if plan.coarse is None else f"{plan.coarse} ≥{plan.coarse_from:g} → {fine}"
+    return NodeResult(values={"patch_plan": dict(p)}, label="Patch Plan", value=value)

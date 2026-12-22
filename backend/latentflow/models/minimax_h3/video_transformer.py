@@ -57,13 +57,18 @@ class VideoTransformer(nn.Module):
         self.adaln_t_table = nn.Parameter(torch.empty(c.time_grid, c.time_coordinates), requires_grad=False)
 
     def forward(self, video: Tensor, audio: Tensor, text: Tensor, layout: Layout, times: Tensor,
-                time_index: Tensor, local=None) -> tuple[Tensor, Tensor]:
+                time_index: Tensor, local=None, patches=None) -> tuple[Tensor, Tensor]:
         """``video``: (visual rows, 96), conditions first; ``audio``: (audio rows, 32), conditions first;
         ``text``: (text rows, 5120); ``times``: distinct time values in [0, 1] (1 is clean) and ``time_index``
-        which one each row of the sequence uses. Returns velocities towards the data for all visual and audio rows."""
+        which one each row of the sequence uses. Returns velocities towards the data for all visual and audio rows.
+
+        With ``patches`` (a ``video_patches.Route``), ``video`` holds only the condition rows, the generated video
+        comes in the route's coarser tokens, and the first output is the native rows of the generated video."""
         dtype = self.condition_proj.bias.dtype
         words = self.token_refiner(self.condition_proj(text.to(dtype)))
         pictures = self.video_patch_proj(video.to(self.video_patch_proj.bias.dtype))
+        if patches is not None:
+            pictures = torch.cat([pictures, patches.embed(self.video_patch_proj).to(pictures.dtype)])
         sounds = self.audio_patch_proj(audio.to(self.audio_patch_proj.bias.dtype))
         x = words.new_zeros(layout.rows, self.config.width)
         x = x.index_copy(0, layout.text_rows, words)
@@ -85,6 +90,10 @@ class VideoTransformer(nn.Module):
         final = self.final_layer
         shift, scale = final.adaln_proj(time)
         x = modulate(final.norm(x), shift, scale, time_index)
-        picture_out = final.video_out(x.index_select(0, layout.video_rows).to(final.video_out.bias.dtype))
+        if patches is not None:
+            generated = x.index_select(0, layout.video_rows[layout.video_conditions:])
+            picture_out = patches.project(generated, final.video_out)
+        else:
+            picture_out = final.video_out(x.index_select(0, layout.video_rows).to(final.video_out.bias.dtype))
         sound_out = final.audio_out(x.index_select(0, layout.audio_rows).to(final.audio_out.bias.dtype))
         return picture_out, sound_out

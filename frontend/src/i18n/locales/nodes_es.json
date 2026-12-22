@@ -61,7 +61,7 @@
   },
   "dit_model": {
     "title": "Backbone Generativo (DiT)",
-    "desc": "Modelo principal (MiniMax-H3, FLUX.2 Klein, Qwen-Image, LTX-Video, MOSS) con Int8-ConvRot, FP8 y Block-Swap."
+    "desc": "El campo Arquitectura define qué modelo se entrenará. Configura aquí los pesos, la cuantización y el Block Swap."
   },
   "tensor_adapter": {
     "title": "Adaptador de Tensores",
@@ -554,5 +554,13 @@
   "llm_grpo": {
     "title": "Optimización de políticas relativa al grupo",
     "desc": "Genera respuestas y entrena con recompensas relativas al grupo."
+  },
+  "patch_plan": {
+    "title": "Plan de parches",
+    "desc": "Genera el vídeo con menos tokens, más grandes (MiniMax-H3 Video): un tamaño fino en todos los pasos y un tamaño grueso opcional con mucho ruido. Las proyecciones nuevas parten de las del modelo y se entrenan con el adaptador; combínalo con Destilar del base."
+  },
+  "base_distillation": {
+    "title": "Destilar del base",
+    "desc": "Enseña al modelo entrenado a dar la predicción del modelo base congelado con la misma entrada ruidosa: el base se ejecuta sin el adaptador y con su propio layout (por ejemplo, sin Plan de parches)."
   }
 }

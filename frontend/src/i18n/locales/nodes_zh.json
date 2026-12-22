@@ -61,7 +61,7 @@
   },
   "dit_model": {
     "title": "生成主干模型 (DiT)",
-    "desc": "核心基础模型（MiniMax-H3、FLUX.2 Klein、Qwen-Image、LTX-Video、MOSS），支持 Int8-ConvRot 与 Block-Swap。"
+    "desc": "“架构”字段决定要训练的模型。可在此配置权重、量化和块交换。"
   },
   "tensor_adapter": {
     "title": "张量通道适配器",
@@ -554,5 +554,13 @@
   "llm_grpo": {
     "title": "组相对策略优化",
     "desc": "采样回答并根据组内相对奖励训练。"
+  },
+  "patch_plan": {
+    "title": "补丁计划",
+    "desc": "用更少、更大的 token 生成视频（MiniMax-H3 Video）：所有步骤使用精细尺寸，高噪声时可选更粗的尺寸。新的投影从模型自身的投影开始，并与适配器一起训练；建议与“从基础模型蒸馏”配合使用。"
+  },
+  "base_distillation": {
+    "title": "从基础模型蒸馏",
+    "desc": "让训练中的模型在相同的带噪输入上给出冻结基础模型的预测：基础模型不带适配器、并以自身的布局运行（例如不使用补丁计划）。"
   }
 }

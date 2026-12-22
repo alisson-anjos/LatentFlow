@@ -233,5 +233,10 @@
     "name": "LoRA Учебный план с управлением потоком — Dataset Switch, Noise Switch, Loss Gate и Guard",
     "desc": "Двухэтапный LoRA FLUX.2 Klein 4B с узлами условного управления: старт на Dataset A с плавным переходом на Dataset B на шаге 500, смена Noise Schedule с высокого шума на clean-end на 50%, включение FFT loss только при EMA loss <= 0.12 и защита Training Guard.",
     "badge": "Управление потоком · Куррикулум"
+  },
+  "h3_video_patch_plan_distill": {
+    "name": "MiniMax-H3-Video: план патчей с дистилляцией (экспериментально)",
+    "desc": "Учит H3 Video генерировать с вдвое меньшим числом токенов (патчи 2x2x2) с дистилляцией из замороженной базовой модели. См. docs/H3_PATCH_PLAN.md.",
+    "badge": "План патчей · Дистилляция"
   }
 }

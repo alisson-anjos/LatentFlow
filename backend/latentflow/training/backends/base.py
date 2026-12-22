@@ -27,6 +27,9 @@ class TrainingBackend(ABC):
     #: settings of the Text Encoder node (memory saving); backends that honour them say so
     encoder_params: dict = {}
     saves_encoder_memory: bool = False
+    #: settings of a Patch Plan node wired into the model; backends that train coarser tokens say so
+    patch_plan: dict = {}
+    supports_patch_plan: bool = False
     #: block model parallelism across multiple GPUs
     supports_block_parallel: bool = False
     block_devices: tuple[torch.device, ...] = ()

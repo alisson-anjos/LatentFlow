@@ -15,10 +15,16 @@ from latentflow.models.common.adapters import AdapterLinear, AdapterSpec, LoRALi
 PREFIX = "diffusion_model."
 
 
+def _extras(model: nn.Module) -> list[tuple[str, nn.Module]]:
+    """Trained modules that are not adapted layers but travel with the adapter (``saved_with_adapters``), such as
+    the projections of a Patch Plan: saved and resumed with it and bypassed with it."""
+    return [(name, m) for name, m in model.named_modules() if getattr(m, "saved_with_adapters", False)]
+
+
 @contextmanager
 def lora_disabled(model: nn.Module):
-    """Run the frozen base model: every adapter is bypassed."""
-    adapters = [m for m in model.modules() if isinstance(m, AdapterLinear)]
+    """Run the frozen base model: every adapter (and every module saved with the adapters) is bypassed."""
+    adapters = [m for m in model.modules() if isinstance(m, AdapterLinear)] + [m for _, m in _extras(model)]
     for adapter in adapters:
         adapter.enabled = False
     try:
@@ -120,6 +126,8 @@ def lora_state_dict(model: nn.Module, dtype: torch.dtype = torch.bfloat16) -> di
     for name, module in model.named_modules():
         if isinstance(module, AdapterLinear):
             state.update(module.state(PREFIX + name, dtype))
+    for name, module in _extras(model):
+        state.update(module.adapter_state(PREFIX + name, dtype))
     return state
 
 
@@ -166,6 +174,11 @@ def _load_lora(model: nn.Module, path: Path, *, resize: bool) -> tuple[int, int]
             except (RuntimeError, KeyError) as exc:
                 raise RuntimeError(f"{path.name}: {exc}") from exc
             loaded += 1
+    for name, module in _extras(model):
+        try:
+            remaining.difference_update(module.load_adapter_state(PREFIX + name, state))
+        except (RuntimeError, KeyError) as exc:
+            raise RuntimeError(f"{path.name}: {exc}") from exc
     if remaining or (resize and not loaded):
         raise RuntimeError(f"Checkpoint target modules differ from the current workflow: {sorted(remaining)[:4]}")
     return loaded, changed

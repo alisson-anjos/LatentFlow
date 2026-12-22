@@ -9,7 +9,22 @@ _RANKS = {
 _PRESETS = ("The preset tells the node which network and file layout to load. A training always uses its model's own "
             "encoders, so a preset of another family is reported as a mismatch.")
 
+_PATCHES = {
+    "1x2x2": "The model's own token: one latent step and 2 x 2 latent pixels (no change).",
+    "2x2x2": "Two latent steps per token (inside one 17-frame VAE block): half the tokens, about 4x cheaper attention "
+             "and half the activation memory.",
+    "1x4x4": "2 x 2 native patches in space per token: a quarter of the tokens. Needs sides that are multiples of 64 px.",
+    "2x4x4": "Two latent steps and 2 x 2 native patches: an eighth of the tokens. Needs sides that are multiples of 64 px.",
+}
+
 HELP = {
+    "patch_plan": {
+        "params": {},
+        "options": {
+            "fine_patch": {k: _PATCHES[k] for k in ("1x2x2", "2x2x2")},
+            "coarse_patch": {"none": "One size for every step.", **{k: _PATCHES[k] for k in ("2x2x2", "1x4x4", "2x4x4")}},
+        },
+    },
     "lora_adapter": {
         "params": {"rank": "When resuming, a different rank resizes the saved factors and resets the optimizer. "
                            "Keep the same adapter type. OFT and Full (diff) do not use rank."},

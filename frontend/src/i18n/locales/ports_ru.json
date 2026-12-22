@@ -159,5 +159,6 @@
   "Language model": "Языковая модель",
   "Preference pairs": "Пары предпочтений",
   "Reward": "Награда",
-  "Token sequences": "Последовательности токенов"
+  "Token sequences": "Последовательности токенов",
+  "Patch Plan": "План патчей"
 }

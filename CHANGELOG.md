@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Add the experimental Patch Plan node (MiniMax-H3 Video): coarser tokens for the generated video (`2x2x2`, `1x4x4`, `2x4x4`), optionally per noise level, with projections initialised from the native ones and saved with the adapter.
+- Add the Distill from Base node: MSE to the frozen base model's prediction, with an adjustable weight for the usual data loss.
+
 ## [1.0.51] - 2026-12-21
 
 - Install FFmpeg in CI, align local launchers and document optional dependencies.

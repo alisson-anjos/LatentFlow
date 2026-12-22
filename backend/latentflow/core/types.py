@@ -17,6 +17,7 @@ class PortType(str, Enum):
     MODEL = "MODEL"                  # Backbone DiT / Unified MoE
     ARCHITECTURE = "ARCHITECTURE"    # Modular from-scratch architecture blueprint
     LORA = "LORA"                    # Trainable adapter weights
+    PATCH_PLAN = "PATCH_PLAN"        # Token size of the generated video per noise level (Patch Plan)
     PREDICTION = "PREDICTION"        # Model velocity / noise / x0 prediction
     REWARD = "REWARD"                # VLM / LLM scalar reward signal for RL
     LOSS = "LOSS"                    # Scalar loss function / value
@@ -42,6 +43,7 @@ PORT_COLORS: dict[PortType, str] = {
     PortType.MODEL: "#fb923c",         # orange
     PortType.ARCHITECTURE: "#ec4899",  # pink-500 blueprint
     PortType.LORA: "#facc15",          # yellow
+    PortType.PATCH_PLAN: "#f59e0b",    # amber-500
     PortType.PREDICTION: "#34d399",    # emerald
     PortType.REWARD: "#f43f5e",        # rose
     PortType.LOSS: "#f87171",          # red

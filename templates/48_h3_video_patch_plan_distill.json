@@ -1,0 +1,316 @@
+{
+  "id": "h3_video_patch_plan_distill",
+  "name": "MiniMax-H3-Video Patch Plan Distill (experimental)",
+  "tagline": "Teach H3 Video to generate with half the tokens (2x2x2 patches), distilled from the frozen base model",
+  "family": "MiniMax-H3",
+  "modality": "video",
+  "vram": "32-96 GB (Int8ConvRot + Block Swap at 480p)",
+  "nodes": [
+    {
+      "id": "ds_pp",
+      "type": "dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 140
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/h3_fl2va_clips",
+        "modality": "video",
+        "resolution": "custom",
+        "num_frames": 39,
+        "target_fps": 24,
+        "caption_mode": "same_name_txt",
+        "guide_mode": "first_last_video_frames",
+        "batch_size": 1,
+        "iteration_mode": "continuous_loop",
+        "custom_width": 832,
+        "custom_height": 480
+      }
+    },
+    {
+      "id": "te_pp",
+      "type": "text_encoder",
+      "position": {
+        "x": 380,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-VL (Layer 50 \u00b7 5120d \u00b7 MiniMax-H3)",
+        "pass_ref_images_to_vlm": true,
+        "quantization": "bf16",
+        "cache_embeddings": true
+      }
+    },
+    {
+      "id": "vae_pp",
+      "type": "vae_encoder",
+      "position": {
+        "x": 380,
+        "y": 366
+      },
+      "params": {
+        "vae_type": "MiniMax-H3 Video 3D VAE (24ch 16x4x + Audio)",
+        "vae_repo_or_path": "",
+        "vae_dtype": "bf16",
+        "tiling": true
+      }
+    },
+    {
+      "id": "lora_pp",
+      "type": "lora_adapter",
+      "position": {
+        "x": 720,
+        "y": 712
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 64,
+        "alpha": 64,
+        "target_modules": "attn.qkv_proj,attn.out_proj,mlp.fc1,mlp.fc2",
+        "export_format": "comfyui",
+        "distillation_adapter_path": "ostris/minimax_h3_training_adapter/minimax_h3_training_adapter_v3.safetensors",
+        "distillation_adapter_weight": 1.0
+      }
+    },
+    {
+      "id": "dit_pp",
+      "type": "dit_model",
+      "position": {
+        "x": 720,
+        "y": 220
+      },
+      "params": {
+        "architecture": "MiniMax-H3-Video-FL2VA",
+        "model_source": "huggingface_auto",
+        "model_id": "Comfy-Org/MiniMax-H3",
+        "quantization": "int8convrot",
+        "offload_strategy": "none",
+        "block_swap_layers": 0,
+        "is_edit_training": true,
+        "num_control_images": 2,
+        "fl2va_anchor_mode": "first_and_last",
+        "control_latent_only": false
+      }
+    },
+    {
+      "id": "loss_pp",
+      "type": "custom_loss",
+      "position": {
+        "x": 1060,
+        "y": 140
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "mse(pred, target)"
+      }
+    },
+    {
+      "id": "opt_pp",
+      "type": "optimizer",
+      "position": {
+        "x": 1060,
+        "y": 865
+      },
+      "params": {
+        "optimizer_type": "AdamW8bit",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr_pp",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1400,
+        "y": 230
+      },
+      "params": {
+        "max_steps": 3000,
+        "precision": "bf16",
+        "output_dir": "./workspace/runs/h3_video_fl2va",
+        "save_every_steps": 250
+      }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {
+        "x": 550,
+        "y": 970
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/h3_video_fl2va_anchor_lora",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
+    },
+    {
+      "id": "noise_tr_pp",
+      "type": "noise_scheduler",
+      "position": {
+        "x": 1080,
+        "y": 497
+      },
+      "params": {
+        "distribution": "logit_normal",
+        "flow_shift": 12.0,
+        "min_t": 0.0,
+        "max_t": 1.0,
+        "logit_mean": 0.0,
+        "logit_std": 1.0
+      }
+    },
+    {
+      "id": "patch_plan_pp",
+      "type": "patch_plan",
+      "position": {
+        "x": 380,
+        "y": 720
+      },
+      "params": {
+        "fine_patch": "2x2x2",
+        "coarse_patch": "none",
+        "coarse_from": 0.7,
+        "level_embedding": true
+      }
+    },
+    {
+      "id": "distill_pp",
+      "type": "base_distillation",
+      "position": {
+        "x": 1740,
+        "y": 230
+      },
+      "params": {
+        "weight": 1.0,
+        "data_weight": 0.1
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "ds_pp",
+      "sourceHandle": "text",
+      "target": "te_pp",
+      "targetHandle": "text"
+    },
+    {
+      "id": "e2",
+      "source": "ds_pp",
+      "sourceHandle": "guide",
+      "target": "te_pp",
+      "targetHandle": "guide"
+    },
+    {
+      "id": "e2_vae",
+      "source": "ds_pp",
+      "sourceHandle": "guide",
+      "target": "vae_pp",
+      "targetHandle": "guide"
+    },
+    {
+      "id": "e3",
+      "source": "ds_pp",
+      "sourceHandle": "media",
+      "target": "vae_pp",
+      "targetHandle": "media"
+    },
+    {
+      "id": "e4",
+      "source": "latent_cache",
+      "sourceHandle": "conditioning",
+      "target": "dit_pp",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "e5",
+      "source": "latent_cache",
+      "sourceHandle": "latent",
+      "target": "dit_pp",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "e_lora",
+      "source": "lora_pp",
+      "sourceHandle": "lora",
+      "target": "dit_pp",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "e6",
+      "source": "dit_pp",
+      "sourceHandle": "prediction",
+      "target": "loss_pp",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "e7",
+      "source": "latent_cache",
+      "sourceHandle": "latent",
+      "target": "loss_pp",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "e8",
+      "source": "dit_pp",
+      "sourceHandle": "model",
+      "target": "opt_pp",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e9",
+      "source": "loss_pp",
+      "sourceHandle": "loss",
+      "target": "tr_pp",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "e10",
+      "source": "opt_pp",
+      "sourceHandle": "optimizer",
+      "target": "tr_pp",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "cache_in_latent",
+      "source": "vae_pp",
+      "sourceHandle": "latent",
+      "target": "latent_cache",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "cache_in_cond",
+      "source": "te_pp",
+      "sourceHandle": "conditioning",
+      "target": "latent_cache",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "noise_tr_pp_edge",
+      "source": "noise_tr_pp",
+      "sourceHandle": "schedule",
+      "target": "tr_pp",
+      "targetHandle": "noise_schedule"
+    },
+    {
+      "id": "e_patch_plan",
+      "source": "patch_plan_pp",
+      "sourceHandle": "patch_plan",
+      "target": "dit_pp",
+      "targetHandle": "patch_plan"
+    },
+    {
+      "id": "e_distill",
+      "source": "tr_pp",
+      "sourceHandle": "metrics",
+      "target": "distill_pp",
+      "targetHandle": "metrics"
+    }
+  ],
+  "badge": "Patch Plan \u00b7 Distill",
+  "description": "Teach H3 Video to generate with half the tokens (2x2x2 patches), distilled from the frozen base model. See docs/H3_PATCH_PLAN.md.",
+  "model_family": "MiniMax-H3"
+}

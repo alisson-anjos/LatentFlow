@@ -27,6 +27,7 @@ from latentflow.engine.video import load_clip, probe_video, write_video
 from latentflow.models.common.adapters import AdapterSpec
 from latentflow.models.common.lora import inject_lora, matching_linears, save_lora
 from latentflow.models.minimax_h3 import video_sequence as sequence
+from latentflow.models.minimax_h3.video_patches import FlexPatch, Route
 from latentflow.models.minimax_h3 import video_text
 from latentflow.models.minimax_h3.audio_vae import CHANNELS, SAMPLE_RATE, STEPS_PER_SECOND
 from latentflow.models.minimax_h3.image_vae import RATIO
@@ -75,6 +76,7 @@ class MiniMaxH3VideoBackend(TrainingBackend):
     supports_block_parallel = True
     owns_samples = True
     supports_assistant = True
+    supports_patch_plan = True
 
     def __init__(self, dit_params: dict[str, Any], device: torch.device) -> None:
         super().__init__(dit_params, device)
@@ -279,6 +281,8 @@ class MiniMaxH3VideoBackend(TrainingBackend):
 
     def add_lora(self, rank: int, alpha: float, targets: str, adapter: AdapterSpec, block_filter: str = "") -> list[torch.nn.Parameter]:
         if self.local_mode:
+            if self.patch_plan:
+                raise RuntimeError("Patch Plan does not combine with H3 Local Residual.")
             from latentflow.models.minimax_h3.local_residual import LocalReferenceResidual
             self.transformer.requires_grad_(False)
             self.branch = LocalReferenceResidual(rank=rank).to(self.device)
@@ -287,7 +291,7 @@ class MiniMaxH3VideoBackend(TrainingBackend):
         requested = [t.strip().replace(".", r"\.") for t in targets.split(",") if t.strip()]
         usable = [t for t in requested if matching_linears(self.transformer, [t], block_filter=block_filter)]
         self.lora_targets = usable if requested and len(usable) == len(requested) else list(DEFAULT_TARGETS)
-        return inject_lora(
+        trainable = inject_lora(
             self.transformer,
             self.lora_targets,
             rank,
@@ -296,6 +300,22 @@ class MiniMaxH3VideoBackend(TrainingBackend):
             None if self.block_devices else self.device,
             block_filter=block_filter,
         )
+        return trainable + self._attach_patch_plan()
+
+    def _attach_patch_plan(self) -> list[torch.nn.Parameter]:
+        """Coarser tokens for the generated video (Patch Plan node), trained with the adapter."""
+        p = self.patch_plan
+        if not p:
+            return []
+        flex = FlexPatch(self.transformer.config.width, str(p.get("fine_patch", "2x2x2")), str(p.get("coarse_patch", "none")),
+                         float(p.get("coarse_from", 0.7)), bool(p.get("level_embedding", True)))
+        if not flex.changes_anything:
+            return []
+        native_in, native_out = self.transformer.video_patch_proj, self.transformer.final_layer.video_out
+        flex.init_from(native_in, native_out)
+        flex.to(native_in.weight.device).requires_grad_(True)
+        self.transformer.flex_patch = flex
+        return list(flex.parameters())
 
     def _forward(self, video: torch.Tensor, sound: torch.Tensor, level: float, sound_level: float,
                  conditioning: dict[str, Any], references: list) -> tuple[torch.Tensor, torch.Tensor]:
@@ -303,8 +323,10 @@ class MiniMaxH3VideoBackend(TrainingBackend):
         size = tuple(video.shape[2:])
         steps = sound.shape[-1]
         tags = conditioning["tags"]
+        flex = getattr(self.transformer, "flex_patch", None)
+        groups = flex.groups(*size, level) if flex is not None and flex.enabled else None
         plan = sequence.packed_sequence(tags, size, steps, self.device, [r["guide"] for r in references if "guide" in r],
-                                        [r["ref"] for r in references if "ref" in r])
+                                        [r["ref"] for r in references if "ref" in r], groups)
         generator = torch.Generator("cpu").manual_seed(_SEED)
         pictures = []
         for reference in references:
@@ -313,7 +335,9 @@ class MiniMaxH3VideoBackend(TrainingBackend):
                 noise = torch.randn(clean.shape, generator=generator)
                 pictures.append(PICTURE_NOISE_TIME * clean + (1.0 - PICTURE_NOISE_TIME) * noise)
         sounds = [r["audio"].float() for r in references if r["audio"] is not None]
-        video_rows = torch.cat([*(p.to(self.device) for p in pictures), sequence.patchify_video(video.float())])
+        generated = sequence.patchify_video(video.float())
+        route = None if groups is None else Route(flex, groups, groups.split(generated))
+        video_rows = torch.cat([*(p.to(self.device) for p in pictures), generated if route is None else generated[:0]])
         audio_rows = torch.cat([*(s.to(self.device) for s in sounds), sequence.pack_audio(sound.float())])
         times = torch.full((plan.rows,), 1.0 - level, device=self.device)
         times[plan.audio_rows] = 1.0 - sound_level
@@ -330,8 +354,9 @@ class MiniMaxH3VideoBackend(TrainingBackend):
                      conditioning["visibility"].flatten().to(self.device))
         unique, index = torch.unique(times, return_inverse=True)
         with torch.autocast(self.device.type, dtype=self.dtype, enabled=self.device.type == "cuda"):
-            pictures_out, sounds_out = self.transformer(video_rows, audio_rows, conditioning["embeds"].to(self.device), plan, unique, index, local)
-        velocity = -sequence.unpatchify_video(pictures_out[plan.video_conditions :], *size)
+            pictures_out, sounds_out = self.transformer(video_rows, audio_rows, conditioning["embeds"].to(self.device), plan, unique,
+                                                        index, local, **({} if route is None else {"patches": route}))
+        velocity = -sequence.unpatchify_video(pictures_out if route is not None else pictures_out[plan.video_conditions :], *size)
         sound_velocity = -sequence.unpack_audio(sounds_out[plan.audio_conditions :], steps)
         return velocity, sound_velocity
 

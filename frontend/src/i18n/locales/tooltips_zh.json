@@ -854,5 +854,16 @@
   "Select the network matching your ONNX file.": "选择与 ONNX 文件匹配的网络。",
   "Two consecutive frames to dense optical flow.": "用连续两帧计算稠密光流。",
   "Single person with SimCC X and Y outputs.": "单人姿态，输出 SimCC X 和 Y。",
-  "Relative depth with a single output channel.": "单通道相对深度。"
+  "Relative depth with a single output channel.": "单通道相对深度。",
+  "Token size used at every noise level (or below 'Coarse From' when a coarse size is set). It sets the largest video that fits, since the last steps always use it.": "所有噪声级别使用的 token 尺寸（设置粗尺寸时，用于“粗补丁起始”以下）。最后几步总是使用它，因此它决定了能容纳的最大视频。",
+  "Larger tokens for the noisy steps, where the model settles layout and motion; detail comes in the fine steps. Each size trains only on its own noise range.": "在高噪声步骤使用更大的 token，此时模型确定布局和运动；细节在精细步骤中生成。每种尺寸只在自己的噪声范围内训练。",
+  "Noise level (1 = pure noise) at and above which the coarse size is used.": "从该噪声级别（1 = 纯噪声）起使用粗尺寸。",
+  "A learned vector per token size, starting at zero, that tells the blocks which size they see.": "每种 token 尺寸一个可学习向量，从零开始，告诉各个块当前看到的尺寸。",
+  "Multiplier of the MSE between the trained model's and the base model's predictions.": "训练模型与基础模型预测之间 MSE 的乘数。",
+  "Multiplier of the usual loss against the dataset. 0 learns only from the base model, so captions and clips only need to look like what the model will generate.": "针对数据集的常规损失的乘数。0 表示只向基础模型学习，因此字幕和片段只需与模型将要生成的内容相似。",
+  "The model's own token: one latent step and 2 x 2 latent pixels (no change).": "模型自身的 token：一个潜在步和 2 x 2 潜在像素（不变）。",
+  "Two latent steps per token (inside one 17-frame VAE block): half the tokens, about 4x cheaper attention and half the activation memory.": "每个 token 两个潜在步（在同一个 17 帧 VAE 块内）：token 减半，注意力约便宜 4 倍，激活内存减半。",
+  "2 x 2 native patches in space per token: a quarter of the tokens. Needs sides that are multiples of 64 px.": "每个 token 在空间上包含 2 x 2 个原生补丁：token 为四分之一。边长需为 64 px 的倍数。",
+  "Two latent steps and 2 x 2 native patches: an eighth of the tokens. Needs sides that are multiples of 64 px.": "两个潜在步和 2 x 2 个原生补丁：token 为八分之一。边长需为 64 px 的倍数。",
+  "One size for every step.": "所有步骤使用同一尺寸。"
 }

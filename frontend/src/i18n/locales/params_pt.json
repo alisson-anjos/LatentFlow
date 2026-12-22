@@ -720,5 +720,11 @@
   "Seeds": "Sementes",
   "KL weight": "Peso da divergência KL",
   "Router weight": "Peso do roteador",
-  "Group size": "Tamanho do grupo"
+  "Group size": "Tamanho do grupo",
+  "Fine Patch": "Fino (patch)",
+  "Coarse Patch": "Grosso (patch)",
+  "Coarse From (noise)": "Grosso a partir de (ruído)",
+  "Size Embedding": "Embedding de tamanho",
+  "Distill weight": "Peso da destilação",
+  "Data loss weight": "Peso da loss de dados"
 }

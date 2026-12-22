@@ -162,7 +162,7 @@ class DiTModelNode(BaseNode):
         category="Models",
         icon="cpu",
         accent="#fb923c",
-        description="Pluggable Model Adapter node supporting H3 Image (MoE), Qwen-Image-2.1, FLUX.2 Klein, LTX-2.5, Flux.1, and Wan2.1.",
+        description="The Architecture field selects the model to train. Configure its weights, quantization and block swapping here.",
         inputs=[
             PortSpec(id="latent", label="Noisy Latent", port_type=PortType.LATENT),
             PortSpec(id="guide_latent", label="Guide / Ref Latent", port_type=PortType.LATENT, required=False),
@@ -170,6 +170,7 @@ class DiTModelNode(BaseNode):
             PortSpec(id="conditioning", label="Text Cond (External)", port_type=PortType.CONDITIONING, required=False),
             PortSpec(id="lora", label="LoRA Adapter", port_type=PortType.LORA, required=False),
             PortSpec(id="device", label="GPU Target", port_type=PortType.DEVICE, required=False),
+            PortSpec(id="patch_plan", label="Patch Plan", port_type=PortType.PATCH_PLAN, required=False),
         ],
         outputs=[
             PortSpec(id="prediction", label="Model Pred", port_type=PortType.PREDICTION),
@@ -540,5 +541,36 @@ class SegmentationModelNode(BaseNode):
                 placeholder="/path/containing/sam3_lib",
                 description="Folder that contains the segmenter's PyTorch package (sam3_lib) when it is not installed; also read from SAM3_LIB_PATH.",
             ),
+        ],
+    )
+
+
+
+@register_node
+class PatchPlanNode(BaseNode):
+    spec = NodeSpec(
+        type="patch_plan",
+        title="Patch Plan",
+        category="Models",
+        icon="grid",
+        accent="#f59e0b",
+        description="Generates the video with fewer, larger tokens (MiniMax-H3 Video): a fine size for every step and an "
+                    "optional coarser size at high noise. New projections start from the model's own and train with the "
+                    "adapter; pair it with Distill from Base.",
+        inputs=[],
+        outputs=[PortSpec(id="patch_plan", label="Patch Plan", port_type=PortType.PATCH_PLAN)],
+        params=[
+            ParamSpec(name="fine_patch", label="Fine Patch", kind="select", default="2x2x2", options=["1x2x2", "2x2x2"],
+                      description="Token size used at every noise level (or below 'Coarse From' when a coarse size is set). "
+                                  "It sets the largest video that fits, since the last steps always use it."),
+            ParamSpec(name="coarse_patch", label="Coarse Patch", kind="select", default="none",
+                      options=["none", "2x2x2", "1x4x4", "2x4x4"],
+                      description="Larger tokens for the noisy steps, where the model settles layout and motion; detail comes "
+                                  "in the fine steps. Each size trains only on its own noise range."),
+            ParamSpec(name="coarse_from", label="Coarse From (noise)", kind="number", default=0.7, min=0.05, max=0.999,
+                      step=0.01, visible_when={"coarse_patch": ["2x2x2", "1x4x4", "2x4x4"]},
+                      description="Noise level (1 = pure noise) at and above which the coarse size is used."),
+            ParamSpec(name="level_embedding", label="Size Embedding", kind="boolean", default=True,
+                      description="A learned vector per token size, starting at zero, that tells the blocks which size they see."),
         ],
     )
