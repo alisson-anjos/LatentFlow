@@ -7,11 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- Add reusable corpus splitting, BPE training and inspection, cached token windows, language benchmarks, metric comparison, pairwise rewards and text PPO. Templates 49–51 include small example datasets.
-- Connect Model Architect to cached language data and held-out evaluation. Include the tokenizer in LLM checkpoints.
+## [1.0.52] - 2026-12-22
 
-- Add the experimental Patch Plan node (MiniMax-H3 Video): coarser tokens for the generated video (`2x2x2`, `1x4x4`, `2x4x4`), optionally per noise level, with projections initialised from the native ones and saved with the adapter.
-- Add the Distill from Base node: MSE to the frozen base model's prediction, with an adjustable weight for the usual data loss.
+### Added
+- **Universal GPU/CUDA compatibility:** Switched Docker base to `ubuntu:24.04` (removing the `NVIDIA_REQUIRE_CUDA>=12.8` container constraint) with `scripts/docker-entrypoint.sh` and `scripts/ensure_gpu_runtime.py` for driver-aware PyTorch CUDA wheel self-healing (with persistent wheel cache) and immediate detection of unrecoverable host faults (`CUDA Error 802` / Fabric Manager down).
+- **Hardware diagnostics & safe fallbacks:** Expanded `/api/hardware` with `driver_version`, `driver_cuda`, `torch_cuda`, `gpu_arch`, `bf16_supported`, `fp8_supported`, `mps_available`, `cuda_mismatch`, and `cuda_error`. Added automatic pre-Ampere `fp16` / `sdpa_math` fallbacks and refused silent CPU fallback in `TrainingRun` when an NVIDIA GPU is present.
+- **MiniMax-H3 FlexPatch & zero-bias distillation:** Added the Patch Plan node (`2x2x2`, `1x4x4`, `2x4x4`) with learnable Wiener noise-difference skip (`skip_alpha`), Distill from Base node, frozen `token_refiner` LoRA exclusion for Patch Plan runs, zero-bias audio data-loss gating (`data_weight == 0`), and deterministic `mixed_t2v_fl2va_ref2va` conditioning (50/50 natural `<Picture 1>` + official `H3-Context-IR` prompts).
+- **Video Validation & Sample Timeline:** Added `Video Frames` control and preset resolution parsing fix in Validation Sampler, inline video playback in Sample Timeline and Lightbox, same-sample ↑/↓ navigation, and Side-by-Side / Slider / Overlay / Diff comparators.
+- **Language workflows & Model Architect:** Added reusable corpus splitting, BPE training and inspection, cached token windows, language benchmarks, metric comparison, pairwise rewards, and text PPO (Templates 49–51), plus cached language data and tokenizer export in Model Architect.
 
 ## [1.0.51] - 2026-12-21
 
