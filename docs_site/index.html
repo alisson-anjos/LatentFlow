@@ -526,7 +526,7 @@ Env     LATENTFLOW_AUTH_ENABLED=true
       if (list.length && !list.some((n) => n.type === state.node)) showNode(list[0].type, false);
     }
     function port(p) {
-      return `<div class="port"><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.label)}${p.required ? '' : ' <span class="muted">(optional)</span>'}<span class="t">${esc(p.port_type)}</span></div>`;
+      return `<div class="port" title="${esc(p.description || '')}"><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.label)}${p.required ? '' : ' <span class="muted">(optional)</span>'}<span class="t">${esc(p.port_type)}</span></div>`;
     }
     function setting(p) {
       const range = p.min != null || p.max != null ? ` · ${p.min ?? ''} to ${p.max ?? ''}` : '';

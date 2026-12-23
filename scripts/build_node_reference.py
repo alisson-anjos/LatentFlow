@@ -24,6 +24,17 @@ def cell(text: str) -> str:
     return str(text).replace('|', '/').replace('\n', ' ')
 
 
+def print_ports(spec) -> None:
+    if not spec.inputs and not spec.outputs:
+        return
+    print("| Port | Type | What flows through it |\n| :--- | :--- | :--- |")
+    for direction, ports in (("In", spec.inputs), ("Out", spec.outputs)):
+        for port in ports:
+            optional = " (optional)" if direction == "In" and not port.required else ""
+            print(f"| {direction}: {cell(port.label)} `{port.id}`{optional} | `{port.port_type.value}` | {cell(port.description)} |")
+    print()
+
+
 def main() -> None:
     specs = NodeRegistry.list_specs()
     groups = defaultdict(list)
@@ -41,13 +52,14 @@ def main() -> None:
             note = "" if spec.type in running or spec.type == "reroute" else " **(not implemented yet)**"
             print(f"| [{spec.title}](#{spec.type}) | `{spec.type}` | {ports} | {cell(spec.description)}{note} |")
         print()
-    print("---\n\n# Settings\n\nEvery setting of every node, and what each choice of a list does. Choices marked "
+    print("---\n\n# Ports and settings\n\nWhat flows through every input and output, every setting of every node, and what each choice of a list does. Choices marked "
           "*Not available yet* are refused by a training today.\n")
     for category in (*ORDER, *sorted(set(groups) - set(ORDER))):
         for spec in sorted(groups.get(category, []), key=lambda s: s.title):
+            print(f'<a id="{spec.type}"></a>\n### {spec.title} (`{spec.type}`)\n\n{spec.description}\n')
+            print_ports(spec)
             if not spec.params:
                 continue
-            print(f'<a id="{spec.type}"></a>\n### {spec.title} (`{spec.type}`)\n\n{spec.description}\n')
             print("| Setting | Default | What it does |\n| :--- | :--- | :--- |")
             for param in spec.params:
                 shown = ""

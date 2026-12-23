@@ -9,9 +9,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - **Merged Middle and Spatial Plato's Key (experimental, MiniMax-H3 Video):** the middle blocks work on one token per 2 x 2 (`1x4x4`) while the first and last blocks keep native tokens. A small key, solved in closed form and then trained against the frozen model, restores the detail inside each cell. Template 52 and `docs/H3_SPATIAL_KEY.md`. Off unless the node is connected; other models refuse it.
+- **Port tooltips:** hover or focus any input or output to read what flows through it, whether it is required and what to connect to it, in all five languages. Custom modules can set `PortSpec.description` and translate it in the `tooltips` section of their locales; without one, a general text about the port type is shown.
 
 ### Fixed
 - Help texts for the `1x4x4` and conditioning choices of the Patch Plan node.
+
+### Performance
+- **MiniMax-H3 Video encoding:** the last clip of a video is encoded without the 12 repeated frames whose latents were thrown away. Same latents, about 24% less work for a 39-frame clip; existing caches stay valid.
 
 ## [1.0.53] - 2026-12-22
 

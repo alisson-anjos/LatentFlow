@@ -11,5 +11,8 @@
   "params": {
     "Color Temperature": "Temperatura de Cor",
     "Preserve Luminance": "Preservar Luminância"
+  },
+  "tooltips": {
+    "The pictures or clips whose colors you want to balance.": "As imagens ou clipes cujas cores você quer balancear."
   }
 }

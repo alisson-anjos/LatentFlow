@@ -15,6 +15,7 @@ import { DatasetPreview } from './DatasetPreview';
 import type { FlowNodeData } from '../types/graph';
 import { useI18n } from '../i18n';
 import { NodeArtwork } from './NodeArtwork';
+import { PortTooltip } from './PortTooltip';
 import { ReactiveNodeCanvas } from './ReactiveNodeCanvas';
 import { NoiseDistributionPlot } from './NoiseDistributionPlot';
 
@@ -137,38 +138,42 @@ export function CustomNode({ id, data, selected }: NodeProps) {
         className={`relative w-[62px] h-[28px] rounded-full bg-[#0e131e]/95 border-2 flex items-center justify-center transition-all ${
           selected ? 'ring-2 ring-indigo-500/40' : ''
         }`}
-        title={customTitle || 'Reroute Junction (fan out to multiple nodes)'}
+        title={displayTitle}
       >
-        <Handle
-          type="target"
-          position={Position.Left}
-          id="in"
-          style={{
-            background: accent,
-            border: isInCompat ? '2.5px solid #ffffff' : '2px solid #090b10',
-            width: 14,
-            height: 14,
-            left: -8,
-            boxShadow: isInCompat ? `0 0 14px 3px ${accent}` : 'none',
-          }}
-        />
+        <PortTooltip port={spec.inputs[0]} direction="input" dragging={Boolean(draggingPort)}>
+          <Handle
+            type="target"
+            position={Position.Left}
+            id="in"
+            style={{
+              background: accent,
+              border: isInCompat ? '2.5px solid #ffffff' : '2px solid #090b10',
+              width: 14,
+              height: 14,
+              left: -8,
+              boxShadow: isInCompat ? `0 0 14px 3px ${accent}` : 'none',
+            }}
+          />
+        </PortTooltip>
         <span
           className={`w-2 h-2 rounded-full ${isRunning ? 'animate-pulse' : ''}`}
           style={{ backgroundColor: accent }}
         />
-        <Handle
-          type="source"
-          position={Position.Right}
-          id="out"
-          style={{
-            background: accent,
-            border: isOutCompat ? '2.5px solid #ffffff' : '2px solid #090b10',
-            width: 14,
-            height: 14,
-            right: -8,
-            boxShadow: isOutCompat ? `0 0 14px 3px ${accent}` : 'none',
-          }}
-        />
+        <PortTooltip port={spec.outputs[0]} direction="output" dragging={Boolean(draggingPort)}>
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="out"
+            style={{
+              background: accent,
+              border: isOutCompat ? '2.5px solid #ffffff' : '2px solid #090b10',
+              width: 14,
+              height: 14,
+              right: -8,
+              boxShadow: isOutCompat ? `0 0 14px 3px ${accent}` : 'none',
+            }}
+          />
+        </PortTooltip>
       </div>
     );
   }
@@ -416,12 +421,15 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                   (draggingPort.portType === 'TENSOR' && TENSOR_TYPES.has(port.port_type)));
               const isDimmed = Boolean(draggingPort) && !isCompatible;
               return (
-                <div
+                <PortTooltip
                   key={port.id}
+                  port={port}
+                  direction="input"
+                  required={required}
+                  dragging={Boolean(draggingPort)}
                   className={`relative flex items-center gap-1.5 min-h-5 max-w-full transition-opacity duration-150 ${
                     isDimmed ? 'opacity-25' : 'opacity-100'
                   }`}
-                  title={isNoisyLatent ? t('port.noisy_latent_help') : `${required ? 'Required' : 'Optional'} Input · Type: ${port.port_type}`}
                 >
                   <Handle
                     type="target"
@@ -471,7 +479,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                       ×
                     </button>
                   )}
-                </div>
+                </PortTooltip>
               );
             })}
           </div>
@@ -488,12 +496,14 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                   (draggingPort.portType === 'TENSOR' && TENSOR_TYPES.has(port.port_type)));
               const isDimmed = Boolean(draggingPort) && !isCompatible;
               return (
-                <div
+                <PortTooltip
                   key={port.id}
+                  port={port}
+                  direction="output"
+                  dragging={Boolean(draggingPort)}
                   className={`relative flex items-center gap-1.5 min-h-5 max-w-full transition-opacity duration-150 ${
                     isDimmed ? 'opacity-25' : 'opacity-100'
                   }`}
-                  title={`Output Type: ${port.port_type}`}
                 >
                   <span
                     className={`min-w-0 break-words text-right text-[11px] leading-[13px] font-medium ${
@@ -517,7 +527,7 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                         : `0 0 6px 0 ${port.color}55`,
                     }}
                   />
-                </div>
+                </PortTooltip>
               );
             })}
           </div>

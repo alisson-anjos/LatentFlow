@@ -4,6 +4,8 @@ from enum import Enum
 from typing import Any, Literal
 from pydantic import BaseModel, Field
 
+from latentflow.core.port_help import PORT_TYPE_HELP
+
 
 class PortType(str, Enum):
     """Typed ports that govern valid connections across the training graph."""
@@ -81,10 +83,14 @@ class PortSpec(BaseModel):
     port_type: PortType
     required: bool = True
     color: str = ""
+    #: what flows through this port and what to connect to it (tooltip); its type explains it when empty
+    description: str = ""
 
     def model_post_init(self, __context: Any) -> None:
         if not self.color:
             self.color = PORT_COLORS.get(self.port_type, "#94a3b8")
+        if not self.description:
+            self.description = PORT_TYPE_HELP.get(self.port_type.value, "")
 
 
 class ParamSpec(BaseModel):

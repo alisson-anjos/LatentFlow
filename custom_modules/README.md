@@ -39,7 +39,7 @@ custom_modules/my_module/
 ├── templates/             # Optional: *.json workflows auto-added to Template Gallery
 │   └── my_workflow.json
 └── locales/               # Optional: multi-language translations (English works automatically!)
-    └── pt.json            # {"nodes": {...}, "ports": {...}, "params": {...}}
+    └── pt.json            # {"nodes": {...}, "ports": {...}, "params": {...}, "tooltips": {...}}
 ```
 
 ### HTTP Routes (optional)
@@ -62,4 +62,7 @@ register_module_router(router)
 - If you want a custom visual or looping animation for your node, drop `<node_type>.svg` (animated SVG), `<node_type>.webp`, `<node_type>.gif`, or `<node_type>.png` inside `custom_modules/my_module/assets/` — LatentFlow serves it automatically at `/api/custom-modules/asset/<node_type>`!
 
 ### Do I *have* to add translations?
-**No!** English labels work automatically with zero extra files. If you want your custom module to also appear translated when users switch to Portuguese (`pt`), Spanish (`es`), Chinese (`zh`), or Russian (`ru`), just drop a `locales/<lang>.json` file inside your module — LatentFlow merges it automatically!
+**No!** English labels work automatically with zero extra files. If you want your custom module to also appear translated when users switch to Portuguese (`pt`), Spanish (`es`), Chinese (`zh`), or Russian (`ru`), just drop a `locales/<lang>.json` file inside your module — LatentFlow merges it automatically! `nodes` is keyed by node type; `ports` and `params` by the English label; `tooltips` by the full English description of a port or setting.
+
+### Port tooltips
+Hovering a port shows what flows through it. Give each `PortSpec` a `description` that says what the port does on your node and what to connect to it; a port without one shows a general text about its type, already translated.

@@ -12,7 +12,7 @@ parameters and executor are created from it. Use the sections below for other ki
 1. **Define the Node** in `backend/latentflow/nodes/` (`data.py`, `models.py`, `training.py`, or `utility.py`) by subclassing `BaseNode` with:
    - `type`: unique snake_case identifier (e.g. `"my_custom_node"`)
    - `category`: `"Data"`, `"Models"`, `"Training"`, `"Evaluation"`, or `"Utility"`
-   - `inputs` / `outputs`: list of `PortSpec(name=..., dtype=...)`
+   - `inputs` / `outputs`: list of `PortSpec(id=..., label=..., port_type=PortType..., required=...)`. The port tooltip shows its `description`; write it in `backend/latentflow/nodes/help/ports/` and add the translations to `frontend/src/i18n/locales/tooltips_<language>.json` (a test checks both)
    - `params`: list of `ParamSpec(...)` (supports `string`, `int`, `float`, `bool`, `select`, `path`, `formula`)
 2. **Register it** in `backend/latentflow/nodes/registry.py`.
 3. **Frontend rendering is automatic** via `GET /api/nodes` → `CustomNode.tsx` + `NodeInspector.tsx`.

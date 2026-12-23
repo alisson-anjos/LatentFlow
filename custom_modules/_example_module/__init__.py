@@ -22,10 +22,11 @@ class ExampleColorBalanceNode(BaseNode):
         accent="#ec4899",
         description="Starter custom module node demonstrating typed ports, parameters, and optional i18n.",
         inputs=[
-            PortSpec(id="media", label="Media (Img/Vid)", port_type=PortType.MEDIA_BATCH, required=True),
+            PortSpec(id="media", label="Media (Img/Vid)", port_type=PortType.MEDIA_BATCH, required=True,
+                     description="The pictures or clips whose colors you want to balance."),
         ],
         outputs=[
-            PortSpec(id="media", label="Balanced Media", port_type=PortType.MEDIA_BATCH),
+            PortSpec(id="media", label="Balanced Media", port_type=PortType.MEDIA_BATCH),  # no description: shows the text of its type
         ],
         params=[
             ParamSpec(

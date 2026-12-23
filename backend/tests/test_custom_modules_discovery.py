@@ -16,7 +16,7 @@ def test_module_metadata_templates_and_locales_are_loaded(modroot) -> None:
             "pyproject.toml": '[project]\nname = "sample-plugin"\nversion = "0.2.0"\ndescription = "Test"\n',
             "templates/t.json": '{"id": "t", "nodes": []}',
             "templates/not_a_workflow.json": "[1, 2]",
-            "locales/pt.json": '{"nodes": {"sample_node": {"title": "Amostra"}}}',
+            "locales/pt.json": '{"nodes": {"sample_node": {"title": "Amostra"}}, "tooltips": {"The input.": "A entrada."}}',
         },
     )
     write_module(root, "_skipped", init="raise RuntimeError('must not run')\n")
@@ -29,6 +29,7 @@ def test_module_metadata_templates_and_locales_are_loaded(modroot) -> None:
     tpl = cm.get_custom_module_templates()[0]
     assert tpl["_source_module"] == "sample-plugin" and tpl["badge"] == "Plugin · sample-plugin"
     assert cm.get_custom_module_locales()["pt"]["nodes"] == {"sample_node": {"title": "Amostra"}}
+    assert cm.get_custom_module_locales()["pt"]["tooltips"] == {"The input.": "A entrada."}
 
 
 def test_broken_modules_are_isolated(modroot) -> None:

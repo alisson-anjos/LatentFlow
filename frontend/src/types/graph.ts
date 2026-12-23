@@ -4,6 +4,7 @@ export interface PortSpec {
   port_type: string;
   required: boolean;
   color: string;
+  description?: string;
 }
 
 export interface ParamSpec {

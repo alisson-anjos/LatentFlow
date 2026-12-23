@@ -19,6 +19,9 @@ ASSET_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 ASSET_HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": ASSET_CSP}
 _ASSET_EXTS = frozenset({".svg", ".gif", ".webp", ".png", ".jpg", ".jpeg"})
 
+#: node titles, port labels and setting labels by name; ``tooltips`` maps an English description to its translation
+LOCALE_SECTIONS = ("nodes", "ports", "params", "tooltips")
+
 _CUSTOM_LOCALES: dict[str, dict[str, Any]] = {}
 _CUSTOM_ASSETS: dict[str, Path] = {}
 
@@ -55,8 +58,8 @@ def merge_module_locales(mod_dir: Path) -> int:
             payload = json.loads(lf.read_text(encoding="utf-8"))
             if not isinstance(payload, dict):
                 continue
-            bucket = _CUSTOM_LOCALES.setdefault(lang, {"nodes": {}, "ports": {}, "params": {}})
-            for section in ("nodes", "ports", "params"):
+            bucket = _CUSTOM_LOCALES.setdefault(lang, {section: {} for section in LOCALE_SECTIONS})
+            for section in LOCALE_SECTIONS:
                 if isinstance(payload.get(section), dict):
                     bucket[section].update(payload[section])
             count += 1

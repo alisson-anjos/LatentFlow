@@ -44,6 +44,7 @@ def main() -> None:
                         "port_type": p.port_type.value,
                         "required": p.required,
                         "color": p.color,
+                        "description": p.description,
                     }
                     for p in spec.inputs
                 ],
@@ -53,6 +54,7 @@ def main() -> None:
                         "label": p.label,
                         "port_type": p.port_type.value,
                         "color": p.color,
+                        "description": p.description,
                     }
                     for p in spec.outputs
                 ],

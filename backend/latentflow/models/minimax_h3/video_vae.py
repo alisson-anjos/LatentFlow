@@ -169,10 +169,14 @@ class VideoAutoEncoder(nn.Module):
 
     def encode_video(self, x: Tensor) -> Tensor:
         """A video (B, 3, T, H, W) -> latent mean."""
-        if x.shape[2] % CLIP:
-            x = torch.cat((x, x[:, :, -1:].repeat(1, 1, (-x.shape[2]) % CLIP, 1, 1)), dim=2)
+        # The released pipeline fills the last clip by repeating its last frame and drops the latent steps of the filling.
+        # The encoder only looks back in time, so a last clip of 5 frames gives the kept steps without the filling.
+        rest = x.shape[2] % CLIP
+        if rest and rest != CLIP - DROPPED * TIME_RATIO:
+            x = torch.cat((x, x[:, :, -1:].repeat(1, 1, CLIP - rest, 1, 1)), dim=2)
+            rest = 0
         moments = torch.cat([self._moments(x[:, :, i : i + CLIP]) for i in range(0, x.shape[2], CLIP)], dim=2)
-        return moments[:, :LATENT_CHANNELS, :-DROPPED]
+        return moments[:, :LATENT_CHANNELS] if rest else moments[:, :LATENT_CHANNELS, :-DROPPED]
 
     def _decode_tiles(self, z: Tensor) -> Tensor:
         ys, th, down = tile_layout(z.shape[-2] * RATIO)
