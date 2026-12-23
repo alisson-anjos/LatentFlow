@@ -3,6 +3,10 @@
 **Status: experimental.** The code is unit tested on CPU with a small model. It has not been validated by a full
 training run, and there is no ComfyUI loader for the trained key yet.
 
+**Measured so far (native 2K, 100 clips, 16 of them never used for training):** the closed-form key restores about 9% of
+the detail lost inside the cells on unseen clips, and 1,500 training steps on 84 clips did not improve it (8.5%). Widening
+the key did not help either. We do not recommend spending a long training on the key alone.
+
 ## Why
 
 Most of the time of a 2K generation goes to attention between native tokens (32 × 32 px). The middle blocks of H3 can

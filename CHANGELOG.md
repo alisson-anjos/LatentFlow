@@ -7,8 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.54] - 2026-12-23
+
 ### Added
-- **Merged Middle and Spatial Plato's Key (experimental, MiniMax-H3 Video):** the middle blocks work on one token per 2 x 2 (`1x4x4`) while the first and last blocks keep native tokens. A small key, solved in closed form and then trained against the frozen model, restores the detail inside each cell. Template 52 and `docs/H3_SPATIAL_KEY.md`. Off unless the node is connected; other models refuse it.
+- **Merged Middle and Spatial Plato's Key (experimental, MiniMax-H3 Video):** the middle blocks work on one token per 2 x 2 (`1x4x4`) while the first and last blocks keep native tokens. A small key, solved in closed form and then trained against the frozen model, restores the detail inside each cell. Template 52 and `docs/H3_SPATIAL_KEY.md`. Off unless the node is connected; other models refuse it. First measurements are modest: about 9% of the lost detail comes back on unseen clips.
 - **Port tooltips:** hover or focus any input or output to read what flows through it, whether it is required and what to connect to it, in all five languages. Custom modules can set `PortSpec.description` and translate it in the `tooltips` section of their locales; without one, a general text about the port type is shown.
 
 ### Fixed
