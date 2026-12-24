@@ -1,4 +1,5 @@
 import { nodeCheck } from './lib/nodeCheck';
+import { streamAdditions } from './lib/streamAdditions';
 import { trainingNotice } from './lib/trainingNotice';
 import {
   Background,
@@ -3280,6 +3281,8 @@ function StudioCanvas() {
                   },
                 } : {};
               })()}
+              streamAdditions={(selectedNode.data as FlowNodeData).spec?.type === 'dataset_loader' ? streamAdditions(selectedNode.id, nodes, edges) : undefined}
+              onSelectNode={setSelectedNodeId}
               graphFamily={(() => {
                 const dit = nodes.find((n) => (n.data as FlowNodeData).spec?.type === 'dit_model');
                 const data = dit?.data as FlowNodeData | undefined;

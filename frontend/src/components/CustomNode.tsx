@@ -83,6 +83,10 @@ export function CustomNode({ id, data, selected }: NodeProps) {
   } = nodeData;
 
   const [renaming, setRenaming] = useState(false);
+  const [pairView, setPairView] = useState('side_by_side');
+  // a node that hands media on shows its own output; these draw their picture themselves
+  const showsOwnOutput = !['dataset_loader', 'load_image', 'data_preview', 'vae_decoder', 'sample_generator'].includes(spec.type)
+    && spec.outputs.some((port) => port.id === 'media');
   const [manualWidth, setManualWidth] = useState<number | null>(null);
   const accent = customColor || spec.accent;
   const { locale, t, tNodeTitle, tPortLabel, tParamLabel, tCategory } = useI18n();
@@ -615,6 +619,10 @@ export function CustomNode({ id, data, selected }: NodeProps) {
               onModeChange={(mode) => nodeData.onParamChange?.(id, 'preview_mode', mode)} />
           )}
 
+          {showsOwnOutput && nodeMetric?.preview_image && (
+            <DatasetPreview metric={nodeMetric} target={nodeMetric.preview_image} mode={pairView} onModeChange={setPairView} />
+          )}
+
           {spec.type === 'load_image' && (() => {
             const rawImg = String(params.image_path || '').trim();
             if (!rawImg) return null;
@@ -658,19 +666,17 @@ export function CustomNode({ id, data, selected }: NodeProps) {
                 ? nodeMetric?.preview_image || previewImage
                 : spec.type === 'sample_generator'
                   ? nodeMetric?.preview_image || null
-                  : spec.type === 'dataset_augment' || spec.type === 'bucket_planner'
-                    ? nodeMetric?.preview_image || null
-                    : null;
+                  : null;
             if (!nodeImg) return null;
             return (
               <div className="space-y-1">
                 <div className="text-[10px] font-medium" style={{ color: accent }}>
-                  {spec.type === 'vae_decoder' ? 'Live Step VAE Decode' : spec.type === 'dataset_augment' ? 'Augmented Result' : 'Latest Validation Sample'}
+                  {spec.type === 'vae_decoder' ? 'Live Step VAE Decode' : 'Latest Validation Sample'}
                 </div>
                 <div className="rounded-lg bg-[#070a12] border border-indigo-500/35 p-1 flex items-center justify-center overflow-hidden">
                   <img
                     src={nodeImg}
-                    alt={spec.type === 'vae_decoder' ? 'Live decoded sample' : spec.type === 'dataset_augment' ? 'Augmented result' : 'Validation sample'}
+                    alt={spec.type === 'vae_decoder' ? 'Live decoded sample' : 'Validation sample'}
                     draggable={false}
                     className="w-full max-h-36 object-contain rounded select-none pointer-events-none"
                   />

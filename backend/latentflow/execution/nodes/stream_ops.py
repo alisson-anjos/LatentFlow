@@ -24,7 +24,8 @@ def _register(operation: StreamNode) -> None:
             if items:
                 streams[port.id] = items
         settings = {p.name: node.params.get(p.name, p.default) for p in operation.params}
-        outputs, report = await in_thread(operation.run, streams, settings, StreamContext(ctx.workspace))
+        outputs, report = await in_thread(operation.run, streams, settings,
+                                          StreamContext(ctx.workspace, ctx.thread_progress(node.id), ctx.should_stop))
         await ctx.log("info", f"[{operation.title}] {report}")
         main = outputs.get("media") or []
         preview = None

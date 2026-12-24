@@ -82,6 +82,7 @@ class MiniMaxH3VideoBackend(TrainingBackend):
     owns_samples = True
     supports_assistant = True
     supports_patch_plan = True
+    supports_guide_start = True
     supports_merged_middle = True
 
     def __init__(self, dit_params: dict[str, Any], device: torch.device) -> None:
@@ -179,6 +180,15 @@ class MiniMaxH3VideoBackend(TrainingBackend):
                 "video": None if latent is None else sequence.patchify_video(latent.float()),
                 "audio": None if sound is None else sequence.pack_audio(sound)}
 
+    def split_guide(self, references: list, shape: tuple[int, ...]) -> tuple[torch.Tensor, list]:
+        for index, reference in enumerate(references):
+            if "guide" in reference and reference["video"] is not None:
+                rows = reference["video"]
+                if rows.shape[0] != shape[2] * (shape[3] // 2) * (shape[4] // 2):
+                    raise RuntimeError("Start From Guide: the guide must have the size and length of the clip it belongs to.")
+                return sequence.unpatchify_video(rows, *shape[2:]), [r for i, r in enumerate(references) if i != index]
+        raise RuntimeError("Start From Guide: this clip has no guide video. Connect Melted Detail Pairs or set a guide folder.")
+
     def _reference(self, path: Path, target: tuple[int, int], frames: int, item: Any) -> tuple[video_text.Shown, dict[str, Any]]:
         fps = item.fps or FPS
         edge = min(REFERENCE_SHORT_EDGE, min(target))
@@ -207,12 +217,28 @@ class MiniMaxH3VideoBackend(TrainingBackend):
                 {"ref": sequence.Reference("video", tuple(latent.shape[2:]), 0 if sound is None else sound.shape[-1]),
                  "video": sequence.patchify_video(latent.float()), "audio": None if sound is None else sequence.pack_audio(sound)})
 
+    def _encode_picture(self, item: Any, caption: str) -> tuple[torch.Tensor, dict[str, Any], list, Image.Image]:
+        """A photo mixed into a dataset of clips: a video of one frame, with the guide pictures of the same crop."""
+        if self.local_mode or self.mode == "fl2va":
+            raise RuntimeError(f"{self.name}: '{item.path.name}' is a picture; this mode trains on video clips only.")
+        if any(not self._is_guide(path) or path.suffix.lower() not in IMAGE_EXTS for path in item.guides):
+            raise RuntimeError(f"{item.path.name}: a picture takes pictures from a guide* folder as its guides.")
+        with Image.open(item.path) as source:
+            picture = item.video_transform()(ImageOps.exif_transpose(source).convert("RGB"))
+        picture = ImageOps.fit(picture, item.bucket, Image.Resampling.LANCZOS)
+        latent = self.encode_image(picture)
+        steps = max(1, round(STEPS_PER_SECOND / FPS))
+        sound = self._sound(torch.zeros(2, int(round(SAMPLE_RATE / FPS))), steps)
+        references = [self._guide(path, item.bucket, 1, item) for path in item.guides]
+        segments = video_text.reference_segments(caption, []) if references else [caption or " "]
+        return latent, {**self._prompt(segments), "audio": sound, "audio_supervised": False}, references, picture
+
     @torch.no_grad()
     def encode_item(self, item: Any, caption: str) -> tuple[torch.Tensor, dict[str, Any], list, Image.Image]:
         """One training clip -> (video latent, conditioning, references, preview picture)."""
         is_image = item.path.suffix.lower() in IMAGE_EXTS
         if is_image:
-            raise RuntimeError(f"{self.name} trains on video clips; '{item.path.name}' is a picture.")
+            return self._encode_picture(item, caption)
         fps = item.fps or FPS
         frames = fit_frames(item.frames or 5)
         clip = load_clip(item.path, item.bucket, frames, fps, item.start, item.video_transform())

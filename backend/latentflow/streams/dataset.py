@@ -123,6 +123,7 @@ class Sort(StreamNode):
 @stream_node
 class PairBuilder(StreamNode):
     name, title = "dataset_pair", "Pair Builder (Target + Guide)"
+    adds = "guide"
     description = "Builds edit / control pairs from a target stream and a guide stream, matched by file name or order."
     inputs = (Port("media", "Target"), Port("guide", "Guide", PortType.GUIDE_BATCH))
     outputs = (Port("media", "Paired Media"), Port("text", "Prompts", PortType.TEXT_BATCH, False),

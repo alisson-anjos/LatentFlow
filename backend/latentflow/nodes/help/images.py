@@ -75,7 +75,7 @@ HELP = {
         "options": {
             "mode": {"aspect": "Largest crop with that aspect.", "size": "An exact size.", "margins": "Trim every side."},
             "anchor": {a: f"Keep the {a.replace('_', ' ')} part." for a in
-                       ("center", "top", "bottom", "left", "right", "top_left", "top_right", "bottom_left", "bottom_right")},
+                       ("center", "top", "bottom", "left", "right", "top_left", "top_right", "bottom_left", "bottom_right")} | {"random": "A random place, the same for a clip and its guides."},
         },
     },
     "image_crop_content": {"params": {"tolerance": "How different from the border colour counts as content.",

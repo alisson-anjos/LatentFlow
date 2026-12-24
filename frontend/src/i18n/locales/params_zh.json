@@ -741,5 +741,20 @@
   "Flow Blocks": "流块数量",
   "Start": "起点",
   "Clips for the Linear Key": "线性钥匙所用片段",
-  "Inner Match Weight": "内部匹配权重"
+  "Inner Match Weight": "内部匹配权重",
+  "Dataset Folder": "数据集文件夹",
+  "Scene Width": "场景宽度",
+  "Scene Height": "场景高度",
+  "Crop Width": "裁剪宽度",
+  "Crop Height": "裁剪高度",
+  "Frames": "帧数",
+  "Frames per Second": "每秒帧数",
+  "Weakest Effect": "最弱效果",
+  "Start From Guide": "从引导开始",
+  "Crumbling": "碎裂",
+  "Motion Streaks": "运动条纹",
+  "Strongest Effect": "最强效果",
+  "Simplify": "简化",
+  "Outlines": "轮廓线",
+  "Melted Share": "融化比例"
 }

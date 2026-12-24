@@ -24,7 +24,7 @@ function evalCustomFormula(expr: string, t: number): number {
   }
 }
 
-function evalDensity(
+export function evalDensity(
   t: number,
   dist: string,
   mu: number,
@@ -38,9 +38,10 @@ function evalDensity(
   if (dist === 'custom_formula') {
     return evalCustomFormula(customFormula, tc);
   }
-  // Inverse flow-shift to evaluate base density at u = tc / (shift - (shift - 1) * tc)
-  const denom = Math.max(1e-5, shift - (shift - 1) * tc);
-  const u = Math.min(0.995, Math.max(0.005, tc / denom));
+  // The shift acts on the noise level 1 - t, as in engine/noise_schedule.py: t = u / (shift - (shift - 1) * u).
+  // Its inverse gives the base density: above 1 the curve moves to the noisy end (t = 0).
+  const denom = Math.max(1e-5, 1 + (shift - 1) * tc);
+  const u = Math.min(0.995, Math.max(0.005, (shift * tc) / denom));
   const jacobian = shift / (denom * denom);
 
   let base = 1.0;

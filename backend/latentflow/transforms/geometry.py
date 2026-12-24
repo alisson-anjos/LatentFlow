@@ -74,14 +74,14 @@ class Resize(_Geometry):
 @image_op
 class Crop(_Geometry):
     name, title = "image_crop", "Crop"
-    description = "Crop to an aspect ratio or to an exact size, anchored at the centre, an edge or a corner."
+    description = "Crop to an aspect ratio or to an exact size, anchored at the centre, an edge, a corner or a random place (the same for a clip and its guides)."
     params = (
         choice("mode", "Mode", ("aspect", "size", "margins")),
         text("aspect", "Aspect (W:H)", "1:1", visible_when={"mode": ["aspect"]}),
         integer("width", "Width", 1024, 1, 8192, visible_when={"mode": ["size"]}),
         integer("height", "Height", 1024, 1, 8192, visible_when={"mode": ["size"]}),
         number("margin", "Margin to remove (fraction)", 0.05, 0.0, 0.45, 0.01, visible_when={"mode": ["margins"]}),
-        choice("anchor", "Anchor", tuple(_ANCHORS), visible_when={"mode": ["aspect", "size"]}),
+        choice("anchor", "Anchor", (*_ANCHORS, "random"), visible_when={"mode": ["aspect", "size"]}),
     )
 
     def size(self, width, height, p):
@@ -98,7 +98,10 @@ class Crop(_Geometry):
 
     def apply(self, image, p, rng):
         w, h = self.size(image.width, image.height, p)
-        ax, ay = (0.5, 0.5) if p["mode"] == "margins" else _ANCHORS[p["anchor"]]
+        if p["mode"] == "margins":
+            ax, ay = 0.5, 0.5
+        else:
+            ax, ay = (rng.random(), rng.random()) if p["anchor"] == "random" else _ANCHORS[p["anchor"]]
         x, y = round((image.width - w) * ax), round((image.height - h) * ay)
         return image.crop((x, y, x + w, y + h))
 

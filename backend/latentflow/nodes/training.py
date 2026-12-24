@@ -571,6 +571,15 @@ class NoiseSchedulerNode(BaseNode):
                 description="Upper clamp of t (set 0.00–0.50 for High-Noise Expert / layout & composition).",
             ),
             ParamSpec(
+                name="start_from_guide",
+                label="Start From Guide",
+                kind="boolean",
+                default=False,
+                description="Adds the noise to the guide clip instead of the clean one, and trains the way from there to the clean clip. The guide "
+                            "itself is not shown to the model, so generation costs nothing extra: the LoRA repairs a clip in the last steps of its "
+                            "own sampling. Set Max Timestep to about 0.8 or lower, because the correction grows as the noise gets small. MiniMax-H3 Video only.",
+            ),
+            ParamSpec(
                 name="beta_alpha",
                 label="Beta α",
                 kind="number",

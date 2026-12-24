@@ -65,8 +65,13 @@ class CurveModulation(nn.Module):
         self.linear = nn.Linear(coordinates, chunks * width * modalities)
 
     def forward(self, time: Tensor) -> tuple[Tensor, ...]:
-        weight, bias = self.linear.weight.float(), self.linear.bias.float()
-        table = F.linear(time.float(), weight, bias)
+        layer, time = self.linear, time.float()
+        if isinstance(layer, nn.Linear):
+            table = F.linear(time, layer.weight.float(), layer.bias.float())
+        else:  # a LoRA wraps it; the frozen layer is still read in full precision
+            table = F.linear(time, layer.base.weight.float(), layer.base.bias.float())
+            if layer.enabled:
+                table = table + layer.delta_output(time)
         return table.reshape(-1, self.chunks * self.width).chunk(self.chunks, dim=-1)
 
 

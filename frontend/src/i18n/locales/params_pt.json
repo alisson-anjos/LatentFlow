@@ -741,5 +741,20 @@
   "Flow Blocks": "Blocos de fluxo",
   "Start": "Início",
   "Clips for the Linear Key": "Clipes para a chave linear",
-  "Inner Match Weight": "Peso do ajuste interno"
+  "Inner Match Weight": "Peso do ajuste interno",
+  "Dataset Folder": "Pasta do dataset",
+  "Scene Width": "Largura da cena",
+  "Scene Height": "Altura da cena",
+  "Crop Width": "Largura do recorte",
+  "Crop Height": "Altura do recorte",
+  "Frames": "Quadros",
+  "Frames per Second": "Quadros por segundo",
+  "Weakest Effect": "Efeito mais fraco",
+  "Start From Guide": "Partir do guia",
+  "Crumbling": "Esfarelado",
+  "Motion Streaks": "Riscos de movimento",
+  "Strongest Effect": "Efeito mais forte",
+  "Simplify": "Simplificar",
+  "Outlines": "Contornos",
+  "Melted Share": "Parte derretida"
 }

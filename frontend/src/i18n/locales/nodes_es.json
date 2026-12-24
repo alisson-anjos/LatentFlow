@@ -241,7 +241,7 @@
   },
   "image_crop": {
     "title": "Recortar",
-    "desc": "Recorta a una proporción o tamaño exacto, anclado al centro, borde o esquina."
+    "desc": "Recorta a una proporción o a un tamaño exacto, anclado en el centro, un borde, una esquina o un lugar aleatorio (el mismo para el clip y sus guías)."
   },
   "image_crop_content": {
     "title": "Recortar al Contenido",
@@ -602,5 +602,13 @@
   "spatial_key": {
     "title": "Plato's Key espacial",
     "desc": "Aprende lo que se pierde cuando 2 x 2 tokens pasan a ser uno, igualando al modelo congelado con tokens nativos. Primero resuelve una clave lineal; después, bloques pequeños que empiezan en cero aprenden el resto. Solo añade detalle dentro de cada celda: la media de la celda nunca cambia."
+  },
+  "video_melt_detail": {
+    "title": "Pares con detalle derretido",
+    "desc": "Copia cada clip con los detalles pequeños fuera de lugar, como los dibujan los modelos de vídeo con tokens fusionados (1x4x4), y usa esa copia como guía del clip nítido. Entrenar con los pares enseña a una LoRA a reparar el efecto."
+  },
+  "video_drawing": {
+    "title": "Pares de dibujo",
+    "desc": "Convierte cada clip real en un dibujo plano, alineado con él, y usa el dibujo como guía del clip real. La guía no tiene textura, así que una LoRA entrenada con los pares aprende a crear piel, pelo y tela reales: nitidez y realismo."
   }
 }

@@ -24,6 +24,7 @@ import { useI18n } from '../i18n';
 import { beginTransfer } from '../lib/transfers';
 import { DATASET_LAYOUT_FIELDS, DatasetLayout, type DatasetCalibration } from './DatasetLayout';
 import { uploadFile } from '../lib/upload';
+import type { StreamAddition } from '../lib/streamAdditions';
 import { NodeHistory } from './NodeHistory';
 import type { FlowNodeData, NodeMetricSnapshot, NodeValidationState } from '../types/graph';
 import { CustomSelect } from './CustomSelect';
@@ -171,6 +172,9 @@ interface NodeInspectorProps {
   activeDatasetPath?: string;
   /** Model family of the backbone in this graph. */
   graphFamily?: string;
+  /** nodes further on that attach a guide or reference to this dataset */
+  streamAdditions?: StreamAddition[];
+  onSelectNode?: (id: string) => void;
   hasSamplerModel?: boolean;
   samplerNeedsVae?: boolean;
   hasTrainer?: boolean;
@@ -302,6 +306,8 @@ export function NodeInspector({
   onRunUpToNode,
   onClose,
   graphFamily,
+  streamAdditions,
+  onSelectNode,
   hasSamplerModel,
   samplerNeedsVae,
   hasTrainer,
@@ -669,7 +675,6 @@ export function NodeInspector({
                     { label: 'Balanced', patch: { distribution: 'logit_normal', logit_mean: 0, logit_std: 1, flow_shift: 1, min_t: 0, max_t: 1 } },
                     { label: 'High Noise (0–0.5)', patch: { distribution: 'high_noise_focus', logit_mean: -1, logit_std: 0.7, flow_shift: 1, min_t: 0, max_t: 0.5 } },
                     { label: 'Low Noise (0.5–1)', patch: { distribution: 'low_noise_focus', logit_mean: 1, logit_std: 0.7, flow_shift: 1, min_t: 0.5, max_t: 1 } },
-                    { label: '2K High-Res Shift=3', patch: { distribution: 'sigmoid_shifted', logit_mean: 0, logit_std: 1, flow_shift: 3.0, min_t: 0, max_t: 1 } },
                     { label: 'Uniform', patch: { distribution: 'uniform', flow_shift: 1, min_t: 0, max_t: 1 } },
                     {
                       label: 'Custom Bimodal',
@@ -914,6 +919,8 @@ export function NodeInspector({
             {spec.type === 'dataset_loader' && (
               <DatasetLayout
                 family={graphFamily}
+                additions={streamAdditions}
+                onOpenNode={onSelectNode}
                 calibration={datasetCalibration}
                 upload={{
                   name: uploadName,

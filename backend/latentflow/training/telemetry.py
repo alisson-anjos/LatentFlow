@@ -33,6 +33,25 @@ def gpu_state() -> dict[str, float]:
     return {"gpu_temp": gpus[0]["temp_c"], "gpu_power": gpus[0]["power_w"]} if gpus else {}
 
 
+def reference_makers(plan: CompiledPlan) -> tuple[set[str], dict[str, str]]:
+    """Nodes that attach a guide or reference to the items, and the loaders that feed them with the input they feed."""
+    from latentflow.streams import STREAMS
+
+    makers = {i for i, n in plan.nodes_by_id.items() if not n.bypassed and n.type in STREAMS and STREAMS[n.type].adds}
+    feeders: dict[str, str] = {}
+    for maker in makers:
+        waiting, seen = [(e.source, e.target_handle) for e in plan.edges if e.target == maker], set()
+        while waiting:
+            node_id, port = waiting.pop()
+            if node_id in seen or node_id not in plan.nodes_by_id:
+                continue
+            seen.add(node_id)
+            if plan.nodes_by_id[node_id].type == "dataset_loader":
+                feeders[node_id] = port
+            waiting += [(e.source, port) for e in plan.edges if e.target == node_id]
+    return makers, feeders
+
+
 def node_cards(
     plan: CompiledPlan,
     sample: SampleInfo,
@@ -47,18 +66,28 @@ def node_cards(
     stage_ms: dict[str, float],
     terms: dict[str, dict[str, Any]] | None = None,
     control_cards: dict[str, dict[str, Any]] | None = None,
+    outputs: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Values measured in this step. ``stage_ms`` maps node id to the time spent in its stages."""
+    """Values measured in this step. ``stage_ms`` maps node id to the time spent in its stages;
+    ``outputs`` holds what each data node hands on for this sample (training/node_outputs.py)."""
 
     def card(node_id: str, label: str, value: str, key: str, chart: float, **extra: Any) -> dict[str, Any]:
         return {"primary_label": label, "primary_value": value, "chart_key": key, "chart_value": chart,
                 "step_ms": round(stage_ms.get(node_id, 0.0), 1), "load_ms": 0.0, "vram_mb": 0, **extra}
 
     cards: dict[str, dict[str, Any]] = {}
+    makers, feeders = reference_makers(plan)
     for node_id, node in plan.nodes_by_id.items():
         kind = node.type
         spent = round(stage_ms.get(node_id, 0.0), 1)
-        if kind in ("dataset_loader", "load_image", "dataset_augment", "bucket_planner"):
+        if outputs and node_id in outputs and kind != "data_preview":
+            cards[node_id] = card(node_id, "Training on", sample.name, "step_ms", spent, **outputs[node_id],
+                                  details={"caption": sample.caption or "(empty)", "images": images, "current_file": sample.name})
+        elif node_id in feeders:  # the pair is made further on: the loader shows only what it gives to it
+            shown = sample.guide_thumbnail if feeders[node_id] == "guide" else sample.thumbnail
+            cards[node_id] = card(node_id, "Items", str(images), "step_ms", spent, preview_image=shown,
+                                  details={"caption": sample.caption or "(empty)", "images": images})
+        elif kind in ("dataset_loader", "load_image", "dataset_augment", "bucket_planner") or node_id in makers:
             cards[node_id] = card(node_id, "Training on", sample.name, "step_ms", spent, preview_image=sample.thumbnail,
                                   guide_image=sample.guide_thumbnail, guide_items=list(sample.guide_items),
                                   details={"caption": sample.caption or "(empty)", "images": images, "current_file": sample.name})

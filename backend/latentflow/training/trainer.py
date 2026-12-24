@@ -28,12 +28,13 @@ from latentflow.engine.download_progress import LivePhaseReporter
 from latentflow.engine.gpu import detect_hardware
 from latentflow.engine.lr_schedule import compute_scheduled_lr
 from latentflow.engine.trackers import ExperimentTracker
-from latentflow.engine.noise_schedule import sample_sigma_grid, sample_timesteps
+from latentflow.engine.noise_schedule import degraded_start, sample_sigma_grid, sample_timesteps
 from latentflow.engine.dataset_stream import IMAGE_EXTS
 from latentflow.engine.video import load_clip
 from latentflow.engine.optimizers import build_optimizer
 from latentflow.execution import ExecutionContext
-from latentflow.execution.core import image_data_url, input_previews, in_thread
+from latentflow.execution.core import image_data_url, in_thread
+from latentflow.execution.item_pictures import item_pictures
 from latentflow.execution.live import LiveGraph
 from latentflow.training.aux_losses import StepView, build_aux_stack
 from latentflow.training.backends.base import TrainingBackend
@@ -64,6 +65,7 @@ from latentflow.training.conditions import TrainingState
 from latentflow.training.control_flow import DatasetRouter, NoiseScheduleRouter, PrimaryLossGate, TrainingGuard, apply_noise_offset
 from latentflow.training.lazy_samples import LazySamples
 from latentflow.training.step_samples import step_samples
+from latentflow.training.node_outputs import NodeOutputs, moment
 from latentflow.training.telemetry import SampleInfo, gpu_state, node_cards
 
 WORKSPACE = Path(__file__).resolve().parents[3] / "workspace"
@@ -119,6 +121,8 @@ class TrainingRun:
         self.history = NodeHistory(plan, session.run_id, self.config.output_dir)
         self.stages: StageReporter | None = None  # created inside the event loop
         self.infos: list[SampleInfo] = []
+        self.node_outputs: NodeOutputs | None = None
+        self.items: list[Item] = []
         self.sample_references: list = []
         self.load_ms = 0.0
         self.masked = MaskedLoss.from_plan(plan)
@@ -250,7 +254,7 @@ class TrainingRun:
             info = SampleInfo(**mask_card,
                 name=item.path.name, path=str(item.path), caption=caption, thumbnail=image_data_url(picture, 320),
                 latent_shape=str(list(latent.shape)), text_shape=str(list(conditioning["embeds"].shape)),
-                guide_items=tuple(input_previews(item.guides)),
+                guide_items=tuple(item_pictures(item, moment(item))[1]),
                 guide_paths=item.guides,
                 reference_shapes=tuple(f"{'guide' if 'guide' in r else 'reference'} {list(r['video'].shape)}"
                                        for r in references if r.get("video") is not None))
@@ -443,6 +447,8 @@ class TrainingRun:
             if self.parallel is not None:
                 await in_thread(self.parallel.close)
                 self.parallel = None
+            if self.node_outputs is not None:
+                self.node_outputs.close()
 
     async def _run(self) -> None:
         config = self.config
@@ -514,10 +520,13 @@ class TrainingRun:
         guard_uses_validation = evaluator and any(
             edge.source == evaluator.id and self.plan.nodes_by_id[edge.target].type == "training_guard"
             for edge in self.plan.edges)
+        produced: dict[str, Any] = {}
         items = await collect_items(self.plan, self._context, config.resolution, self.backend.size_multiple,
                                     config.video_frames if self.backend.supports_video else 0, self.backend.fit_frames, self.live,
                                     lambda done, total, stage: report.report(
-                                        "loading", MEASURING[stage], 100.0 * done / max(total, 1), f"{done}/{total}"), held_out=held_out)
+                                        "loading", MEASURING[stage], 100.0 * done / max(total, 1), f"{done}/{total}"), held_out=held_out,
+                                    outputs=produced)
+        self.items, self.node_outputs = items, NodeOutputs(produced)
         if config.stop_mode == "epochs":
             parallel = config.num_gpus if config.distributed_strategy == "pytorch_data_parallel" else 1
             per_step = config.batch_size * config.grad_accum * parallel
@@ -615,6 +624,12 @@ class TrainingRun:
         elif self.backend.default_assistant and spec.runs_base_layer and not only_key:
             await self.log(f"[{self.backend.name}] training WITHOUT the de-distillation adapter: long runs on this checkpoint "
                            "tend to break the pictures", "warn")
+        if any(n.type == "noise_scheduler" and n.params.get("start_from_guide") for n in self.plan.nodes_by_id.values()):
+            if not self.backend.supports_guide_start:
+                raise RuntimeError(f"Start From Guide is not available for {self.backend.name} yet (MiniMax-H3 Video only).")
+            if config.distributed_strategy == "pytorch_data_parallel" and config.num_gpus > 1 or self.backend.sigma_grid:
+                raise RuntimeError("Start From Guide needs a single GPU and a model that is not step-distilled.")
+            await self.log("[Noise] steps start from the guide plus noise and lead to the clean clip; the guide adds no tokens")
         self.stages.enter("attach_lora")
         rank = int(config.lora.get("rank", 16))
         block_filter = str(config.lora.get("target_blocks", "") or "").strip()
@@ -893,8 +908,12 @@ class TrainingRun:
                     noise_offset = max(0.0, float(active_noise.get("noise_offset", 0.0) or 0.0))
                     noise = apply_noise_offset(torch.randn_like(clean), noise_offset)
                     spread = sigma.view(-1, *([1] * (clean.ndim - 1)))  # images are 4D latents, video 5D
-                    noisy = (1.0 - spread) * clean + spread * noise
-                    target = noise - clean
+                    if active_noise.get("start_from_guide"):
+                        start, references = self.backend.split_guide(references, tuple(clean.shape))
+                        noisy, target = degraded_start(clean, start.to(clean), noise, level)
+                    else:
+                        noisy = (1.0 - spread) * clean + spread * noise
+                        target = noise - clean
                     self.stages.enter("forward", step)
                     args = (noisy.to(self.backend.dtype), sigma, cond)
                     kwargs = {"references": references} if references else {}
@@ -1064,10 +1083,16 @@ class TrainingRun:
                         await self.log(msg)
             if rl and rl.latest:
                 await self._report_rollout(step, rl)
-            sample = self.infos[latest["sample"]]
+            sample, outputs = self.infos[latest["sample"]], None
+            if self.node_outputs is not None:
+                # a slow step waits a moment for the pictures of its own sample; a fast one shows the last ones drawn
+                spent = time.perf_counter() - started
+                drawn = await in_thread(self.node_outputs.show, latest["sample"], self.items[latest["sample"]], min(1.0, spent * 0.05))
+                if drawn:
+                    sample, outputs = self.infos[drawn[0]], drawn[1]
             await self._report_step(step, loss_value, grad_norm, current, (time.perf_counter() - started) * 1000.0, len(items),
                                     latest.get("blocks"), sample, step_samples(self.infos, latest.pop("used", [])), latest.get("terms") or {},
-                                    control_cards=_collect_control_cards())
+                                    control_cards=_collect_control_cards(), outputs=outputs)
             if guard_action and guard_action.save_best:
                 await self._checkpoint(step, final=False, tag="best")
             await self._checkpoint_after_step(step, control_flow_state=_snapshot_control_flow())
@@ -1116,7 +1141,8 @@ class TrainingRun:
 
     async def _report_step(self, step: int, loss: float, grad_norm: float, lr: float, ms: float, images: int,
                            block_grads: list[float] | None, sample: SampleInfo, used: list[dict[str, Any]],
-                           terms: dict[str, dict], control_cards: dict[str, dict[str, Any]] | None = None) -> None:
+                           terms: dict[str, dict], control_cards: dict[str, dict[str, Any]] | None = None,
+                           outputs: dict[str, dict[str, Any]] | None = None) -> None:
         if self.device.type == "cuda":
             if self.backend.block_devices:
                 per_gpu_vram = [int(torch.cuda.max_memory_allocated(d) / 1024**2) for d in self.backend.block_devices]
@@ -1131,7 +1157,7 @@ class TrainingRun:
         gpu = await in_thread(gpu_state)
         nodes = node_cards(self.plan, sample, images=images, loss=loss, grad_norm=grad_norm, lr=lr, vram_mb=vram,
                            step_ms=ms, load_ms=self.load_ms, stage_ms=self.stages.drain(), terms=terms,
-                           control_cards=control_cards)
+                           control_cards=control_cards, outputs=outputs)
         event = {
             "type": "step_metrics", "tab_id": self.session.tab_id, "run_id": self.session.run_id,
             "step": step, "max_steps": self.config.steps, "loss": round(loss, 5), "grad_norm": round(grad_norm, 4),

@@ -37,6 +37,24 @@ def iter_frames(path, size, frames, fps, start, transform):
     raise RuntimeError(f"Incomplete clip {path.name}: decoded {output}/{frames} frames")
 
 
+def frame_at(path: Path, seconds: float) -> Image.Image:
+    """The frame shown at ``seconds``, read from the key frame before it; the last frame when the clip is shorter."""
+    from latentflow.engine.data_pipeline import _open_video
+    with _open_video(path) as container:
+        stream = container.streams.video[0]
+        if seconds > 0:
+            container.seek(int(seconds * 1_000_000))
+        first = float((stream.start_time or 0) * stream.time_base)
+        half = 0.5 / float(stream.average_rate or 24)
+        frame = None
+        for frame in container.decode(stream):
+            if frame.time is None or frame.time - first >= seconds - half:
+                break
+        if frame is None:
+            raise RuntimeError(f"No decodable frame in {Path(path).name}")
+        return frame.to_image()
+
+
 def iter_item(item):
     from latentflow.engine.data_pipeline import video_window
     frames, fps = video_window(item)
@@ -71,8 +89,8 @@ def export_video(item, target):
         result.replace(target)
 
 
-def write_video(path: Path, frames: Iterable[Image.Image], fps: float) -> None:
-    """Frames of one size to an MP4 file."""
+def write_video(path: Path, frames: Iterable[Image.Image], fps: float, crf: int | None = None) -> None:
+    """Frames of one size to an MP4 file. ``crf``: x264 quality, lower is better (None: the encoder's default)."""
     from fractions import Fraction
     from itertools import chain
     import av
@@ -82,6 +100,8 @@ def write_video(path: Path, frames: Iterable[Image.Image], fps: float) -> None:
 
     with av.open(str(path), "w") as container:
         stream = container.add_stream("libx264", rate=Fraction(fps).limit_denominator(60000))
+        if crf is not None:
+            stream.options = {"crf": str(crf)}
         stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = (
             first.width, first.height, "yuv444p" if first.width % 2 or first.height % 2 else "yuv420p"
         )

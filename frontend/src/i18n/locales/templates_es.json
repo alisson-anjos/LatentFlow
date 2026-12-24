@@ -258,5 +258,10 @@
     "name": "MiniMax-H3-Video Clave espacial para tokens fusionados (experimental)",
     "desc": "Ejecuta el centro de H3 Video con tokens 1x4x4 y entrena una clave pequeña que devuelve el detalle perdido, con el modelo congelado. Consulta docs/H3_SPATIAL_KEY.md.",
     "badge": "Tokens fusionados · Plato's Key"
+  },
+  "h3_video_detail_repair": {
+    "name": "MiniMax-H3-Video LoRA que repara el detalle derretido (experimental)",
+    "desc": "Derrite vídeos reales como lo hacen los tokens 1x4x4 y entrena una LoRA que recupera el vídeo nítido a partir de la guía derretida. Consulta docs/H3_DETAIL_REPAIR.md.",
+    "badge": "Guía derretida · vídeo real"
   }
 }

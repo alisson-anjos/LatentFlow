@@ -82,6 +82,15 @@ def sample_timesteps(
     return np.clip(t, t_min, t_max)
 
 
+def degraded_start(clean, start, noise, level: float):
+    """Noisy input that starts from ``start`` (a degraded copy) and the velocity that leads from it to ``clean``.
+
+    Sampling moves ``x - level * velocity`` to the clean estimate, so ``velocity = (x - clean) / level``. With
+    ``start == clean`` this is the usual ``noise - clean``."""
+    noisy = (1.0 - level) * start + level * noise
+    return noisy, (noisy - clean) / level
+
+
 def sample_sigma_grid(
     grid: Sequence[float],
     params: dict[str, Any],

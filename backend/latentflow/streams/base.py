@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Sequence
 
 from latentflow.core.types import ParamSpec, PortType
 
@@ -24,6 +24,8 @@ class Port:
 @dataclass
 class StreamContext:
     workspace: Path
+    progress: Callable[[int, int], None] = lambda done, total: None
+    should_stop: Callable[[], bool] = lambda: False
 
     def folder(self, node_type: str, key: str) -> Path:
         """Where a node writes the files it creates; the same inputs and settings reuse the same folder."""
@@ -40,6 +42,7 @@ class StreamNode:
     icon: str = "layers"
     accent: str = "#22d3ee"
     params: Sequence[ParamSpec] = ()
+    adds: str = ""  # "guide" or "reference" when the node attaches one to every item, so the UI can tell where it comes from
     inputs: Sequence[Port] = (Port("media", "Media Stream"),)
     outputs: Sequence[Port] = (Port("media", "Media Stream"), Port("text", "Prompts", PortType.TEXT_BATCH, False))
 

@@ -13,7 +13,7 @@ def _spec(node: StreamNode) -> NodeSpec:
 
     return NodeSpec(type=node.name, title=node.title, category=node.category, icon=node.icon, accent=node.accent,
                     description=node.description, inputs=ports(node.inputs), outputs=ports(node.outputs),
-                    params=list(node.params))
+                    params=list(node.params), adds=node.adds)
 
 
 for _node in STREAMS.values():

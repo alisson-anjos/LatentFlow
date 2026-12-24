@@ -741,5 +741,20 @@
   "Flow Blocks": "Блоки потока",
   "Start": "Начало",
   "Clips for the Linear Key": "Клипы для линейного ключа",
-  "Inner Match Weight": "Вес внутреннего совпадения"
+  "Inner Match Weight": "Вес внутреннего совпадения",
+  "Dataset Folder": "Папка датасета",
+  "Scene Width": "Ширина сцены",
+  "Scene Height": "Высота сцены",
+  "Crop Width": "Ширина фрагмента",
+  "Crop Height": "Высота фрагмента",
+  "Frames": "Кадры",
+  "Frames per Second": "Кадров в секунду",
+  "Weakest Effect": "Самый слабый эффект",
+  "Start From Guide": "Начинать с guide",
+  "Crumbling": "Крошение",
+  "Motion Streaks": "Штрихи движения",
+  "Strongest Effect": "Самый сильный эффект",
+  "Simplify": "Упрощение",
+  "Outlines": "Контуры",
+  "Melted Share": "Доля оплывших"
 }

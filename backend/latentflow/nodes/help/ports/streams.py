@@ -185,6 +185,24 @@ PORTS: dict[str, dict[str, dict[str, str]]] = {
             "text": CAPTIONS_OUT,
         },
     },
+    "video_drawing": {
+        "inputs": {
+            "media": CLIPS_IN,
+        },
+        "outputs": {
+            "media": "The real clips, each with its drawing as the guide. Connect to VAE Encoder; the guides travel with the clips.",
+            "text": CAPTIONS_OUT,
+        },
+    },
+    "video_melt_detail": {
+        "inputs": {
+            "media": CLIPS_IN,
+        },
+        "outputs": {
+            "media": "The sharp clips, each with its melted copy as the guide. Connect to VAE Encoder; the guides travel with the clips.",
+            "text": CAPTIONS_OUT,
+        },
+    },
     "video_scene_split": {
         "inputs": {
             "media": CLIPS_IN,

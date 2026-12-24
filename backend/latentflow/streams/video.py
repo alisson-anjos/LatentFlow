@@ -167,6 +167,7 @@ class AudioOps(StreamNode):
 @stream_node
 class ReferenceBuilder(StreamNode):
     name, title = "video_ref_builder", "Video References"
+    adds = "reference"
     description = "Attach a picture outside the clip, endpoint anchors or an audio excerpt."
     params = (flag("outside", "Outside reference", True), flag("anchors", "Endpoint pictures"),
               flag("voice", "Audio reference"), number("seconds", "Duration (s)", 3, .1, 60, .1))

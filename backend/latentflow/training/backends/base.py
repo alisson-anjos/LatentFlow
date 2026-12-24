@@ -29,6 +29,7 @@ class TrainingBackend(ABC):
     saves_encoder_memory: bool = False
     #: settings of a Patch Plan node wired into the model; backends that train coarser tokens say so
     patch_plan: dict = {}
+    supports_guide_start: bool = False  # Noise Scheduler "Start From Guide": see ``split_guide``
     supports_patch_plan: bool = False
     #: settings of a Merged Middle node wired into the model (with its Spatial Key under "key")
     merged_middle: dict = {}
@@ -164,6 +165,10 @@ class TrainingBackend(ABC):
 
         self.assistant = Assistant(self.transformer, resolve_adapter(source), self.device, weight)
         return self.assistant.layers
+
+    def split_guide(self, references: list, shape: tuple[int, ...]) -> tuple[torch.Tensor, list]:
+        """The guide of a clip as a latent of ``shape``, and the references that remain."""
+        raise NotImplementedError
 
     def assistant_off(self):
         """Context in which the model behaves as it will at inference."""

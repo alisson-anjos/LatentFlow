@@ -166,3 +166,17 @@ def test_each_operation_has_a_node_and_a_graph_runs(tmp_path: Path) -> None:
     results = asyncio.run(execute_graph(ExecutionContext(plan=plan, workspace=tmp_path, log=quiet, should_stop=lambda: False)))
     final = results["trigger"].values["media"]
     assert final[0].caption == "ohwx, plain" and final[0].render()[0].size == (96, 96)
+
+
+def test_a_random_crop_is_the_same_for_a_clip_and_its_guide_and_differs_between_clips() -> None:
+    import numpy as np
+    from PIL import Image
+
+    from latentflow.transforms.base import OPERATIONS, AppliedOp, apply_ops
+
+    picture = Image.fromarray(np.random.default_rng(0).integers(0, 255, (200, 300, 3), dtype=np.uint8))
+    op = AppliedOp.of("image_crop", {p.name: p.default for p in OPERATIONS["image_crop"].params} | {"mode": "size", "width": 96, "height": 64, "anchor": "random"}, True)
+    cut = lambda seed, **k: np.asarray(apply_ops(picture, [op], seed, **k))  # noqa: E731
+    assert cut(5).shape == (64, 96, 3)
+    assert (cut(5) == cut(5, frame=9)).all() and (cut(5) == cut(5, guides=True)).all()
+    assert len({cut(seed).tobytes() for seed in range(6)}) > 1

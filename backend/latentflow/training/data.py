@@ -44,9 +44,10 @@ def _training_stream(plan: CompiledPlan, nodes: dict, edges: list, data_ids: lis
 
 
 async def collect_items(plan: CompiledPlan, ctx_factory, resolution: int, multiple: int,
-                        video_frames: int = 0, fit_frames=None, live=None, progress=None, held_out=None) -> list[Item]:
+                        video_frames: int = 0, fit_frames=None, live=None, progress=None, held_out=None, outputs=None) -> list[Item]:
     """The items the data nodes produce, bucketed and with frame counts. `progress(done, total, stage)` is called
-    from a worker thread while the targets are measured: their sizes, then their frame counts."""
+    from a worker thread while the targets are measured: their sizes, then their frame counts. ``outputs`` (a dict)
+    receives the result of every data node."""
     data_ids = [n for n in plan.execution_order if plan.nodes_by_id[n].type in DATA_NODES]
     if not data_ids:
         raise RuntimeError("Training needs a Dataset Loader (or Load Image) node.")
@@ -57,6 +58,8 @@ async def collect_items(plan: CompiledPlan, ctx_factory, resolution: int, multip
     results = await execute_graph(ctx, on_node_start=live.node_started if live else None)
     if live:
         await live.finished(results)
+    if outputs is not None:
+        outputs.update(results)
     items: list[Item] = _training_stream(plan, nodes, edges, data_ids, results)
     videos = [i for i in items if i.path.suffix.lower() not in IMAGE_EXTS]
     if videos and not video_frames:

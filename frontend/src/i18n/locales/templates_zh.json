@@ -258,5 +258,10 @@
     "name": "MiniMax-H3-Video 合并 token 的空间钥匙（实验性）",
     "desc": "让 H3 Video 的中间部分以 1x4x4 token 运行，并训练一个小型钥匙恢复丢失的细节，模型保持冻结。参见 docs/H3_SPATIAL_KEY.md。",
     "badge": "合并 token · Plato's Key"
+  },
+  "h3_video_detail_repair": {
+    "name": "MiniMax-H3-Video 修复融化细节的 LoRA（实验性）",
+    "desc": "像 1x4x4 令牌那样让真实视频的细节融化，并训练 LoRA 根据融化的引导还原清晰视频。参见 docs/H3_DETAIL_REPAIR.md。",
+    "badge": "融化引导 · 真实视频"
   }
 }

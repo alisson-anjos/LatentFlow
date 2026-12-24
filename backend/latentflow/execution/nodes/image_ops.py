@@ -11,6 +11,7 @@ from latentflow.core.types import GraphNode
 from latentflow.engine.data_pipeline import Item, representative_frame
 from latentflow.engine.media import media_kind
 from latentflow.execution.core import ExecutionContext, NodeResult, executor, image_data_url, in_thread, stream
+from latentflow.execution.item_pictures import item_pictures
 from latentflow.transforms import OPERATIONS, AppliedOp, ImageOp
 
 
@@ -57,6 +58,7 @@ def _register(operation: ImageOp) -> None:
         summary = f"{before.width}×{before.height} → {after.width}×{after.height}"
         return NodeResult(values={"media": out, "text": out, "guide": stream(inputs.get("guide"))}, label=operation.title,
                           value=f"{len(out)} · {after.width}×{after.height}", preview=image_data_url(after),
+                          preview_inputs=(await in_thread(item_pictures, out[0]))[1] if out[0].guides else [],
                           details={"report": summary})
 
 

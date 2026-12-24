@@ -5,6 +5,6 @@ and executor.
 """
 
 from latentflow.streams.base import STREAMS, StreamNode
-from latentflow.streams import captions, dataset, generate, sheets, video, neural  # noqa: F401  (registration)
+from latentflow.streams import captions, dataset, drawing, generate, melt, sheets, video, neural  # noqa: F401  (registration)
 
 __all__ = ["STREAMS", "StreamNode"]

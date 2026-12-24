@@ -7,6 +7,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.55] - 2026-12-24
+
+### Added
+- **Drawing Pairs:** turns real clips into flat drawings and pairs each drawing as the guide of the real clip, to train sharpness and realism LoRAs. `Melted Share` gives part of the clips melted detail instead.
+- **Crop:** the anchor `random` cuts a random place, the same for a clip and its guides.
+- **MiniMax-H3 Video:** photos can be mixed into a dataset of clips, each as a video of one frame, with guide pictures cut the same way (Ref2VA).
+- **MiniMax-H3 Video:** a LoRA can now target the AdaLN layers.
+- Dataset Loader: when a node further on makes the guide or reference (Melted Detail Pairs, Pair Builder, Video References), the panel shows the real task (for example V2V) and which node makes it, and the live preview of the pair moves to that node. Other workflows are unchanged.
+- Noise & Timestep Scheduler: **Start From Guide** (MiniMax-H3 Video, off by default) trains from the noised guide to the clean clip, without guide tokens.
+- **Melted Detail Pairs (experimental):** copies real clips with their small detail out of place, as MiniMax-H3 draws it on merged `1x4x4` tokens, and pairs each copy as the guide of the sharp clip. Template 53 trains a repair LoRA on the pairs; see `docs/H3_DETAIL_REPAIR.md`.
+
+### Fixed
+- **Every data node shows its own output while training:** the Dataset Loader shows the whole pair, a Crop shows the crop, the Bucket Planner what is encoded, with the guide in step with its target. Before, the cards showed the final target beside the untouched guide file, as if only the target had been cropped; the training itself always cropped both. Image operations now show their picture on the canvas too.
+- **Noise & Timestep Scheduler plot:** a Flow Shift above 1 moved the curve to the low-noise end; training always moved to the noisy end. The plot now matches what is trained. The preset `2K High-Res Shift=3` is gone: the right shift depends on the model, so set it in Flow Shift.
+
 ## [1.0.54] - 2026-12-23
 
 ### Added

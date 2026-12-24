@@ -1,0 +1,289 @@
+{
+  "id": "h3_video_detail_repair",
+  "name": "MiniMax-H3-Video Melted Detail Repair LoRA (experimental)",
+  "tagline": "Melt real clips the way 1x4x4 tokens do and train a LoRA that brings the sharp clip back",
+  "family": "MiniMax-H3",
+  "modality": "video",
+  "vram": "48-96 GB (Int8ConvRot; depends on the crop)",
+  "nodes": [
+    {
+      "id": "ds_dr",
+      "type": "dataset_loader",
+      "position": {
+        "x": 40,
+        "y": 140
+      },
+      "params": {
+        "source_type": "local_folder",
+        "source_uri": "./workspace/datasets/my_2k_clips",
+        "modality": "video",
+        "resolution": "custom",
+        "num_frames": 39,
+        "target_fps": 24,
+        "caption_mode": "same_name_txt",
+        "guide_mode": "none",
+        "batch_size": 1,
+        "iteration_mode": "continuous_loop",
+        "custom_width": 1920,
+        "custom_height": 1088
+      }
+    },
+    {
+      "id": "melt_dr",
+      "type": "video_melt_detail",
+      "position": {
+        "x": 380,
+        "y": 140
+      },
+      "params": {
+        "folder": "melted_pairs",
+        "width": 2048,
+        "height": 1152,
+        "crop_width": 768,
+        "crop_height": 576,
+        "frames": 39,
+        "fps": 24,
+        "strength_min": 0.4,
+        "strength_max": 1.1,
+        "seed": 42,
+        "crumble": 0.4,
+        "streak": 1.2
+      }
+    },
+    {
+      "id": "te_dr",
+      "type": "text_encoder",
+      "position": {
+        "x": 720,
+        "y": 40
+      },
+      "params": {
+        "encoder_arch": "Qwen3-VL (Layer 50 · 5120d · MiniMax-H3)",
+        "pass_ref_images_to_vlm": false,
+        "quantization": "bf16",
+        "cache_embeddings": true
+      }
+    },
+    {
+      "id": "vae_dr",
+      "type": "vae_encoder",
+      "position": {
+        "x": 720,
+        "y": 366
+      },
+      "params": {
+        "vae_type": "MiniMax-H3 Video 3D VAE (24ch 16x4x + Audio)",
+        "vae_repo_or_path": "",
+        "vae_dtype": "bf16",
+        "tiling": true
+      }
+    },
+    {
+      "id": "lora_dr",
+      "type": "lora_adapter",
+      "position": {
+        "x": 1060,
+        "y": 780
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "",
+        "export_format": "comfyui",
+        "distillation_adapter_path": "",
+        "distillation_adapter_weight": 1.0,
+        "target_blocks": "24-49"
+      }
+    },
+    {
+      "id": "dit_dr",
+      "type": "dit_model",
+      "position": {
+        "x": 1060,
+        "y": 220
+      },
+      "params": {
+        "architecture": "MiniMax-H3-Video-Ref2VA",
+        "model_source": "huggingface_auto",
+        "model_id": "Comfy-Org/MiniMax-H3",
+        "quantization": "int8convrot",
+        "offload_strategy": "none",
+        "block_swap_layers": 0,
+        "is_edit_training": false
+      }
+    },
+    {
+      "id": "loss_dr",
+      "type": "custom_loss",
+      "position": {
+        "x": 1400,
+        "y": 140
+      },
+      "params": {
+        "objective": "flow_matching",
+        "formula": "mse(pred, target)"
+      }
+    },
+    {
+      "id": "opt_dr",
+      "type": "optimizer",
+      "position": {
+        "x": 1400,
+        "y": 865
+      },
+      "params": {
+        "optimizer_type": "AdamW8bit",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.01,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr_dr",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1740,
+        "y": 230
+      },
+      "params": {
+        "max_steps": 1000,
+        "precision": "bf16",
+        "output_dir": "./workspace/runs/h3_video_detail_repair",
+        "save_every_steps": 200
+      }
+    },
+    {
+      "id": "latent_cache",
+      "type": "latent_cache",
+      "position": {
+        "x": 890,
+        "y": 1010
+      },
+      "params": {
+        "cache_dir": "./workspace/cache/h3_video_detail_repair",
+        "storage_dtype": "bf16",
+        "reuse_existing": true
+      }
+    },
+    {
+      "id": "noise_tr_dr",
+      "type": "noise_scheduler",
+      "position": {
+        "x": 1420,
+        "y": 497
+      },
+      "params": {
+        "distribution": "logit_normal",
+        "flow_shift": 12.0,
+        "min_t": 0.0,
+        "max_t": 1.0,
+        "logit_mean": 0.0,
+        "logit_std": 1.0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_ds_melt_dr",
+      "source": "ds_dr",
+      "sourceHandle": "media",
+      "target": "melt_dr",
+      "targetHandle": "media"
+    },
+    {
+      "id": "e1",
+      "source": "melt_dr",
+      "sourceHandle": "text",
+      "target": "te_dr",
+      "targetHandle": "text"
+    },
+    {
+      "id": "e3",
+      "source": "melt_dr",
+      "sourceHandle": "media",
+      "target": "vae_dr",
+      "targetHandle": "media"
+    },
+    {
+      "id": "e4",
+      "source": "latent_cache",
+      "sourceHandle": "conditioning",
+      "target": "dit_dr",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "e5",
+      "source": "latent_cache",
+      "sourceHandle": "latent",
+      "target": "dit_dr",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "e_lora",
+      "source": "lora_dr",
+      "sourceHandle": "lora",
+      "target": "dit_dr",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "e6",
+      "source": "dit_dr",
+      "sourceHandle": "prediction",
+      "target": "loss_dr",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "e7",
+      "source": "latent_cache",
+      "sourceHandle": "latent",
+      "target": "loss_dr",
+      "targetHandle": "target_latent"
+    },
+    {
+      "id": "e8",
+      "source": "dit_dr",
+      "sourceHandle": "model",
+      "target": "opt_dr",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e9",
+      "source": "loss_dr",
+      "sourceHandle": "loss",
+      "target": "tr_dr",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "e10",
+      "source": "opt_dr",
+      "sourceHandle": "optimizer",
+      "target": "tr_dr",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "cache_in_latent",
+      "source": "vae_dr",
+      "sourceHandle": "latent",
+      "target": "latent_cache",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "cache_in_cond",
+      "source": "te_dr",
+      "sourceHandle": "conditioning",
+      "target": "latent_cache",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "noise_tr_dr_edge",
+      "source": "noise_tr_dr",
+      "sourceHandle": "schedule",
+      "target": "tr_dr",
+      "targetHandle": "noise_schedule"
+    }
+  ],
+  "badge": "Melted Guide · Real Target",
+  "description": "Melt the small detail of real clips the way merged 1x4x4 tokens do, and train a LoRA that recovers the sharp clip from the melted guide. See docs/H3_DETAIL_REPAIR.md.",
+  "model_family": "MiniMax-H3"
+}

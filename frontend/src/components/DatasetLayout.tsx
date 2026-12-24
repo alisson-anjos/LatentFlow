@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, FolderOpen, Loader2, Plus, Upload, X } from 'lucide-react';
 import { useI18n } from '../i18n';
+import type { StreamAddition } from '../lib/streamAdditions';
 import { browseUrl } from '../lib/fsBrowse';
 
 /** Dataset Loader settings this editor writes; the inspector hides them while it shows the editor. */
@@ -114,6 +115,9 @@ interface Props {
   /** model family of the workflow's backbone, which decides how captions name the inputs */
   family?: string;
   calibration?: DatasetCalibration;
+  /** nodes further on that attach a guide or reference, so no folder is needed here */
+  additions?: StreamAddition[];
+  onOpenNode?: (id: string) => void;
   upload: Upload;
   params: Record<string, unknown>;
   onChange: (key: string, value: unknown) => void;
@@ -127,8 +131,8 @@ interface Props {
  * The data a training needs, asked in order: where it is, what is trained, which folders play which part, and the
  * captions. Writes the Dataset Loader's own settings, which stay editable as plain settings.
  */
-export function DatasetLayout({ params, onChange, pickFolder, showingFields, onToggleFields, family, upload, calibration }: Props) {
-  const { t } = useI18n();
+export function DatasetLayout({ params, onChange, pickFolder, showingFields, onToggleFields, family, upload, calibration, additions = [], onOpenNode }: Props) {
+  const { t, tNodeTitle } = useI18n();
   const rawSource = String(params.source_type ?? 'local_folder');
   const source = rawSource === 'local' || rawSource === 'local_file' || rawSource === 'disk' ? 'local_folder' : rawSource;
   const target = String(params.source_uri ?? '');
@@ -165,6 +169,10 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
   const [taskId, setTaskId] = useState<TaskId>(derived);
   useEffect(() => setTaskId(derived), [derived]);
   const task = TASKS.find((x) => x.id === taskId) ?? TASKS[0];
+
+  // a node further on makes the guide or reference: the folders here stay those of a plain task, the training does not
+  const made = task.conditioning === 'none' ? additions[0]?.adds : undefined;
+  const shownTask = !made ? task : TASKS.find((x) => x.id === (task.modality === 'image' ? 'r2i' : made === 'guide' ? 'v2v' : 'r2v')) ?? task;
 
   useEffect(() => {
     if (source !== 'local_folder' || calibration) return;
@@ -413,16 +421,16 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
             <button
               key={x.id}
               type="button"
-              aria-pressed={task.id === x.id}
-              onClick={() => chooseTask(x)}
-              className={`px-2 py-0.5 rounded-full border text-[10.5px] font-mono cursor-pointer ${task.id === x.id ? 'border-violet-400 bg-violet-500/20 text-white' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}
+              aria-pressed={shownTask.id === x.id}
+              onClick={() => { if (x.id !== shownTask.id) chooseTask(x); }}
+              className={`px-2 py-0.5 rounded-full border text-[10.5px] font-mono cursor-pointer ${shownTask.id === x.id ? 'border-violet-400 bg-violet-500/20 text-white' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}
             >
               {x.label}
             </button>
           ))}
         </div>
-        <p className="text-[10.5px] text-slate-300">{t(`layout.task_${task.id}`)}</p>
-        <p className="text-[10px] text-slate-500">{task.models}</p>
+        <p className="text-[10.5px] text-slate-300">{made ? t('layout.made_task', { task: shownTask.label }) : t(`layout.task_${task.id}`)}</p>
+        <p className="text-[10px] text-slate-500">{shownTask.models}</p>
       </div>}
 
       {!calibration && source === 'local_folder' && (
@@ -475,6 +483,15 @@ export function DatasetLayout({ params, onChange, pickFolder, showingFields, onT
                 </div>
               </div>
             ))}
+          {additions.map((node) => (
+            <div key={node.nodeId} className="flex items-center gap-1.5">
+              <span className="w-[74px] shrink-0 text-[10.5px] font-mono text-violet-200">{t(`layout.made_${node.adds}`)}</span>
+              <button type="button" onClick={() => onOpenNode?.(node.nodeId)}
+                className="flex-1 min-w-0 rounded-lg border border-cyan-500/30 bg-cyan-500/5 hover:border-cyan-400 px-2 py-1 text-left text-[11px] text-cyan-200 cursor-pointer truncate">
+                {t('layout.made_by', { node: tNodeTitle(node.type, node.title) })}
+              </button>
+            </div>
+          ))}
           {task.conditioning === 'folders' && (
             <button
               type="button"

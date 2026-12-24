@@ -33,6 +33,8 @@ export interface NodeValidationState {
 
 export interface NodeSpec {
   type: string;
+  /** what the node attaches to every item of the stream */
+  adds?: '' | 'guide' | 'reference';
   title: string;
   category:
     | 'Data'

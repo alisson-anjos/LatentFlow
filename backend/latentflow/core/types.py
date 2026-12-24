@@ -123,6 +123,7 @@ class NodeSpec(BaseModel):
     inputs: list[PortSpec] = Field(default_factory=list)
     outputs: list[PortSpec] = Field(default_factory=list)
     params: list[ParamSpec] = Field(default_factory=list)
+    adds: Literal["", "guide", "reference"] = ""  # what this node attaches to every item of the stream
 
 
 class GraphNode(BaseModel):
