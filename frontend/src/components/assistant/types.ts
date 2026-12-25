@@ -26,7 +26,7 @@ export interface AssistantSettings {
   vision: boolean;
   research: boolean;
   hf_mcp: boolean;
-  search_engine: 'none' | 'searxng' | 'brave' | 'tavily' | 'google';
+  search_engine: 'none' | 'searxng' | 'brave' | 'tavily' | 'google' | 'keenable';
   search_url: string;
   search_cx: string;
   has_search_key: boolean;
