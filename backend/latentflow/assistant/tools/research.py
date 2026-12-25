@@ -113,6 +113,13 @@ def _web_search(settings: dict[str, Any]):
         if engine == "google":
             data = (await _get("https://www.googleapis.com/customsearch/v1", {"q": query, "key": key, "cx": settings["search_cx"]})).json()
             return [{"title": r.get("title"), "url": r.get("link"), "text": r.get("snippet")} for r in data.get("items", [])[:8]]
+        if engine == "keenable":
+            async with httpx.AsyncClient(timeout=25) as client:
+                response = await client.post("https://api.keenable.ai/v1/search", json={"query": query, "max_results": 8},
+                                             headers={"X-API-Key": key})
+            if response.status_code >= 400:
+                raise RuntimeError(f"Keenable answered HTTP {response.status_code}.")
+            return [{"title": r.get("title"), "url": r.get("url"), "text": r.get("snippet")} for r in response.json().get("results", [])]
         async with httpx.AsyncClient(timeout=25) as client:
             response = await client.post("https://api.tavily.com/search", json={"query": query, "max_results": 8},
                                          headers={"Authorization": f"Bearer {key}"})

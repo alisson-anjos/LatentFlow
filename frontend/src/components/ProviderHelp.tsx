@@ -15,6 +15,7 @@ const LINKS: Record<string, string> = {
   tavily: 'https://app.tavily.com/',
   google: 'https://programmablesearchengine.google.com/',
   searxng: 'https://docs.searxng.org/',
+  keenable: 'https://docs.keenable.ai/api-keys',
 };
 
 /** A folded "how do I set this up?" with the steps and the official page. */
