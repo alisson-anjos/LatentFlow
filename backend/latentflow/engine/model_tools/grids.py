@@ -629,6 +629,225 @@ class ComfyQuipE8P(Grid):
         return Stored(tensors, description), rel_l2
 
 
+_QTIP_LUT_CACHE: dict[str, Tensor] = {}
+_QTIP_PRED_CACHE: dict[str, Tensor] = {}
+
+
+def _get_qtip_lut(device: torch.device, seed: int = 1337) -> Tensor:
+    """Deterministic QTIP-style 1024x2 Gaussian bitshift trellis LUT (mean 0, std 1)."""
+    key = str(device)
+    if key in _QTIP_LUT_CACHE:
+        return _QTIP_LUT_CACHE[key]
+    gen = torch.Generator(device=device).manual_seed(seed)
+    n_edges = 1024
+    probs = (torch.arange(n_edges, device=device, dtype=torch.float32) + 0.5) / float(n_edges)
+    q = math.sqrt(2.0) * torch.erfinv(2.0 * probs - 1.0)
+    p0 = torch.randperm(n_edges, device=device, generator=gen)
+    p1 = torch.randperm(n_edges, device=device, generator=gen)
+    lut = torch.stack([q[p0], q[p1]], dim=-1)
+    lut = lut - lut.mean(dim=0, keepdim=True)
+    lut = lut / lut.std(dim=0, keepdim=True).clamp(min=1e-6)
+    out = lut.contiguous()
+    _QTIP_LUT_CACHE[key] = out
+    return out
+
+
+def _get_qtip_pred_states(device: torch.device) -> Tensor:
+    key = str(device)
+    if key not in _QTIP_PRED_CACHE:
+        ns = torch.arange(64, device=device, dtype=torch.long).unsqueeze(1)
+        k = torch.arange(16, device=device, dtype=torch.long).unsqueeze(0)
+        _QTIP_PRED_CACHE[key] = ((k << 2) | (ns >> 4)).contiguous()
+    return _QTIP_PRED_CACHE[key]
+
+
+def _viterbi_encode_block(
+    w_scaled: Tensor, lut: Tensor, init_state: Tensor
+) -> tuple[Tensor, Tensor, Tensor]:
+    """Batched GPU Viterbi encoder for ``w_scaled [N, 2*T]`` (QTIP L=10, S=64, V=2, R=2)."""
+    n, two_t = w_scaled.shape
+    t_steps = two_t // 2
+    dev = w_scaled.device
+    pred_states = _get_qtip_pred_states(dev)
+    lut0 = lut[:, 0].view(1, 1024)
+    lut1 = lut[:, 1].view(1, 1024)
+
+    dp = torch.full((n, 64), float("inf"), device=dev, dtype=torch.float32)
+    dp.scatter_(1, init_state.unsqueeze(1), 0.0)
+    bp = torch.empty((n, t_steps, 64), device=dev, dtype=torch.uint8)
+    w_pairs = w_scaled.view(n, t_steps, 2)
+
+    for step in range(t_steps):
+        w0 = w_pairs[:, step, 0:1]
+        w1 = w_pairs[:, step, 1:2]
+        ec = ((w0 - lut0).square() + (w1 - lut1).square()).view(n, 16, 64).transpose(1, 2)
+        dp, best_k = (dp[:, pred_states] + ec).min(dim=-1)
+        bp[:, step] = best_k.to(torch.uint8)
+
+    cur_s = dp.argmin(dim=-1)
+    end_state = cur_s.clone()
+    row_idx = torch.arange(n, device=dev, dtype=torch.long)
+    nibbles = torch.empty((n, t_steps), device=dev, dtype=torch.int32)
+    edges_out = torch.empty((n, t_steps), device=dev, dtype=torch.long)
+    for step in range(t_steps - 1, -1, -1):
+        b_step = cur_s & 0xF
+        k_step = bp[row_idx, step, cur_s].long()
+        nibbles[:, step] = b_step
+        edges_out[:, step] = (k_step << 6) | cur_s
+        cur_s = (k_step << 2) | (cur_s >> 4)
+
+    return nibbles, lut[edges_out].reshape(n, two_t), end_state
+
+
+class ComfyQtipTcq(Grid):
+    """QTIP bitshift trellis TCQ 2-bit (2.125 bpw, L=10, S=64, V=2, R=2) + optional Hessian LDLQ.
+
+    Stores packed 4-bit transition nibbles in ``weight`` (uint8 ``[..., K//4]``: low nibble = even
+    transition, high nibble = odd transition), ``weight_s_rel`` (FP8_E4M3 per group 64),
+    ``weight_s_channel`` (FP32 per row), and ``weight_codebook_qtip`` ([1024, 2] FP32).
+    """
+
+    rotation = ROTATION
+    group = 64
+    multiple = 64
+    name = "QTIP TCQ 2-bit"
+
+    def __init__(self, damping: float = 0.01, block_cols: int = 32) -> None:
+        self.damping = float(damping)
+        self.block_cols = int(block_cols)
+
+    def fits(self, weight: Tensor) -> bool:
+        return weight.shape[-1] % 64 == 0
+
+    def _rot_for(self, columns: int) -> int:
+        if columns % ROTATION == 0:
+            return ROTATION
+        if columns % 64 == 0:
+            return 64
+        return 0
+
+    def quantize_chunked(
+        self, weight_cpu: Tensor, device: torch.device, hessians: Tensor | None = None
+    ) -> tuple[Stored, float]:
+        """Quantize ``[N, K]`` or ``[E, N, K]`` weight into ``qtip_tcq_2bit`` on ``device``."""
+        from latentflow.models.common.convrot import rotate_groups
+
+        columns = int(weight_cpu.shape[-1])
+        rot = self._rot_for(columns)
+        n_groups = columns // self.group
+        lut = _get_qtip_lut(device)
+
+        is_3d = weight_cpu.dim() == 3
+        experts = int(weight_cpu.shape[0]) if is_3d else 1
+        out_rows = int(weight_cpu.shape[1]) if is_3d else int(weight_cpu.shape[0])
+        flat = weight_cpu.reshape(-1, columns)
+        total_rows = int(flat.shape[0])
+
+        h_invs: list[Tensor] | None = None
+        rows_per_head = total_rows
+        if hessians is not None:
+            hf = hessians.to(device=device, dtype=torch.float32)
+            if hf.dim() == 2 and hf.shape == (columns, columns):
+                h_list = [hf]
+            elif hf.dim() == 3 and hf.shape[1:] == (columns, columns) and is_3d and experts % hf.shape[0] == 0:
+                h_list = list(hf)
+                rows_per_head = (experts // hf.shape[0]) * out_rows
+            else:
+                h_list = []
+            if h_list:
+                h_invs = []
+                eye = torch.eye(columns, device=device, dtype=torch.float32)
+                for h_mat in h_list:
+                    hr = _rotate_hessian(h_mat, rot)
+                    damp = self.damping * float(hr.diag().mean().clamp(min=1e-8))
+                    l_chol = torch.linalg.cholesky(hr + damp * eye)
+                    h_invs.append(torch.cholesky_inverse(l_chol))
+
+        # Bound VRAM for Viterbi [N_c, 64, 16] FP32 tensors (~16 KiB/row) -> 4096 rows (~64 MiB)
+        chunk_rows = max(1, min(4096, (1 << 23) // max(columns, 1)))
+        if h_invs is not None:
+            chunk_rows = min(chunk_rows, rows_per_head)
+
+        pk_chunks: list[Tensor] = []
+        sr_chunks: list[Tensor] = []
+        sc_chunks: list[Tensor] = []
+        err_sq = 0.0
+        norm_sq = 0.0
+
+        for start in range(0, total_rows, chunk_rows):
+            end = min(start + chunk_rows, total_rows)
+            if h_invs is not None:
+                h_id = min(start // rows_per_head, len(h_invs) - 1)
+                end = min(end, (h_id + 1) * rows_per_head)
+            w_f = flat[start:end].to(device, torch.float32)
+            w_rot = rotate_groups(w_f, rot) if rot else w_f
+            n_c = w_rot.shape[0]
+
+            row_rms = w_rot.pow(2).mean(dim=-1).sqrt().clamp(min=1e-8)
+            g_rms = (w_rot / row_rms.unsqueeze(-1)).reshape(n_c, n_groups, self.group).pow(2).mean(dim=-1).sqrt().clamp(min=1e-6)
+            s_rel_f8 = g_rms.clamp(max=448.0).to(torch.float8_e4m3fn)
+            s_rel = s_rel_f8.float()
+            scale_full = row_rms.unsqueeze(-1) * s_rel.repeat_interleave(self.group, dim=-1)
+
+            if h_invs is None:
+                init_s = torch.zeros(n_c, device=device, dtype=torch.long)
+                nib_all, deq, _ = _viterbi_encode_block(w_rot / scale_full, lut, init_s)
+                q_rot = deq * scale_full
+            else:
+                h_inv = h_invs[min(start // rows_per_head, len(h_invs) - 1)]
+                w_work = w_rot.clone()
+                nib_all = torch.empty((n_c, columns // 2), device=device, dtype=torch.int32)
+                q_rot = torch.empty_like(w_rot)
+                cur_state = torch.zeros(n_c, device=device, dtype=torch.long)
+                for j in range(0, columns, self.block_cols):
+                    j2 = min(j + self.block_cols, columns)
+                    sc_b = scale_full[:, j:j2]
+                    wb = w_work[:, j:j2]
+                    nib_b, deq_b, cur_state = _viterbi_encode_block(wb / sc_b, lut, cur_state)
+                    qb = deq_b * sc_b
+                    nib_all[:, j // 2 : j2 // 2] = nib_b
+                    q_rot[:, j:j2] = qb
+                    if j2 < columns:
+                        upd = torch.linalg.solve(h_inv[j:j2, j:j2], h_inv[j:j2, j2:])
+                        w_work[:, j2:].addmm_(wb - qb, upd, beta=1.0, alpha=-1.0)
+                del w_work
+
+            packed_c = (nib_all[:, 0::2] | (nib_all[:, 1::2] << 4)).to(torch.uint8).contiguous()
+            err_sq += float((q_rot - w_rot).square().sum(dtype=torch.float64).item())
+            norm_sq += float(w_rot.square().sum(dtype=torch.float64).item())
+            pk_chunks.append(packed_c.detach().cpu())
+            sr_chunks.append(s_rel_f8.detach().cpu())
+            sc_chunks.append(row_rms.detach().cpu().to(torch.float32))
+            del w_f, w_rot, q_rot, nib_all, packed_c, s_rel_f8, row_rms
+
+        pk_all = torch.cat(pk_chunks, dim=0).contiguous()
+        sr_all = torch.cat(sr_chunks, dim=0).contiguous()
+        sc_all = torch.cat(sc_chunks, dim=0).contiguous()
+        description: dict = {
+            "format": "qtip_tcq_2bit",
+            "group_size": self.group,
+            "convrot_groupsize": rot,
+            "trellis_l": 10,
+            "trellis_s": 64,
+            "trellis_v": 2,
+            "trellis_r": 2,
+        }
+        if is_3d:
+            pk_all = pk_all.reshape(experts, out_rows, columns // 4)
+            sr_all = sr_all.reshape(experts, out_rows, n_groups)
+            sc_all = sc_all.reshape(experts, out_rows)
+            description["num_experts"] = experts
+
+        rel_l2 = math.sqrt(err_sq / max(norm_sq, 1e-24)) if norm_sq > 0 else 0.0
+        tensors = {
+            "weight": pk_all,
+            "weight_s_rel": sr_all,
+            "weight_s_channel": sc_all,
+            "weight_codebook_qtip": lut.detach().cpu().float().contiguous(),
+        }
+        return Stored(tensors, description), rel_l2
+
+
 def _kitchen():
     try:
         from comfy_kitchen.backends.eager import w4a8_int8

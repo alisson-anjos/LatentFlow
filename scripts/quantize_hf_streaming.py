@@ -165,11 +165,17 @@ def _verify_single_file(path: Path, weight_map: dict[str, str], fmt: str, skip: 
                     bad_f32.append(f"{orig_key}={header[orig_key]['dtype']}")
                 else:
                     f32_checked += 1
-        elif f"{layer}.comfy_quant" in header and f"{layer}.weight" in header:
+        elif f"{layer}.comfy_quant" in header and (f"{layer}.weight" in header or f"{layer}.weight_idx" in header):
             if is_skipped:
                 bad_f32.append(f"{orig_key}=QUANTIZED_SHOULD_SKIP")
             if is_moe:
-                for suffix in ("weight", "weight_s_rel", "weight_s_channel", "weight_codebook", "comfy_quant"):
+                if f"{layer}.weight_idx" in header:
+                    req_sfxs = ("weight_idx", "weight_signs", "weight_s_rel", "weight_s_channel", "weight_codebook_e8p", "comfy_quant")
+                elif f"{layer}.weight_codebook_qtip" in header:
+                    req_sfxs = ("weight", "weight_s_rel", "weight_s_channel", "weight_codebook_qtip", "comfy_quant")
+                else:
+                    req_sfxs = ("weight", "weight_s_rel", "weight_s_channel", "weight_codebook", "comfy_quant")
+                for suffix in req_sfxs:
                     if f"{layer}.{suffix}" not in header:
                         bad_moe.append(f"missing {layer}.{suffix}")
                 moe_checked += 1
@@ -196,26 +202,53 @@ def _verify_single_file(path: Path, weight_map: dict[str, str], fmt: str, skip: 
             moe_marker = json.loads(bytes(_pread_tensor(fd, data_start, header[moe_key]).tolist()))
             _log(f"  Sample MoE marker {moe_key}: {moe_marker}")
             base = moe_key.removesuffix(".comfy_quant")
-            q_slice = _pread_tensor(fd, data_start, header[f"{base}.weight"], index0=0)
+            mfmt = moe_marker.get("format", "")
             sr_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_s_rel"], index0=0)
             sc_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_s_channel"], index0=0)
-            cb = _pread_tensor(fd, data_start, header[f"{base}.weight_codebook"])
-            if not torch.isfinite(cb).all() or not torch.isfinite(sc_slice).all():
-                raise RuntimeError(f"Non-finite values in {base}")
-            if "W4A8" in fmt:
-                from comfy_kitchen.backends.eager import w4a8_int8
-                from comfy_kitchen.tensor.w4a8_packed import _unpack_codes
-
-                n_rows = q_slice.shape[0]
-                k_cols = sr_slice.shape[1] * moe_marker["group_size"]
-                codes = _unpack_codes(q_slice, k_cols, 4)
-                levels = w4a8_int8._grid_levels(cb.float(), sr_slice)
-                back = torch.gather(
-                    levels, -1, codes.reshape(n_rows, sr_slice.shape[1], moe_marker["group_size"]).long(),
-                ).reshape(n_rows, k_cols) * sc_slice.unsqueeze(-1)
+            if mfmt == "qtip_tcq_2bit":
+                q_slice = _pread_tensor(fd, data_start, header[f"{base}.weight"], index0=0)
+                cb = _pread_tensor(fd, data_start, header[f"{base}.weight_codebook_qtip"])
+                if not torch.isfinite(cb).all() or not torch.isfinite(sc_slice).all():
+                    raise RuntimeError(f"Non-finite values in {base}")
+                pk = q_slice.to(torch.int32)
+                n_rows, nb = pk.shape
+                b = torch.empty(n_rows, nb * 2, dtype=torch.int32)
+                b[:, 0::2] = pk & 0xF
+                b[:, 1::2] = (pk >> 4) & 0xF
+                b_m1 = torch.nn.functional.pad(b[:, :-1], (1, 0), value=0)
+                b_m2 = torch.nn.functional.pad(b[:, :-2], (2, 0), value=0)
+                edges = ((b_m2 & 0x3) << 8) | (b_m1 << 4) | b
+                gs = int(moe_marker["group_size"])
+                back = (cb.float()[edges.long()].reshape(n_rows, nb * 4)
+                        * sr_slice.float().repeat_interleave(gs, dim=-1) * sc_slice.float().unsqueeze(-1))
                 if not torch.isfinite(back).all() or back.abs().sum() == 0:
                     raise RuntimeError(f"Reconstructed expert 0 of {base} is invalid (non-finite or zero).")
-                _log(f"  Verified expert 0 reconstruction of {base}: shape={tuple(back.shape)}, norm={back.norm().item():.4f}")
+                _log(f"  Verified QTIP TCQ expert 0 reconstruction of {base}: shape={tuple(back.shape)}, norm={back.norm().item():.4f}")
+            elif mfmt == "quip_e8p_2bit":
+                idx_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_idx"], index0=0)
+                cb = _pread_tensor(fd, data_start, header[f"{base}.weight_codebook_e8p"])
+                if not torch.isfinite(cb).all() or not torch.isfinite(sc_slice).all():
+                    raise RuntimeError(f"Non-finite values in {base}")
+                _log(f"  Verified QuIP# E8P expert 0 metadata of {base}: idx={tuple(idx_slice.shape)}, cb={tuple(cb.shape)}")
+            else:
+                q_slice = _pread_tensor(fd, data_start, header[f"{base}.weight"], index0=0)
+                cb = _pread_tensor(fd, data_start, header[f"{base}.weight_codebook"])
+                if not torch.isfinite(cb).all() or not torch.isfinite(sc_slice).all():
+                    raise RuntimeError(f"Non-finite values in {base}")
+                if "W4A8" in fmt:
+                    from comfy_kitchen.backends.eager import w4a8_int8
+                    from comfy_kitchen.tensor.w4a8_packed import _unpack_codes
+
+                    n_rows = q_slice.shape[0]
+                    k_cols = sr_slice.shape[1] * moe_marker["group_size"]
+                    codes = _unpack_codes(q_slice, k_cols, 4)
+                    levels = w4a8_int8._grid_levels(cb.float(), sr_slice)
+                    back = torch.gather(
+                        levels, -1, codes.reshape(n_rows, sr_slice.shape[1], moe_marker["group_size"]).long(),
+                    ).reshape(n_rows, k_cols) * sc_slice.unsqueeze(-1)
+                    if not torch.isfinite(back).all() or back.abs().sum() == 0:
+                        raise RuntimeError(f"Reconstructed expert 0 of {base} is invalid (non-finite or zero).")
+                    _log(f"  Verified expert 0 reconstruction of {base}: shape={tuple(back.shape)}, norm={back.norm().item():.4f}")
     finally:
         os.close(fd)
 
