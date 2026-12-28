@@ -92,6 +92,7 @@ export LATENTFLOW_PASSWORD="your-strong-password"
 ```
 - `GET /api/health` remains public (`{"status":"ok", ..., "auth_enabled": true}`).
 - `POST /api/auth/login` sets an HttpOnly session cookie and returns a Bearer token.
+- Leave `LATENTFLOW_PASSWORD` unset (or empty) and the Studio prints a one-time password at startup and uses that one. Only whoever started the pod knows it.
 
 ---
 

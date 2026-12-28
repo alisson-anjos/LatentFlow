@@ -12,7 +12,23 @@ import httpx
 from PIL import Image
 
 BASE_URL = os.getenv("LATENTFLOW_URL", "http://127.0.0.1:8000").rstrip("/")
-PASSWORD = os.getenv("LATENTFLOW_PASSWORD", "podtest-secret-2026")
+
+
+def resolve_password(env: dict[str, str] | None = None) -> str:
+    """The pod's password.
+
+    There is no default here on purpose. The Studio prints a one-time password at startup when none is
+    configured, and only whoever started the pod knows it. Export that value (or a password of your own)
+    before running this check.
+    """
+    source = os.environ if env is None else env
+    password = (source.get("LATENTFLOW_PASSWORD") or source.get("LATENTFLOW_AUTH_TOKEN") or "").strip()
+    if not password:
+        raise SystemExit(
+            "LATENTFLOW_PASSWORD is not set. The Studio prints a one-time password at startup when none is "
+            "configured: export that value (or your own LATENTFLOW_PASSWORD) before running this check."
+        )
+    return password
 
 
 def make_test_zip() -> bytes:
@@ -39,6 +55,7 @@ def wait_for_run_finish(client: httpx.Client, run_id: str, timeout: float = 45.0
 
 
 def main() -> None:
+    password = resolve_password()
     report: dict[str, object] = {"checks": []}
 
     def ok(name: str, detail: str) -> None:
@@ -64,7 +81,7 @@ def main() -> None:
         ok("Auth Rejects Wrong Password", "401 Unauthorized returned")
 
         # 4. Valid login sets cookie + returns token
-        r_login = client.post(f"{BASE_URL}/api/auth/login", json={"password": PASSWORD})
+        r_login = client.post(f"{BASE_URL}/api/auth/login", json={"password": password})
         assert r_login.status_code == 200, f"Login failed: {r_login.text}"
         token = r_login.json()["token"]
         client.headers["Authorization"] = f"Bearer {token}"
