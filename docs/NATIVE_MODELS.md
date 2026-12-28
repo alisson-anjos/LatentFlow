@@ -215,7 +215,7 @@ Not verified yet: full-scale 9.3B Edit LoRA quality run on real gated weights.
 
 ## MAGI-2
 
-Pure-PyTorch streaming LoRA training support for **MAGI-2** (482B MoE audio-video diffusion transformer) quantized to ComfyUI `asym_w4a8_int8` + ConvRot (group size 256), in `models/common/w4a8.py`, `models/magi2/`, and `training/backends/magi2.py`, with ready-to-use workflow **`templates/54_magi2_w4a8_video_lora.json`**:
+Pure-PyTorch streaming LoRA training support for **MAGI-2** (482B MoE audio-video diffusion transformer) quantized to ComfyUI `asym_w4a8_int8` + ConvRot (group size 256), in `models/common/w4a8.py`, `models/magi2/`, and `training/backends/magi2.py`, with ready-to-use workflows **`templates/54_magi2_w4a8_video_lora.json`** and **`templates/55_magi2_w4a8_video_distill.json`** (few-step self-distillation via `base_distillation` + `noise_scheduler` + `rank=32` LoRA):
 - **Architecture:** 40 layers (`hidden_size=6144`, `64` Q / `8` KV heads, `mhc_config.num_stream=4`): leading dense layers `[0, 1]`, 36 multi-head MoE layers `[2..37]` (`16` heads × `256` experts, `top_k=8`), and trailing dense layers `[38, 39]`.
 - **Latents & Conditioning:** 48-channel `Wan2.2` video VAE (`16×4×`), 64-channel `EAR_VAE` stereo audio, and `5120d` `Qwen3.5-27B` text encoder (`Alissonerdx/MAGI-2-ComfyUI`: `magi2_w4a8_int.safetensors` + `qwen3.5_27b_w4a8_int.safetensors`).
 - **Streaming `W4A8` Engine (`models/common/w4a8.py`):** `PreadSafetensors` reads single files larger than host RAM (bypassing Linux `safe_open()` `ENOMEM`) and sharded layouts with cross-platform Windows fallback (`mmap.ACCESS_READ`, locked `seek+read`). `W4A8ConvRotLinear` keeps frozen base weights packed in `int8` and supports standard `LoRALinear` injection + gradient checkpointing with `layer_offload_pinned`.
@@ -223,7 +223,7 @@ Pure-PyTorch streaming LoRA training support for **MAGI-2** (482B MoE audio-vide
 
 | Check | How | Result |
 | :--- | :--- | :--- |
-| Registry / plugin / file map / `layer_offload_pinned`, template 54 validation, W4A8 streaming LoRA train & roundtrip (zero `diffusers`/`peft`/`transformers`) | `tests/test_magi2_lora.py` | Pass (3/3) |
+| Registry / plugin / file map / `layer_offload_pinned`, template 54 & 55 (distill) validation, W4A8 streaming LoRA train & roundtrip (zero `diffusers`/`peft`/`transformers`) | `tests/test_magi2_lora.py` | Pass (4/4) |
 
 Not verified yet: full-scale 482B MAGI-2 LoRA training quality run on real 256 GiB weights.
 

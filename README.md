@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  Single-port (<code>:8000</code>) FastAPI + ReactFlow + SQLite application · <strong>54 built-in workflow templates</strong>.
+  Single-port (<code>:8000</code>) FastAPI + ReactFlow + SQLite application · <strong>55 built-in workflow templates</strong>.
 </p>
 
 ---
