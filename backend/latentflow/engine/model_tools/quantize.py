@@ -34,8 +34,8 @@ ROUNDINGS = ("Round to nearest", "GPTQ (calibrated)")
 TABLES = ("Keep in float", "int8 per row")
 _TABLE_MIN = 1 << 24  # elements: smaller tables (position embeddings...) are not worth it
 #: layers that are small or sensitive and normally stay in floating point (routers and mixers of language models too)
-DEFAULT_SKIP = ("norm, embed, patch, modulation, adaln, time_in, img_in, txt_in, final_layer, proj_out, lm_head, "
-                "mlp.gate., shared_expert_gate, hyper_connection")
+DEFAULT_SKIP = ("norm, embed, patch, modulation, adaln, time_in, img_in, txt_in, final_layer, final_linear, "
+                "proj_out, lm_head, mlp.gate., router, shared_expert_gate, hyper_connection, mhc_, linear_g")
 _MIN_SIDE = 64
 
 
@@ -187,11 +187,13 @@ def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern],
     target = hf_compressed.TARGET if hf_scheme is not None else hf_compressed.COMFY
     for key in model.names():
         check()
-        value = model.tensor(key, device)
-        before += value.numel() * value.element_size()
+        # Keep the raw tensor on CPU first so skipped FP32 tensors and huge MoE banks never OOM VRAM
+        value = model.file.tensor(key)
+        nbytes = value.numel() * value.element_size()
+        before += nbytes
         matrix = _quantizable(key, value, patterns)
         if tables == TABLES[1] and hf_scheme is None and _table(key, value):
-            weight = value.float()
+            weight = value.to(device).float()
             stored, scale, _group, back = _int8(weight, False)  # one scale per row: a row is what a lookup reads
             layer = key.removesuffix(".weight")
             out[f"{layer}.weight"], out[f"{layer}.weight_scale"] = stored.cpu().contiguous(), scale.cpu().contiguous()
@@ -216,10 +218,21 @@ def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern],
                     ignored.append(key.removesuffix(".weight"))  # a linear layer left in floating point
                 out[key], kept = value.cpu().contiguous(), kept + 1
             else:
-                stored, back = apply_grid(value, grid)
+                from latentflow.engine.model_tools import grids
+
+                if isinstance(grid, grids.ComfyGroupedA8):
+                    stored, err = grid.quantize_chunked(value, device)
+                else:
+                    w = value.to(device)
+                    stored, back = apply_grid(w, grid)
+                    err = float((back - w.float()).norm() / w.float().norm().clamp(min=1e-12))
+                    del w, back
                 _write(key.removesuffix(".weight"), stored, out)
-                errors.append(float((back - value.float()).norm() / value.float().norm().clamp(min=1e-12)))
+                errors.append(err)
                 converted += 1
+                del stored
+            if device.type == "cuda" and nbytes > (100 << 20):
+                torch.cuda.empty_cache()
             del value
             tick()
             continue
@@ -230,7 +243,7 @@ def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern],
                 ignored.append(key.removesuffix(".weight"))  # a small linear layer left in floating point
         if hf_scheme is not None and matrix and format not in ("bf16", "fp16"):
             dtype = value.dtype if value.dtype in (torch.bfloat16, torch.float16) else torch.bfloat16
-            weight = value.float()
+            weight = value.to(device).float()
             back = hf_compressed.store(key.removesuffix(".weight"), weight, hf_scheme, out, dtype)
             errors.append(float((back - weight).norm() / weight.norm().clamp(min=1e-12)))
             converted += 1
@@ -246,7 +259,7 @@ def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern],
         elif not matrix:
             out[key], kept = value.cpu().contiguous(), kept + 1
         else:
-            weight = value.float()
+            weight = value.to(device).float()
             # ComfyUI names every quantized weight <layer>.weight: a stacked weight stored under its own name (as
             # Hugging Face stores experts) gets the suffix, and its marker the expert count ComfyUI's MoEExperts reads
             layer = key.removesuffix(".weight")
@@ -267,6 +280,8 @@ def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern],
                 out[f"{layer}.comfy_quant"] = _marker(marker)
             errors.append(float((back - weight).norm() / weight.norm().clamp(min=1e-12)))
             converted += 1
+        if device.type == "cuda" and nbytes > (100 << 20):
+            torch.cuda.empty_cache()
         del value
         tick()
     after = sum(t.numel() * t.element_size() for t in out.values())

@@ -241,6 +241,36 @@ register_model_plugin(
 
 register_model_plugin(
     ModelPluginSpec(
+        arch_key="MAGI-2",
+        family="MAGI-2",
+        modality="video",
+        latent_channels=48,
+        text_dim=5120,
+        spatial_compression="16×",
+        temporal_compression="4× (Video + Stereo Audio)",
+        num_blocks=40,
+        params_label="482B MoE (40L W4A8-ConvRot256)",
+        default_vae_key="MAGI-2 Video VAE (48ch 16x4x Wan2.2 + EAR Audio)",
+        default_text_encoder_key="Qwen3.5-27B (Layer 61 · 5120d · MAGI-2 W4A8)",
+        default_hf_repo="Alissonerdx/MAGI-2-ComfyUI",
+        lora_target_modules=[
+            "linear_qkv",
+            "linear_proj",
+            "split_linear",
+            "merge_linear",
+            "shared_gate_up_proj",
+            "shared_down_proj",
+            "gate_up_proj",
+            "down_proj",
+        ],
+        aliases=["MAGI-2-W4A8", "magi2", "sand-ai/MAGI-2"],
+        trainer_hook=make_hook("MAGI-2"),
+        training_ready=True,
+    )
+)
+
+register_model_plugin(
+    ModelPluginSpec(
         arch_key="Z-Image-Turbo",
         family="Z-Image",
         modality="image",

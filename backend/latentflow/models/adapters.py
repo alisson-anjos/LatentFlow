@@ -438,3 +438,51 @@ class Ideogram4_6Adapter(Ideogram4Adapter):
             export_formats=["comfyui", "diffusers"],
         ),
     )
+
+
+@register_model
+class MAGI2Adapter(BaseModelAdapter):
+    """MAGI-2 482B MoE audio-video DiT adapter (W4A8 ConvRot streaming LoRA)."""
+
+    descriptor = ModelDescriptor(
+        id="magi2",
+        display_name="MAGI-2 (482B MoE W4A8 Audio-Video)",
+        family="MAGI-2",
+        default_repo_id="Alissonerdx/MAGI-2-ComfyUI",
+        recommended_vram_gb=24,
+        description="482B MoE audio-video diffusion transformer quantized to ComfyUI W4A8 ConvRot256 with layer streaming LoRA training.",
+        capabilities=ModelCapabilities(
+            modality="video",
+            uses_external_text_encoder=True,
+            uses_external_vae=True,
+            supports_edit_training=False,
+            supports_guide_conditioning=True,
+            supports_lora=True,
+            supports_fp8=False,
+            supports_block_swap=True,
+            default_objective="flow_matching",
+            default_lora_targets=[
+                "linear_qkv",
+                "linear_proj",
+                "split_linear",
+                "merge_linear",
+                "shared_gate_up_proj",
+                "shared_down_proj",
+            ],
+            export_formats=["comfyui"],
+        ),
+    )
+
+    def build_training_config(self, node_params: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "adapter": self.descriptor.id,
+            "repo_id": node_params.get("model_id", self.descriptor.default_repo_id),
+            "quantization": node_params.get("quantization", "w4a8"),
+            "block_swap_layers": int(node_params.get("block_swap_layers", -1)),
+            "temporal_tiling": True,
+        }
+
+    def get_lora_target_modules(self, custom_targets: str | None = None) -> list[str]:
+        if custom_targets and custom_targets.strip():
+            return [t.strip() for t in custom_targets.split(",") if t.strip()]
+        return list(self.descriptor.capabilities.default_lora_targets)

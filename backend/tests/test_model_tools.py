@@ -176,3 +176,74 @@ def test_hugging_face_layout_quantizes_linear_layers_and_describes_them(tmp_path
     values = table[codes.long()].reshape(128, 16, 16) * scale.float()[:, :, None]
     back = values.reshape(128, 256) / stored["model.layers.0.self_attn.q_proj.weight_global_scale"]
     assert float((back - q).norm() / q.norm()) < 0.12
+
+
+def test_comfy_grouped_a8_quantize_chunked_matches_apply_grid() -> None:
+    from latentflow.engine.model_tools import grids
+    from latentflow.engine.model_tools.quantize import apply_grid
+
+    torch.manual_seed(7)
+    cpu = torch.device("cpu")
+    for shape in ((128, 512), (4, 128, 512)):
+        weight = torch.randn(*shape, dtype=torch.bfloat16)
+        grid_ref = grids.ComfyGroupedA8(4)
+        ref_stored, ref_back = apply_grid(weight, grid_ref)
+        ref_err = float((ref_back - weight.float()).norm() / weight.float().norm().clamp(min=1e-12))
+
+        grid_chunk = grids.ComfyGroupedA8(4)
+        chunk_stored, chunk_err = grid_chunk.quantize_chunked(weight, cpu)
+
+        assert set(chunk_stored.tensors.keys()) == set(ref_stored.tensors.keys())
+        for key in ref_stored.tensors:
+            assert torch.equal(chunk_stored.tensors[key], ref_stored.tensors[key]), f"mismatch on {key} for {shape}"
+        assert chunk_stored.description == ref_stored.description
+        assert abs(chunk_err - ref_err) < 1e-5
+
+
+def test_magi2_style_shards_skip_fp32_and_join_single_file(tmp_path: Path) -> None:
+    import json
+
+    from latentflow.engine.model_tools.single_file import _header, join_shards
+
+    torch.manual_seed(11)
+    shard1 = {
+        "post_adapter.final_linear_audio.weight": torch.randn(64, 256, dtype=torch.float32),
+        "block.layers.0.attention.linear_g.weight": torch.randn(64, 256, dtype=torch.float32),
+        "block.layers.0.mhc_attn.proj.weight": torch.randn(24, 256, dtype=torch.float32),
+        "block.layers.0.attention.linear_proj.weight": torch.randn(128, 256, dtype=torch.bfloat16),
+    }
+    shard2 = {
+        "block.layers.2.mlp.moe_mlp.router.weight": torch.randn(64, 256, dtype=torch.float32),
+        "block.layers.2.mlp.moe_mlp.W_gate_up": torch.randn(4, 128, 512, dtype=torch.bfloat16),
+        "block.layers.2.mlp.moe_mlp.W_down": torch.randn(4, 128, 512, dtype=torch.bfloat16),
+    }
+    s1, s2 = tmp_path / "s1.safetensors", tmp_path / "s2.safetensors"
+    o1, o2 = tmp_path / "o1.safetensors", tmp_path / "o2.safetensors"
+    save_file(shard1, str(s1))
+    save_file(shard2, str(s2))
+
+    r1 = convert_file(s1, o1, "W4A8 int", device=torch.device("cpu"))
+    r2 = convert_file(s2, o2, "W4A8 int", device=torch.device("cpu"))
+    assert r1.converted == 1 and r1.kept == 3
+    assert r2.converted == 2 and r2.kept == 1
+
+    single = tmp_path / "magi2_joined.safetensors"
+    size = join_shards([o1, o2], single, remove=True, metadata={"base_model": "sand-ai/MAGI-2"})
+    assert size == single.stat().st_size and not o1.exists() and not o2.exists()
+
+    hdr, _ = _header(single)
+    for k in (
+        "post_adapter.final_linear_audio.weight",
+        "block.layers.0.attention.linear_g.weight",
+        "block.layers.0.mhc_attn.proj.weight",
+        "block.layers.2.mlp.moe_mlp.router.weight",
+    ):
+        assert hdr[k]["dtype"] == "F32", f"{k} should remain F32"
+
+    stored = load_file(str(single))
+    marker = json.loads(bytes(stored["block.layers.2.mlp.moe_mlp.W_gate_up.comfy_quant"].tolist()))
+    assert marker["format"] == "asym_w4a8_int8" and marker["num_experts"] == 4
+    with DenseModel(single) as model:
+        back = model.tensor("block.layers.0.attention.linear_proj.weight", torch.device("cpu"))
+        assert back.shape == (128, 256) and torch.isfinite(back).all()
+

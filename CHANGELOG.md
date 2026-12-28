@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **MAGI-2 (482B MoE Video+Audio, W4A8 ConvRot) Streaming LoRA Support:**
+  - Pure-PyTorch `W4A8ConvRotLinear` and cross-platform `PreadSafetensors` streaming reader in `backend/latentflow/models/common/w4a8.py` (reads single `.safetensors` files larger than host RAM and sharded layouts on Linux/Windows without `ENOMEM`).
+  - Native MAGI-2 transformer & streaming weight loader (`backend/latentflow/models/magi2/`), LoRA training backend (`backend/latentflow/training/backends/magi2.py`), workflow template **`templates/54_magi2_w4a8_video_lora.json`**, and unit tests (`backend/tests/test_magi2_lora.py`).
+  - Streaming shard-by-shard Hugging Face quantization script (`scripts/quantize_hf_streaming.py`) for producing ComfyUI-compatible `asym_w4a8_int8` + ConvRot 256 checkpoints (`Alissonerdx/MAGI-2-ComfyUI`).
+  - Registered `MAGI-2` across `arch_specs.py`, `plugin_registry.py`, `adapters.py`, `nodes/models.py`, `training/memory/plan.py`, and `core/model_file_map.py`.
+  - Updated `README.md` (54 templates) and `docs/NATIVE_MODELS.md#magi-2`.
+
 ## [1.0.55] - 2026-12-24
 
 ### Added

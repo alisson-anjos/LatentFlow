@@ -194,8 +194,19 @@ class ComfyGroupedA8(Grid):
         self.table = eager._grid_levels(level_table, s_rel) * self.s_channel.view(-1, 1, 1)
 
     def round(self, columns: Tensor, index: Tensor, rows: slice = slice(None)) -> Tensor:
-        table = self.table[rows][:, index // self.group]  # [rows, b, levels]
-        return torch.gather(table, -1, _nearest(columns, table).unsqueeze(-1)).squeeze(-1)
+        table_rows = self.table[rows]
+        num_rows = table_rows.shape[0]
+        groups = index // self.group
+        block = max(1, _ROW_BUDGET // max(columns.shape[1] * table_rows.shape[-1], 1))
+        if num_rows <= block:
+            table = table_rows[:, groups]
+            return torch.gather(table, -1, _nearest(columns, table).unsqueeze(-1)).squeeze(-1)
+        out = torch.empty_like(columns)
+        for start in range(0, num_rows, block):
+            end = start + block
+            sub = table_rows[start:end][:, groups]
+            out[start:end] = torch.gather(sub, -1, _nearest(columns[start:end], sub).unsqueeze(-1)).squeeze(-1)
+        return out
 
     def rounder(self, index: Tensor, rows: slice = slice(None)) -> Callable[[int, Tensor], Tensor]:
         tables = self.table[rows][:, index // self.group].transpose(0, 1).contiguous()  # [b, rows, levels]
@@ -223,6 +234,86 @@ class ComfyGroupedA8(Grid):
         if self.codebook is not None:
             tensors["weight_codebook"] = self.codebook.float().contiguous()
         return Stored(tensors, {"format": self.FORMATS[self.bits], "group_size": self.group, "convrot_groupsize": ROTATION})
+
+    def quantize_chunked(self, weight_cpu: Tensor, device: torch.device) -> tuple[Stored, float]:
+        """Quantize a weight ([N, K] or stacked [E, N, K]) chunk by chunk on ``device`` without materializing the full
+        float32 weight or lookup table in memory. Returns ``(Stored on CPU, relative L2 error)``."""
+        from comfy_kitchen.tensor.w4a8_packed import _unpack_codes
+
+        from latentflow.models.common.convrot import rotate_groups
+
+        eager = _kitchen()
+        columns = weight_cpu.shape[-1]
+        flat = weight_cpu.reshape(-1, columns)
+        total_rows = flat.shape[0]
+        uniform = self.bits in eager._UNIFORM_LEVELS
+        override = None
+        if not uniform:
+            override = eager._decide_codebook(
+                flat, lambda s, g: rotate_groups(s.to(device, torch.float32), g),
+                self.group, self.rotation, eager._CODEBOOK_LEVELS[self.bits],
+            )
+            level_table = override.float()
+        else:
+            top = eager._UNIFORM_LEVELS[self.bits]
+            level_table = torch.arange(-top, top + 1, device=device, dtype=torch.float32)
+
+        # ~32 MB BF16 / 64 MB FP32 per chunk -> bounded VRAM even for 17+ GB MoE expert banks
+        block = max(1, (1 << 24) // max(columns, 1))
+        packed_chunks: list[Tensor] = []
+        s_rel_chunks: list[Tensor] = []
+        s_channel_chunks: list[Tensor] = []
+        codebook: Tensor | None = None
+        err_sq = 0.0
+        norm_sq = 0.0
+
+        for start in range(0, total_rows, block):
+            end = min(start + block, total_rows)
+            chunk_rot = rotate_groups(flat[start:end].to(device, torch.float32), self.rotation)
+            packed, s_rel, s_channel, _, chunk_cb = eager._quantize_rotated_w4a8_int8_weight(
+                chunk_rot, group_size=self.group, bits=self.bits, codebook_override=override,
+            )
+            if codebook is None and chunk_cb is not None:
+                codebook = chunk_cb.detach().cpu().float().contiguous()
+            # Exact L2 error in the orthogonal rotated basis (||H(q - w)||_2 == ||q - w||_2)
+            codes = _unpack_codes(packed, columns, self.bits)
+            if uniform:
+                codes = codes - 1
+            n_chunk = end - start
+            levels = eager._grid_levels(level_table, s_rel)
+            back_rot = torch.gather(
+                levels, -1, codes.reshape(n_chunk, columns // self.group, self.group).long(),
+            ).reshape(n_chunk, columns) * s_channel.unsqueeze(-1)
+            err_sq += float((back_rot - chunk_rot).square().sum(dtype=torch.float64).item())
+            norm_sq += float(chunk_rot.square().sum(dtype=torch.float64).item())
+
+            packed_chunks.append(packed.detach().cpu())
+            s_rel_chunks.append(s_rel.detach().cpu())
+            s_channel_chunks.append(s_channel.detach().cpu())
+            del chunk_rot, packed, s_rel, s_channel, codes, levels, back_rot, chunk_cb
+
+        packed_all = torch.cat(packed_chunks, dim=0).contiguous()
+        s_rel_all = torch.cat(s_rel_chunks, dim=0).contiguous()
+        s_channel_all = torch.cat(s_channel_chunks, dim=0).contiguous()
+        del packed_chunks, s_rel_chunks, s_channel_chunks
+
+        description: dict = {"format": self.FORMATS[self.bits], "group_size": self.group, "convrot_groupsize": ROTATION}
+        if weight_cpu.dim() == 3:
+            experts, out_rows = weight_cpu.shape[0], weight_cpu.shape[1]
+            packed_all = packed_all.reshape(experts, out_rows, *packed_all.shape[1:])
+            s_rel_all = s_rel_all.reshape(experts, out_rows, *s_rel_all.shape[1:])
+            s_channel_all = s_channel_all.reshape(experts, out_rows, *s_channel_all.shape[1:])
+            description["num_experts"] = experts
+
+        tensors: dict[str, Tensor] = {
+            "weight": packed_all,
+            "weight_s_rel": s_rel_all,
+            "weight_s_channel": s_channel_all,
+        }
+        if codebook is not None:
+            tensors["weight_codebook"] = codebook
+        rel_error = (err_sq ** 0.5) / max(norm_sq ** 0.5, 1e-12)
+        return Stored(tensors, description), rel_error
 
 
 class Nvfp4Grid(Grid):

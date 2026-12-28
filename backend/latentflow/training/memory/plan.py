@@ -28,7 +28,13 @@ class MemoryPlan:
 
 
 def _published_int8(params: dict[str, Any]) -> bool:
-    return params.get("quantization") == "int8convrot" and str(params.get("architecture", "")).startswith(("MiniMax-H3", "LTX-2.5"))
+    quant = params.get("quantization")
+    arch = str(params.get("architecture", ""))
+    if quant == "int8convrot" and arch.startswith(("MiniMax-H3", "LTX-2.5")):
+        return True
+    if quant == "w4a8" and arch.startswith("MAGI-2"):
+        return True
+    return False
 
 
 def unsupported_memory(params: dict[str, Any]) -> list[str]:

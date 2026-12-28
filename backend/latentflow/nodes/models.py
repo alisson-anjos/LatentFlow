@@ -192,6 +192,7 @@ class DiTModelNode(BaseNode):
                     "Qwen-Image-2.1",
                     "MOSS-Image",
                     "LTX-2.5",
+                    "MAGI-2",
                     "Z-Image-Turbo",
                     "Z-Image",
                     "Ideogram-4",
@@ -206,6 +207,7 @@ class DiTModelNode(BaseNode):
                     "Qwen-Image-2.1": DIT_SPECS["Qwen-Image-2.1"]["family"],
                     "MOSS-Image": DIT_SPECS["MOSS-Image"]["family"],
                     "LTX-2.5": DIT_SPECS["LTX-2.5"]["family"],
+                    "MAGI-2": DIT_SPECS["MAGI-2"]["family"],
                     "Z-Image-Turbo": DIT_SPECS["Z-Image-Turbo"]["family"],
                     "Z-Image": DIT_SPECS["Z-Image"]["family"],
                     "Ideogram-4": DIT_SPECS["Ideogram-4"]["family"],
@@ -238,6 +240,7 @@ class DiTModelNode(BaseNode):
                 options=[
                     "none (bf16)",
                     "int8convrot",
+                    "w4a8",
                     "fp8_e4m3",
                     "fp8_scaled",
                     "nf4 (QLoRA)",

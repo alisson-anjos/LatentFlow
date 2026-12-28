@@ -20,6 +20,9 @@ The calibration solver remains native PyTorch, and remote model code is disabled
 | Path | Contents |
 | :--- | :--- |
 | `models/common/lora.py` | `LoRALinear` (LoRA and DoRA), injection by regular expression, ComfyUI key export, reload |
+| `models/common/w4a8.py` | Pure-PyTorch `W4A8ConvRotLinear` and cross-platform `PreadSafetensors` streaming reader (single-file > RAM & sharded) |
+| `models/magi2/` | MAGI-2 (482B MoE Video+Audio) 40-layer transformer (`dense [0,1,38,39]` + `MoE [2..37]`) and W4A8 streaming weight loader |
+| `training/backends/magi2.py` | MAGI-2 W4A8 Video+Audio LoRA training backend (`Wan2.2` 48ch video + `EAR` 64ch audio + `Qwen3.5-27B W4A8` 5120d) |
 | `models/common/weights.py` | Builds a module on the meta device and assigns checkpoint tensors; fails on any missing or unexpected key |
 | `models/vision/` | DINOv3, DINOv2, SigLIP and LPIPS feature extractors |
 | `models/face/` | Face detection, MediaPipe face mesh and blendshapes |
@@ -209,6 +212,20 @@ Pure-PyTorch implementation in `models/ideogram4/` (`Ideogram4_6Transformer2DMod
 | 512ch 4×4 ref-latent repacking (even & odd grids), MRoPE ref anchors, `[text\|ref\|img]` forward, Logit-Normal sigmas, `Ideogram4_6Backend` Edit + T2I LoRA backward | `tests/test_ideogram4_and_dynamic_vram.py` (zero `diffusers`) | Pass |
 
 Not verified yet: full-scale 9.3B Edit LoRA quality run on real gated weights.
+
+## MAGI-2
+
+Pure-PyTorch streaming LoRA training support for **MAGI-2** (482B MoE audio-video diffusion transformer) quantized to ComfyUI `asym_w4a8_int8` + ConvRot (group size 256), in `models/common/w4a8.py`, `models/magi2/`, and `training/backends/magi2.py`, with ready-to-use workflow **`templates/54_magi2_w4a8_video_lora.json`**:
+- **Architecture:** 40 layers (`hidden_size=6144`, `64` Q / `8` KV heads, `mhc_config.num_stream=4`): leading dense layers `[0, 1]`, 36 multi-head MoE layers `[2..37]` (`16` heads × `256` experts, `top_k=8`), and trailing dense layers `[38, 39]`.
+- **Latents & Conditioning:** 48-channel `Wan2.2` video VAE (`16×4×`), 64-channel `EAR_VAE` stereo audio, and `5120d` `Qwen3.5-27B` text encoder (`Alissonerdx/MAGI-2-ComfyUI`: `magi2_w4a8_int.safetensors` + `qwen3.5_27b_w4a8_int.safetensors`).
+- **Streaming `W4A8` Engine (`models/common/w4a8.py`):** `PreadSafetensors` reads single files larger than host RAM (bypassing Linux `safe_open()` `ENOMEM`) and sharded layouts with cross-platform Windows fallback (`mmap.ACCESS_READ`, locked `seek+read`). `W4A8ConvRotLinear` keeps frozen base weights packed in `int8` and supports standard `LoRALinear` injection + gradient checkpointing with `layer_offload_pinned`.
+- **Streaming Quantization Tool (`scripts/quantize_hf_streaming.py`):** Shard-by-shard Hugging Face quantization pipeline used to produce the public `Alissonerdx/MAGI-2-ComfyUI` checkpoints (`sand-ai/MAGI-2` 965.09 GB → `256.09 GiB`, `7.3052%` mean L2 error; `Qwen3.5-27B` 55.56 GB → `17.00 GiB`, `5.9799%` mean L2 error).
+
+| Check | How | Result |
+| :--- | :--- | :--- |
+| Registry / plugin / file map / `layer_offload_pinned`, template 54 validation, W4A8 streaming LoRA train & roundtrip (zero `diffusers`/`peft`/`transformers`) | `tests/test_magi2_lora.py` | Pass (3/3) |
+
+Not verified yet: full-scale 482B MAGI-2 LoRA training quality run on real 256 GiB weights.
 
 ## DynamicVRAM (`training/memory/block_swap.py`)
 
