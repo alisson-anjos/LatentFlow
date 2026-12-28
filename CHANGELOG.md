@@ -5,15 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [Unreleased]
+## [1.0.56] - 2026-12-28
 
 ### Added
-- **MAGI-2 (482B MoE Video+Audio, W4A8 ConvRot) Streaming LoRA Support:**
+- **QuIP# E8P 2-bit (`2.125 bpw`) + Real-Activation Hessian LDLQ Quantization:**
+  - Native `ComfyQuipE8P` grid (`256×8` Lloyd-Max E8P lattice codebook, `ConvRot 256`, `FP8_E4M3` per-group-64 scales, exact block-8 Schur Hessian LDLQ) in `backend/latentflow/engine/model_tools/grids.py` and registered `"QuIP# E8P 2-bit"` in `GRID_FORMATS` (`quantize.py`, keeping 2D dense/attention/audio layers in `asym_w4a8_int8`).
+  - Optional `--hessian-dir` flag in `scripts/quantize_hf_streaming.py` for O(1)-RAM shard-by-shard Hessian-calibrated Hugging Face conversion.
+  - Real-activation Hessian & router-energy collector (`scripts/collect_magi2_hessians.py`), 4-way real-BF16 quantization pilot (`scripts/pilot_magi2_2bit_bf16.py`: `W4A8` vs `QuIP# E8P` vs `QTIP TCQ` bitshift trellis + bit-exact Triton fused unpack vs `Dynamic {1,2,4}-bit`), progressive `W2+2` bitplane repacker (`scripts/build_magi2_prog_w24.py`), and standalone E8P benchmark (`scripts/quip_e8p_quant.py`).
+- **MAGI-2 (482B MoE Video+Audio, W4A8 ConvRot) Streaming LoRA & Reflow Distillation:**
   - Pure-PyTorch `W4A8ConvRotLinear` and cross-platform `PreadSafetensors` streaming reader in `backend/latentflow/models/common/w4a8.py` (reads single `.safetensors` files larger than host RAM and sharded layouts on Linux/Windows without `ENOMEM`).
-  - Native MAGI-2 transformer & streaming weight loader (`backend/latentflow/models/magi2/`), LoRA training backend (`backend/latentflow/training/backends/magi2.py`), workflow template **`templates/54_magi2_w4a8_video_lora.json`**, and unit tests (`backend/tests/test_magi2_lora.py`).
+  - Native MAGI-2 transformer & streaming weight loader (`backend/latentflow/models/magi2/`), LoRA training backend (`backend/latentflow/training/backends/magi2.py`), workflow templates **`templates/54_magi2_w4a8_video_lora.json`** and **`templates/55_magi2_w4a8_video_distill.json`**, and unit tests (`backend/tests/test_magi2_lora.py`).
+  - Reflow 6-step distillation dataset & trainer scripts (`scripts/generate_magi2_reflow_pairs.py`, `scripts/decode_reflow_dataset_videos.py`, `scripts/train_magi2_reflow_lora.py`).
   - Streaming shard-by-shard Hugging Face quantization script (`scripts/quantize_hf_streaming.py`) for producing ComfyUI-compatible `asym_w4a8_int8` + ConvRot 256 checkpoints (`Alissonerdx/MAGI-2-ComfyUI`).
   - Registered `MAGI-2` across `arch_specs.py`, `plugin_registry.py`, `adapters.py`, `nodes/models.py`, `training/memory/plan.py`, and `core/model_file_map.py`.
-  - Updated `README.md` (54 templates) and `docs/NATIVE_MODELS.md#magi-2`.
+  - Updated `README.md` and `docs/NATIVE_MODELS.md#magi-2`.
 
 ## [1.0.55] - 2026-12-24
 

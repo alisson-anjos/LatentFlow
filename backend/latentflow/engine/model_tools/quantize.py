@@ -26,7 +26,7 @@ from latentflow.models.common.convrot import rotate_groups
 
 _ORIGINAL_FORMATS = ("int8 ConvRot (ComfyUI)", "int8 (ComfyUI)", "nvfp4 (ComfyUI)", "fp8 e4m3", "bf16", "fp16")
 #: integer weights / activations; W·A8 with 3 to 6 bit codes and W4A4 are ComfyUI layouts, W4A16 a Hugging Face one
-GRID_FORMATS = ("W8A8 int", "W6A8 int", "W5A8 int", "W4A8 int", "W3A8 int", "W4A4 int ConvRot", "W4A16 int")
+GRID_FORMATS = ("W8A8 int", "W6A8 int", "W5A8 int", "W4A8 int", "W3A8 int", "W4A4 int ConvRot", "W4A16 int", "QuIP# E8P 2-bit")
 FORMATS = _ORIGINAL_FORMATS + GRID_FORMATS
 ROUNDINGS = ("Round to nearest", "GPTQ (calibrated)")
 #: what happens to embedding tables (token embeddings, n-gram tables): looked up a few rows at a time, never
@@ -119,6 +119,9 @@ def make_grid(format: str, target: str, weight: Tensor) -> Grid | None:
     elif format == "W4A4 int ConvRot":
         # ComfyUI's expert banks read the grouped W·A8 layouts, not W4A4: banks keep 4 bit weights that way
         grid = grids.ComfyGroupedA8(4) if stacked else grids.ComfyW4A4()
+    elif format == "QuIP# E8P 2-bit":
+        # Hybrid SOTA: 3D MoE expert banks in 2.125 bpw 8D lattice; 2D dense/attention/audio stay lossless W4A8
+        grid = grids.ComfyQuipE8P() if stacked else grids.ComfyGroupedA8(4)
     else:
         grid = grids.ComfyGroupedA8(int(format[1]))
     return grid if grid.fits(weight) else grids.ComfyInt8(columns % grids.ROTATION == 0)
@@ -173,11 +176,33 @@ def _quantizable(key: str, value: Tensor, patterns: list[re.Pattern]) -> bool:
     return value.dim() == 3 and value.shape[0] > 1 and min(value.shape[-2:]) >= _MIN_SIDE
 
 
+def _load_hessian_for_key(key: str, hessian_dir: Path | None) -> Tensor | None:
+    if hessian_dir is None or not hessian_dir.is_dir():
+        return None
+    m = re.search(r"layers\.(\d+)\.", key)
+    if not m:
+        return None
+    li = int(m.group(1))
+    path = hessian_dir / f"layer_{li:02d}.safetensors"
+    if not path.is_file():
+        return None
+    from safetensors import safe_open
+
+    target = "H_gu" if "W_gate_up" in key else ("H_dn" if "W_down" in key else None)
+    if target is None:
+        return None
+    with safe_open(str(path), framework="pt", device="cpu") as f:
+        if target in f.keys():
+            return f.get_tensor(target)
+    return None
+
+
 def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern], device: torch.device,
                      tick: Callable[[], None], hf_scheme: str | None = None,
                      ignored: list[str] | None = None,
                      calibrated: dict | None = None,
-                     tables: str = TABLES[0]) -> tuple[dict[str, Tensor], Conversion, list[float]]:
+                     tables: str = TABLES[0],
+                     hessian_dir: Path | None = None) -> tuple[dict[str, Tensor], Conversion, list[float]]:
     """``hf_scheme`` set: write the compressed-tensors layout (linear weights only; small ones go to ``ignored``).
     ``calibrated``: checkpoint key -> :class:`~calibration.Calibrated` weights GPTQ already chose.
     ``tables``: :data:`TABLES`; int8 tables are written whatever the skip list says (ComfyUI layout only)."""
@@ -222,6 +247,10 @@ def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern],
 
                 if isinstance(grid, grids.ComfyGroupedA8):
                     stored, err = grid.quantize_chunked(value, device)
+                elif isinstance(grid, grids.ComfyQuipE8P):
+                    hess = _load_hessian_for_key(key, hessian_dir)
+                    stored, err = grid.quantize_chunked(value, device, hessians=hess)
+                    del hess
                 else:
                     w = value.to(device)
                     stored, back = apply_grid(w, grid)
@@ -324,7 +353,7 @@ def _prepare(format: str, skip: str, device: torch.device | None,
 
 def convert_file(source: Path, target: Path, format: str, skip: str = DEFAULT_SKIP, device: torch.device | None = None,
                  progress: Callable[[int, int], None] | None = None, rounding: str = ROUNDINGS[0],
-                 tables: str = TABLES[0]) -> Conversion:
+                 tables: str = TABLES[0], hessian_dir: Path | None = None) -> Conversion:
     """Write ``target`` with the matrices of ``source`` converted to ``format``; everything else is copied
     (floating point tensors follow the precision for bf16 / fp16)."""
     from safetensors.torch import save_file
@@ -344,7 +373,7 @@ def convert_file(source: Path, target: Path, format: str, skip: str = DEFAULT_SK
             if progress:
                 progress(done[0], total)
 
-        out, result, errors = _convert_tensors(model, format, patterns, device, tick, tables=tables)
+        out, result, errors = _convert_tensors(model, format, patterns, device, tick, tables=tables, hessian_dir=hessian_dir)
         metadata = {**model.metadata, **_signature(format, rounding, None, tables)}
     target.parent.mkdir(parents=True, exist_ok=True)
     save_file(out, str(target), metadata=metadata)
@@ -355,7 +384,8 @@ def convert_file(source: Path, target: Path, format: str, skip: str = DEFAULT_SK
 def convert_model(source, target: Path, format: str, skip: str = DEFAULT_SKIP, device: torch.device | None = None,
                   progress: Callable[[int, int], None] | None = None, layout: str = hf_compressed.COMFY,
                   rounding: str = ROUNDINGS[0], calibration=None,
-                  note: Callable[[str], None] | None = None, tables: str = TABLES[0]) -> Conversion:
+                  note: Callable[[str], None] | None = None, tables: str = TABLES[0],
+                  hessian_dir: Path | None = None) -> Conversion:
     """Convert a :class:`ModelSource`: a lone file goes to the ``target`` file; a sharded model goes to the ``target``
     folder shard by shard (only one shard is held in memory), with a new index and the configuration and tokenizer
     files copied beside it, so the folder loads as the same model.
@@ -373,7 +403,7 @@ def convert_model(source, target: Path, format: str, skip: str = DEFAULT_SKIP, d
         if hf_scheme is not None:
             raise RuntimeError(f"{hf_compressed.TARGET}: give the model folder or repository (with its config.json), "
                                "not a lone .safetensors file.")
-        return convert_file(source.shards[0], target, format, skip, device, progress, rounding, tables)
+        return convert_file(source.shards[0], target, format, skip, device, progress, rounding, tables, hessian_dir=hessian_dir)
     from safetensors.torch import save_file
 
     if target.suffix.lower() == ".safetensors":
@@ -412,7 +442,7 @@ def convert_model(source, target: Path, format: str, skip: str = DEFAULT_SKIP, d
     for shard in source.shards:
         with DenseModel(shard) as model:
             out, result, shard_errors = _convert_tensors(model, format, patterns, device, tick, hf_scheme, ignored,
-                                                         calibrated, tables)
+                                                         calibrated, tables, hessian_dir=hessian_dir)
             metadata = {**model.metadata, **_signature(format, rounding, calibration, tables)}
             if hf_scheme is not None:
                 metadata = {"format": "pt", **model.metadata}  # what transformers expects in a shard header

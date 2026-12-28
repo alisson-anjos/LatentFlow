@@ -342,6 +342,7 @@ def main() -> int:
     parser.add_argument("--skip-upload", action="store_true", help="Do not upload to Hugging Face")
     parser.add_argument("--verify-and-upload-only", action="store_true", help="Verify existing --output and upload using saved stats.json")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    parser.add_argument("--hessian-dir", type=Path, default=None, help="Optional folder with layer_XX.safetensors Hessians for QuIP# E8P LDLQ")
     args = parser.parse_args()
 
     work_dir = Path(args.work_dir).resolve()
@@ -392,7 +393,7 @@ def main() -> int:
         tmp_out = parts_dir / f"{shard_name}.tmp"
         tmp_out.unlink(missing_ok=True)
         t1 = time.time()
-        res = convert_file(raw_shard, tmp_out, args.fmt, args.skip, device)
+        res = convert_file(raw_shard, tmp_out, args.fmt, args.skip, device, hessian_dir=args.hessian_dir)
         conv_s = time.time() - t1
 
         tmp_out.replace(out_shard)

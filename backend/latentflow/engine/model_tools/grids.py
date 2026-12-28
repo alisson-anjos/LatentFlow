@@ -14,6 +14,7 @@ The grouped W·A8 formats of ComfyUI (3, 4, 5 and 6 bit codes with int8 activati
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from typing import Callable
 
@@ -418,6 +419,214 @@ class HfInt(UniformGrid):
             packed |= unsigned[:, :, slot] << (4 * slot)
         return Stored({"weight_packed": packed, "weight_scale": scale,
                        "weight_shape": torch.tensor([rows, columns], dtype=torch.int64)}, {})
+
+
+_E8P_CODEBOOK_CACHE: dict[str, Tensor] = {}
+
+
+def _get_e8p_codebook(device: torch.device, seed: int = 42, n_samples: int = 800_000, iters: int = 30) -> Tensor:
+    """Cached deterministic E8-seeded 256x8 Lloyd-Max non-negative codebook over |N(0, I_8)|."""
+    key = str(device)
+    cached = _E8P_CODEBOOK_CACHE.get(key)
+    if cached is not None:
+        return cached
+    gen = torch.Generator(device=device).manual_seed(seed)
+    data = torch.randn(n_samples, 8, device=device, generator=gen, dtype=torch.float32).abs()
+    g = torch.randn(4096, 8, device=device, generator=gen, dtype=torch.float32).abs()
+    norms = g.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+    centers = ((g / norms) * torch.linspace(1.0, 4.2, 4096, device=device).unsqueeze(-1))[:256].clone()
+    batch = 100_000
+    for _ in range(iters):
+        sums = torch.zeros_like(centers)
+        counts = torch.zeros(256, device=device, dtype=torch.float32)
+        for st in range(0, n_samples, batch):
+            xb = data[st : st + batch]
+            c_norm2 = 0.5 * (centers * centers).sum(dim=-1)
+            idx = (xb @ centers.T - c_norm2).argmax(dim=-1)
+            sums.index_add_(0, idx, xb)
+            counts.index_add_(0, idx, torch.ones_like(idx, dtype=torch.float32))
+        alive = counts > 0
+        centers[alive] = sums[alive] / counts[alive].unsqueeze(-1)
+        if not alive.all():
+            centers[~alive] = data[: int((~alive).sum().item())]
+    out = centers.contiguous()
+    _E8P_CODEBOOK_CACHE[key] = out
+    return out
+
+
+def _quantize_e8p_octets(w_oct: Tensor, cb: Tensor, cb_norm2: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+    """Exact nearest-neighbor over 256 x 2^8 = 65,536 symmetric 8D lattice points."""
+    orig_shape = w_oct.shape
+    wf = w_oct.reshape(-1, 8).float()
+    sgn_bits = (wf < 0).to(torch.uint8)
+    idx = (wf.abs() @ cb.T - cb_norm2).argmax(dim=-1)
+    shifts = torch.arange(8, device=wf.device, dtype=torch.uint8)
+    signs = (sgn_bits << shifts).sum(dim=-1).to(torch.uint8)
+    mag = cb[idx]
+    deq = torch.where(sgn_bits.bool(), -mag, mag)
+    return idx.to(torch.uint8).reshape(orig_shape[:-1]), signs.reshape(orig_shape[:-1]), deq.reshape(orig_shape)
+
+
+def _rotate_hessian(h_mat: Tensor, group_size: int) -> Tensor:
+    """Transform Hessian H [K, K] into ConvRot basis: H_rot = R^T H R."""
+    if not group_size:
+        return h_mat
+    from latentflow.models.common.convrot import hadamard
+
+    k = h_mat.shape[0]
+    h_blk = hadamard(group_size, h_mat.device).to(h_mat.dtype)
+    n_g = k // group_size
+    t = h_mat.reshape(n_g, group_size, n_g, group_size).permute(0, 2, 1, 3)
+    t = h_blk.T @ t @ h_blk
+    return t.permute(0, 2, 1, 3).reshape(k, k)
+
+
+class ComfyQuipE8P(Grid):
+    """QuIP# E8P 8D lattice 2-bit (2.125 bpw) with optional real-activation Hessian LDLQ.
+
+    Stores ``weight_idx`` (uint8), ``weight_signs`` (uint8), ``weight_s_rel`` (FP8_E4M3 per group 64),
+    ``weight_s_channel`` (FP32 per row), and ``weight_codebook_e8p`` ([256, 8] FP32).
+    """
+
+    rotation = ROTATION
+    group = 64
+    multiple = 64
+    name = "QuIP# E8P 2-bit"
+
+    def __init__(self, damping: float = 0.01) -> None:
+        self.damping = float(damping)
+
+    def fits(self, weight: Tensor) -> bool:
+        return weight.shape[-1] % 64 == 0
+
+    def _rot_for(self, columns: int) -> int:
+        if columns % ROTATION == 0:
+            return ROTATION
+        if columns % 64 == 0:
+            return 64
+        return 0
+
+    def quantize_chunked(
+        self, weight_cpu: Tensor, device: torch.device, hessians: Tensor | None = None
+    ) -> tuple[Stored, float]:
+        """Quantize ``[N, K]`` or ``[E, N, K]`` weight into ``quip_e8p_2bit`` on ``device``."""
+        from latentflow.models.common.convrot import rotate_groups
+
+        columns = int(weight_cpu.shape[-1])
+        rot = self._rot_for(columns)
+        n_groups = columns // self.group
+        cb = _get_e8p_codebook(device)
+        cb_norm2 = 0.5 * (cb * cb).sum(dim=-1)
+
+        is_3d = weight_cpu.dim() == 3
+        experts = int(weight_cpu.shape[0]) if is_3d else 1
+        out_rows = int(weight_cpu.shape[1]) if is_3d else int(weight_cpu.shape[0])
+        flat = weight_cpu.reshape(-1, columns)
+        total_rows = int(flat.shape[0])
+
+        # Prepare per-head Hessian inverses once if provided
+        h_invs: list[Tensor] | None = None
+        rows_per_head = total_rows
+        if hessians is not None:
+            hf = hessians.to(device=device, dtype=torch.float32)
+            if hf.dim() == 2 and hf.shape == (columns, columns):
+                h_list = [hf]
+            elif hf.dim() == 3 and hf.shape[1:] == (columns, columns) and is_3d and experts % hf.shape[0] == 0:
+                h_list = list(hf)
+                rows_per_head = (experts // hf.shape[0]) * out_rows
+            else:
+                h_list = []
+            if h_list:
+                h_invs = []
+                eye = torch.eye(columns, device=device, dtype=torch.float32)
+                for h_mat in h_list:
+                    hr = _rotate_hessian(h_mat, rot)
+                    damp = self.damping * float(hr.diag().mean().clamp(min=1e-8))
+                    l_chol = torch.linalg.cholesky(hr + damp * eye)
+                    h_invs.append(torch.cholesky_inverse(l_chol))
+
+        # Bounded VRAM chunks (~64 MiB FP32)
+        chunk_rows = max(1, (1 << 24) // max(columns, 1))
+        if h_invs is not None:
+            chunk_rows = min(chunk_rows, rows_per_head)
+
+        idx_chunks: list[Tensor] = []
+        sgn_chunks: list[Tensor] = []
+        sr_chunks: list[Tensor] = []
+        sc_chunks: list[Tensor] = []
+        err_sq = 0.0
+        norm_sq = 0.0
+
+        for start in range(0, total_rows, chunk_rows):
+            end = min(start + chunk_rows, total_rows)
+            if h_invs is not None:
+                h_id = min(start // rows_per_head, len(h_invs) - 1)
+                end = min(end, (h_id + 1) * rows_per_head)
+            w_f = flat[start:end].to(device, torch.float32)
+            w_rot = rotate_groups(w_f, rot) if rot else w_f
+            n_c = w_rot.shape[0]
+
+            row_rms = w_rot.pow(2).mean(dim=-1).sqrt().clamp(min=1e-8)
+            w_norm = w_rot / row_rms.unsqueeze(-1)
+            g_rms = w_norm.reshape(n_c, n_groups, self.group).pow(2).mean(dim=-1).sqrt().clamp(min=1e-6)
+            s_rel_f8 = g_rms.clamp(max=448.0).to(torch.float8_e4m3fn)
+            s_rel = s_rel_f8.float()
+            scale_full = row_rms.unsqueeze(-1) * s_rel.repeat_interleave(self.group, dim=-1)
+
+            if h_invs is None:
+                scaled_oct = (w_rot / scale_full).reshape(n_c, columns // 8, 8)
+                idx_c, sgn_c, deq_oct = _quantize_e8p_octets(scaled_oct, cb, cb_norm2)
+                q_rot = deq_oct.reshape(n_c, columns) * scale_full
+            else:
+                h_inv = h_invs[min(start // rows_per_head, len(h_invs) - 1)]
+                w_work = w_rot.clone()
+                idx_c = torch.empty(n_c, columns // 8, dtype=torch.uint8, device=device)
+                sgn_c = torch.empty(n_c, columns // 8, dtype=torch.uint8, device=device)
+                q_rot = torch.empty_like(w_rot)
+                for j in range(0, columns, 8):
+                    j2 = j + 8
+                    g_id = j // self.group
+                    sc_b = (row_rms * s_rel[:, g_id]).unsqueeze(-1)
+                    wb = w_work[:, j:j2]
+                    ib, sb, deq_b = _quantize_e8p_octets((wb / sc_b).unsqueeze(1), cb, cb_norm2)
+                    qb = deq_b.squeeze(1) * sc_b
+                    idx_c[:, j // 8] = ib.squeeze(1)
+                    sgn_c[:, j // 8] = sb.squeeze(1)
+                    q_rot[:, j:j2] = qb
+                    if j2 < columns:
+                        upd = torch.linalg.solve(h_inv[j:j2, j:j2], h_inv[j:j2, j2:])
+                        w_work[:, j2:].addmm_(wb - qb, upd, beta=1.0, alpha=-1.0)
+                del w_work
+
+            err_sq += float((q_rot - w_rot).square().sum(dtype=torch.float64).item())
+            norm_sq += float(w_rot.square().sum(dtype=torch.float64).item())
+            idx_chunks.append(idx_c.detach().cpu())
+            sgn_chunks.append(sgn_c.detach().cpu())
+            sr_chunks.append(s_rel_f8.detach().cpu())
+            sc_chunks.append(row_rms.detach().cpu().to(torch.float32))
+            del w_f, w_rot, q_rot, idx_c, sgn_c, s_rel_f8, row_rms
+
+        idx_all = torch.cat(idx_chunks, dim=0).contiguous()
+        sgn_all = torch.cat(sgn_chunks, dim=0).contiguous()
+        sr_all = torch.cat(sr_chunks, dim=0).contiguous()
+        sc_all = torch.cat(sc_chunks, dim=0).contiguous()
+        description: dict = {"format": "quip_e8p_2bit", "group_size": self.group, "convrot_groupsize": rot}
+        if is_3d:
+            idx_all = idx_all.reshape(experts, out_rows, columns // 8)
+            sgn_all = sgn_all.reshape(experts, out_rows, columns // 8)
+            sr_all = sr_all.reshape(experts, out_rows, n_groups)
+            sc_all = sc_all.reshape(experts, out_rows)
+            description["num_experts"] = experts
+
+        rel_l2 = math.sqrt(err_sq / max(norm_sq, 1e-24)) if norm_sq > 0 else 0.0
+        tensors = {
+            "weight_idx": idx_all,
+            "weight_signs": sgn_all,
+            "weight_s_rel": sr_all,
+            "weight_s_channel": sc_all,
+            "weight_codebook_e8p": cb.detach().cpu().float().contiguous(),
+        }
+        return Stored(tensors, description), rel_l2
 
 
 def _kitchen():
