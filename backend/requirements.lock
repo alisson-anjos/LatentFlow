@@ -1,6 +1,6 @@
 annotated-doc==0.0.7
     # via fastapi
-annotated-types==0.8.0
+annotated-types==0.9.0
     # via pydantic
 anyio==4.16.0
     # via
@@ -25,9 +25,9 @@ colorama==0.4.6 ; sys_platform == 'win32'
     # via
     #   pytest
     #   tqdm
-fastapi==0.168.3
+fastapi==0.170.0
     # via latentflow (pyproject.toml)
-filelock==4.6.2
+filelock==4.7.0
     # via huggingface-hub
 fsspec==2026.9.0
     # via huggingface-hub
@@ -40,13 +40,13 @@ hf-xet==1.8.2 ; platform_machine == 'AMD64' or platform_machine == 'ARM64' or pl
     # via huggingface-hub
 httpcore==1.0.9
     # via httpx
-httpcore2==2.18.1 ; sys_platform != 'emscripten'
+httpcore2==2.18.3 ; sys_platform != 'emscripten'
     # via httpx2
 httptools==0.9.0
     # via uvicorn
 httpx==0.29.0
     # via latentflow (pyproject.toml)
-httpx2==2.18.1
+httpx2==2.18.3
     # via huggingface-hub
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
     # via httpx2
@@ -73,7 +73,7 @@ pillow==13.0.0
     # via latentflow (pyproject.toml)
 pluggy==1.7.0
     # via pytest
-pyarrow==26.0.1
+pyarrow==27.0.0
     # via latentflow (pyproject.toml)
 pydantic==2.14.4
     # via
@@ -81,11 +81,11 @@ pydantic==2.14.4
     #   fastapi
 pydantic-core==2.50.5
     # via pydantic
-pygments==2.21.0
+pygments==2.21.1
     # via pytest
 pytest==9.2.0
     # via latentflow (pyproject.toml)
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via uvicorn
 python-multipart==0.0.37
     # via latentflow (pyproject.toml)
@@ -93,7 +93,7 @@ pyyaml==6.0.5
     # via
     #   huggingface-hub
     #   uvicorn
-starlette==1.11.1
+starlette==1.11.2
     # via fastapi
 tokenizers==0.23.3
     # via latentflow (pyproject.toml)
