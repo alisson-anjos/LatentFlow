@@ -55,6 +55,12 @@ HELP = {
                          "than LoRA, larger files.",
                 "OFT": "LyCORIS: trained rotations of blocks of the output. Keeps the model's feature lengths, so it "
                        "drifts less and holds up at high strength. Factor is the block size; Rank and Alpha are not used.",
+                "IA3": "LyCORIS: a gain per input channel. The layer's input is amplified instead of its weight "
+                       "changed, so the file is tiny and there is no weight form to merge back. Rank, Alpha and "
+                       "Factor are not used.",
+                "BOFT": "LyCORIS: the weight change stays orthogonal, with a butterfly structure (a Kronecker "
+                        "product of 2x2 rotations), which keeps the model's feature lengths and the file small. "
+                        "Factor is the butterfly block size and Rank is the low rank pair under it.",
                 "Full (diff)": "The whole change of each targeted weight. Most capacity, files as large as those layers; "
                                "aim it at a few blocks with Target Blocks.",
                 "Full Fine-Tune": "Training every weight of the model.",

@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **IA3 and BOFT adapters**: two more LyCORIS algorithms in the LoRA / Adapter node. IA3 multiplies the layer's input by a trained gain per channel, so it changes no weight at all. BOFT keeps the weight change orthogonal with a butterfly structure, which keeps the file small. Both save and load in the Studio's own layout for now (credit: `@aniketkarne`).
+
 ## [1.0.55] - 2026-12-24
 
 ### Added

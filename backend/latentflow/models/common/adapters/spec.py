@@ -8,15 +8,17 @@ from typing import Any
 import torch
 from torch import nn
 
+from latentflow.models.common.adapters.boft import BOFTLinear
 from latentflow.models.common.adapters.full import FullDiffLinear
 from latentflow.models.common.adapters.glora import GLoRALinear
+from latentflow.models.common.adapters.ia3 import IA3Linear
 from latentflow.models.common.adapters.layer import AdapterLinear
 from latentflow.models.common.adapters.loha import LoHaLinear
 from latentflow.models.common.adapters.lokr import LoKrLinear
 from latentflow.models.common.adapters.lora import LoRALinear
 from latentflow.models.common.adapters.oft import OFTLinear
 
-KINDS = ("LoRA", "DoRA", "LoHa", "LoKr", "GLoRA", "OFT", "Full (diff)")
+KINDS = ("LoRA", "DoRA", "LoHa", "LoKr", "GLoRA", "OFT", "IA3", "BOFT", "Full (diff)")
 #: algorithms whose weight change can also be weight-decomposed ("DoHa", "DoKr")
 DECOMPOSABLE = ("LoRA", "LoHa", "LoKr")
 
@@ -63,6 +65,10 @@ class AdapterSpec:
             layer = GLoRALinear(base, rank, alpha, device)
         elif self.kind == "OFT":
             layer = OFTLinear(base, rank, alpha, self.factor, device)
+        elif self.kind == "IA3":
+            layer = IA3Linear(base, rank, alpha, device)
+        elif self.kind == "BOFT":
+            layer = BOFTLinear(base, rank, alpha, self.factor, device)
         else:
             layer = FullDiffLinear(base, rank, alpha, device)
         if self.decomposed:

@@ -57,7 +57,7 @@
   },
   "lora_adapter": {
     "title": "LoRA / 适配器",
-    "desc": "注入低秩可训练权重（LoRA、DoRA、LoHa、LoKr），直接导出 ComfyUI 格式。"
+    "desc": "注入低秩可训练权重（LoRA、DoRA、LoHa、LoKr、GLoRA、OFT、IA3、BOFT），直接导出 ComfyUI 格式。"
   },
   "dit_model": {
     "title": "生成主干模型 (DiT)",

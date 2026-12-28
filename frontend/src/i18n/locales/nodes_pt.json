@@ -57,7 +57,7 @@
   },
   "lora_adapter": {
     "title": "LoRA / Adapter",
-    "desc": "Injeta matrizes treináveis de baixo rank (LoRA, DoRA, LoHa, LoKr) com exportação direta para ComfyUI."
+    "desc": "Injeta matrizes treináveis de baixo rank (LoRA, DoRA, LoHa, LoKr, GLoRA, OFT, IA3, BOFT) com exportação direta para ComfyUI."
   },
   "dit_model": {
     "title": "Backbone Generativo (DiT)",
