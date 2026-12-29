@@ -263,5 +263,15 @@
     "name": "MiniMax-H3-Video 修复融化细节的 LoRA（实验性）",
     "desc": "像 1x4x4 令牌那样让真实视频的细节融化，并训练 LoRA 根据融化的引导还原清晰视频。参见 docs/H3_DETAIL_REPAIR.md。",
     "badge": "融化引导 · 真实视频"
+  },
+  "magi2-w4a8-video-lora": {
+    "name": "MAGI-2 W4A8 LoRA（482B MoE 音视频）",
+    "desc": "使用流式 ComfyUI W4A8 ConvRot256 基础权重（Alissonerdx/MAGI-2-ComfyUI）训练 MAGI-2（482B MoE 音视频）LoRA。",
+    "badge": "MAGI-2 · 482B MoE · 流式 W4A8"
+  },
+  "magi2-w4a8-video-distill": {
+    "name": "MAGI-2 W4A8 少步蒸馏（482B MoE 音视频）",
+    "desc": "使用流式 ComfyUI W4A8 ConvRot256 基础权重（Alissonerdx/MAGI-2-ComfyUI）蒸馏 MAGI-2（482B MoE 音视频）少步 LoRA。",
+    "badge": "MAGI-2 · Reflow · 少步"
   }
 }

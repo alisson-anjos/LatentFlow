@@ -263,5 +263,15 @@
     "name": "MiniMax-H3-Video LoRA que repara el detalle derretido (experimental)",
     "desc": "Derrite vídeos reales como lo hacen los tokens 1x4x4 y entrena una LoRA que recupera el vídeo nítido a partir de la guía derretida. Consulta docs/H3_DETAIL_REPAIR.md.",
     "badge": "Guía derretida · vídeo real"
+  },
+  "magi2-w4a8-video-lora": {
+    "name": "MAGI-2 W4A8 LoRA (482B MoE Audio-Vídeo)",
+    "desc": "Entrena una LoRA en MAGI-2 (482B MoE audio-vídeo) usando pesos base ComfyUI W4A8 ConvRot256 en streaming (Alissonerdx/MAGI-2-ComfyUI).",
+    "badge": "MAGI-2 · 482B MoE · Streaming W4A8"
+  },
+  "magi2-w4a8-video-distill": {
+    "name": "MAGI-2 W4A8 Destilación Pocos Pasos (482B MoE Audio-Vídeo)",
+    "desc": "Destila una LoRA de pocos pasos en MAGI-2 (482B MoE audio-vídeo) usando pesos base ComfyUI W4A8 ConvRot256 en streaming (Alissonerdx/MAGI-2-ComfyUI).",
+    "badge": "MAGI-2 · Reflow · Pocos Pasos"
   }
 }

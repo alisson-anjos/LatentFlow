@@ -247,3 +247,45 @@ def test_magi2_style_shards_skip_fp32_and_join_single_file(tmp_path: Path) -> No
         back = model.tensor("block.layers.0.attention.linear_proj.weight", torch.device("cpu"))
         assert back.shape == (128, 256) and torch.isfinite(back).all()
 
+
+@pytest.mark.parametrize("fmt", ["QuIP# E8P 2-bit", "QTIP TCQ 2-bit"])
+def test_2bit_formats_round_trip_through_dense_model(tmp_path: Path, fmt: str) -> None:
+    torch.manual_seed(17)
+    linear = torch.randn(64, 256, dtype=torch.bfloat16)
+    experts = torch.randn(4, 64, 256, dtype=torch.bfloat16)
+    src = tmp_path / "src_2bit.safetensors"
+    dst = tmp_path / f"out_{fmt.replace(' ', '_').replace('#', '')}.safetensors"
+    save_file({"blk.attn.weight": linear, "blk.moe.experts": experts}, str(src))
+
+    result = convert_file(src, dst, fmt, device=torch.device("cpu"))
+    assert result.converted == 2 and result.kept == 0
+    assert result.bytes_after < result.bytes_before / 4
+
+    with DenseModel(dst) as model:
+        assert sorted(model.names()) == ["blk.attn.weight", "blk.moe.experts.weight"]
+        back_lin = model.tensor("blk.attn.weight", torch.device("cpu"))
+        back_exp = model.tensor("blk.moe.experts.weight", torch.device("cpu"))
+    assert back_lin.shape == linear.shape and torch.isfinite(back_lin).all()
+    assert back_exp.shape == experts.shape and torch.isfinite(back_exp).all()
+    assert float((back_lin - linear.float()).norm() / linear.float().norm()) < 0.55
+    assert float((back_exp - experts.float()).norm() / experts.float().norm()) < 0.55
+
+
+def test_dynamic_124_qtip_round_trips_through_dense_model(tmp_path: Path) -> None:
+    torch.manual_seed(23)
+    experts = torch.randn(8, 64, 256, dtype=torch.bfloat16)
+    src = tmp_path / "src_dyn124.safetensors"
+    dst = tmp_path / "out_dyn124.safetensors"
+    save_file({"blk.moe.experts": experts}, str(src))
+
+    result = convert_file(src, dst, "Dynamic {1,2,4}-bit QTIP", device=torch.device("cpu"))
+    assert result.converted == 1 and result.kept == 0
+    assert result.bytes_after < result.bytes_before / 4
+
+    with DenseModel(dst) as model:
+        assert model.names() == ["blk.moe.experts.weight"]
+        back = model.tensor("blk.moe.experts.weight", torch.device("cpu"))
+    assert back.shape == experts.shape and torch.isfinite(back).all()
+    assert float((back - experts.float()).norm() / experts.float().norm()) < 0.55
+
+

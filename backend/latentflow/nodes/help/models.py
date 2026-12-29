@@ -78,6 +78,7 @@ HELP = {
                 "Qwen-Image-2.1": "Qwen-Image 2.1: strong text rendering, RGBA and reference edits.",
                 "MOSS-Image": "MOSS-Image: Qwen3.5 text encoder, good typography.",
                 "LTX-2.5": "LTX-2.5 text to video with audio. Gated.",
+                "MAGI-2": "MAGI-2 (482B MoE): 40-layer audio-video DiT with 16-head 256-expert MoE, 48ch Wan2.2 video VAE, EAR stereo audio, and Qwen3.5-27B text encoder (streamed W4A8 ConvRot256).",
                 "Z-Image-Turbo": "Z-Image Turbo (6B): fast 8-step single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
                 "Z-Image": "Z-Image Base (6B): un-distilled single-stream DiT with Qwen3-4B text encoder and 16ch KL VAE.",
                 "Ideogram-4": "Ideogram 4 (12B): 34-block single-stream DiT with 13-layer Qwen3-VL-8B conditioning and FLUX.2 32ch VAE.",
@@ -88,6 +89,7 @@ HELP = {
             "quantization": {
                 "none (bf16)": "Original precision: best quality, most memory.",
                 "int8convrot": "ComfyUI int8 with rotation (ConvRot): about half the memory, very close to bf16.",
+                "w4a8": "4 bit codebook weights with int8 activations and ConvRot256: streamed ComfyUI W4A8 layout used by MAGI-2.",
                 "fp8_e4m3": "8 bit float weights: half the memory, small quality cost.",
                 "fp8_scaled": "fp8 with per-tensor scales, as ComfyUI publishes them.",
                 "nf4 (QLoRA)": "4 bit NormalFloat: a quarter of the memory, larger quality cost.",
@@ -262,6 +264,9 @@ HELP = {
             "W4A4 int ConvRot": "4 bit weights and 4 bit activations with ConvRot, one scale per output channel (ComfyUI). "
                                 "Expert banks use W4A8, which ComfyUI's MoEExperts loads.",
             "W4A16 int": "4 bit weights in groups of 128, activations stay 16 bit (Hugging Face / vLLM only).",
+            "QuIP# E8P 2-bit": "2 bit E8 lattice vector quantization with ConvRot256 and optional Hessian LDLQ (ComfyUI): ~2.25 bpw for large MoE models.",
+            "QTIP TCQ 2-bit": "2 bit trellis-coded vector quantization (L=10, S=64) with ConvRot256 and optional Hessian LDLQ (ComfyUI): ~2.125 bpw, fast Blackwell Triton unpack.",
+            "Dynamic {1,2,4}-bit QTIP": "Mixed-precision MoE format (ComfyUI): keeps top router-energy experts in W4A8, middle experts in QTIP 2-bit, and cold experts in 1-bit block-8 LDLQ (~2.1 bpw average).",
         }, "rounding": {
             "Round to nearest": "Each weight takes the nearest representable value. Fast, needs only the weights.",
             "GPTQ (calibrated)": "Runs the model block by block on sample text (transformers, on the GPU) and rounds each "

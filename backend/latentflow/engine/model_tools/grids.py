@@ -1135,6 +1135,129 @@ class ComfyDynamic124Qtip(Grid):
         return Stored(tensors, description), rel_l2
 
 
+def decode_quip_e8p(
+    idx: Tensor,
+    signs: Tensor,
+    s_rel: Tensor,
+    s_channel: Tensor,
+    codebook: Tensor,
+    group_size: int = 64,
+    rot: int = ROTATION,
+) -> Tensor:
+    """Decode ``quip_e8p_2bit`` packed tensors back into float32 weights (2D or 3D)."""
+    from latentflow.models.common.convrot import rotate_groups
+
+    lead = idx.shape[:-1]
+    columns = idx.shape[-1] * 8
+    mag = codebook.float()[idx.long()]  # [..., K//8, 8]
+    shifts = torch.arange(8, device=signs.device, dtype=torch.uint8)
+    neg = ((signs.unsqueeze(-1) >> shifts) & 1).bool()
+    vals = torch.where(neg, -mag, mag).reshape(*lead, columns)
+    scale = s_channel.float().unsqueeze(-1) * s_rel.float().repeat_interleave(group_size, dim=-1)
+    w_rot = vals * scale
+    return rotate_groups(w_rot, rot) if rot else w_rot
+
+
+def decode_qtip_tcq(
+    packed: Tensor,
+    s_rel: Tensor,
+    s_channel: Tensor,
+    lut: Tensor,
+    group_size: int = 64,
+    rot: int = ROTATION,
+) -> Tensor:
+    """Decode ``qtip_tcq_2bit`` packed transition nibbles back into float32 weights (2D or 3D)."""
+    from latentflow.models.common.convrot import rotate_groups
+
+    orig_lead = packed.shape[:-1]
+    columns = packed.shape[-1] * 4
+    flat_pk = packed.reshape(-1, packed.shape[-1])
+    rows = flat_pk.shape[0]
+    t_steps = columns // 2
+    nibbles = torch.stack([flat_pk & 0x0F, (flat_pk >> 4) & 0x0F], dim=-1).reshape(rows, t_steps).long()
+    lut_f = lut.float()
+    out = torch.empty((rows, columns), dtype=torch.float32, device=packed.device)
+    state = torch.zeros(rows, dtype=torch.long, device=packed.device)
+    for t in range(t_steps):
+        edge = (state << 4) | nibbles[:, t]
+        out[:, 2 * t : 2 * t + 2] = lut_f[edge]
+        state = edge & 0x3F
+    vals = out.reshape(*orig_lead, columns)
+    scale = s_channel.float().unsqueeze(-1) * s_rel.float().repeat_interleave(group_size, dim=-1)
+    w_rot = vals * scale
+    return rotate_groups(w_rot, rot) if rot else w_rot
+
+
+def decode_1bit_ldlq(
+    packed: Tensor,
+    s_rel: Tensor,
+    s_channel: Tensor,
+    group_size: int = 64,
+    rot: int = ROTATION,
+) -> Tensor:
+    """Decode 1-bit block-8 LDLQ packed weights back into float32 weights (2D or 3D)."""
+    from latentflow.models.common.convrot import rotate_groups
+
+    lead = packed.shape[:-1]
+    columns = packed.shape[-1] * 8
+    shifts = torch.arange(8, device=packed.device, dtype=torch.uint8)
+    pos = ((packed.unsqueeze(-1) >> shifts) & 1).bool()
+    vals = torch.where(pos, 1.0, -1.0).reshape(*lead, columns)
+    scale = s_channel.float().unsqueeze(-1) * s_rel.float().repeat_interleave(group_size, dim=-1)
+    w_rot = vals * scale
+    return rotate_groups(w_rot, rot) if rot else w_rot
+
+
+def decode_dyn_124_qtip(
+    t4: Tensor,
+    sr4: Tensor,
+    sc4: Tensor,
+    cb4: Tensor,
+    t2: Tensor,
+    sr2: Tensor,
+    sc2: Tensor,
+    cb_qtip: Tensor,
+    t1: Tensor,
+    sr1: Tensor,
+    sc1: Tensor,
+    tier_id: Tensor,
+    tier_slot: Tensor,
+    description: dict,
+) -> Tensor:
+    """Decode ``dyn_124_qtip`` mixed-precision MoE expert bank back into float32 ``[E, N, K]``."""
+    try:
+        from comfy_kitchen.backends.eager.w4a8_int8 import dequantize_w4a8_int8_weight
+    except Exception as exc:  # noqa: BLE001 - missing, or failing to start its GPU backends
+        raise RuntimeError(
+            "Reading dyn_124_qtip requires the optional package comfy-kitchen (pip install comfy-kitchen)."
+        ) from exc
+
+    rot = int(description.get("convrot_groupsize", ROTATION))
+    g4 = int(description.get("group_size_t4", 16))
+    g2 = int(description.get("group_size_t2", 64))
+    g1 = int(description.get("group_size_t1", 64))
+
+    total_experts = int(tier_id.shape[0])
+    out_rows = int(t2.shape[1])
+    columns = int(t2.shape[2]) * 4
+    out = torch.empty((total_experts, out_rows, columns), dtype=torch.float32, device=t2.device)
+
+    e4, r4 = t4.shape[:2]
+    w4 = dequantize_w4a8_int8_weight(
+        t4.reshape(e4 * r4, -1), sr4.reshape(e4 * r4, -1), sc4.reshape(-1).float(), cb4, None, g4, rot, torch.float32
+    ).reshape(e4, r4, columns)
+    w2 = decode_qtip_tcq(t2, sr2, sc2, cb_qtip, group_size=g2, rot=rot)
+    w1 = decode_1bit_ldlq(t1, sr1, sc1, group_size=g1, rot=rot)
+
+    tid = tier_id.to(out.device)
+    tslot = tier_slot.to(out.device).long()
+    for code, bank in ((4, w4), (2, w2), (1, w1)):
+        mask = tid == code
+        if mask.any():
+            out[mask] = bank[tslot[mask]]
+    return out
+
+
 def _kitchen():
     try:
         from comfy_kitchen.backends.eager import w4a8_int8

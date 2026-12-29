@@ -15,9 +15,15 @@ from latentflow.models.common.convrot import rotate_groups
 
 #: grouped W·A8 layouts (code width in bits); read back with the optional comfy_kitchen package
 GROUPED_A8 = {"w3a8_int8": 3, "asym_w4a8_int8": 4, "w5a8_int8": 5, "w6a8_int8": 6}
-SUPPORTED = ("float8_e4m3fn", "float8_e5m2", "int8_tensorwise", "nvfp4", "convrot_w4a4", *GROUPED_A8)
+_EXTENDED_2BIT = ("quip_e8p_2bit", "qtip_tcq_2bit", "dyn_124_qtip")
+SUPPORTED = ("float8_e4m3fn", "float8_e5m2", "int8_tensorwise", "nvfp4", "convrot_w4a4", *GROUPED_A8, *_EXTENDED_2BIT)
 _SIDE = ("comfy_quant", "weight_scale", "weight_scale_2", "input_scale", "pre_quant_scale", "weight_s_rel",
-         "weight_s_channel", "weight_codebook")
+         "weight_s_channel", "weight_codebook",
+         "weight_idx", "weight_signs", "weight_codebook_e8p", "weight_codebook_qtip",
+         "weight_t4", "weight_s_rel_t4", "weight_s_channel_t4", "weight_codebook_t4",
+         "weight_t2", "weight_s_rel_t2", "weight_s_channel_t2",
+         "weight_t1", "weight_s_rel_t1", "weight_s_channel_t1",
+         "weight_tier_id", "weight_tier_slot")
 _E2M1 = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0)
 _BLOCK = 16
 
@@ -122,7 +128,16 @@ class ComfyFile:
     def names(self) -> list[str]:
         side = {f"{layer}.{leaf}" for layer in self.formats for leaf in _SIDE
                 if layer not in self.kept or leaf == "comfy_quant"}
-        return [k for k in self.ordered_keys if k not in side and not k.endswith("scaled_fp8")]
+        found = [k for k in self.ordered_keys if k not in side and not k.endswith("scaled_fp8")]
+        # Formats without a literal ``.weight`` tensor expose ``<layer>.weight`` virtually so callers match.
+        existing = set(found)
+        for layer, desc in self.formats.items():
+            if desc.get("format") in ("quip_e8p_2bit", "dyn_124_qtip") and layer not in self.kept:
+                virtual = f"{layer}.weight"
+                if virtual not in existing:
+                    found.append(virtual)
+                    existing.add(virtual)
+        return found
 
     def layer_of(self, key: str) -> str | None:
         """The quantized layer ``key`` belongs to: ``<layer>.weight`` for linear layers, or the tensor itself for
@@ -139,20 +154,22 @@ class ComfyFile:
         return self.handle.get_tensor(key) if key in self.keys else None
 
     def tensor(self, key: str) -> Tensor:
-        value = self.handle.get_tensor(key)
         layer = self.layer_of(key)
         if layer is None or layer in self.kept:
-            return value
+            return self.handle.get_tensor(key)
+        value = self.handle.get_tensor(key) if key in self.keys else None
         weight = self._expand(layer, value)
         smoothing = self._side(layer, "pre_quant_scale")
         # AWQ files scale the layer's input before the product: the same as scaling the columns of the weight
         return weight if smoothing is None else weight * smoothing.float()[None, :]
 
-    def _expand(self, layer: str, value: Tensor) -> Tensor:
+    def _expand(self, layer: str, value: Tensor | None) -> Tensor:
         description = self.formats[layer]
         kind, scale = description["format"], self._side(layer, "weight_scale")
         if kind in GROUPED_A8:
             return self._grouped_a8(layer, value, description)
+        if kind in _EXTENDED_2BIT:
+            return self._extended_2bit(layer, value, description)
         if kind in ("float8_e4m3fn", "float8_e5m2"):
             if scale is None:
                 return value.float()
@@ -203,6 +220,53 @@ class ComfyFile:
         return one(value, s_rel, s_channel)
 
 
+    def _extended_2bit(self, layer: str, value: Tensor | None, description: dict) -> Tensor:
+        from latentflow.engine.model_tools.grids import (
+            ROTATION,
+            decode_dyn_124_qtip,
+            decode_qtip_tcq,
+            decode_quip_e8p,
+        )
+
+        kind = description["format"]
+        rot = int(description.get("convrot_groupsize", ROTATION))
+        if kind == "quip_e8p_2bit":
+            return decode_quip_e8p(
+                self._side(layer, "weight_idx"),
+                self._side(layer, "weight_signs"),
+                self._side(layer, "weight_s_rel"),
+                self._side(layer, "weight_s_channel"),
+                self._side(layer, "weight_codebook_e8p"),
+                group_size=int(description.get("group_size", 64)),
+                rot=rot,
+            )
+        if kind == "qtip_tcq_2bit":
+            return decode_qtip_tcq(
+                value,
+                self._side(layer, "weight_s_rel"),
+                self._side(layer, "weight_s_channel"),
+                self._side(layer, "weight_codebook_qtip"),
+                group_size=int(description.get("group_size", 64)),
+                rot=rot,
+            )
+        return decode_dyn_124_qtip(
+            self._side(layer, "weight_t4"),
+            self._side(layer, "weight_s_rel_t4"),
+            self._side(layer, "weight_s_channel_t4"),
+            self._side(layer, "weight_codebook_t4"),
+            self._side(layer, "weight_t2"),
+            self._side(layer, "weight_s_rel_t2"),
+            self._side(layer, "weight_s_channel_t2"),
+            self._side(layer, "weight_codebook_qtip"),
+            self._side(layer, "weight_t1"),
+            self._side(layer, "weight_s_rel_t1"),
+            self._side(layer, "weight_s_channel_t1"),
+            self._side(layer, "weight_tier_id"),
+            self._side(layer, "weight_tier_slot"),
+            description,
+        )
+
+
 class HeldWeight:
     """One quantized weight kept as stored (packed codes and their side tensors), expanded on demand. Holding a
     model this way takes its quantized size in memory; each weight is expanded only while its layer runs."""
@@ -213,7 +277,7 @@ class HeldWeight:
             raise RuntimeError(f"{file.path.name}: {key} is not a quantized weight.")
         self.path = file.path  # read by the expansion code for its messages
         self.formats = {self.layer: file.formats[self.layer]}
-        self.value = file.handle.get_tensor(key)
+        self.value = file.handle.get_tensor(key) if key in file.keys else None
         self.sides = {leaf: file._side(self.layer, leaf) for leaf in _SIDE if leaf != "comfy_quant"}
 
     def _side(self, layer: str, leaf: str) -> Tensor | None:
@@ -221,12 +285,13 @@ class HeldWeight:
 
     _expand = ComfyFile._expand
     _grouped_a8 = ComfyFile._grouped_a8
+    _extended_2bit = ComfyFile._extended_2bit
 
     def expand(self, experts: Tensor | None = None) -> Tensor:
         """The weight in float32, as ``ComfyFile.tensor`` returns it. ``experts``: for an expert bank, only these
         experts (in that order): a token routed to 8 of 256 experts needs 8 decoded, not the whole bank."""
         value, sides = self.value, self.sides
-        if experts is not None and value.dim() == 3:
+        if experts is not None and value is not None and value.dim() == 3:
             banks = value.shape[0]
             value = value[experts]
             sides = {leaf: (t[experts] if t is not None and t.dim() > 0 and t.shape[0] == banks and t.numel() > 1 else t)

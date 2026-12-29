@@ -37,7 +37,7 @@
       "position": { "x": 360, "y": 40 },
       "params": {
         "encoder_arch": "Qwen3.5-27B (Layer 61 · 5120d · MAGI-2 W4A8)",
-        "quantization": "w4a8",
+        "quantization": "bf16",
         "cache_embeddings": true,
         "max_tokens": 1024
       }

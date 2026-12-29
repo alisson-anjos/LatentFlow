@@ -263,5 +263,15 @@
     "name": "MiniMax-H3-Video LoRA для исправления оплывших деталей (эксперимент)",
     "desc": "Портит реальные видео так же, как токены 1x4x4, и обучает LoRA восстанавливать чёткое видео по оплывшей направляющей. См. docs/H3_DETAIL_REPAIR.md.",
     "badge": "Оплывшая направляющая · реальное видео"
+  },
+  "magi2-w4a8-video-lora": {
+    "name": "MAGI-2 W4A8 LoRA (482B MoE Аудио-Видео)",
+    "desc": "Обучает LoRA на MAGI-2 (482B MoE аудио-видео) с потоковыми базовыми весами ComfyUI W4A8 ConvRot256 (Alissonerdx/MAGI-2-ComfyUI).",
+    "badge": "MAGI-2 · 482B MoE · Streaming W4A8"
+  },
+  "magi2-w4a8-video-distill": {
+    "name": "MAGI-2 W4A8 Дистилляция за несколько шагов (482B MoE Аудио-Видео)",
+    "desc": "Дистиллирует LoRA для малого числа шагов на MAGI-2 (482B MoE аудио-видео) с потоковыми базовыми весами ComfyUI W4A8 ConvRot256 (Alissonerdx/MAGI-2-ComfyUI).",
+    "badge": "MAGI-2 · Reflow · Мало шагов"
   }
 }
