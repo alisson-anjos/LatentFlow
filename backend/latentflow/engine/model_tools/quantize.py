@@ -26,7 +26,7 @@ from latentflow.models.common.convrot import rotate_groups
 
 _ORIGINAL_FORMATS = ("int8 ConvRot (ComfyUI)", "int8 (ComfyUI)", "nvfp4 (ComfyUI)", "fp8 e4m3", "bf16", "fp16")
 #: integer weights / activations; W·A8 with 3 to 6 bit codes and W4A4 are ComfyUI layouts, W4A16 a Hugging Face one
-GRID_FORMATS = ("W8A8 int", "W6A8 int", "W5A8 int", "W4A8 int", "W3A8 int", "W4A4 int ConvRot", "W4A16 int", "QuIP# E8P 2-bit", "QTIP TCQ 2-bit")
+GRID_FORMATS = ("W8A8 int", "W6A8 int", "W5A8 int", "W4A8 int", "W3A8 int", "W4A4 int ConvRot", "W4A16 int", "QuIP# E8P 2-bit", "QTIP TCQ 2-bit", "Dynamic {1,2,4}-bit QTIP")
 FORMATS = _ORIGINAL_FORMATS + GRID_FORMATS
 ROUNDINGS = ("Round to nearest", "GPTQ (calibrated)")
 #: what happens to embedding tables (token embeddings, n-gram tables): looked up a few rows at a time, never
@@ -125,6 +125,9 @@ def make_grid(format: str, target: str, weight: Tensor) -> Grid | None:
     elif format == "QTIP TCQ 2-bit":
         # Hybrid SOTA: 3D MoE expert banks in 2.125 bpw bitshift trellis TCQ; 2D dense/attention/audio stay lossless W4A8
         grid = grids.ComfyQtipTcq() if stacked else grids.ComfyGroupedA8(4)
+    elif format == "Dynamic {1,2,4}-bit QTIP":
+        # Hybrid 2026 SOTA: 3D MoE expert banks in router-energy Dynamic {1,2,4}-bit (~2.126 bpw); dense/attn/audio stay W4A8
+        grid = grids.ComfyDynamic124Qtip() if stacked else grids.ComfyGroupedA8(4)
     else:
         grid = grids.ComfyGroupedA8(int(format[1]))
     return grid if grid.fits(weight) else grids.ComfyInt8(columns % grids.ROTATION == 0)
@@ -200,6 +203,27 @@ def _load_hessian_for_key(key: str, hessian_dir: Path | None) -> Tensor | None:
     return None
 
 
+def _load_expert_probs_for_key(key: str, hessian_dir: Path | None) -> Tensor | None:
+    if hessian_dir is None or not hessian_dir.is_dir():
+        return None
+    m = re.search(r"layers\.(\d+)\.", key)
+    if not m:
+        return None
+    li = int(m.group(1))
+    path = hessian_dir / f"layer_{li:02d}.safetensors"
+    if not path.is_file():
+        return None
+    from safetensors import safe_open
+
+    with safe_open(str(path), framework="pt", device="cpu") as f:
+        keys = f.keys()
+        if "expert_probs" in keys:
+            return f.get_tensor("expert_probs")
+        if "expert_hits" in keys:
+            return f.get_tensor("expert_hits").float()
+    return None
+
+
 def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern], device: torch.device,
                      tick: Callable[[], None], hf_scheme: str | None = None,
                      ignored: list[str] | None = None,
@@ -250,6 +274,11 @@ def _convert_tensors(model: DenseModel, format: str, patterns: list[re.Pattern],
 
                 if isinstance(grid, grids.ComfyGroupedA8):
                     stored, err = grid.quantize_chunked(value, device)
+                elif isinstance(grid, grids.ComfyDynamic124Qtip):
+                    hess = _load_hessian_for_key(key, hessian_dir)
+                    ep = _load_expert_probs_for_key(key, hessian_dir)
+                    stored, err = grid.quantize_chunked(value, device, hessians=hess, expert_probs=ep)
+                    del hess, ep
                 elif isinstance(grid, (grids.ComfyQuipE8P, grids.ComfyQtipTcq)):
                     hess = _load_hessian_for_key(key, hessian_dir)
                     stored, err = grid.quantize_chunked(value, device, hessians=hess)

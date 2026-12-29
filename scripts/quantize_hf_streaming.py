@@ -32,6 +32,7 @@ _DTYPE_MAP: dict[str, tuple[torch.dtype, int]] = {
     "I8": (torch.int8, 1),
     "U8": (torch.uint8, 1),
     "F8_E4M3": (torch.float8_e4m3fn, 1),
+    "I16": (torch.int16, 2),
     "I32": (torch.int32, 4),
     "I64": (torch.int64, 8),
 }
@@ -165,11 +166,20 @@ def _verify_single_file(path: Path, weight_map: dict[str, str], fmt: str, skip: 
                     bad_f32.append(f"{orig_key}={header[orig_key]['dtype']}")
                 else:
                     f32_checked += 1
-        elif f"{layer}.comfy_quant" in header and (f"{layer}.weight" in header or f"{layer}.weight_idx" in header):
+        elif f"{layer}.comfy_quant" in header and (
+            f"{layer}.weight" in header or f"{layer}.weight_idx" in header or f"{layer}.weight_t4" in header
+        ):
             if is_skipped:
                 bad_f32.append(f"{orig_key}=QUANTIZED_SHOULD_SKIP")
             if is_moe:
-                if f"{layer}.weight_idx" in header:
+                if f"{layer}.weight_t4" in header:
+                    req_sfxs = (
+                        "weight_t4", "weight_s_rel_t4", "weight_s_channel_t4", "weight_codebook_t4",
+                        "weight_t2", "weight_s_rel_t2", "weight_s_channel_t2", "weight_codebook_qtip",
+                        "weight_t1", "weight_s_rel_t1", "weight_s_channel_t1",
+                        "weight_tier_id", "weight_tier_slot", "comfy_quant",
+                    )
+                elif f"{layer}.weight_idx" in header:
                     req_sfxs = ("weight_idx", "weight_signs", "weight_s_rel", "weight_s_channel", "weight_codebook_e8p", "comfy_quant")
                 elif f"{layer}.weight_codebook_qtip" in header:
                     req_sfxs = ("weight", "weight_s_rel", "weight_s_channel", "weight_codebook_qtip", "comfy_quant")
@@ -203,9 +213,35 @@ def _verify_single_file(path: Path, weight_map: dict[str, str], fmt: str, skip: 
             _log(f"  Sample MoE marker {moe_key}: {moe_marker}")
             base = moe_key.removesuffix(".comfy_quant")
             mfmt = moe_marker.get("format", "")
-            sr_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_s_rel"], index0=0)
-            sc_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_s_channel"], index0=0)
-            if mfmt == "qtip_tcq_2bit":
+            if mfmt == "dyn_124_qtip":
+                tid = int(_pread_tensor(fd, data_start, header[f"{base}.weight_tier_id"], index0=0).item())
+                tslot = int(_pread_tensor(fd, data_start, header[f"{base}.weight_tier_slot"], index0=0).item())
+                if tid not in (1, 2, 4):
+                    raise RuntimeError(f"Invalid tier_id {tid} in {base}")
+                if tid == 1:
+                    q1 = _pread_tensor(fd, data_start, header[f"{base}.weight_t1"], index0=tslot)
+                    sr1 = _pread_tensor(fd, data_start, header[f"{base}.weight_s_rel_t1"], index0=tslot)
+                    sc1 = _pread_tensor(fd, data_start, header[f"{base}.weight_s_channel_t1"], index0=tslot)
+                    if not torch.isfinite(sc1).all() or not torch.isfinite(sr1.float()).all():
+                        raise RuntimeError(f"Non-finite tier-1 values in {base}")
+                    _log(f"  Verified Dynamic 1/2/4 expert 0 (tier=1, slot={tslot}): shape={tuple(q1.shape)}")
+                elif tid == 2:
+                    q2 = _pread_tensor(fd, data_start, header[f"{base}.weight_t2"], index0=tslot)
+                    cb = _pread_tensor(fd, data_start, header[f"{base}.weight_codebook_qtip"])
+                    sc2 = _pread_tensor(fd, data_start, header[f"{base}.weight_s_channel_t2"], index0=tslot)
+                    if not torch.isfinite(cb).all() or not torch.isfinite(sc2).all():
+                        raise RuntimeError(f"Non-finite tier-2 values in {base}")
+                    _log(f"  Verified Dynamic 1/2/4 expert 0 (tier=2, slot={tslot}): shape={tuple(q2.shape)}")
+                else:
+                    q4 = _pread_tensor(fd, data_start, header[f"{base}.weight_t4"], index0=tslot)
+                    cb4 = _pread_tensor(fd, data_start, header[f"{base}.weight_codebook_t4"])
+                    sc4 = _pread_tensor(fd, data_start, header[f"{base}.weight_s_channel_t4"], index0=tslot)
+                    if not torch.isfinite(cb4).all() or not torch.isfinite(sc4).all():
+                        raise RuntimeError(f"Non-finite tier-4 values in {base}")
+                    _log(f"  Verified Dynamic 1/2/4 expert 0 (tier=4, slot={tslot}): shape={tuple(q4.shape)}")
+            elif mfmt == "qtip_tcq_2bit":
+                sr_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_s_rel"], index0=0)
+                sc_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_s_channel"], index0=0)
                 q_slice = _pread_tensor(fd, data_start, header[f"{base}.weight"], index0=0)
                 cb = _pread_tensor(fd, data_start, header[f"{base}.weight_codebook_qtip"])
                 if not torch.isfinite(cb).all() or not torch.isfinite(sc_slice).all():
@@ -225,12 +261,16 @@ def _verify_single_file(path: Path, weight_map: dict[str, str], fmt: str, skip: 
                     raise RuntimeError(f"Reconstructed expert 0 of {base} is invalid (non-finite or zero).")
                 _log(f"  Verified QTIP TCQ expert 0 reconstruction of {base}: shape={tuple(back.shape)}, norm={back.norm().item():.4f}")
             elif mfmt == "quip_e8p_2bit":
+                sr_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_s_rel"], index0=0)
+                sc_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_s_channel"], index0=0)
                 idx_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_idx"], index0=0)
                 cb = _pread_tensor(fd, data_start, header[f"{base}.weight_codebook_e8p"])
                 if not torch.isfinite(cb).all() or not torch.isfinite(sc_slice).all():
                     raise RuntimeError(f"Non-finite values in {base}")
                 _log(f"  Verified QuIP# E8P expert 0 metadata of {base}: idx={tuple(idx_slice.shape)}, cb={tuple(cb.shape)}")
             else:
+                sr_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_s_rel"], index0=0)
+                sc_slice = _pread_tensor(fd, data_start, header[f"{base}.weight_s_channel"], index0=0)
                 q_slice = _pread_tensor(fd, data_start, header[f"{base}.weight"], index0=0)
                 cb = _pread_tensor(fd, data_start, header[f"{base}.weight_codebook"])
                 if not torch.isfinite(cb).all() or not torch.isfinite(sc_slice).all():
