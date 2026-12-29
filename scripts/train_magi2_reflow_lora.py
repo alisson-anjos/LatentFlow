@@ -267,16 +267,20 @@ def _download_pairs(repo_id: str, pairs_dir: Path, token_file: Path, max_pairs: 
     from huggingface_hub import HfApi, hf_hub_download
 
     pairs_dir.mkdir(parents=True, exist_ok=True)
+    local_root = pairs_dir.parent if pairs_dir.name == "pairs" else pairs_dir
     tok = token_file.read_text(encoding="utf-8").strip() if token_file.is_file() else None
     api = HfApi(token=tok)
-    files = sorted(f for f in api.list_repo_files(repo_id=repo_id, repo_type="dataset") if f.startswith("pairs/pair_") and f.endswith(".safetensors"))
+    files = sorted(
+        f for f in api.list_repo_files(repo_id=repo_id, repo_type="dataset")
+        if f.startswith("pairs/pair_") and f.endswith(".safetensors")
+    )
     if max_pairs > 0:
         files = files[:max_pairs]
     out: list[Path] = []
     for fn in files:
-        local = pairs_dir / Path(fn).name
+        local = local_root / fn
         if not local.is_file():
-            dl = hf_hub_download(repo_id=repo_id, filename=fn, repo_type="dataset", token=tok, local_dir=str(pairs_dir.parent))
+            dl = hf_hub_download(repo_id=repo_id, filename=fn, repo_type="dataset", token=tok, local_dir=str(local_root))
             local = Path(dl)
         out.append(local)
     return out
@@ -401,9 +405,9 @@ def _run_training(args: argparse.Namespace) -> int:
         try:
             S = h_in.shape[0]
             s = h_in.view(S, layer.n, -1)
-            hp_a, hr_a, inp_a = chunked_hyper_pre(layer.mhc_attn, s, ctx)
-            s = chunked_hyper_post(s, layer.attention(inp_a, rope, ctx), hp_a, hr_a)
-            hp_m, hr_m, inp_m = chunked_hyper_pre(layer.mhc_mlp, s, ctx)
+            hp_a, hr_a, inp_a = layer.mhc_attn.pre(s, ctx)
+            s = layer.mhc_attn.post(s, layer.attention(inp_a, rope, ctx), hp_a, hr_a)
+            hp_m, hr_m, inp_m = layer.mhc_mlp.pre(s, ctx)
             sizes = list(ctx.sizes)
             x_norm = layer.mlp.pre_norm(inp_m, sizes)
             if is_moe:
@@ -426,7 +430,7 @@ def _run_training(args: argparse.Namespace) -> int:
             else:
                 gu = layer.mlp.gate_up_proj(x_norm, sizes)
                 out_m = layer.mlp.down_proj(swiglu7(gu).to(x_norm.dtype), sizes)
-            s = chunked_hyper_post(s, out_m, hp_m, hr_m)
+            s = layer.mhc_mlp.post(s, out_m, hp_m, hr_m)
             return s.reshape(S, -1)
         finally:
             magi2_mod.attention_with_sinks = orig_attn_fn
@@ -435,6 +439,14 @@ def _run_training(args: argparse.Namespace) -> int:
 
     try:
         for step in range(1, args.steps + 1):
+            if args.dataset_repo and args.refresh_every > 0 and step > 1 and step % args.refresh_every == 0:
+                try:
+                    new_paths = _download_pairs(args.dataset_repo, args.pairs_dir, args.hf_token_file, args.max_pairs)
+                    if len(new_paths) != len(pair_paths):
+                        print(f"[REFLOW-TRAIN] Refreshed dataset: {len(pair_paths)} -> {len(new_paths)} pairs", flush=True)
+                    pair_paths = new_paths
+                except Exception as exc:
+                    print(f"[REFLOW-TRAIN] WARN: dataset refresh failed ({exc}); keeping {len(pair_paths)} pairs", flush=True)
             t0 = time.time()
             opt.zero_grad(set_to_none=True)
             acc_loss = 0.0
@@ -508,9 +520,9 @@ def _run_training(args: argparse.Namespace) -> int:
                             wrapper._unload_layer(li)
                     h_final_cpu = hid.detach().cpu()
 
-                # PostAdapter + exact shifted Rectified Flow loss
+                # PostAdapter + exact shifted Rectified Flow loss (standard autograd-safe forward!)
                 h_last = h_final_cpu.to(device).requires_grad_(True)
-                out_b = chunked_post_adapter_forward(model.post_adapter, h_last[ctx.inv_perm], seq.modality)
+                out_b = model.post_adapter(h_last[ctx.inv_perm], seq.modality)
                 pred_v = out_b[: seq.V, : xt_v.shape[0]].reshape(t_grid, h_grid, w_grid, -1).permute(3, 0, 1, 2)
                 pred_a = out_b[seq.V : seq.V + seq.A]
                 loss = (F.mse_loss(pred_v, target_v) + F.mse_loss(pred_a, target_a)) / float(args.grad_accum)
@@ -571,6 +583,7 @@ def main() -> int:
     ap.add_argument("--steps", type=int, default=100)
     ap.add_argument("--grad-accum", type=int, default=4)
     ap.add_argument("--save-every", type=int, default=25)
+    ap.add_argument("--refresh-every", type=int, default=25, help="Re-poll HF dataset repo every N steps (0 disables).")
     ap.add_argument("--vram-cache-gb", type=float, default=60.0)
     ap.add_argument("--ram-cache-gb", type=float, default=180.0)
     ap.add_argument("--video-shift", type=float, default=7.0)
