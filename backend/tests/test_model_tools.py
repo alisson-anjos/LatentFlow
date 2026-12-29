@@ -179,6 +179,7 @@ def test_hugging_face_layout_quantizes_linear_layers_and_describes_them(tmp_path
 
 
 def test_comfy_grouped_a8_quantize_chunked_matches_apply_grid() -> None:
+    pytest.importorskip("comfy_kitchen")
     from latentflow.engine.model_tools import grids
     from latentflow.engine.model_tools.quantize import apply_grid
 
@@ -201,6 +202,7 @@ def test_comfy_grouped_a8_quantize_chunked_matches_apply_grid() -> None:
 
 
 def test_magi2_style_shards_skip_fp32_and_join_single_file(tmp_path: Path) -> None:
+    pytest.importorskip("comfy_kitchen")
     import json
 
     from latentflow.engine.model_tools.single_file import _header, join_shards
@@ -250,28 +252,46 @@ def test_magi2_style_shards_skip_fp32_and_join_single_file(tmp_path: Path) -> No
 
 @pytest.mark.parametrize("fmt", ["QuIP# E8P 2-bit", "QTIP TCQ 2-bit"])
 def test_2bit_formats_round_trip_through_dense_model(tmp_path: Path, fmt: str) -> None:
+    """3D stacked MoE expert banks use pure PyTorch (no comfy_kitchen needed)."""
     torch.manual_seed(17)
-    linear = torch.randn(64, 256, dtype=torch.bfloat16)
     experts = torch.randn(4, 64, 256, dtype=torch.bfloat16)
     src = tmp_path / "src_2bit.safetensors"
     dst = tmp_path / f"out_{fmt.replace(' ', '_').replace('#', '')}.safetensors"
-    save_file({"blk.attn.weight": linear, "blk.moe.experts": experts}, str(src))
+    save_file({"blk.moe.experts": experts}, str(src))
 
     result = convert_file(src, dst, fmt, device=torch.device("cpu"))
-    assert result.converted == 2 and result.kept == 0
+    assert result.converted == 1 and result.kept == 0
     assert result.bytes_after < result.bytes_before / 4
 
     with DenseModel(dst) as model:
-        assert sorted(model.names()) == ["blk.attn.weight", "blk.moe.experts.weight"]
-        back_lin = model.tensor("blk.attn.weight", torch.device("cpu"))
+        assert model.names() == ["blk.moe.experts.weight"]
         back_exp = model.tensor("blk.moe.experts.weight", torch.device("cpu"))
-    assert back_lin.shape == linear.shape and torch.isfinite(back_lin).all()
     assert back_exp.shape == experts.shape and torch.isfinite(back_exp).all()
-    assert float((back_lin - linear.float()).norm() / linear.float().norm()) < 0.55
     assert float((back_exp - experts.float()).norm() / experts.float().norm()) < 0.55
 
 
+@pytest.mark.parametrize("fmt", ["QuIP# E8P 2-bit", "QTIP TCQ 2-bit"])
+def test_2bit_hybrid_2d_w4a8_round_trip(tmp_path: Path, fmt: str) -> None:
+    """Hybrid 2D dense/attention layers stay W4A8 (requires optional comfy_kitchen)."""
+    pytest.importorskip("comfy_kitchen")
+    torch.manual_seed(19)
+    linear = torch.randn(64, 256, dtype=torch.bfloat16)
+    src = tmp_path / "src_2bit_2d.safetensors"
+    dst = tmp_path / f"out_2d_{fmt.replace(' ', '_').replace('#', '')}.safetensors"
+    save_file({"blk.attn.weight": linear}, str(src))
+
+    result = convert_file(src, dst, fmt, device=torch.device("cpu"))
+    assert result.converted == 1 and result.kept == 0
+
+    with DenseModel(dst) as model:
+        assert model.names() == ["blk.attn.weight"]
+        back_lin = model.tensor("blk.attn.weight", torch.device("cpu"))
+    assert back_lin.shape == linear.shape and torch.isfinite(back_lin).all()
+    assert float((back_lin - linear.float()).norm() / linear.float().norm()) < 0.25
+
+
 def test_dynamic_124_qtip_round_trips_through_dense_model(tmp_path: Path) -> None:
+    pytest.importorskip("comfy_kitchen")
     torch.manual_seed(23)
     experts = torch.randn(8, 64, 256, dtype=torch.bfloat16)
     src = tmp_path / "src_dyn124.safetensors"

@@ -239,11 +239,11 @@ class ComfyGroupedA8(Grid):
     def quantize_chunked(self, weight_cpu: Tensor, device: torch.device) -> tuple[Stored, float]:
         """Quantize a weight ([N, K] or stacked [E, N, K]) chunk by chunk on ``device`` without materializing the full
         float32 weight or lookup table in memory. Returns ``(Stored on CPU, relative L2 error)``."""
+        eager = _kitchen()
         from comfy_kitchen.tensor.w4a8_packed import _unpack_codes
 
         from latentflow.models.common.convrot import rotate_groups
 
-        eager = _kitchen()
         columns = weight_cpu.shape[-1]
         flat = weight_cpu.reshape(-1, columns)
         total_rows = flat.shape[0]

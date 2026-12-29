@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 import torch
 from safetensors.torch import save_file
 
@@ -95,6 +96,7 @@ def test_magi2_distill_template_validates_zero_mismatches() -> None:
 
 
 def test_magi2_w4a8_streaming_lora_train_and_roundtrip(tmp_path: Path) -> None:
+    pytest.importorskip("comfy_kitchen")
     torch.manual_seed(0)
     device = torch.device("cpu")
     cfg = Magi2Config(
