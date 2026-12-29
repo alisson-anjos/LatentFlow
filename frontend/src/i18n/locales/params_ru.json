@@ -756,5 +756,7 @@
   "Strongest Effect": "Самый сильный эффект",
   "Simplify": "Упрощение",
   "Outlines": "Контуры",
-  "Melted Share": "Доля оплывших"
+  "Melted Share": "Доля оплывших",
+  "Distill Sigmas (σ in 0..1)": "Сигмы дистилляции (σ в 0..1)",
+  "Grid Focus Ratio": "Доля шагов по сетке"
 }

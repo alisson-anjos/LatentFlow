@@ -4,9 +4,42 @@ from __future__ import annotations
 
 import ast
 import math
+import re
 from typing import Any, Sequence
 
 import numpy as np
+
+
+def parse_sigma_values(raw: str | Sequence[float]) -> list[float]:
+    """Parse noise levels ``sigma`` in ``(0, 1]`` from a string or sequence, deduplicated and sorted descending."""
+    if isinstance(raw, str):
+        tokens = [tok for tok in re.split(r"[,;\s]+", raw.strip()) if tok]
+        if not tokens:
+            raise ValueError("sigma_values must contain at least one noise level in (0, 1].")
+        values = []
+        for tok in tokens:
+            try:
+                values.append(float(tok))
+            except ValueError as exc:
+                raise ValueError(f"Invalid sigma value: {tok!r}") from exc
+    else:
+        values = [float(v) for v in raw]
+        if not values:
+            raise ValueError("sigma_values must contain at least one noise level in (0, 1].")
+
+    dedup: dict[int, float] = {}
+    for v in values:
+        if not math.isfinite(v) or v <= 0.0 or v > 1.0:
+            raise ValueError(f"Sigma value must be in (0, 1], got {v}.")
+        dedup.setdefault(round(v * 1_000_000), v)
+    return sorted(dedup.values(), reverse=True)
+
+
+def shift_sigmas(sigmas: Sequence[float], shift: float) -> list[float]:
+    """Apply the standard flow-matching shift ``s' = (shift * s) / (1 + (shift - 1) * s)``."""
+    if abs(shift - 1.0) <= 1e-4:
+        return [float(s) for s in sigmas]
+    return [float((shift * s) / max(1e-6, 1.0 + (shift - 1.0) * s)) for s in sigmas]
 
 _FORMULA_ENV = {
     "exp": math.exp, "sin": math.sin, "cos": math.cos, "abs": abs, "sqrt": math.sqrt,
@@ -70,6 +103,21 @@ def sample_timesteps(
         t = sigmoid(rng.normal(mu_eff, 0.75, count))
     elif dist == "beta":
         t = rng.beta(max(0.1, float(params.get("beta_alpha", 2.0))), max(0.1, float(params.get("beta_beta", 2.0))), count)
+    elif dist == "sigma_grid":
+        sigmas = parse_sigma_values(params.get("sigma_values") or "1.0, 0.75, 0.50, 0.25")
+        raw_ratio = params.get("sigma_grid_ratio")
+        ratio = max(0.0, min(1.0, 1.0 if raw_ratio is None else float(raw_ratio)))
+        grid_t = 1.0 - rng.choice(np.asarray(sigmas, dtype=np.float64), size=count)
+        if ratio < 1.0:
+            cont_t = sigmoid(rng.normal(mu, sigma, count))
+            t = np.where(rng.random(count) < ratio, grid_t, cont_t)
+        else:
+            t = grid_t
+        if abs(shift - 1.0) > 1e-4:
+            noise = 1.0 - t
+            t = 1.0 - (shift * noise) / np.maximum(1e-6, 1.0 + (shift - 1.0) * noise)
+        grid_min_t = max(0.0, min(0.95, float(params.get("min_t", 0.0))))
+        return np.clip(t, grid_min_t, t_max)
     elif dist == "custom_formula":
         expr = str(params.get("custom_pdf_formula", "1.0") or "1.0")
         return _formula_samples(expr, np.linspace(t_min, t_max, 256), count, rng)
@@ -106,6 +154,9 @@ def sample_sigma_grid(
         return float(sigmas[int(rng.integers(0, len(sigmas)))])
 
     dist = str(params.get("distribution", "uniform") or "uniform")
+    if dist == "sigma_grid" and params.get("sigma_values"):
+        custom = shift_sigmas(parse_sigma_values(params["sigma_values"]), max(0.1, float(params.get("flow_shift", 1.0) or 1.0)))
+        return float(custom[int(rng.integers(0, len(custom)))])
     if dist == "uniform":
         return float(sigmas[int(rng.integers(0, len(sigmas)))])
 
@@ -126,6 +177,21 @@ def sample_sigma_grid(
         a = max(0.1, float(params.get("beta_alpha", 2.0)))
         b = max(0.1, float(params.get("beta_beta", 2.0)))
         weights = (t_vals ** (a - 1.0)) * ((1.0 - t_vals) ** (b - 1.0))
+    elif dist == "sigma_grid":
+        sigmas = parse_sigma_values(params.get("sigma_values") or "1.0, 0.75, 0.50, 0.25")
+        raw_ratio = params.get("sigma_grid_ratio")
+        ratio = max(0.0, min(1.0, 1.0 if raw_ratio is None else float(raw_ratio)))
+        grid_t = 1.0 - rng.choice(np.asarray(sigmas, dtype=np.float64), size=count)
+        if ratio < 1.0:
+            cont_t = sigmoid(rng.normal(mu, sigma, count))
+            t = np.where(rng.random(count) < ratio, grid_t, cont_t)
+        else:
+            t = grid_t
+        if abs(shift - 1.0) > 1e-4:
+            noise = 1.0 - t
+            t = 1.0 - (shift * noise) / np.maximum(1e-6, 1.0 + (shift - 1.0) * noise)
+        grid_min_t = max(0.0, min(0.95, float(params.get("min_t", 0.0))))
+        return np.clip(t, grid_min_t, t_max)
     elif dist == "custom_formula":
         expr = str(params.get("custom_pdf_formula", "1.0") or "1.0")
         _check_formula(expr)

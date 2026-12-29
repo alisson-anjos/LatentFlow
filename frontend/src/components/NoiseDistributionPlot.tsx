@@ -66,6 +66,28 @@ export function evalDensity(
   return Math.max(0, base * jacobian);
 }
 
+export function parseSigmaValues(raw: unknown): number[] {
+  const text = String(raw ?? '1.0, 0.75, 0.50, 0.25');
+  const seen = new Set<number>();
+  const vals: number[] = [];
+  for (const tok of text.split(/[,;\s]+/)) {
+    if (!tok) continue;
+    const v = Number(tok);
+    if (!Number.isFinite(v) || v <= 0 || v > 1) continue;
+    const key = Math.round(v * 1_000_000);
+    if (!seen.has(key)) {
+      seen.add(key);
+      vals.push(v);
+    }
+  }
+  return vals.length > 0 ? vals.sort((a, b) => b - a) : [1.0, 0.75, 0.5, 0.25];
+}
+
+export function shiftSigma(s: number, shift: number): number {
+  if (Math.abs(shift - 1) <= 1e-4) return s;
+  return (shift * s) / Math.max(1e-6, 1 + (shift - 1) * s);
+}
+
 export function NoiseDistributionPlot({ params, compact = false }: NoiseDistributionPlotProps) {
   const { t } = useI18n();
   const dist = String(params.distribution || 'logit_normal');
@@ -76,41 +98,54 @@ export function NoiseDistributionPlot({ params, compact = false }: NoiseDistribu
   const maxT = Math.max(minT + 0.02, Math.min(1, Number(params.max_t ?? 1)));
   const alpha = Number(params.beta_alpha ?? 2);
   const beta = Number(params.beta_beta ?? 2);
+  const sigmaValuesRaw = params.sigma_values;
+  const gridRatio = Math.min(1, Math.max(0, Number(params.sigma_grid_ratio ?? 1)));
   const customFormula = String(
     params.custom_pdf_formula || 'exp(-((t - 0.30)**2) / 0.03) + 0.7 * exp(-((t - 0.80)**2) / 0.025)'
   );
 
   const w = 260;
   const h = compact ? 58 : 108;
+  const isGrid = dist === 'sigma_grid';
 
-  const { linePath, areaPath, meanT } = useMemo(() => {
+  const { linePath, areaPath, meanT, effectiveSigmas } = useMemo(() => {
     const n = 96;
     const pts: { t: number; y: number }[] = [];
     let maxY = 1e-6;
     let sumW = 0;
     let sumTW = 0;
+    const bgDist = isGrid ? 'logit_normal' : dist;
     for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      const inRange = t >= minT && t <= maxT;
-      const y = inRange ? evalDensity(t, dist, mu, sigma, shift, alpha, beta, customFormula) : 0;
-      pts.push({ t, y });
+      const tv = i / n;
+      const inRange = tv >= minT && tv <= maxT;
+      const y = inRange ? evalDensity(tv, bgDist, mu, sigma, shift, alpha, beta, customFormula) : 0;
+      pts.push({ t: tv, y });
       if (y > maxY) maxY = y;
       sumW += y;
-      sumTW += t * y;
+      sumTW += tv * y;
     }
+    const bgScale = isGrid ? Math.max(0.15, 1 - gridRatio) : 1;
     const coords = pts.map((p) => {
       const x = p.t * w;
-      const py = h - 6 - (p.y / maxY) * (h - 14);
+      const py = h - 6 - (p.y / maxY) * (h - 14) * bgScale;
       return `${x.toFixed(1)},${py.toFixed(1)}`;
     });
     const line = coords.join(' ');
     const area = `0,${h - 6} ${line} ${w},${h - 6}`;
+    const contMean = sumW > 0 ? sumTW / sumW : 0.5;
+    const sigs = isGrid ? parseSigmaValues(sigmaValuesRaw).map((s) => shiftSigma(s, shift)) : [];
+    const gridMean =
+      sigs.length > 0
+        ? sigs.reduce((acc, s) => acc + Math.min(maxT, Math.max(minT, 1 - s)), 0) / sigs.length
+        : contMean;
+    const effMean = isGrid ? gridRatio * gridMean + (1 - gridRatio) * contMean : contMean;
     return {
       linePath: line,
       areaPath: area,
-      meanT: sumW > 0 ? sumTW / sumW : 0.5,
+      meanT: effMean,
+      effectiveSigmas: sigs,
     };
-  }, [dist, mu, sigma, shift, minT, maxT, alpha, beta, customFormula, h]);
+  }, [dist, isGrid, mu, sigma, shift, minT, maxT, alpha, beta, sigmaValuesRaw, gridRatio, customFormula, h]);
 
   return (
     <div className="rounded-xl bg-slate-950/90 border border-cyan-500/30 p-2 space-y-1">
@@ -142,17 +177,40 @@ export function NoiseDistributionPlot({ params, compact = false }: NoiseDistribu
         <line x1={w * 0.5} x2={w * 0.5} y1={0} y2={h - 6} stroke="#1e293b" strokeDasharray="3 3" strokeWidth="1" />
         {/* Mean t vertical line */}
         <line x1={meanT * w} x2={meanT * w} y1={2} y2={h - 6} stroke="#38bdf8" strokeDasharray="2 2" strokeWidth="1.2" />
-        {/* Area + Curve */}
-        <polygon points={areaPath} fill="url(#noisePdfGrad)" />
-        <polyline
-          fill="none"
-          stroke="#22d3ee"
-          strokeWidth="2"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          points={linePath}
-        />
+        {/* Area + Curve (softened background when sigma_grid is blended with continuous) */}
+        {(!isGrid || gridRatio < 1) && (
+          <>
+            <polygon points={areaPath} fill="url(#noisePdfGrad)" fillOpacity={isGrid ? 0.35 : 1} />
+            <polyline
+              fill="none"
+              stroke="#22d3ee"
+              strokeOpacity={isGrid ? 0.45 : 1}
+              strokeWidth={isGrid ? 1.4 : 2}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              points={linePath}
+            />
+          </>
+        )}
+        {/* Discrete shifted sigma stems */}
+        {isGrid &&
+          effectiveSigmas.map((s, idx) => {
+            const x = Math.min(w - 2, Math.max(2, Math.min(maxT, Math.max(minT, 1 - s)) * w));
+            const topY = 10;
+            const color = s >= 0.7 ? '#f59e0b' : '#22d3ee';
+            return (
+              <g key={`${s}-${idx}`}>
+                <line x1={x} x2={x} y1={topY} y2={h - 6} stroke={color} strokeWidth="2" strokeLinecap="round" />
+                <circle cx={x} cy={topY} r={compact ? 2.5 : 3.4} fill={color} />
+              </g>
+            );
+          })}
       </svg>
+      {!compact && isGrid && effectiveSigmas.length > 0 && (
+        <div className="text-[9px] font-mono text-amber-200/90 truncate" title={effectiveSigmas.map((s) => s.toFixed(4)).join(', ')}>
+          σ ({effectiveSigmas.length}): {effectiveSigmas.map((s) => s.toFixed(2)).join(', ')}
+        </div>
+      )}
       <div className="flex items-center justify-between text-[8.5px] font-mono text-slate-400">
         <span className="text-orange-300/90">{t('noise.high')}</span>
         <span className="text-emerald-300/90">{t('noise.low')}</span>

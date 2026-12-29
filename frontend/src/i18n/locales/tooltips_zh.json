@@ -1263,5 +1263,8 @@
   "4 bit codebook weights with int8 activations and ConvRot256: streamed ComfyUI W4A8 layout used by MAGI-2.": "带 int8 激活和 ConvRot256 的 4 位码本权重：MAGI-2 使用的流式 ComfyUI W4A8 格式。",
   "2 bit E8 lattice vector quantization with ConvRot256 and optional Hessian LDLQ (ComfyUI): ~2.25 bpw for large MoE models.": "带 ConvRot256 与可选 Hessian LDLQ 的 2 位 E8 格矢量量化（ComfyUI）：适用于大型 MoE 模型，约 2.25 bpw。",
   "2 bit trellis-coded vector quantization (L=10, S=64) with ConvRot256 and optional Hessian LDLQ (ComfyUI): ~2.125 bpw, fast Blackwell Triton unpack.": "带 ConvRot256 与可选 Hessian LDLQ 的 2 位网格编码矢量量化（L=10, S=64，ComfyUI）：约 2.125 bpw，Blackwell Triton 快速解包。",
-  "Mixed-precision MoE format (ComfyUI): keeps top router-energy experts in W4A8, middle experts in QTIP 2-bit, and cold experts in 1-bit block-8 LDLQ (~2.1 bpw average).": "混合精度 MoE 格式（ComfyUI）：高路由能量专家保持 W4A8，中间专家采用 QTIP 2-bit，冷专家采用 1-bit block-8 LDLQ（平均约 2.1 bpw）。"
+  "Mixed-precision MoE format (ComfyUI): keeps top router-energy experts in W4A8, middle experts in QTIP 2-bit, and cold experts in 1-bit block-8 LDLQ (~2.1 bpw average).": "混合精度 MoE 格式（ComfyUI）：高路由能量专家保持 W4A8，中间专家采用 QTIP 2-bit，冷专家采用 1-bit block-8 LDLQ（平均约 2.1 bpw）。",
+  "Trains on a discrete list of noise levels (sigmas) for few-step distillation (2, 4, 6 or 8 steps), optionally blended with continuous sampling.": "在离散噪声等级（sigma）列表上训练少步蒸馏（2、4、6 或 8 步），可选与连续采样混合。",
+  "Comma-separated noise levels σ in (0, 1] for few-step distillation (e.g. 4-step, 6-step, or combined 4+6). Flow Shift is applied automatically.": "用于少步蒸馏的逗号分隔噪声等级 σ ∈ (0, 1]（如 4 步、6 步或 4+6 组合）。Flow Shift 会自动应用。",
+  "Fraction of steps sampled from the exact sigma list (1.0 = discrete grid only; 0.6–0.75 mixes the grid with continuous logit-normal for multi-step Reflow).": "从精确 sigma 列表中采样的步数比例（1.0 = 仅离散网格；0.6–0.75 与连续 logit-normal 混合，适用于多步 Reflow）。"
 }

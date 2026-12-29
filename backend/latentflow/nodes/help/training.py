@@ -126,6 +126,7 @@ HELP = {
             "high_noise_focus": "Mostly heavy noise: composition, pose and layout.",
             "sigmoid_shifted": "Same as logit_normal; use Flow Shift to move it.",
             "beta": "A beta distribution shaped by its alpha and beta settings.",
+            "sigma_grid": "Trains on a discrete list of noise levels (sigmas) for few-step distillation (2, 4, 6 or 8 steps), optionally blended with continuous sampling.",
             "custom_formula": "Your own density of t (t = 1 - noise level).",
         }},
     },

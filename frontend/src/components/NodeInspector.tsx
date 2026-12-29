@@ -700,6 +700,28 @@ export function NodeInspector({
                     </button>
                   ))}
                 </div>
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {[
+                    { label: '2-Step', patch: { distribution: 'sigma_grid', sigma_values: '1.0, 0.5', sigma_grid_ratio: 1.0, min_t: 0, max_t: 1 } },
+                    { label: '4-Step', patch: { distribution: 'sigma_grid', sigma_values: '1.0, 0.75, 0.50, 0.25', sigma_grid_ratio: 0.75, min_t: 0, max_t: 1 } },
+                    { label: '6-Step', patch: { distribution: 'sigma_grid', sigma_values: '1.0, 0.833, 0.667, 0.50, 0.333, 0.167', sigma_grid_ratio: 0.75, min_t: 0, max_t: 1 } },
+                    { label: '4+6 Reflow', patch: { distribution: 'sigma_grid', sigma_values: '1.0, 0.833, 0.75, 0.667, 0.50, 0.333, 0.25, 0.167', sigma_grid_ratio: 0.6, min_t: 0, max_t: 1 } },
+                    { label: '8-Step', patch: { distribution: 'sigma_grid', sigma_values: '1.0, 0.875, 0.75, 0.625, 0.50, 0.375, 0.25, 0.125', sigma_grid_ratio: 0.75, min_t: 0, max_t: 1 } },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        for (const [k, v] of Object.entries(preset.patch)) {
+                          onParamChange(nodeId, k, v);
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/35 text-[10px] font-medium text-amber-200 cursor-pointer"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 

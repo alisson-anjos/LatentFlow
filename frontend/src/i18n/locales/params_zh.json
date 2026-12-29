@@ -756,5 +756,7 @@
   "Strongest Effect": "最强效果",
   "Simplify": "简化",
   "Outlines": "轮廓线",
-  "Melted Share": "融化比例"
+  "Melted Share": "融化比例",
+  "Distill Sigmas (σ in 0..1)": "蒸馏 Sigma 列表（σ ∈ 0..1）",
+  "Grid Focus Ratio": "网格采样比例"
 }

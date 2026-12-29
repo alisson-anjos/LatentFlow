@@ -756,5 +756,7 @@
   "Strongest Effect": "Efeito mais forte",
   "Simplify": "Simplificar",
   "Outlines": "Contornos",
-  "Melted Share": "Parte derretida"
+  "Melted Share": "Parte derretida",
+  "Distill Sigmas (σ in 0..1)": "Sigmas de Destilação (σ em 0..1)",
+  "Grid Focus Ratio": "Proporção de Foco na Grade"
 }
