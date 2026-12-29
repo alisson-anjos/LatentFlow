@@ -31,16 +31,20 @@ from latentflow.core.auth import PUBLIC_API_PATHS, cors_origins, get_auth_passwo
 from latentflow.training.run_chain import output_root, run_output_folder
 from latentflow.core.database import (
     db_clear_finished_runs,
+    db_create_run,
     db_delete_run,
+    db_finish_run,
     db_get_info,
     db_get_run_detail,
     db_change_sample_exclusion,
+    db_insert_metric,
     db_sample_exclusions,
     db_get_run_artifact_scope,
     db_run_trainer_params,
     db_list_runs,
     db_list_workspaces,
     db_save_workspaces,
+    db_update_run_progress,
     init_db,
     recover_interrupted_runs,
 )
@@ -420,6 +424,159 @@ def validate_graph(graph: GraphPayload) -> dict:
 @app.get("/api/runs")
 def list_runs() -> dict:
     return trainer.list_runs()
+
+
+@app.post("/api/runs/external/start")
+async def external_run_start(payload: dict[str, Any]) -> dict:
+    """Register an external training script (e.g. MAGI-2 Reflow trainer) for live Studio UI telemetry."""
+    import uuid
+    from latentflow.engine.runner import RunSession
+
+    init_db()
+    tab_id = str(payload.get("tab_id") or "tab_magi2_reflow")
+    run_id = str(payload.get("run_id") or uuid.uuid4().hex[:10])
+    workflow_name = str(payload.get("workflow_name") or "MAGI-2 W4A8 Reflow 6-Step")
+    modality = str(payload.get("modality") or "video")
+    max_steps = int(payload.get("max_steps") or 100)
+    backend_engine = str(payload.get("backend_engine") or "MAGI-2 Reflow (live)")
+    session = RunSession(
+        tab_id=tab_id,
+        run_id=run_id,
+        workflow_name=workflow_name,
+        modality=modality,
+        status="running",
+        backend_engine=backend_engine,
+    )
+    trainer._sessions[tab_id] = session
+    db_create_run(
+        run_id=run_id,
+        tab_id=tab_id,
+        workflow_name=workflow_name,
+        modality=modality,
+        status="running",
+        max_steps=max_steps,
+        summary=dict(payload.get("summary") or {"steps": max_steps}),
+        graph=payload.get("graph"),
+    )
+    event = {
+        "type": "run_started",
+        "tab_id": tab_id,
+        "run_id": run_id,
+        "workflow_name": workflow_name,
+        "modality": modality,
+        "max_steps": max_steps,
+        "backend_engine": backend_engine,
+    }
+    await trainer.broadcast(event)
+    return {"ok": True, "tab_id": tab_id, "run_id": run_id}
+
+
+@app.post("/api/runs/external/step")
+async def external_run_step(payload: dict[str, Any]) -> dict:
+    tab_id = str(payload.get("tab_id") or "tab_magi2_reflow")
+    session = trainer._sessions.get(tab_id)
+    if session is None:
+        return {"ok": False, "error": "unknown_tab"}
+    run_id = str(payload.get("run_id") or session.run_id)
+    step = int(payload.get("step", 0))
+    max_steps = int(payload.get("max_steps", 0))
+    loss = float(payload.get("loss", 0.0))
+    grad_norm = float(payload.get("grad_norm", 0.0))
+    lr = float(payload.get("lr", 0.0))
+    psnr = float(payload.get("psnr", 0.0))
+    vram_mb = int(payload.get("vram_mb", 0))
+    step_ms = float(payload.get("step_ms", 0.0))
+    gpu_temp = payload.get("gpu_temp")
+    gpu_power = payload.get("gpu_power")
+    sample_name = str(payload.get("sample_name") or "")
+    loss_breakdown = dict(payload.get("loss_breakdown") or {})
+    per_node = dict(payload.get("per_node") or {})
+    event = {
+        "type": "step_metrics",
+        "tab_id": tab_id,
+        "run_id": run_id,
+        "step": step,
+        "max_steps": max_steps,
+        "loss": round(loss, 5),
+        "grad_norm": round(grad_norm, 4),
+        "lr": lr,
+        "psnr": round(psnr, 2),
+        "vram_mb": vram_mb,
+        "step_ms": round(step_ms, 1),
+        "sample_name": sample_name,
+        "loss_breakdown": loss_breakdown,
+        "per_node": per_node,
+    }
+    if gpu_temp is not None:
+        event["gpu_temp"] = gpu_temp
+    if gpu_power is not None:
+        event["gpu_power"] = gpu_power
+    if session.metrics:
+        session.metrics[-1] = {**session.metrics[-1], "per_node": {}}
+    session.metrics = (session.metrics + [event])[-200:]
+    db_insert_metric(
+        run_id,
+        step=step,
+        loss=round(loss, 5),
+        grad_norm=round(grad_norm, 4),
+        lr=lr,
+        psnr=round(psnr, 2),
+        vram_mb=vram_mb,
+        step_ms=round(step_ms, 1),
+        sample_name=sample_name,
+        gpu_temp=gpu_temp,
+        gpu_power=gpu_power,
+        loss_breakdown=loss_breakdown,
+    )
+    db_update_run_progress(
+        run_id,
+        current_step=step,
+        max_steps=max_steps,
+        loss=round(loss, 5),
+        psnr=round(psnr, 2),
+        backend_engine=session.backend_engine or "MAGI-2 Reflow (live)",
+    )
+    await trainer.broadcast(event)
+    return {"ok": True}
+
+
+@app.post("/api/runs/external/log")
+async def external_run_log(payload: dict[str, Any]) -> dict:
+    import time as _time
+
+    tab_id = str(payload.get("tab_id") or "tab_magi2_reflow")
+    session = trainer._sessions.get(tab_id)
+    if session is None:
+        return {"ok": False, "error": "unknown_tab"}
+    run_id = str(payload.get("run_id") or session.run_id)
+    entry = {
+        "type": "log",
+        "tab_id": tab_id,
+        "run_id": run_id,
+        "level": str(payload.get("level") or "info"),
+        "message": str(payload.get("message") or ""),
+        "timestamp": _time.time(),
+    }
+    session.logs = (session.logs + [entry])[-200:]
+    await trainer.broadcast(entry)
+    return {"ok": True}
+
+
+@app.post("/api/runs/external/finish")
+async def external_run_finish(payload: dict[str, Any]) -> dict:
+    tab_id = str(payload.get("tab_id") or "tab_magi2_reflow")
+    session = trainer._sessions.get(tab_id)
+    if session is None:
+        return {"ok": False, "error": "unknown_tab"}
+    status = str(payload.get("status") or "completed")
+    error_message = payload.get("error_message")
+    session.status = status
+    db_finish_run(session.run_id, status=status, error_message=error_message)
+    ev_type = "run_completed" if status == "completed" else "run_error"
+    await trainer.broadcast(
+        {"type": ev_type, "tab_id": tab_id, "run_id": session.run_id, "status": status, "message": error_message or status}
+    )
+    return {"ok": True}
 
 
 @app.get("/api/runs/history")

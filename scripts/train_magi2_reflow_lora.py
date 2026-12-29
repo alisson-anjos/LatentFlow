@@ -20,8 +20,10 @@ import gc
 import json
 import math
 import random
+import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -263,6 +265,162 @@ def _attention_with_sinks_autograd(q: torch.Tensor, k: torch.Tensor, v: torch.Te
     return out if S == valid else torch.cat([out, q.new_zeros(S - valid, H, D)], dim=0)
 
 
+def _query_gpu_telemetry() -> dict[str, float]:
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=temperature.gpu,power.draw", "--format=csv,noheader,nounits"],
+            text=True,
+            timeout=3,
+        ).strip().splitlines()[0]
+        temp_s, pwr_s = [x.strip() for x in out.split(",")[:2]]
+        return {"gpu_temp": float(temp_s), "gpu_power": float(pwr_s)}
+    except Exception:
+        return {}
+
+
+class _StudioBridge:
+    """Zero-dependency non-fatal live telemetry bridge into LatentFlow Studio's web UI."""
+
+    def __init__(self, studio_url: str, tab_id: str, template_path: Path | None, args: argparse.Namespace) -> None:
+        self.base = studio_url.rstrip("/")
+        self.tab_id = tab_id
+        self.template_path = template_path
+        self.args = args
+        self.run_id = f"magi2_reflow_{int(time.time())}"
+        self.enabled = bool(self.base)
+
+    def _post(self, path: str, payload: dict[str, Any]) -> None:
+        if not self.enabled:
+            return
+        try:
+            body = json.dumps(payload).encode("utf-8")
+            req = urllib.request.Request(
+                f"{self.base}{path}",
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                resp.read()
+        except Exception:
+            pass
+
+    def start(self, n_pairs: int) -> None:
+        if not self.enabled:
+            return
+        graph_obj = None
+        if self.template_path is not None and self.template_path.is_file():
+            try:
+                tpl = json.loads(self.template_path.read_text(encoding="utf-8"))
+                nodes = tpl.get("nodes") or []
+                for n in nodes:
+                    p = n.setdefault("params", {})
+                    if n.get("id") == "tr_magi2":
+                        p["max_steps"] = int(self.args.steps)
+                        p["grad_accum"] = int(self.args.grad_accum)
+                        p["save_every_steps"] = int(self.args.save_every)
+                        p["output_dir"] = str(self.args.out_dir)
+                    elif n.get("id") == "lora_magi2":
+                        p["rank"] = int(self.args.rank)
+                        p["alpha"] = float(self.args.alpha)
+                    elif n.get("id") == "opt_magi2":
+                        p["learning_rate"] = float(self.args.lr)
+                    elif n.get("id") == "ds_magi2":
+                        p["source_uri"] = str(self.args.dataset_repo or self.args.pairs_dir)
+                graph_obj = {"nodes": nodes, "edges": tpl.get("edges") or []}
+                self._post(
+                    "/api/workspaces/push",
+                    {
+                        "tab_id": self.tab_id,
+                        "name": "MAGI-2 Reflow 6-Step (Live)",
+                        "modality": "video",
+                        "activate": True,
+                        "nodes": nodes,
+                        "edges": tpl.get("edges") or [],
+                    },
+                )
+            except Exception:
+                pass
+        self._post(
+            "/api/runs/external/start",
+            {
+                "tab_id": self.tab_id,
+                "run_id": self.run_id,
+                "workflow_name": "MAGI-2 W4A8 Reflow 6-Step (Live)",
+                "modality": "video",
+                "max_steps": int(self.args.steps),
+                "backend_engine": "MAGI-2 Reflow (streaming LoRA)",
+                "summary": {"steps": int(self.args.steps), "pairs": n_pairs, "rank": int(self.args.rank)},
+                "graph": graph_obj,
+            },
+        )
+        self.log(f"[Reflow] Live Studio connected: {n_pairs} pairs, rank={self.args.rank}, lr={self.args.lr}, steps={self.args.steps}")
+
+    def log(self, message: str, level: str = "info") -> None:
+        self._post("/api/runs/external/log", {"tab_id": self.tab_id, "run_id": self.run_id, "level": level, "message": message})
+
+    def step(
+        self,
+        step_num: int,
+        loss: float,
+        vid_loss: float,
+        aud_loss: float,
+        grad_norm: float,
+        lr: float,
+        step_ms: float,
+        vram_mb: int,
+        sample_name: str,
+        n_pairs: int,
+    ) -> None:
+        if not self.enabled:
+            return
+        psnr = float(-10.0 * math.log10(max(loss, 1e-8)))
+        gpu = _query_gpu_telemetry()
+        def _c(label: str, val: str, ck: str, cv: float, **extra: Any) -> dict[str, Any]:
+            return {"primary_label": label, "primary_value": val, "chart_key": ck, "chart_value": cv,
+                    "step_ms": round(step_ms, 1), "load_ms": 0.0, "vram_mb": 0, **extra}
+        per_node = {
+            "ds_magi2": _c("Pairs", f"{n_pairs} live", "step_ms", 0.0, details={"dataset": str(self.args.dataset_repo or self.args.pairs_dir), "current_file": sample_name}),
+            "te_magi2": _c("Cached", "Qwen3.5 5120d", "tokens", 0.0),
+            "vae_magi2": _c("Latents", "Wan2.2 + EAR", "step_ms", 0.0),
+            "cache_magi2": _c("Reflow Pair", sample_name, "step_ms", 0.0),
+            "dit_magi2": _c("Fwd + Rev Bwd", f"{step_ms / 1000:.1f}s", "step_ms", step_ms, vram_mb=vram_mb, details={"peak_vram_mb": vram_mb}),
+            "lora_magi2": _c("Rank", f"r={self.args.rank} a={int(self.args.alpha)}", "loss", loss),
+            "loss_magi2": _c("Loss", f"{loss:.5f}", "loss", loss, details={"video_mse": round(vid_loss, 5), "audio_mse": round(aud_loss, 5)}),
+            "opt_magi2": _c("LR / Grad", f"{lr:.2e}", "grad_norm", grad_norm, details={"grad_norm": round(grad_norm, 4)}),
+            "tr_magi2": _c("Step", f"{step_num}/{self.args.steps}", "loss", loss, details={"step_ms": round(step_ms, 1)}),
+            "distill_magi2": _c("V/A MSE", f"{vid_loss:.4f} / {aud_loss:.4f}", "loss", loss),
+            "met_magi2": _c("PSNR", f"{psnr:.2f} dB", "loss", loss, details=gpu),
+        }
+        loss_breakdown = {
+            "total": {"label": "Total Loss", "color": "#2dd4bf", "raw": round(loss, 5), "weight": 1.0, "weighted": round(loss, 5)},
+            "video_mse": {"label": "Video MSE", "color": "#60a5fa", "raw": round(vid_loss, 5), "weight": 1.0, "weighted": round(vid_loss, 5)},
+            "audio_mse": {"label": "Audio MSE", "color": "#f59e0b", "raw": round(aud_loss, 5), "weight": 1.0, "weighted": round(aud_loss, 5)},
+        }
+        self._post(
+            "/api/runs/external/step",
+            {
+                "tab_id": self.tab_id,
+                "run_id": self.run_id,
+                "step": step_num,
+                "max_steps": int(self.args.steps),
+                "loss": loss,
+                "grad_norm": grad_norm,
+                "lr": lr,
+                "psnr": psnr,
+                "vram_mb": vram_mb,
+                "step_ms": step_ms,
+                "sample_name": sample_name,
+                "loss_breakdown": loss_breakdown,
+                "per_node": per_node,
+                **gpu,
+            },
+        )
+
+    def finish(self, status: str = "completed", error_message: str | None = None) -> None:
+        self._post("/api/runs/external/finish", {"tab_id": self.tab_id, "run_id": self.run_id, "status": status, "error_message": error_message})
+
+
 def _download_pairs(repo_id: str, pairs_dir: Path, token_file: Path, max_pairs: int = 0) -> list[Path]:
     from huggingface_hub import HfApi, hf_hub_download
 
@@ -352,6 +510,13 @@ def _run_training(args: argparse.Namespace) -> int:
     out_dir = args.out_dir.expanduser().resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     n_layers = len(model.block.layers)
+    bridge = _StudioBridge(
+        args.studio_url,
+        args.tab_id,
+        Path(args.template_path) if args.template_path else None,
+        args,
+    )
+    bridge.start(len(pair_paths))
 
     def _load_non_moe_bf16(li: int) -> None:
         layer = model.block.layers[li]
@@ -437,22 +602,30 @@ def _run_training(args: argparse.Namespace) -> int:
             for sfx, orig_f in saved.items():
                 layer.get_submodule(sfx).forward = orig_f
 
+    run_status = "completed"
+    run_err: str | None = None
     try:
         for step in range(1, args.steps + 1):
             if args.dataset_repo and args.refresh_every > 0 and step > 1 and step % args.refresh_every == 0:
                 try:
                     new_paths = _download_pairs(args.dataset_repo, args.pairs_dir, args.hf_token_file, args.max_pairs)
                     if len(new_paths) != len(pair_paths):
-                        print(f"[REFLOW-TRAIN] Refreshed dataset: {len(pair_paths)} -> {len(new_paths)} pairs", flush=True)
+                        msg = f"[REFLOW-TRAIN] Refreshed dataset: {len(pair_paths)} -> {len(new_paths)} pairs"
+                        print(msg, flush=True)
+                        bridge.log(msg)
                     pair_paths = new_paths
                 except Exception as exc:
                     print(f"[REFLOW-TRAIN] WARN: dataset refresh failed ({exc}); keeping {len(pair_paths)} pairs", flush=True)
             t0 = time.time()
             opt.zero_grad(set_to_none=True)
             acc_loss = 0.0
+            acc_v_loss = 0.0
+            acc_a_loss = 0.0
+            last_pair_name = ""
 
             for _ in range(args.grad_accum):
                 p_path = rng.choice(pair_paths)
+                last_pair_name = p_path.name
                 data = load_file(str(p_path), device="cpu")
                 x0_v = data["x0_video"].float().to(device)
                 x0_a = data["x0_audio"].float().to(device)
@@ -525,9 +698,13 @@ def _run_training(args: argparse.Namespace) -> int:
                 out_b = model.post_adapter(h_last[ctx.inv_perm], seq.modality)
                 pred_v = out_b[: seq.V, : xt_v.shape[0]].reshape(t_grid, h_grid, w_grid, -1).permute(3, 0, 1, 2)
                 pred_a = out_b[seq.V : seq.V + seq.A]
-                loss = (F.mse_loss(pred_v, target_v) + F.mse_loss(pred_a, target_a)) / float(args.grad_accum)
+                lv = F.mse_loss(pred_v, target_v)
+                la = F.mse_loss(pred_a, target_a)
+                loss = (lv + la) / float(args.grad_accum)
                 loss.backward()
                 acc_loss += float(loss.item())
+                acc_v_loss += float(lv.item()) / float(args.grad_accum)
+                acc_a_loss += float(la.item()) / float(args.grad_accum)
                 grad_h = h_last.grad.detach()
 
                 # Reverse analytical autograd backward (0 MoE SSD reads!)
@@ -545,23 +722,36 @@ def _run_training(args: argparse.Namespace) -> int:
                 saved_routed.clear()
                 del x0_v, x0_a, x1_v, x1_a, text_t, seq, ctx, rope
 
-            torch.nn.utils.clip_grad_norm_(params, 1.0)
+            grad_norm = float(torch.nn.utils.clip_grad_norm_(params, 1.0).item())
             opt.step()
             sched.step()
             dt = time.time() - t0
-            print(
-                f"[REFLOW-TRAIN] step {step:04d}/{args.steps:04d} | loss={acc_loss:.5f} | "
-                f"lr={sched.get_last_lr()[0]:.2e} | {dt:.1f}s",
-                flush=True,
+            lr_now = float(sched.get_last_lr()[0])
+            vram_mb = int(torch.cuda.max_memory_allocated(device) / (1024**2)) if device.type == "cuda" else 0
+            msg = (
+                f"[REFLOW-TRAIN] step {step:04d}/{args.steps:04d} | loss={acc_loss:.5f} "
+                f"(v={acc_v_loss:.4f} a={acc_a_loss:.4f}) | grad={grad_norm:.3f} | "
+                f"lr={lr_now:.2e} | {dt:.1f}s | {last_pair_name}"
             )
+            print(msg, flush=True)
+            bridge.step(step, acc_loss, acc_v_loss, acc_a_loss, grad_norm, lr_now, dt * 1000.0, vram_mb, last_pair_name, len(pair_paths))
+            bridge.log(msg)
             if step % args.save_every == 0 or step == args.steps:
                 ckpt = out_dir / f"magi2_reflow_6step_s{step:04d}.safetensors"
                 save_lora_checkpoint(adapters, ckpt, args.rank, args.alpha, {"step": str(step), "loss": f"{acc_loss:.6f}"})
-                print(f"[REFLOW-TRAIN] Saved {ckpt}", flush=True)
+                smsg = f"[REFLOW-TRAIN] Saved {ckpt}"
+                print(smsg, flush=True)
+                bridge.log(smsg)
             gc.collect()
             if device.type == "cuda":
                 torch.cuda.empty_cache()
+    except Exception as exc:
+        run_status = "error"
+        run_err = f"{type(exc).__name__}: {exc}"
+        bridge.log(f"[REFLOW-TRAIN] ERROR: {run_err}", level="error")
+        raise
     finally:
+        bridge.finish(status=run_status, error_message=run_err)
         wrapper.close()
     return 0
 
@@ -589,6 +779,9 @@ def main() -> int:
     ap.add_argument("--video-shift", type=float, default=7.0)
     ap.add_argument("--audio-shift", type=float, default=3.0)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--studio-url", type=str, default="", help="Optional LatentFlow Studio URL (e.g. http://127.0.0.1:8000) for live visual UI.")
+    ap.add_argument("--tab-id", type=str, default="tab_magi2_reflow")
+    ap.add_argument("--template-path", type=str, default="")
     args = ap.parse_args()
     if args.verify_only:
         return _run_verify_only(args.node_dir)
