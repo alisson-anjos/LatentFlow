@@ -119,8 +119,6 @@ SLOTS: tuple[Slot, ...] = (
          _DIT + ("magi2",), ("magi2_w4a8_int.safetensors", "*magi2*w4a8*.safetensors")),
     Slot("MAGI-2", "Text encoder (Qwen3.5-27B W4A8)", "Alissonerdx/MAGI-2-ComfyUI", "qwen3.5_27b_w4a8_int.safetensors",
          _TEXT + ("magi2",), ("qwen3.5_27b_w4a8_int.safetensors", "*qwen3.5*w4a8*.safetensors")),
-    Slot("MAGI-2", "Audio latent stats", "Alissonerdx/MAGI-2-ComfyUI", "audio_latent_stats.safetensors",
-         _VAE + ("magi2",), ("audio_latent_stats.safetensors",)),
 )
 
 

@@ -7,10 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+---
+
+## [1.0.57] - 2026-12-30
+
 ### Added
 - **MAGI-2 few-step distillation (DMD2), experimental:** trains a LoRA from prompts alone. New nodes: Prompt Set, Text Embeddings (Files), Noise Clips and DMD2 Distillation. Template 59 trains a new LoRA, or continues the one chosen in 'Continue From LoRA'. It can train only some blocks and resumes an interrupted run exactly. See `docs/MAGI2_DMD2.md`.
 
 - **Install EntroPack from the interface:** a workflow that needs it shows an install button; also in Settings.
+
+- **Guide:** the prompts and settings of our public MAGI-2 v3 and v4 LoRAs, in `docs/MAGI2_DMD2.md`.
 
 ### Changed
 - LoRA / Adapter: 'Warm-Start LoRA' is now called **Continue From LoRA** and sits at the top of the node.

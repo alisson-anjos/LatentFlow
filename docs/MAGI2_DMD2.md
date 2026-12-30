@@ -64,3 +64,53 @@ Save often and compare the checkpoints in ComfyUI. Previews of MAGI-2 are not av
 The LoRA creates a clip from noise. Noise is added to that clip, and two models say how they would clean it: the frozen
 MAGI-2, and a second LoRA (the *fake score*) that keeps learning what the first one makes. Their difference is the direction
 in which the LoRA is updated.
+
+## How our v3 LoRA was trained
+
+The public [v3 LoRA](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main/loras) (`magi2_dmd2_v3_4-6step_WIP_g0042`) was
+trained with a separate script, before this workflow existed. It took 2.8 hours. These are its dataset and settings.
+
+### Dataset: 500 prompts, no videos
+
+Every prompt is encoded once with the MAGI-2 text encoder. The clips start from noise, and the full model is the teacher.
+
+| Prompts | What they are |
+|---:|---|
+| 50 | written one by one: faces with speech, hands and tools, crowds, buildings, animals, nature |
+| 310 | combined from 31 people with an action and its sound, 10 places and 8 camera styles |
+| 140 | an earlier set of ours |
+
+A prompt has three parts: the scene, the action with the camera, and the sound. Example:
+
+> Extreme close-up on a watchmaker wooden bench under a magnifying lamp. Steady fingers use brass tweezers to lower a gleaming
+> tiny gear onto a jeweled wristwatch bridge until it clicks into alignment. Audio: crisp metallic click, faint ticking mechanism.
+
+Write yours the same way, one per line, in **Prompt Set**. Cover what you want to generate later: speech, hands, fast motion, text.
+
+### Settings
+
+| Field | v3 | v4 |
+|---|---|---|
+| Prompts | 500 | 650: 150 more with several shots and speech in Chinese, English and Portuguese |
+| Rank / Alpha | 32 / 32 | 32 / 32 |
+| Layers | attention, shared experts | also the modality experts |
+| Clips | 448x256 and 640x352, 3.3 s, 12.5 fps | also 896x512 (2 s), 1280x720 (1 s), 448x256 (5 s) and some at 25 fps |
+| Generation Steps | 4 (60%) and 6 (40%) | 4 (55%) and 6 (45%) |
+| Learning Rate | 3e-5 | 1.5e-5 |
+| Fake Score Learning Rate | 1.2e-4 | 1e-4 |
+| Rounds per Training Step | 2 | 1 |
+| Fake Score Updates per Clip | 2 | 4 |
+| Warm-Up Rounds | 6 | 6 |
+| Average (EMA) Decay | 0.92 | 0.95 |
+| Sound Weight (low / high noise) | 1.4 / 1.0 | 0.8 / 0.6 |
+| Noise range | 0.05 to 0.78 | 0.006 to 0.78, Even Noise Share 0.4 |
+| LoRA updates | 42 | 120, the last 40 without layers 0, 1, 38 and 39 |
+
+One clip per update, weight decay 1e-3. Both started from a new LoRA.
+
+### What we learned
+
+- v3 is still our best LoRA. Use it with 6 to 8 steps; 4 steps often leave ghosts. v4 came out darker.
+- The LoRA parts in layers 0, 1, 38 and 39 cause coloured stains at 1280x720. This workflow leaves them out.
+- The loss of the fake score jumps a lot and does not show quality. Every 5 to 10 updates, compare the same prompts and seeds:
+  a face, fast motion, text on a sign, speech.
