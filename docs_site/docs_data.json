@@ -1,7 +1,7 @@
 {
   "version": "1.0.56",
   "node_count": 157,
-  "template_count": 60,
+  "template_count": 59,
   "nodes": [
     {
       "type": "rl_objective",
@@ -2671,7 +2671,10 @@
             "text",
             "file_or_folder"
           ],
-          "option_help": null,
+          "option_help": {
+            "text": "The prompts typed in this node.",
+            "file_or_folder": "A .txt or .jsonl file, or a folder with one prompt per .txt file."
+          },
           "min": null,
           "max": null,
           "visible_when": null,
@@ -2718,7 +2721,10 @@
             "one_per_line",
             "blank_line_between"
           ],
-          "option_help": null,
+          "option_help": {
+            "one_per_line": "Every line is a prompt.",
+            "blank_line_between": "A prompt can have several lines. An empty line starts the next one."
+          },
           "min": null,
           "max": null,
           "visible_when": null,
@@ -14283,6 +14289,30 @@
           "description": "LoRA / DoRA, or a LyCORIS algorithm: LoHa (product of two low rank pairs), LoKr (Kronecker product, very small files), GLoRA, OFT (trained rotations), IA3 (a gain per input channel), BOFT (orthogonal, butterfly structured), Full (diff) (every targeted weight; large). All save in layouts ComfyUI loads, except IA3 and BOFT, which save in the Studio's own layout for now."
         },
         {
+          "name": "init_from_lora_path",
+          "label": "Continue From LoRA (optional)",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "adapter_type": [
+              "LoRA",
+              "DoRA",
+              "LoHa",
+              "LoKr",
+              "GLoRA",
+              "OFT",
+              "IA3",
+              "BOFT",
+              "Full (diff)"
+            ]
+          },
+          "description": "To keep training a LoRA you already have, choose its .safetensors file here. Leave it empty to start a new one. @latest:<Output Filename> uses the final LoRA of the newest completed training with that name, looked up when this training starts, so queued passes can chain."
+        },
+        {
           "name": "rank",
           "label": "Rank (dim)",
           "kind": "integer",
@@ -14422,30 +14452,6 @@
             ]
           },
           "description": "Optional block range filter for surgical Identity / Style / Detail LoRAs. Leave blank to train all blocks."
-        },
-        {
-          "name": "init_from_lora_path",
-          "label": "Warm-Start LoRA (.safetensors)",
-          "kind": "string",
-          "default": "",
-          "options": null,
-          "option_help": null,
-          "min": null,
-          "max": null,
-          "visible_when": {
-            "adapter_type": [
-              "LoRA",
-              "DoRA",
-              "LoHa",
-              "LoKr",
-              "GLoRA",
-              "OFT",
-              "IA3",
-              "BOFT",
-              "Full (diff)"
-            ]
-          },
-          "description": "Optional existing LoRA .safetensors to initialize trainable weights from (continue fine-tuning on a new dataset). @latest:<Output Filename> uses the final LoRA of the newest completed training with that name, looked up when this training starts, so queued passes can chain."
         },
         {
           "name": "distillation_adapter_path",
@@ -16952,7 +16958,7 @@
       "title": "DMD2 Distillation",
       "category": "Training",
       "accent": "#f472b6",
-      "description": "Teaches a LoRA to generate in a few steps, from prompts alone. The LoRA makes clips from noise; the frozen model and a second LoRA (the fake score, which learns what the first one makes) show it how to get closer to the full model. To continue from a finished LoRA, set 'Warm-Start LoRA' on the LoRA Adapter.",
+      "description": "Teaches a LoRA to generate in a few steps, from prompts alone. The LoRA makes clips from noise; the frozen model and a second LoRA (the fake score, which learns what the first one makes) show it how to get closer to the full model. To continue from a finished LoRA, set 'Continue From LoRA' on the LoRA Adapter.",
       "implemented": true,
       "inputs": [
         {
@@ -19961,7 +19967,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "On by default: every run gets its own subfolder named after the run id. Turn it off to write <Output Filename>.safetensors straight into the Output Directory, a path you know in advance; the next run with the same name overwrites it. To chain queued trainings you can also keep it on and use @latest:<Output Filename> as the next Warm-Start LoRA."
+          "description": "On by default: every run gets its own subfolder named after the run id. Turn it off to write <Output Filename>.safetensors straight into the Output Directory, a path you know in advance; the next run with the same name overwrites it. To chain queued trainings you can also keep it on and use @latest:<Output Filename> as the next Continue From LoRA."
         },
         {
           "name": "simulation_mode",
@@ -22307,40 +22313,7 @@
         "LoRA"
       ],
       "vram": "",
-      "description": "Trains a LoRA that makes MAGI-2 generate in 6 to 8 steps. It learns from prompts alone: no videos are needed. Text Embeddings reads prompts that are already encoded; to use your own text, replace it with a Prompt Set and a Text Encoder. To continue from a LoRA, set its path in Warm-Start LoRA on the LoRA Adapter.",
-      "node_count": 8,
-      "node_types": [
-        "dit_model",
-        "dmd2_distillation",
-        "lora_adapter",
-        "metrics_monitor",
-        "noise_clips",
-        "optimizer",
-        "text_embeddings",
-        "trainer_engine"
-      ],
-      "runnable": false,
-      "needs": []
-    },
-    {
-      "file": "60_magi2_dmd2_continue.json",
-      "number": "60",
-      "id": "magi2-dmd2-continue",
-      "name": "MAGI-2 Continue a Few-Step LoRA (DMD2)",
-      "badge": "MAGI-2 · Continue",
-      "modality": "video",
-      "family": "MAGI-2",
-      "tags": [
-        "MAGI-2",
-        "DMD2",
-        "Distill",
-        "EntroPack",
-        "Video",
-        "Audio",
-        "LoRA"
-      ],
-      "vram": "",
-      "description": "Continues a finished few-step LoRA: set its file in Warm-Start LoRA. A low learning rate, a longer warm-up and a small pull back to the start protect what it already knows. 'Blocks That Learn' trains only part of it.",
+      "description": "Trains a LoRA that makes MAGI-2 generate in 6 to 8 steps. It learns from prompts alone: no videos are needed. To continue a LoRA you already have, choose its file in 'Continue From LoRA' on the LoRA / Adapter node. Text Embeddings reads prompts that are already encoded; to use your own text, replace it with a Prompt Set and a Text Encoder.",
       "node_count": 8,
       "node_types": [
         "dit_model",
@@ -22513,8 +22486,7 @@
         "56",
         "57",
         "58",
-        "59",
-        "60"
+        "59"
       ]
     },
     {

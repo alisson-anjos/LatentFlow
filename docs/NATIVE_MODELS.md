@@ -218,7 +218,7 @@ Not verified yet: full-scale 9.3B Edit LoRA quality run on real gated weights.
 Native PyTorch model of MAGI-2 (482B MoE, video and sound) in `models/magi2/`, trained by `training/backends/magi2.py`.
 The frozen weights are read layer by layer from EntroPack or W4A8 files, so neither the GPU nor the RAM has to hold the model.
 
-**What can be trained:** few-step distillation from prompts (templates 59 and 60, see [MAGI2_DMD2.md](MAGI2_DMD2.md)). LoRAs
+**What can be trained:** few-step distillation from prompts (template 59, see [MAGI2_DMD2.md](MAGI2_DMD2.md)). LoRAs
 train on attention and the shared expert; the routed experts stay frozen. Files use the layout of the ComfyUI node.
 
 **Not available yet:** training on videos (templates 54-58), as there is no video and sound encoder for it here, and previews.

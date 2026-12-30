@@ -10,10 +10,27 @@ training on the real weights has not been run in LatentFlow yet.
 | | |
 |---|---|
 | Model | an EntroPack folder of [MAGI-2-ComfyUI](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI), such as `entropack_2.3b_sharded` (149 GB) or `entropack_1.7b_sharded` (114 GB), or the W4A8 version |
-| Package | `entropack` and `cupy` for EntroPack weights, and an NVIDIA GPU |
+| Package | EntroPack, for EntroPack weights (see below), and an NVIDIA GPU |
 | Prompts | a few hundred different ones, typed, in a file, or already encoded |
 
-QTIP and Ternary weights cannot be used for training.
+QTIP and Ternary weights cannot be used for training. The template points to the 1.7b version, the smallest
+download; a version with more bits is closer to the original model and better for a final training. The LoRA works on every
+version of MAGI-2 (not on MAGI-2 Preview).
+
+## Install EntroPack
+
+Open the template and press **Install EntroPack** in the message about the missing package, or use *Settings -> Model locations ->
+Extra Packages*. It needs about 1 GB of disk and does not change PyTorch.
+
+By hand, in the Python environment of LatentFlow (`backend/.venv`):
+
+```
+pip install "numpy>=1.23" "dahuffman>=0.4" "cupy-cuda12x<14"
+pip install --no-deps entropack
+```
+
+With a CUDA 13 PyTorch, use `"cupy-cuda13x>=14"`. If the environment has no `pip`, write `uv pip install` instead.
+`--no-deps` matters: without it, the installer may replace PyTorch.
 
 ## Start
 
@@ -26,8 +43,8 @@ QTIP and Ternary weights cannot be used for training.
 
 ## Continue a LoRA
 
-- **A finished LoRA:** open **MAGI-2 Continue a Few-Step LoRA (DMD2)** and set its file in *Warm-Start LoRA*. A different
-  rank is converted.
+- **A finished LoRA:** in the same template, choose its file in *Continue From LoRA* on the **LoRA / Adapter** node and start.
+  Leave the field empty to train a new LoRA. A different rank is converted, and the longer warm-up is set by itself.
 - **A run that stopped:** start the same workflow again. With *Resume Latest* and *Save Optimizer State* on, the LoRA, the fake
   score, both optimizers and the average continue where they were.
 

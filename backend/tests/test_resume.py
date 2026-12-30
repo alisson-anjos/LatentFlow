@@ -42,5 +42,5 @@ def test_unknown_checkpoints_are_explained(tmp_path: Path) -> None:
         find_resume_point(tmp_path)
     model, _ = _setup()
     save_lora(model, tmp_path / "alone.safetensors")
-    with pytest.raises(RuntimeError, match="Warm-Start"):
+    with pytest.raises(RuntimeError, match="Continue From LoRA"):
         find_resume_point(tmp_path / "alone.safetensors")

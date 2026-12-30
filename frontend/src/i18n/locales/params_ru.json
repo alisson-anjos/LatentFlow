@@ -417,7 +417,6 @@
   "Vision Calibration Folder": "Папка визуальной калибровки",
   "W&B Entity (Team/User)": "Сущность W&B (команда/польз.)",
   "W&B Project": "Проект W&B",
-  "Warm-Start LoRA (.safetensors)": "Стартовый LoRA (.safetensors)",
   "Warmup Steps": "Шаги прогрева",
   "Webhook URL (POST)": "URL вебхука (POST)",
   "Weight A": "Вес A",
@@ -781,5 +780,6 @@
   "Highest Noise": "Максимальный шум",
   "Even Noise Share": "Доля равномерного шума",
   "Difference Limit": "Предел разницы",
-  "RAM for Weights (GB)": "RAM для весов (ГБ)"
+  "RAM for Weights (GB)": "RAM для весов (ГБ)",
+  "Continue From LoRA (optional)": "Продолжить с LoRA (необязательно)"
 }

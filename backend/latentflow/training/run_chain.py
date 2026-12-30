@@ -52,7 +52,7 @@ def trainer_params(graph: dict[str, Any]) -> dict[str, Any]:
 
 
 def warm_start_reference(graph: dict[str, Any] | None) -> str | None:
-    """The output name a graph's Warm-Start LoRA refers to with ``@latest:``, if any."""
+    """The output name a graph's Continue From LoRA refers to with ``@latest:``, if any."""
     for node in (graph or {}).get("nodes", []):
         try:
             name = reference_name((node.get("params", {}) or {}).get("init_from_lora_path"))

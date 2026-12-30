@@ -38,6 +38,7 @@ import {
 import { LOCALE_OPTIONS, useI18n } from '../i18n';
 import { AssistantSettingsSection } from './assistant/AssistantSettingsSection';
 import { ModelFileMapSection } from './ModelFileMapSection';
+import { ExtraPackagesSection } from './ExtraPackages';
 import { ModelLocationsSection } from './ModelLocationsSection';
 
 interface StorageFileItem {
@@ -442,6 +443,7 @@ export function SettingsModal({
               <>
                 <ModelLocationsSection />
                 <ModelFileMapSection />
+                <ExtraPackagesSection />
               </>
             )}
 

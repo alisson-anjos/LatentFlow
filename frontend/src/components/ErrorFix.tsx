@@ -1,10 +1,13 @@
 import { ExternalLink, KeyRound } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { openTokenSettings, tokenProblem } from '../lib/errorActions';
+import { openTokenSettings, packageProblem, tokenProblem } from '../lib/errorActions';
+import { PackageFix } from './ExtraPackages';
 
 /** Buttons that take the user to the fix of an error message; nothing for other messages. */
 export function ErrorFix({ message }: { message: string }) {
   const { t } = useI18n();
+  const missing = packageProblem(message);
+  if (missing) return <PackageFix id={missing} />;
   const problem = tokenProblem(message);
   if (!problem) return null;
   return (

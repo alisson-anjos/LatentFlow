@@ -417,7 +417,6 @@
   "Vision Calibration Folder": "Carpeta de calibración visual",
   "W&B Entity (Team/User)": "Entidad W&B (Equipo/Usuario)",
   "W&B Project": "Proyecto W&B",
-  "Warm-Start LoRA (.safetensors)": "LoRA Inicial / Warm-Start (.safetensors)",
   "Warmup Steps": "Pasos de Warmup",
   "Webhook URL (POST)": "URL de Webhook (POST)",
   "Weight A": "Peso A",
@@ -781,5 +780,6 @@
   "Highest Noise": "Ruido máximo",
   "Even Noise Share": "Parte de ruido uniforme",
   "Difference Limit": "Límite de la diferencia",
-  "RAM for Weights (GB)": "RAM para los pesos (GB)"
+  "RAM for Weights (GB)": "RAM para los pesos (GB)",
+  "Continue From LoRA (optional)": "Continuar desde un LoRA (opcional)"
 }

@@ -82,7 +82,7 @@ class Dmd2DistillationNode(BaseNode):
         type="dmd2_distillation", title="DMD2 Distillation", category="Training", icon="graduation-cap", accent="#f472b6",
         description="Teaches a LoRA to generate in a few steps, from prompts alone. The LoRA makes clips from noise; the frozen model "
                     "and a second LoRA (the fake score, which learns what the first one makes) show it how to get closer to the "
-                    "full model. To continue from a finished LoRA, set 'Warm-Start LoRA' on the LoRA Adapter.",
+                    "full model. To continue from a finished LoRA, set 'Continue From LoRA' on the LoRA Adapter.",
         inputs=[PortSpec(id="prediction", label="Model Pred", port_type=PortType.PREDICTION)],
         outputs=[PortSpec(id="loss", label="DMD2 Loss", port_type=PortType.LOSS)],
         params=[

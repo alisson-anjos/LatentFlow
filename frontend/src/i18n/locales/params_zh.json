@@ -417,7 +417,6 @@
   "Vision Calibration Folder": "视觉校准文件夹",
   "W&B Entity (Team/User)": "W&B 实体（团队/用户）",
   "W&B Project": "W&B 项目",
-  "Warm-Start LoRA (.safetensors)": "热启动 LoRA (.safetensors)",
   "Warmup Steps": "预热步数",
   "Webhook URL (POST)": "Webhook 地址 (POST)",
   "Weight A": "权重 A",
@@ -781,5 +780,6 @@
   "Highest Noise": "最高噪声",
   "Even Noise Share": "均匀噪声比例",
   "Difference Limit": "差异上限",
-  "RAM for Weights (GB)": "权重占用内存 (GB)"
+  "RAM for Weights (GB)": "权重占用内存 (GB)",
+  "Continue From LoRA (optional)": "从已有 LoRA 继续（可选）"
 }

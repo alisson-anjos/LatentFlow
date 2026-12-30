@@ -23,7 +23,7 @@ import latentflow.models  # noqa: F401
 from latentflow.engine.training_gate import training_block_reason
 from latentflow.core.availability import annotate_template
 from latentflow.ai_loop.integrations import get_public_config, save_config, test_integration
-from latentflow.api import assistant, dataset_media, model_files, model_locations, node_history, workspace_archives, workspace_downloads
+from latentflow.api import assistant, dataset_media, extra_packages, model_files, model_locations, node_history, workspace_archives, workspace_downloads
 from latentflow.core import GraphCompiler, GraphPayload, NodeRegistry
 from latentflow.core import vram
 from latentflow.core.arch_specs import get_all_architecture_specs
@@ -62,6 +62,7 @@ app.include_router(dataset_media.router)
 app.include_router(node_history.router)
 app.include_router(model_files.router)
 app.include_router(model_locations.router)
+app.include_router(extra_packages.router)
 app.include_router(assistant.router)
 app.include_router(workspace_archives.router)
 app.include_router(workspace_downloads.router)

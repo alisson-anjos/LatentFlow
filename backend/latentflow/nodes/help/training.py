@@ -23,7 +23,7 @@ HELP = {
             "per_run_folder": "On by default: every run gets its own subfolder named after the run id. Turn it off to "
                               "write <Output Filename>.safetensors straight into the Output Directory, a path you know "
                               "in advance; the next run with the same name overwrites it. To chain queued trainings "
-                              "you can also keep it on and use @latest:<Output Filename> as the next Warm-Start LoRA.",
+                              "you can also keep it on and use @latest:<Output Filename> as the next Continue From LoRA.",
             "simulation_mode": "Runs the graph, charts and samples with a fake loss and never writes a checkpoint. "
                                "For demos and checking a workflow; it trains nothing.",
             "output_name": "File name of the saved adapter (step checkpoints get _stepN appended).",

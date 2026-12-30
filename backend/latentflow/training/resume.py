@@ -61,7 +61,7 @@ def find_resume_point(path: Path) -> ResumePoint:
     step = _step_of(path)
     if step is None:
         raise RuntimeError(f"Resume: the step of {path.name} is unknown (no step in the name, run_summary.json or optimizer "
-                           "state). To start from these weights use 'Warm-Start LoRA' on the LoRA node instead.")
+                           "state). To start from these weights use 'Continue From LoRA' on the LoRA node instead.")
     state = path.parent / _STATE
     return ResumePoint(path, step, state if _state_step(state) == step else None)
 

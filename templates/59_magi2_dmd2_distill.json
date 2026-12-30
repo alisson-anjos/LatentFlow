@@ -13,7 +13,7 @@
     "Audio",
     "LoRA"
   ],
-  "description": "Trains a LoRA that makes MAGI-2 generate in 6 to 8 steps. It learns from prompts alone: no videos are needed. Text Embeddings reads prompts that are already encoded; to use your own text, replace it with a Prompt Set and a Text Encoder. To continue from a LoRA, set its path in Warm-Start LoRA on the LoRA Adapter.",
+  "description": "Trains a LoRA that makes MAGI-2 generate in 6 to 8 steps. It learns from prompts alone: no videos are needed. To continue a LoRA you already have, choose its file in 'Continue From LoRA' on the LoRA / Adapter node. Text Embeddings reads prompts that are already encoded; to use your own text, replace it with a Prompt Set and a Text Encoder.",
   "nodes": [
     {
       "id": "emb",
@@ -66,7 +66,7 @@
         "architecture": "MAGI-2",
         "model_id": "Alissonerdx/MAGI-2-ComfyUI",
         "model_source": "local_safetensors_or_folder",
-        "local_model_path": "./workspace/models/MAGI-2/entropack_2.3b_sharded",
+        "local_model_path": "./workspace/models/MAGI-2/entropack_1.7b_sharded",
         "quantization": "entropack",
         "offload_strategy": "layer_offload_pinned",
         "block_swap_layers": -1,

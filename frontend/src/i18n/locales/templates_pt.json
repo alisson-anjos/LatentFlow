@@ -276,7 +276,7 @@
   },
   "magi2-dmd2-distill": {
     "name": "MAGI-2 Destilação em poucos passos (DMD2)",
-    "desc": "Treina um LoRA para o MAGI-2 gerar em 6 a 8 passos. Aprende só com prompts: não precisa de vídeos. Também pode continuar um LoRA pronto.",
+    "desc": "Treina um LoRA para o MAGI-2 gerar em 6 a 8 passos. Aprende só com prompts: não precisa de vídeos. Para continuar um LoRA que você já tem, escolha o arquivo em 'Continuar de um LoRA', no node LoRA / Adapter.",
     "badge": "MAGI-2 · Destilação"
   },
   "magi2-entropack-video-lora": {
@@ -293,10 +293,5 @@
     "name": "MAGI-2 EntroPack Character LoRA (482B MoE)",
     "badge": "MAGI-2 · EntroPack Char",
     "desc": "Ainda não disponível: o LatentFlow não treina o MAGI-2 com vídeos. Para um LoRA de poucos passos, use 'MAGI-2 Destilação em poucos passos (DMD2)', que aprende com prompts."
-  },
-  "magi2-dmd2-continue": {
-    "name": "MAGI-2 Continuar um LoRA de poucos passos (DMD2)",
-    "desc": "Continua um LoRA de poucos passos já pronto: indique o arquivo em Warm-Start LoRA. Learning rate baixo, aquecimento maior e parte do caminho de volta ao início protegem o que ele já sabe.",
-    "badge": "MAGI-2 · Continuar"
   }
 }

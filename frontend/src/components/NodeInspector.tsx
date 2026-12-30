@@ -68,6 +68,8 @@ function getPathFieldConfig(
   if (nodeType === 'arch_compile' && n === 'warm_start_path') return { mode: 'file', initialDir: 'models', acceptExts: ['.safetensors'] };
   if (nodeType === 'llm_dataset_loader' && n === 'path') return { mode: 'file', initialDir: 'datasets', acceptExts: ['.txt', '.jsonl', '.md', '.parquet'] };
   if (nodeType === 'neural_control' && n === 'path') return { mode: 'file', initialDir: 'models', acceptExts: ['.onnx'] };
+  if (nodeType === 'text_embeddings' && n === 'path') return { mode: 'folder', initialDir: 'datasets' };
+  if (nodeType === 'prompt_set' && n === 'path') return { mode: 'file', initialDir: 'datasets', acceptExts: ['.txt', '.jsonl'] };
   if (nodeType === 'llm_model' && n === 'path') return { mode: 'folder', initialDir: 'models' };
   if (nodeType === 'video_audio_ops' && n === 'audio') return { mode: 'file', initialDir: 'datasets', acceptExts: ['.wav', '.mp3', '.flac', '.m4a', '.ogg'] };
   if (n === 'hf_path_prefix') return null;

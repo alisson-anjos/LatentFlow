@@ -30,6 +30,15 @@ class LoRAAdapterNode(BaseNode):
                             "which save in the Studio's own layout for now.",
             ),
             ParamSpec(
+                name="init_from_lora_path",
+                label="Continue From LoRA (optional)",
+                kind="string",
+                default="",
+                placeholder="./workspace/runs/.../previous_lora.safetensors or @latest:my_high_pass",
+                visible_when={"adapter_type": list(KINDS)},
+                description="To keep training a LoRA you already have, choose its .safetensors file here. Leave it empty to start a new one. @latest:<Output Filename> uses the final LoRA of the newest completed training with that name, looked up when this training starts, so queued passes can chain.",
+            ),
+            ParamSpec(
                 name="rank",
                 label="Rank (dim)",
                 kind="integer",
@@ -94,17 +103,6 @@ class LoRAAdapterNode(BaseNode):
                 placeholder="e.g. single_blocks:1-16 or double_blocks:0-7,single_blocks:0-1 or 0-20",
                 visible_when={"adapter_type": list(KINDS)},
                 description="Optional block range filter for surgical Identity / Style / Detail LoRAs. Leave blank to train all blocks.",
-            ),
-            ParamSpec(
-                name="init_from_lora_path",
-                label="Warm-Start LoRA (.safetensors)",
-                kind="string",
-                default="",
-                placeholder="./workspace/runs/.../previous_lora.safetensors or @latest:my_high_pass",
-                visible_when={"adapter_type": list(KINDS)},
-                description="Optional existing LoRA .safetensors to initialize trainable weights from (continue fine-tuning on a new dataset). "
-                            "@latest:<Output Filename> uses the final LoRA of the newest completed training with that name, "
-                            "looked up when this training starts, so queued passes can chain.",
             ),
             ParamSpec(
                 name="distillation_adapter_path",

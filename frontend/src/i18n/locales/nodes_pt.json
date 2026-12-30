@@ -625,6 +625,6 @@
   },
   "dmd2_distillation": {
     "title": "Destilação DMD2",
-    "desc": "Ensina um LoRA a gerar em poucos passos, só com prompts. O LoRA cria clipes a partir de ruído; o modelo congelado e um segundo LoRA (o fake score, que aprende o que o primeiro faz) mostram como chegar mais perto do modelo completo. Para continuar um LoRA pronto, use 'Warm-Start LoRA' no LoRA Adapter."
+    "desc": "Ensina um LoRA a gerar em poucos passos, só com prompts. O LoRA cria clipes a partir de ruído; o modelo congelado e um segundo LoRA (o fake score, que aprende o que o primeiro faz) mostram como chegar mais perto do modelo completo. Para continuar um LoRA pronto, use 'Continuar de um LoRA' no LoRA Adapter."
   }
 }

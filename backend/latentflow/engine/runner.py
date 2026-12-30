@@ -353,7 +353,7 @@ class TrainingManager:
             if job.status != "queued" or warm_start_reference(job.graph_snapshot) not in missing:
                 continue
             job.status = "skipped"
-            message = (f"Skipped: its Warm-Start LoRA is {REFERENCE_PREFIX}{warm_start_reference(job.graph_snapshot)}, "
+            message = (f"Skipped: its Continue From LoRA is {REFERENCE_PREFIX}{warm_start_reference(job.graph_snapshot)}, "
                        f"and the training {failed.job_id} that should write it ended as '{failed.status}'.")
             db_finish_run(job.job_id, status="error", error_message=message)
             await self.broadcast({"type": "run_error", "tab_id": job.tab_id, "run_id": job.job_id, "message": message})

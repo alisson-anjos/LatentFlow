@@ -426,7 +426,7 @@
   "Off by default: training is blocked if the local dataset folder is missing or empty. Enable only if you want to run a synthetic GPU benchmark without a real dataset.": "默认关闭：若本地数据集文件夹缺失或为空将阻止训练。仅在无真实数据集、想运行合成 GPU 基准测试时开启。",
   "Offloads transformer blocks or optimizer states to system RAM during training so 30B+ models fit on 24-32GB GPUs.": "训练期间将 Transformer 模块或优化器状态卸载至系统内存，使 30B+ 模型可在 24–32GB GPU 上运行。",
   "Older parallelism setting; the native trainer uses the Trainer Engine's strategy.": "旧版并行设置；原生训练器使用 Trainer Engine 中的策略。",
-  "On by default: every run gets its own subfolder named after the run id. Turn it off to write <Output Filename>.safetensors straight into the Output Directory, a path you know in advance; the next run with the same name overwrites it. To chain queued trainings you can also keep it on and use @latest:<Output Filename> as the next Warm-Start LoRA.": "默认开启：每次运行获得以运行 ID 命名的独立子文件夹。关闭后直接将 <输出文件名>.safetensors 写入输出目录（路径可预先确定，下次同名运行会覆盖）。若要串联队列任务，也可保持开启并在下一阶段的热启动 LoRA 中填写 @latest:<输出文件名>。",
+  "On by default: every run gets its own subfolder named after the run id. Turn it off to write <Output Filename>.safetensors straight into the Output Directory, a path you know in advance; the next run with the same name overwrites it. To chain queued trainings you can also keep it on and use @latest:<Output Filename> as the next Continue From LoRA.": "默认开启：每次运行获得以运行 ID 命名的独立子文件夹。关闭后直接将 <输出文件名>.safetensors 写入输出目录（路径可预先确定，下次同名运行会覆盖）。若要串联队列任务，也可保持开启并在下一阶段的热启动 LoRA 中填写 @latest:<输出文件名>。",
   "On: one prefill and one instance, no decoding at all (fastest). Off: the model's own point-then-mask steps, two one-token steps per instance, several instances.": "开启：一次 prefill 与单个实例，无需自回归解码（最快）。关闭：模型自身先点后罩步骤，每实例两次单 token 解码，支持多实例。",
   "One prompt per line (inline), or the file path.": "每行一条提示词（内联）或文件路径。",
   "Only apply perceptual loss on cleaner timesteps (t <= max_timestep) where x0 reconstruction is sharp.": "仅在较清晰的时间步（t <= max_timestep、x0 重建清晰时）应用感知损失。",
@@ -442,7 +442,6 @@
   "Optional checkpoint file or run folder. Overrides automatic checkpoint selection.": "可选检查点文件或运行文件夹，覆盖自动检查点选择。",
   "Optional custom OpenAI-compatible / Ollama / LM Studio / vLLM endpoint URL. Leave blank for provider default.": "可选自定义 OpenAI 兼容 / Ollama / LM Studio / vLLM 端点 URL。留空使用提供商默认地址。",
   "Optional custom name for the cloned architecture and exported files.": "克隆架构与导出文件的可选自定义名称。",
-  "Optional existing LoRA .safetensors to initialize trainable weights from (continue fine-tuning on a new dataset). @latest:<Output Filename> uses the final LoRA of the newest completed training with that name, looked up when this training starts, so queued passes can chain.": "可选的已有 LoRA .safetensors，用于初始化可训练权重（在新数据集上继续微调）。填写 @latest:<输出文件名> 会在训练启动时查找该名称最新完成运行的最终 LoRA，便于队列串联多阶段训练。",
   "Optional existing Plato's Key to warm-start and preserve frozen R, te_lora, and Ref-Only weights while training open-world text grounding.": "可选的已有 Plato's Key，用于热启动并在训练开放世界文本定位时保持冻结 R、te_lora 和 Ref-Only 权重。",
   "Optional existing text adapter with the same rank and donor layers.": "可选的具有相同秩和供体层的已有文本适配器。",
   "Optional existing vision Plato's Key (.safetensors) whose vis_lora & vision_proj tensors are bundled into the exported Span-Flow v2 key.": "可选的已有视觉 Plato's Key（.safetensors），其 vis_lora 与 vision_proj 张量将打包进导出的 Span-Flow v2 密钥。",
@@ -1301,5 +1300,7 @@
   "The encoded prompts. Connect to Text Cond on Generative Backbone.": "已编码的提示词。连接到 Generative Backbone 的 Text Cond。",
   "Noise in the sizes of the list. Connect to Noisy Latent on Generative Backbone, where a dataset would go.": "按列表尺寸生成的噪声。连接到 Generative Backbone 的 Noisy Latent（原本连接数据集的位置）。",
   "The model with the LoRA to distill, from Generative Backbone.": "带有待蒸馏 LoRA 的模型，来自 Generative Backbone。",
-  "Connect to Trainer Engine. It turns the training into a DMD2 distillation.": "连接到 Trainer Engine，训练随之变为 DMD2 蒸馏。"
+  "Connect to Trainer Engine. It turns the training into a DMD2 distillation.": "连接到 Trainer Engine，训练随之变为 DMD2 蒸馏。",
+  "To keep training a LoRA you already have, choose its .safetensors file here. Leave it empty to start a new one. @latest:<Output Filename> uses the final LoRA of the newest completed training with that name, looked up when this training starts, so queued passes can chain.": "要继续训练已有的 LoRA，请在此选择其 .safetensors 文件。留空则训练新的 LoRA。@latest:<输出文件名> 会在本次训练开始时使用同名的最新已完成训练的最终 LoRA，便于串联排队的训练。",
+  "Reads the EntroPack versions of MAGI-2. Needs an NVIDIA GPU.": "读取 MAGI-2 的 EntroPack 版本。需要 NVIDIA 显卡。"
 }

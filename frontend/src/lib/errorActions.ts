@@ -16,6 +16,11 @@ export function tokenProblem(message: string): TokenProblem | null {
   return { licenseUrl: url ? url[0].replace(/\.+$/, '') : null };
 }
 
+/** A message that names an extra package in quotes, as the 'package_missing' check and EntroPack's own error do. */
+export function packageProblem(message: string): string | null {
+  return /['`]entropack['`]/.test(message) ? 'entropack' : null;
+}
+
 export function openTokenSettings(): void {
   window.dispatchEvent(new CustomEvent(OPEN_INTEGRATIONS, { detail: { tab: 'tracking' } }));
 }

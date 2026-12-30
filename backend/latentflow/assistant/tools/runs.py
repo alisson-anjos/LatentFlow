@@ -156,7 +156,7 @@ RUN_TOOLS = [
          {"tab_id": text("Tab id"), "target_node_id": text("Optional node id for Run Up To Here")},
          start, ("tab_id",), action=True),
     Tool("enqueue_run", "Add the workflow of a tab to the training queue; queued runs start one after another (chain "
-         "passes with @latest:<output_name> as the next pass's Warm-Start LoRA). The returned job_id is the run id.",
+         "passes with @latest:<output_name> as the next pass's Continue From LoRA). The returned job_id is the run id.",
          {"tab_id": text("Tab id")}, enqueue, ("tab_id",), action=True),
     Tool("list_queue", "Runs waiting in the training queue, in order.", {}, queue),
     Tool("cancel_queued", "Cancel a waiting job in the training queue.", {"job_id": text("Queued job id")}, cancel_queued, ("job_id",), action=True),

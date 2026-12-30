@@ -625,6 +625,6 @@
   },
   "dmd2_distillation": {
     "title": "DMD2 蒸馏",
-    "desc": "仅凭提示词教 LoRA 用很少的步数生成。LoRA 从噪声生成片段；冻结的模型和第二个 LoRA（fake score，学习第一个 LoRA 的输出）告诉它如何更接近完整模型。要继续训练已完成的 LoRA，请在 LoRA Adapter 中设置 'Warm-Start LoRA'。"
+    "desc": "仅凭提示词教 LoRA 用很少的步数生成。LoRA 从噪声生成片段；冻结的模型和第二个 LoRA（fake score，学习第一个 LoRA 的输出）告诉它如何更接近完整模型。要继续训练已完成的 LoRA，请在 LoRA Adapter 中设置 '从已有 LoRA 继续'。"
   }
 }

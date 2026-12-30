@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from latentflow.core import extra_packages
 from latentflow.core.node_validator import IMAGE_EXTS, VIDEO_EXTS, _resolve_local_path
 from latentflow.core.sampling import sampling_requests
 from latentflow.core.types import GraphNode, ValidationIssue
@@ -29,7 +30,8 @@ MESSAGES = {
     "sampler_reference_missing": "Validation Sampler: reference {path} was not found. Select the file again in Validation Samples.",
     "prompts_unset": "{node}: no prompts yet. Type them in the node or choose a file.",
     "prompts_missing": "{node}: {path} does not exist or has no prompts in it. Correct the path.",
-    "lora_missing": "{node}: the LoRA to continue from, {path}, was not found. Correct 'Warm-Start LoRA' or leave it empty.",
+    "lora_missing": "{node}: the LoRA to continue from, {path}, was not found. Correct 'Continue From LoRA' or leave it empty.",
+    "package_missing": "{node}: this model needs the extra package '{package}', which is not installed yet.",
     "media_unset": "{node}: choose or upload a file in this node.",
     "media_missing": "{node}: the file {path} does not exist. Upload it again or correct the path.",
 }
@@ -107,6 +109,8 @@ def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
     found: list[ValidationIssue | None] = []
     calibration = any(node.type == "platos_key" for node in nodes)
     for node in nodes:
+        if node.type == "dit_model" and node.params.get("quantization") == "entropack" and extra_packages.missing("entropack"):
+            found.append(_issue(node, "package_missing", node="Generative Backbone", package="entropack"))
         if node.type == "dataset_loader":
             found.append(_dataset(node, calibration))
         elif node.type == "platos_key" and node.params.get("export_variant") in {"h3_self_binding", "h3_swap_roles"}:

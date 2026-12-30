@@ -1,6 +1,6 @@
 # EntroPack (`E8` Lattice + `tile-rANS`) Integration Plan
 
-> **Status:** MAGI-2 few-step distillation reads EntroPack weights (templates 59 and 60, see [MAGI2_DMD2.md](MAGI2_DMD2.md)). The generic quantization engine (`quantize.py`) and `comfy_files.py` integration remain planned.
+> **Status:** MAGI-2 few-step distillation reads EntroPack weights (template 59, see [MAGI2_DMD2.md](MAGI2_DMD2.md)). The generic quantization engine (`quantize.py`) and `comfy_files.py` integration remain planned.
 
 ## Implemented (MAGI-2)
 - **`models/common/entropack.py`:** reader for sharded folders and single files on Linux and Windows, with part of the model kept in RAM.
