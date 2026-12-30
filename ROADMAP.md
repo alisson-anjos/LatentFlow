@@ -68,6 +68,7 @@ Design rule: data nodes (transforms, captions, dataset operations) stay independ
 - **Assistant, next steps:** diagrams from real data, image generation when the model offers it (labelled as generated).
 - **Speed and memory:** benchmark existing attention backends and regional `torch.compile`,
   finer block swap and checkpointing, experimental INT8 and sparse attention, 3–8 GPU & RTX 5090 multi-GPU verification.
+- **EntroPack (`E8` lattice + `tile-rANS`) quantization:** planned optional quantization, streaming loader, and QLoRA backend for any `nn.Linear` / MoE model at continuous `target_bpp` (pending real MAGI-2 video validation). See [docs/ENTROPACK_PLAN.md](docs/ENTROPACK_PLAN.md).
 - **Lab features:** comparing runs, controlled sweeps, base versus LoRA sample grids, slider LoRAs.
 - **Native pure-PyTorch Qwen3.5 VLM** (optional `transformers` backend already supports Qwen3.5 / Qwen4-35B-A3B; native single-file int8 VLM remains future work).
 - **Building blocks and macros:** a menu of partial workflows added to the current canvas (the data part, the core of an
