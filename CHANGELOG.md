@@ -20,6 +20,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Registered `MAGI-2` across `arch_specs.py`, `plugin_registry.py`, `adapters.py`, `nodes/models.py`, `training/memory/plan.py`, and `core/model_file_map.py`.
   - Updated `README.md` and `docs/NATIVE_MODELS.md#magi-2`.
 
+### Security
+- **No default password in the pod tools**: `scripts/pod_e2e_verify.py` no longer falls back to a password that was written into the repository. It takes the pod's password from `LATENTFLOW_PASSWORD` (or `LATENTFLOW_AUTH_TOKEN`) and stops with an explanation when neither is set, which is the same one-time password the Studio prints at startup. `.env.example` now leaves `LATENTFLOW_PASSWORD` empty for the same reason (credit: `@aniketkarne`).
+
 ## [1.0.55] - 2026-12-24
 
 ### Added
