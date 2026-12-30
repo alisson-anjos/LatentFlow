@@ -57,7 +57,7 @@
   },
   "lora_adapter": {
     "title": "LoRA / Адаптер",
-    "desc": "Внедряет обучаемые низкоранговые матрицы (LoRA, DoRA, LoHa, LoKr) с экспортом в ComfyUI."
+    "desc": "Внедряет обучаемые низкоранговые матрицы (LoRA, DoRA, LoHa, LoKr, GLoRA, OFT, IA3, BOFT) с экспортом в ComfyUI."
   },
   "dit_model": {
     "title": "Генеративная модель (DiT)",

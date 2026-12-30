@@ -57,7 +57,7 @@
   },
   "lora_adapter": {
     "title": "Adaptador LoRA",
-    "desc": "Inyecta matrices entrenables de bajo rango (LoRA, DoRA, LoHa, LoKr) compatibles con ComfyUI."
+    "desc": "Inyecta matrices entrenables de bajo rango (LoRA, DoRA, LoHa, LoKr, GLoRA, OFT, IA3, BOFT) compatibles con ComfyUI."
   },
   "dit_model": {
     "title": "Backbone Generativo (DiT)",

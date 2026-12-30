@@ -12,7 +12,7 @@ class LoRAAdapterNode(BaseNode):
         category="Models",
         icon="sliders",
         accent="#facc15",
-        description="Adds trainable adapters to DiT or Unified MoE blocks: LoRA, DoRA and the LyCORIS algorithms (LoHa, LoKr, GLoRA, OFT, full difference).",
+        description="Adds trainable adapters to DiT or Unified MoE blocks: LoRA, DoRA and the LyCORIS algorithms (LoHa, LoKr, GLoRA, OFT, IA3, BOFT, full difference).",
         inputs=[],
         outputs=[
             PortSpec(id="lora", label="LoRA Config", port_type=PortType.LORA),
@@ -25,7 +25,9 @@ class LoRAAdapterNode(BaseNode):
                 default="LoRA",
                 options=[*KINDS, "Full Fine-Tune"],
                 description="LoRA / DoRA, or a LyCORIS algorithm: LoHa (product of two low rank pairs), LoKr (Kronecker product, very small files), "
-                            "GLoRA, OFT (trained rotations), Full (diff) (every targeted weight; large). All save in layouts ComfyUI loads.",
+                            "GLoRA, OFT (trained rotations), IA3 (a gain per input channel), BOFT (orthogonal, butterfly structured), "
+                            "Full (diff) (every targeted weight; large). All save in layouts ComfyUI loads, except IA3 and BOFT, "
+                            "which save in the Studio's own layout for now.",
             ),
             ParamSpec(
                 name="rank",
@@ -34,8 +36,8 @@ class LoRAAdapterNode(BaseNode):
                 default=32,
                 min=4,
                 max=256,
-                visible_when={"adapter_type": ["LoRA", "DoRA", "LoHa", "LoKr", "GLoRA"]},
-                description="Low-rank dimension. In LoKr it only acts when smaller than half the large factor; otherwise that factor is kept full.",
+                visible_when={"adapter_type": ["LoRA", "DoRA", "LoHa", "LoKr", "GLoRA", "BOFT"]},
+                description="Low-rank dimension. In LoKr it only acts when smaller than half the large factor; otherwise that factor is kept full. In BOFT it is the size of the low rank pair under the orthogonal change. IA3 has no rank.",
             ),
             ParamSpec(
                 name="alpha",
@@ -44,8 +46,8 @@ class LoRAAdapterNode(BaseNode):
                 default=32,
                 min=1,
                 max=256,
-                visible_when={"adapter_type": ["LoRA", "DoRA", "LoHa", "LoKr", "GLoRA"]},
-                description="Adapter scaling factor (alpha / rank). In LoKr with full factors it has no effect.",
+                visible_when={"adapter_type": ["LoRA", "DoRA", "LoHa", "LoKr", "GLoRA", "BOFT"]},
+                description="Adapter scaling factor (alpha / rank). In LoKr with full factors it has no effect. IA3 has no alpha.",
             ),
             ParamSpec(
                 name="factor",
@@ -54,9 +56,11 @@ class LoRAAdapterNode(BaseNode):
                 default=-1,
                 min=-1,
                 max=128,
-                visible_when={"adapter_type": ["LoKr", "OFT"]},
+                visible_when={"adapter_type": ["LoKr", "OFT", "BOFT"]},
                 description="LoKr: size of the small Kronecker factor, which decides the file size (-1: as square as possible). "
-                            "OFT: size of each rotated block (-1: 16).",
+                            "OFT: size of each rotated block (-1: 16). "
+                            "BOFT: side of the butterfly block, which has to be a power of two that divides the layer's output "
+                            "(-1: the largest one that does).",
             ),
             ParamSpec(
                 name="decompose_both",

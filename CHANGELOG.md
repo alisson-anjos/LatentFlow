@@ -23,6 +23,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Security
 - **No default password in the pod tools**: `scripts/pod_e2e_verify.py` no longer falls back to a password that was written into the repository. It takes the pod's password from `LATENTFLOW_PASSWORD` (or `LATENTFLOW_AUTH_TOKEN`) and stops with an explanation when neither is set, which is the same one-time password the Studio prints at startup. `.env.example` now leaves `LATENTFLOW_PASSWORD` empty for the same reason (credit: `@aniketkarne`).
 
+### Added
+- **IA3 and BOFT adapters**: two more LyCORIS algorithms in the LoRA / Adapter node. IA3 multiplies the layer's input by a trained gain per channel, so it changes no weight at all. BOFT keeps the weight change orthogonal with a butterfly structure, which keeps the file small. Both save and load in the Studio's own layout for now (credit: `@aniketkarne`).
+
 ## [1.0.55] - 2026-12-24
 
 ### Added
