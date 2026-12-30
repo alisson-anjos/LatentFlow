@@ -1,6 +1,6 @@
 """MAGI-2 (482B mixture of experts, video and sound): LoRA training and few-step distillation.
 
-The frozen weights (EntroPack or W4A8) are read one layer at a time; the adapters stay on the GPU. LoRA files are
+The frozen weights (W4A8, QTIP or EntroPack) are read one layer at a time; the adapters stay on the GPU. LoRA files are
 written as the MAGI-2 ComfyUI node reads them.
 """
 
@@ -11,18 +11,28 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
+import numpy as np
 import torch
-from PIL import Image
+import torch.nn.functional as F
+from PIL import Image, ImageOps
 
+from latentflow.engine.audio import load_audio
+from latentflow.engine.data_pipeline import probe_video
+from latentflow.engine.dataset_stream import IMAGE_EXTS
+from latentflow.engine.video import load_clip
 from latentflow.models.common.adapters import AdapterSpec, LoRALinear
 from latentflow.models.common.lora import inject_lora, matching_linears
 from latentflow.models.magi2 import Magi2Config, Magi2Transformer, lora_file
-from latentflow.models.magi2.sequence import latent_lengths
+from latentflow.models.magi2.sequence import latent_lengths, sound_rows
+from latentflow.models.magi2.sound_vae import HOP, RATE, load_sound_encoder
+from latentflow.models.magi2.video_vae import load_video_encoder
 from latentflow.models.magi2.weights import REPO, Magi2Files, open_weights
 from latentflow.training.backends.base import TrainingBackend
 from latentflow.training.dmd2.settings import Clip, Stream
 
 FPS = 12.5
+#: the frame rates that MAGI-2 was made for; clips at another rate are read at the nearest of these
+FRAME_RATES = (12.5, 25.0)
 SPACE_STRIDE = 16
 TIME_STRIDE = 4
 
@@ -46,12 +56,17 @@ class Magi2Backend(TrainingBackend):
     frame_multiple = TIME_STRIDE
     supports_assistant = False
     supports_few_step = True
+    # the latents and captions are the same for every version of the model
+    params_without_encoding = frozenset({"model_source", "local_model_path", "magi2_version", "quantization", "ram_cache_gb"})
 
     def __init__(self, dit_params: dict[str, Any], device: torch.device) -> None:
         super().__init__(dit_params, device)
         self.files = Magi2Files(dit_params)
         self.cfg: Magi2Config = self.files.config()
-        self.vae = self.text_encoder = None
+        self.vae = self.sound = self.text_encoder = None
+        self._captions: list[str] = []
+        self._encoded: dict[str, torch.Tensor] = {}
+        self._extra: torch.Tensor | None = None
         self.transformer: Magi2Transformer | None = None
         self.lora_targets: list[str] = []
         self.adapter_size = (0, 0.0)
@@ -63,15 +78,54 @@ class Magi2Backend(TrainingBackend):
 
     # --- encoders ---
     def load_vae(self) -> None:
-        raise RuntimeError("Training MAGI-2 on video files is not available yet: LatentFlow cannot encode video and sound "
-                           "for it. What works is few-step distillation, which learns from prompts alone: open the "
-                           "template 'MAGI-2 Few-Step Distillation (DMD2)'.")
+        video, sound, scale = self.files.encoder_paths()
+        self.vae = load_video_encoder(video, self.device, torch.float32)
+        self.sound = load_sound_encoder(sound, scale, self.device)
 
-    def encode_item(self, item: Any, caption: str) -> Any:
-        self.load_vae()
+    def release_vae(self) -> None:
+        self.vae = self.sound = None
+        self._empty()
+
+    @staticmethod
+    def _empty() -> None:
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    @torch.no_grad()
+    def encode_frames(self, frames: list[Image.Image]) -> torch.Tensor:
+        array = np.stack([np.asarray(f.convert("RGB"), dtype=np.float32) for f in frames]) / 127.5 - 1.0
+        return self.vae(torch.from_numpy(array).permute(3, 0, 1, 2)[None].to(self.device)).cpu()
 
     def encode_image(self, image: Image.Image) -> torch.Tensor:
-        self.load_vae()
+        return self.encode_frames([image])
+
+    @torch.no_grad()
+    def _encode_sound(self, item: Any, frames: int, fps: float) -> torch.Tensor | None:
+        """The sound under the clip. None without a sound track: the clip then trains the picture alone."""
+        samples = sound_rows(frames, fps) * HOP
+        wave = None if item.muted else load_audio(item.audio_path or item.path, RATE, item.start, samples / RATE)
+        return None if wave is None else self.sound(F.pad(wave, (0, samples - wave.shape[1])).to(self.device)).cpu()
+
+    def encode_item(self, item: Any, caption: str) -> tuple[torch.Tensor, dict[str, Any], list, Image.Image]:
+        if item.guides:
+            raise RuntimeError("MAGI-2 trains without guide or reference media for now: set Guide Mode to 'none' on the Dataset Loader.")
+        if item.path.suffix.lower() in IMAGE_EXTS:
+            with Image.open(item.path) as source:
+                picture = item.video_transform()(ImageOps.exif_transpose(source).convert("RGB"))
+            clip, fps, sound = [ImageOps.fit(picture, item.bucket, method=Image.Resampling.LANCZOS)], FPS, None
+        else:
+            fps = min(FRAME_RATES, key=lambda rate: abs(rate - (item.fps or FPS)))
+            _, _, count, source_fps = probe_video(item.path)
+            # a short clip gives fewer frames, and not its last picture again and again
+            lasts = int((count / source_fps - item.start) * fps + 1e-3)
+            frames = self.fit_frames(min(item.frames or 1, max(lasts, 1)))
+            clip = load_clip(item.path, item.bucket, frames, fps, item.start, item.video_transform())
+            sound = self._encode_sound(item, frames, fps) if frames > 1 else None
+        conditioning = {**self.encode_prompt(caption), "fps": fps}
+        if sound is not None:
+            conditioning["audio"] = sound
+        return self.encode_frames(clip), conditioning, [], clip[len(clip) // 2]
 
     def load_text_encoder(self) -> None:
         from latentflow.models.magi2.text_encoder import Magi2TextEncoder, text_encoder_path
@@ -82,16 +136,23 @@ class Magi2Backend(TrainingBackend):
         if self.text_encoder is not None:
             self.text_encoder.close()
         self.text_encoder = None
-        gc.collect()
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        self._captions, self._encoded = [], {}
+        self.release_vae()
+
+    def expect_captions(self, captions: list[str]) -> None:
+        self._captions = list(dict.fromkeys(captions))
 
     def encode_prompts(self, prompts: list[str], progress: Callable[[int, int], None]) -> list[dict[str, torch.Tensor]]:
         """All prompts together: the 27B text encoder is read from the disk once."""
         return [{"embeds": embeds} for embeds in self.text_encoder.encode(prompts, progress)]
 
     def encode_prompt(self, prompt: str) -> dict[str, torch.Tensor]:
-        return self.encode_prompts([prompt], lambda done, total: None)[0]
+        """The first caption that is missing brings all the expected ones along, in the same pass over the file."""
+        if prompt not in self._encoded:
+            together = list(dict.fromkeys([prompt, *(c for c in self._captions if c.strip() and c not in self._encoded)]))
+            for text, found in zip(together, self.encode_prompts(together, lambda done, total: None)):
+                self._encoded[text] = found["embeds"]
+        return {"embeds": self._encoded[prompt]}
 
     # --- model ---
     def load_transformer(self, gradient_checkpointing: bool) -> None:
@@ -159,15 +220,23 @@ class Magi2Backend(TrainingBackend):
 
     # --- one prediction ---
     def predict(self, noisy: torch.Tensor, sigma: torch.Tensor, conditioning: dict[str, Any], references: list | None = None) -> torch.Tensor:
-        """Velocity of the picture at noise level ``sigma``, without sound rows."""
+        """Velocity of the picture at noise level ``sigma``. The sound is at the same step of its own noise schedule."""
         if references:
             raise RuntimeError("MAGI-2 references are not available in training yet.")
-        silent = torch.zeros(0, self.cfg.audio_channels, device=self.device)
         video, sound = self.few_step_streams()
         level = float(sigma.reshape(-1)[0])
-        out, _ = self.transformer(noisy[0].to(self.device), silent, conditioning["embeds"].to(self.device), level,
-                                  sound.level(video.position(level)), float(conditioning.get("fps", FPS)))
+        sound_level = sound.level(video.position(level))
+        clean = conditioning.get("audio")
+        rows = torch.zeros(0, self.cfg.audio_channels, device=self.device) if clean is None else clean.to(self.device).float()
+        noise = torch.randn_like(rows)
+        out, heard = self.transformer(noisy[0].to(self.device).float(), (1.0 - sound_level) * rows + sound_level * noise,
+                                      conditioning["embeds"].to(self.device), level, sound_level, float(conditioning.get("fps", FPS)))
+        self._extra = None if clean is None else F.mse_loss(heard.float(), noise - rows)
         return out[None]
+
+    def extra_loss(self) -> torch.Tensor | None:
+        extra, self._extra = self._extra, None
+        return extra
 
     def decode_latent(self, latent: torch.Tensor) -> Image.Image:
         raise RuntimeError("LatentFlow cannot show MAGI-2 videos yet. Load the saved LoRA in the MAGI-2 ComfyUI node to see them.")

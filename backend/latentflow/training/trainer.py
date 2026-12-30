@@ -188,6 +188,7 @@ class TrainingRun:
             self.encoders.vae()
             self.encoders.text()
         self._prompts_seen = {}
+        self.backend.expect_captions([self._caption(item) for item in items])
         first_guides: list = []
         label = "Encoding clips, sound and captions" if self.backend.owns_samples else "Encoding latents and captions"
         if lazy:

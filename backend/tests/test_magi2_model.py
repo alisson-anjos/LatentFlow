@@ -168,13 +168,11 @@ def test_wrong_settings_are_explained(tmp_path) -> None:
         backend.add_lora(4, 4.0, "", AdapterSpec("LoKr"))
     with pytest.raises(RuntimeError, match="no layer called"):
         backend.add_lora(4, 4.0, "nothing_like_this", AdapterSpec("LoRA"))
-    with pytest.raises(RuntimeError, match="learns from prompts alone"):
-        backend.load_vae()
     weights.pop("post_adapter.final_linear_video.weight")
     save_file(weights, str(tmp_path / "broken.safetensors"))
     with pytest.raises(RuntimeError, match="not a complete MAGI-2 checkpoint: 1 weights missing"):
         loaded(cfg, tmp_path / "broken.safetensors")
-    with pytest.raises(FileNotFoundError, match="local_safetensors_or_folder"):
+    with pytest.raises(FileNotFoundError, match="'/nowhere' does not exist"):
         Magi2Backend({"local_model_path": "/nowhere", "model_source": "local_safetensors_or_folder"}, CPU).files.transformer_path()
 
 

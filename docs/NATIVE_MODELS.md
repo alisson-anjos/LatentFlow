@@ -216,17 +216,20 @@ Not verified yet: full-scale 9.3B Edit LoRA quality run on real gated weights.
 ## MAGI-2
 
 Native PyTorch model of MAGI-2 (482B MoE, video and sound) in `models/magi2/`, trained by `training/backends/magi2.py`.
-The frozen weights are read layer by layer from EntroPack or W4A8 files, so neither the GPU nor the RAM has to hold the model.
+The frozen weights are read layer by layer from W4A8, QTIP or EntroPack files, so neither the GPU nor the RAM has to hold the model.
 
-**What can be trained:** few-step distillation from prompts (template 59, see [MAGI2_DMD2.md](MAGI2_DMD2.md)). LoRAs
-train on attention and the shared expert; the routed experts stay frozen. Files use the layout of the ComfyUI node.
+**What can be trained:** LoRAs on videos with sound and on pictures (template 54, see [MAGI2_LORA.md](MAGI2_LORA.md)), and few-step
+distillation from prompts (template 59, see [MAGI2_DMD2.md](MAGI2_DMD2.md)). LoRAs train on attention and the shared expert; the routed experts stay frozen. Files use the layout of the ComfyUI node.
 
-**Not available yet:** training on videos, as there is no video and sound encoder for it here, and previews.
+**Not available yet:** previews, and training with reference media.
 
 | Check | How | Result |
 | :--- | :--- | :--- |
 | Output against the ComfyUI node's model, tiny model, 3 clip shapes | `tests/test_magi2_model.py` | Same (largest difference 7e-6) |
 | Gradients of streamed weights against ordinary weights; LoRA files, ranks | `tests/test_magi2_model.py` | Pass |
+| Video encoder (Wan2.2 VAE) and sound encoder (EAR VAE) against the node, real weights, CPU | `tests/test_magi2_training.py` has small ones | Same (largest difference 3e-6) |
+| QTIP weights against the node's decoder | `tests/test_magi2_training.py` | Identical |
+| Template 54 on a tiny model: clip with sound, clip without, picture | `tests/test_magi2_training.py` | Pass |
 | DMD2 loop: warm start, resume, chosen blocks | `tests/test_dmd2.py` | Pass |
 | EntroPack reader | `tests/test_entropack_training.py` | Pass |
 

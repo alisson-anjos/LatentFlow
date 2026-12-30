@@ -780,6 +780,7 @@
   "Highest Noise": "Максимальный шум",
   "Even Noise Share": "Доля равномерного шума",
   "Difference Limit": "Предел разницы",
+  "MAGI-2 Version": "Версия MAGI-2",
   "RAM for Weights (GB)": "RAM для весов (ГБ)",
   "Continue From LoRA (optional)": "Продолжить с LoRA (необязательно)"
 }

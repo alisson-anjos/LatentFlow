@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **MAGI-2 LoRA from your own videos, experimental:** template 54 trains on clips with their sound, clips without sound and pictures. See `docs/MAGI2_LORA.md`.
+- **MAGI-2 Version** on the Generative Backbone chooses the weights by name: W4A8 (default), QTIP or EntroPack.
+- QTIP 2-bit and 1.5-bit weights can be used for training.
+
 ---
 
 ## [1.0.57] - 2026-12-30

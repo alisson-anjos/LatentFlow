@@ -1,6 +1,7 @@
 # MAGI-2: few-step distillation (DMD2)
 
 Trains a LoRA that lets MAGI-2 generate in 6 to 8 steps. It learns from prompts alone; no videos are needed.
+To teach it something from your own videos, see [MAGI2_LORA.md](MAGI2_LORA.md).
 
 **Status: experimental.** The model matches the ComfyUI node's output, and the loop is tested on a tiny model. A full
 training on the real weights has not been run in LatentFlow yet.
@@ -13,7 +14,7 @@ training on the real weights has not been run in LatentFlow yet.
 | Package | EntroPack, for EntroPack weights (see below), and an NVIDIA GPU |
 | Prompts | a few hundred different ones, typed, in a file, or already encoded |
 
-QTIP and Ternary weights cannot be used for training. The template points to the 1.7b version, the smallest
+QTIP versions work too; the low end PC (ternary) version cannot be trained. The template points to the 1.7b version, the smallest
 download; a version with more bits is closer to the original model and better for a final training. The LoRA works on every
 version of MAGI-2 (not on MAGI-2 Preview).
 

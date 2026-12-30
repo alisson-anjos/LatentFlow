@@ -92,6 +92,16 @@ HELP = {
             },
             "model_source": {"huggingface_auto": "Downloads the official files (or uses ComfyUI files mapped in local_files.json).",
                              "local_safetensors_or_folder": "A file or folder you point to."},
+            "magi2_version": {
+                "w4a8": "W4A8, 275 GB: the closest to the original model, and the default. Needs no extra package.",
+                "entropack_3.4b": "EntroPack 3.4 bits, 213 GB. The EntroPack versions need the 'entropack' package and an NVIDIA GPU.",
+                "entropack_3b": "EntroPack 3 bits, 190 GB.",
+                "entropack_2.3b": "EntroPack 2.3 bits, 149 GB.",
+                "qtip_2bit": "QTIP 2 bits, 137 GB. Needs no extra package.",
+                "entropack_2b": "EntroPack 2 bits, 131 GB.",
+                "entropack_1.7b": "EntroPack 1.7 bits, 114 GB.",
+                "qtip_15_mix": "QTIP, a mix of 1.5 and 2 bits, 113 GB: the smallest. Needs no extra package.",
+            },
             "quantization": {
                 "none (bf16)": "Original precision: best quality, most memory.",
                 "int8convrot": "ComfyUI int8 with rotation (ConvRot): about half the memory, very close to bf16.",

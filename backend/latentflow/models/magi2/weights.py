@@ -1,4 +1,4 @@
-"""Where the frozen MAGI-2 weights come from: an EntroPack or W4A8 checkpoint (one file or a folder of shards)."""
+"""Where the frozen MAGI-2 weights come from: a W4A8, QTIP or EntroPack checkpoint (one file or a folder of shards)."""
 
 from __future__ import annotations
 
@@ -12,12 +12,19 @@ from torch import Tensor
 
 from latentflow.models.common.convrot import rotate_groups
 from latentflow.models.common.entropack import EntroPackSlabReader, is_entropack_path
+from latentflow.models.common.qtip import FORMATS as QTIP, dequantize_qtip_rotated
 from latentflow.models.common.w4a8 import BITS_BY_FORMAT, PreadSafetensors, dequantize_w4a8_rotated
 from latentflow.models.magi2.config import Magi2Config
 
 REPO = "Alissonerdx/MAGI-2-ComfyUI"
 SLAB = ".ep_slab_"
 EXPERTS = (".W_gate_up", ".W_down")
+#: the versions that can be trained: the folders ``<name>_sharded`` of the repository, and their size in GB
+VERSIONS = {"w4a8": 275, "entropack_3.4b": 213, "entropack_3b": 190, "entropack_2.3b": 149, "qtip_2bit": 137, "entropack_2b": 131,
+            "entropack_1.7b": 114, "qtip_15_mix": 113}
+#: the same versions as one file
+SINGLE_FILES = {name: f"magi2_{name}.safetensors" if name.startswith("qtip") else f"{name}_unified.safetensors" for name in VERSIONS}
+SINGLE_FILES["w4a8"] = "magi2_w4a8_int.safetensors"
 
 
 class _EntroPackExperts:
@@ -93,9 +100,7 @@ class _PackedExperts:
 
 
 class PackedWeights:
-    """W4A8 (ConvRot) as the ComfyUI node reads it; tensors without a quantization marker are taken as they are."""
-
-    kind = "w4a8"
+    """W4A8 and QTIP (ConvRot) as the ComfyUI node reads them; tensors without a quantization marker are taken as they are."""
 
     def __init__(self, path: Path) -> None:
         self.reader = PreadSafetensors(path)
@@ -105,7 +110,12 @@ class PackedWeights:
             if key.endswith(".comfy_quant"):
                 name = key.removesuffix(".comfy_quant")
                 self.markers[name] = self.reader.read_quant_marker(name) or {}
-                parts.update(f"{name}.{part}" for part in ("weight", "weight_s_rel", "weight_s_channel", "weight_codebook", "comfy_quant"))
+                parts.update(f"{name}.{part}" for part in ("weight", "weight_s_rel", "weight_s_channel", "weight_codebook", "weight_codebook_qtip", "comfy_quant"))
+        unknown = {m.get("format") for m in self.markers.values()} - {*BITS_BY_FORMAT, *QTIP}
+        if unknown:
+            raise RuntimeError(f"{path.name}: this version of MAGI-2 ('{sorted(map(str, unknown))[0]}') cannot be used for training. "
+                               "Choose a W4A8, QTIP or EntroPack version.")
+        self.kind = "qtip" if any(m.get("format") in QTIP for m in self.markers.values()) else "w4a8"
         self.plain = [key for key in self.reader.keys() if key not in parts]
 
     def names(self) -> list[str]:
@@ -120,6 +130,9 @@ class PackedWeights:
         last = min(last, self.reader.tensor_info(f"{name}.weight")["shape"][0])
         data, relative, channel = (self.reader.read_slice0_range(f"{name}.{part}", first, last, device)
                                    for part in ("weight", "weight_s_rel", "weight_s_channel"))
+        if marker["format"] in QTIP:
+            return dequantize_qtip_rotated(data, relative, channel, self.reader.read_tensor(f"{name}.weight_codebook_qtip", device),
+                                           int(marker.get("group_size", 64)), marker["format"])
         book = f"{name}.weight_codebook"
         return dequantize_w4a8_rotated(data, relative, channel, self.reader.read_tensor(book, device) if book in self.reader else None,
                                        group_size=int(marker.get("group_size", 16)), bits=BITS_BY_FORMAT[marker["format"]])
@@ -184,14 +197,26 @@ class Magi2Files:
             for path in (Path(chosen).expanduser(), WORKSPACE.parent / chosen):
                 if path.exists():
                     return path.resolve()
-        from latentflow.core import model_file_map
+            raise FileNotFoundError(f"MAGI-2 weights not found: '{chosen}' does not exist. On the Generative Backbone, choose the folder "
+                                    f"or file of a W4A8, QTIP or EntroPack version from https://huggingface.co/{REPO}.")
+        return self._published(str(self.params.get("magi2_version") or "w4a8"))
 
-        mapped = model_file_map.read_map().get(REPO, {}).get("magi2_w4a8_int.safetensors")
-        if mapped and Path(mapped).exists():
-            return Path(mapped)
-        where = f"'{chosen}' does not exist" if chosen else "no path is set"
-        raise FileNotFoundError(f"MAGI-2 weights not found: {where}. On the Generative Backbone, choose 'local_safetensors_or_folder' "
-                                f"and the folder of an EntroPack or W4A8 version from https://huggingface.co/{REPO}.")
+    def _published(self, version: str) -> Path:
+        """A version by its name: from the workspace, the model locations, or a download."""
+        from latentflow.core import model_file_map
+        from latentflow.models.common.downloads import fetch_folder
+        from latentflow.training.trainer import WORKSPACE
+
+        if version not in VERSIONS:
+            raise ValueError(f"MAGI-2 Version: '{version}' is not one of {', '.join(VERSIONS)}.")
+        home, single = WORKSPACE / "models" / "MAGI-2", SINGLE_FILES[version]
+        if any((home / f"{version}_sharded").glob("*.safetensors")):
+            return (home / f"{version}_sharded").resolve()
+        mapped = model_file_map.read_map().get(REPO, {}).get(single)
+        for file in (home / single, Path(mapped) if mapped else None):
+            if file is not None and file.is_file():
+                return file.resolve()
+        return fetch_folder(REPO, [f"{version}_sharded/*"]) / f"{version}_sharded"
 
     def config(self) -> Magi2Config:
         given = self.params.get("magi2_config")
@@ -201,3 +226,13 @@ class Magi2Files:
             return Magi2Config.of(given)
         path = str(self.params.get("config_path") or "")
         return Magi2Config.read(path) if path and Path(path).is_file() else Magi2Config()
+
+    def encoder_paths(self) -> tuple[Path, Path, Path]:
+        """The video encoder, the sound encoder and the scale of the sound latents."""
+        from latentflow.models.common.downloads import fetch_file
+
+        chosen = str(self.params.get("sampling_vae_path") or "")
+        video = Path(chosen) if chosen else fetch_file("Wan-AI/Wan2.2-TI2V-5B", "Wan2.2_VAE.pth")
+        if not video.is_file():
+            raise FileNotFoundError(f"VAE Encoder: '{video}' is not a file. MAGI-2 needs Wan2.2_VAE.pth here, or an empty field to download it.")
+        return (video, fetch_file("earlab/EAR_VAE", "pretrained_weight/ear_vae_44k.pyt"), fetch_file(REPO, "audio_latent_stats.safetensors"))

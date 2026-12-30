@@ -29,7 +29,9 @@
   and a small key that restores the detail (`read_guide H3_SPATIAL_KEY`). It does not combine with `patch_plan`.
   `MiniMax-H3-Video-Ref2VA` also supports text-only video training without references when `is_edit_training` is
   `False` and `guide_mode` is `none`.
-- MAGI-2: only few-step distillation from prompts can be trained, not videos. Template 59
+- MAGI-2: template 54 (`magi2-lora`) trains a LoRA on videos, with their sound, or pictures (`read_guide MAGI2_LORA`).
+  `magi2_version` on the Generative Backbone chooses the weights: w4a8 (default, 275 GB), qtip_* need no extra package,
+  entropack_* need the EntroPack package. No previews and no references. Few-step distillation from prompts: template 59
   (`magi2-dmd2-distill`) makes a new LoRA, or continues the one in `init_from_lora_path` of the LoRA node
   (`read_guide MAGI2_DMD2`).
   `text_embeddings` reads encoded prompts; for plain text use `prompt_set` -> `text_encoder` -> the model.

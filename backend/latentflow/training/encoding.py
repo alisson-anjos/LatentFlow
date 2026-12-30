@@ -39,9 +39,10 @@ def build_cache(plan: CompiledPlan, backend: Any, resolve) -> tuple[EncodeCache 
     from latentflow.models.common.local_files import map_file
 
     encoders = sorted((n.type, dict(n.params)) for n in plan.nodes_by_id.values() if n.type in ("text_encoder", "vae_encoder"))
-    local = backend.params.get("local_model_path")
+    unused = getattr(backend, "params_without_encoding", frozenset())
+    local = None if "local_model_path" in unused else backend.params.get("local_model_path")
     # memory settings do not change what is encoded: changing them must not throw the cache away
-    model = {k: v for k, v in dict(backend.params).items() if k not in MEMORY_ONLY_PARAMS}
+    model = {k: v for k, v in dict(backend.params).items() if k not in MEMORY_ONLY_PARAMS | unused}
     # no path or date enters the key: the files count by their content, so a cache moves between machines
     setup = {"backend": backend.name, "model": model, "encoders": encoders,
              "local_model": Path(resolve(str(local))) if local else None}

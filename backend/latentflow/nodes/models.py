@@ -235,10 +235,23 @@ class DiTModelNode(BaseNode):
                 description="Absolute or relative path to a local diffusers folder or single .safetensors checkpoint on disk.",
             ),
             ParamSpec(
+                name="magi2_version",
+                label="MAGI-2 Version",
+                kind="select",
+                default="w4a8",
+                options=["w4a8", "entropack_3.4b", "entropack_3b", "entropack_2.3b", "qtip_2bit", "entropack_2b", "entropack_1.7b",
+                         "qtip_15_mix"],
+                visible_when={"architecture": ["MAGI-2"], "model_source": ["huggingface_auto"]},
+                description="Which version of the frozen MAGI-2 the LoRA is trained on. Taken from ./workspace/models/MAGI-2 when it is there, "
+                            "downloaded otherwise. The LoRA works on every version.",
+            ),
+            ParamSpec(
                 name="quantization",
                 label="Quantization",
                 kind="select",
                 default="none (bf16)",
+                visible_when={"architecture": ["MiniMax-H3-Image", "MiniMax-H3-Video-Ref2VA", "MiniMax-H3-Video-FL2VA", "FLUX.2-Klein-9B", "FLUX.2-Klein-4B", "Qwen-Image-2.1", "MOSS-Image", "LTX-2.5",
+                                               "Z-Image-Turbo", "Z-Image", "Ideogram-4", "Ideogram-4.6"]},
                 options=[
                     "none (bf16)",
                     "int8convrot",

@@ -77,10 +77,6 @@ def unsupported_settings(nodes: list[GraphNode]) -> list[str]:
     types = {n.type for n in nodes}
     if types & {"trainer_engine"} and types & {"prompt_set", "text_embeddings", "noise_clips"} and "dmd2_distillation" not in types:
         found.append("a training on prompts and noise alone (connect a DMD2 Distillation node to the Trainer Engine)")
-    if any(n.type == "dit_model" and str(n.params.get("architecture", "")).startswith("MAGI-2") for n in nodes) \
-            and types & {"dataset_loader", "load_video", "vae_encoder"}:
-        found.append("MAGI-2 on video files, as LatentFlow cannot encode video and sound for it (few-step distillation from "
-                     "prompts works: template 'MAGI-2 Few-Step Distillation (DMD2)')")
     for node in nodes:
         p = node.params
         anchored = any(n.type == "dit_model" and str(n.params.get("architecture", "")).endswith("FL2VA") for n in nodes)

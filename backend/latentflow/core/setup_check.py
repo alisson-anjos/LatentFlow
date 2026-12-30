@@ -105,11 +105,21 @@ def _prompts(node: GraphNode) -> ValidationIssue | None:
     return None if found else _issue(node, "prompts_missing", node=label, path=raw)
 
 
+def _reads_entropack(params: dict) -> bool:
+    if not str(params.get("architecture", "")).startswith("MAGI-2"):
+        return False
+    if params.get("model_source") != "local_safetensors_or_folder":
+        return str(params.get("magi2_version") or "").startswith("entropack")
+    from latentflow.models.common.entropack import is_entropack_path
+
+    return is_entropack_path(_resolve_local_path(str(params.get("local_model_path") or "")))
+
+
 def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
     found: list[ValidationIssue | None] = []
     calibration = any(node.type == "platos_key" for node in nodes)
     for node in nodes:
-        if node.type == "dit_model" and node.params.get("quantization") == "entropack" and extra_packages.missing("entropack"):
+        if node.type == "dit_model" and _reads_entropack(node.params) and extra_packages.missing("entropack"):
             found.append(_issue(node, "package_missing", node="Generative Backbone", package="entropack"))
         if node.type == "dataset_loader":
             found.append(_dataset(node, calibration))

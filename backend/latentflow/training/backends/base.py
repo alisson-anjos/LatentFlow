@@ -28,6 +28,8 @@ class TrainingBackend(ABC):
     frame_multiple: int = 1
     #: the backend loads and encodes a whole training item itself (``encode_item``), e.g. video with sound
     owns_samples: bool = False
+    #: settings that do not change what the encoders give, so the Latent & Embed Cache stays valid when they change
+    params_without_encoding: frozenset[str] = frozenset()
     #: settings of the Text Encoder node (memory saving); backends that honour them say so
     encoder_params: dict = {}
     saves_encoder_memory: bool = False
@@ -97,6 +99,9 @@ class TrainingBackend(ABC):
 
     def encode_frames(self, frames: list[Image.Image]) -> torch.Tensor:
         raise RuntimeError(f"{self.name} trains on images only.")
+
+    def expect_captions(self, captions: list[str]) -> None:
+        """The captions that will be encoded, for text encoders that are faster with all of them together."""
 
     @abstractmethod
     def encode_prompt(self, prompt: str) -> dict[str, torch.Tensor]:

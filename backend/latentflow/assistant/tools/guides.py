@@ -18,6 +18,7 @@ GUIDES = {
     "MODEL_ATLAS": "live 3D/graph activation & gradient tracing and replay during training",
     "MULTI_GPU": "native pure-PyTorch pytorch_block_parallel and pytorch_data_parallel setup and VRAM measurements",
     "GROUNDED_SEGMENTATION": "VLM-grounded referring segmentation training and evaluation",
+    "MAGI2_LORA": "MAGI-2 LoRA from videos with sound or pictures: versions of the model, dataset, settings",
     "MAGI2_DMD2": "MAGI-2 few-step distillation from prompts (DMD2), continuing a finished LoRA, training only some blocks",
     "H3_LOCAL_RESIDUAL": "MiniMax-H3 local residual / track-guided training workflow",
     "H3_SPATIAL_KEY": "MiniMax-H3 Video Merged Middle (1x4x4 tokens in the middle blocks) and the Spatial Plato's Key",

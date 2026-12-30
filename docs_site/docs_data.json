@@ -1,7 +1,7 @@
 {
   "version": "1.0.57",
   "node_count": 157,
-  "template_count": 54,
+  "template_count": 55,
   "nodes": [
     {
       "type": "rl_objective",
@@ -13912,6 +13912,43 @@
           "description": "Absolute or relative path to a local diffusers folder or single .safetensors checkpoint on disk."
         },
         {
+          "name": "magi2_version",
+          "label": "MAGI-2 Version",
+          "kind": "select",
+          "default": "w4a8",
+          "options": [
+            "w4a8",
+            "entropack_3.4b",
+            "entropack_3b",
+            "entropack_2.3b",
+            "qtip_2bit",
+            "entropack_2b",
+            "entropack_1.7b",
+            "qtip_15_mix"
+          ],
+          "option_help": {
+            "w4a8": "W4A8, 275 GB: the closest to the original model, and the default. Needs no extra package.",
+            "entropack_3.4b": "EntroPack 3.4 bits, 213 GB. The EntroPack versions need the 'entropack' package and an NVIDIA GPU.",
+            "entropack_3b": "EntroPack 3 bits, 190 GB.",
+            "entropack_2.3b": "EntroPack 2.3 bits, 149 GB.",
+            "qtip_2bit": "QTIP 2 bits, 137 GB. Needs no extra package.",
+            "entropack_2b": "EntroPack 2 bits, 131 GB.",
+            "entropack_1.7b": "EntroPack 1.7 bits, 114 GB.",
+            "qtip_15_mix": "QTIP, a mix of 1.5 and 2 bits, 113 GB: the smallest. Needs no extra package."
+          },
+          "min": null,
+          "max": null,
+          "visible_when": {
+            "architecture": [
+              "MAGI-2"
+            ],
+            "model_source": [
+              "huggingface_auto"
+            ]
+          },
+          "description": "Which version of the frozen MAGI-2 the LoRA is trained on. Taken from ./workspace/models/MAGI-2 when it is there, downloaded otherwise. The LoRA works on every version."
+        },
+        {
           "name": "quantization",
           "label": "Quantization",
           "kind": "select",
@@ -13938,7 +13975,22 @@
           },
           "min": null,
           "max": null,
-          "visible_when": null,
+          "visible_when": {
+            "architecture": [
+              "MiniMax-H3-Image",
+              "MiniMax-H3-Video-Ref2VA",
+              "MiniMax-H3-Video-FL2VA",
+              "FLUX.2-Klein-9B",
+              "FLUX.2-Klein-4B",
+              "Qwen-Image-2.1",
+              "MOSS-Image",
+              "LTX-2.5",
+              "Z-Image-Turbo",
+              "Z-Image",
+              "Ideogram-4",
+              "Ideogram-4.6"
+            ]
+          },
           "description": "Weight quantization during training (int8convrot uses rotated INT8 for high-fidelity low-VRAM DiT training; fp8_e4m3 / nf4 save 50-70% VRAM)."
         },
         {
@@ -22118,6 +22170,42 @@
       "needs": []
     },
     {
+      "file": "54_magi2_lora.json",
+      "number": "54",
+      "id": "magi2-lora",
+      "name": "MAGI-2 LoRA (Video and Sound)",
+      "badge": "MAGI-2 · LoRA",
+      "modality": "video",
+      "family": "MAGI-2",
+      "tags": [
+        "MAGI-2",
+        "Video",
+        "Audio",
+        "LoRA",
+        "W4A8",
+        "QTIP",
+        "EntroPack"
+      ],
+      "vram": "",
+      "description": "Trains a LoRA on MAGI-2 from your videos, with their sound when they have it. Pictures work too. Choose the version of the model in 'MAGI-2 Version' on the Generative Backbone; W4A8 (275 GB) is the default. The LoRA works on every version. Previews are made in ComfyUI.",
+      "node_count": 11,
+      "node_types": [
+        "custom_loss",
+        "dataset_loader",
+        "dit_model",
+        "latent_cache",
+        "lora_adapter",
+        "metrics_monitor",
+        "noise_scheduler",
+        "optimizer",
+        "text_encoder",
+        "trainer_engine",
+        "vae_encoder"
+      ],
+      "runnable": true,
+      "needs": []
+    },
+    {
       "file": "59_magi2_dmd2_distill.json",
       "number": "59",
       "id": "magi2-dmd2-distill",
@@ -22303,6 +22391,7 @@
       "trains": true,
       "summary": "MAGI-2 (482B MoE): 40-layer audio-video DiT with 16-head 256-expert MoE, 48ch Wan2.2 video VAE, EAR stereo audio, and Qwen3.5-27B text encoder (streamed W4A8 ConvRot256).",
       "templates": [
+        "54",
         "59"
       ]
     },

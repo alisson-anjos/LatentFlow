@@ -780,6 +780,7 @@
   "Highest Noise": "Ruído máximo",
   "Even Noise Share": "Parte de ruído uniforme",
   "Difference Limit": "Limite da diferença",
+  "MAGI-2 Version": "Versão do MAGI-2",
   "RAM for Weights (GB)": "RAM para os pesos (GB)",
   "Continue From LoRA (optional)": "Continuar de um LoRA (opcional)"
 }

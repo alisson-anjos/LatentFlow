@@ -16,6 +16,11 @@ from torch import Tensor
 from latentflow.models.magi2.config import Magi2Config
 
 
+def sound_rows(frames: int, fps: float) -> int:
+    """Rows of the sound that belong to a clip of ``frames`` pictures. At 25 fps the last picture is shown twice."""
+    return max(1, math.ceil((frames + (1 if fps == 25.0 else 0)) / fps * 44100 / 1024))
+
+
 def latent_lengths(cfg: Magi2Config, seconds: float, fps: float) -> tuple[int, int]:
     """Latent frames of the video and rows of the sound for a clip of at least ``seconds``. At 25 fps the last frame is
     shown twice."""
@@ -23,7 +28,7 @@ def latent_lengths(cfg: Magi2Config, seconds: float, fps: float) -> tuple[int, i
     count = seconds * fps
     count = round(count) if abs(count - round(count)) < 1e-6 else count
     frames = max(1, math.ceil((count - 1 - tail) / stride) + 1)
-    return frames, max(1, math.ceil((1 + stride * (frames - 1) + tail) / fps * 44100 / 1024))
+    return frames, sound_rows(1 + stride * (frames - 1), fps)
 
 
 def time_features(channels: int, times: Tensor) -> Tensor:

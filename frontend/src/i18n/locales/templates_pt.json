@@ -268,5 +268,10 @@
     "name": "MAGI-2 Destilação em poucos passos (DMD2)",
     "desc": "Treina um LoRA para o MAGI-2 gerar em 6 a 8 passos. Aprende só com prompts: não precisa de vídeos. Para continuar um LoRA que você já tem, escolha o arquivo em 'Continuar de um LoRA', no node LoRA / Adapter.",
     "badge": "MAGI-2 · Destilação"
+  },
+  "magi2-lora": {
+    "name": "MAGI-2 LoRA (vídeo e som)",
+    "desc": "Treina um LoRA do MAGI-2 com os seus vídeos, e com o som quando eles têm. Imagens também funcionam. Escolha a versão do modelo em 'Versão do MAGI-2', no Generative Backbone; o padrão é W4A8 (275 GB). O LoRA funciona em todas as versões. As prévias são feitas no ComfyUI.",
+    "badge": "MAGI-2 · LoRA"
   }
 }

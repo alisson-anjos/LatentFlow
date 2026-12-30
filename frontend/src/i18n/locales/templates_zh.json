@@ -268,5 +268,10 @@
     "name": "MAGI-2 少步蒸馏（DMD2）",
     "desc": "训练一个让 MAGI-2 用 6 到 8 步生成的 LoRA。仅凭提示词学习，不需要视频。要继续训练已有的 LoRA，请在 LoRA / Adapter 节点的“从已有 LoRA 继续”中选择文件。",
     "badge": "MAGI-2 · 蒸馏"
+  },
+  "magi2-lora": {
+    "name": "MAGI-2 LoRA（视频与声音）",
+    "desc": "用你的视频训练 MAGI-2 的 LoRA，视频带声音时会一起训练，也可以使用图片。在 Generative Backbone 的“MAGI-2 版本”中选择模型版本，默认是 W4A8（275 GB）。训练出的 LoRA 适用于所有版本。预览请在 ComfyUI 中生成。",
+    "badge": "MAGI-2 · LoRA"
   }
 }
