@@ -12,7 +12,7 @@
     "Audio",
     "LoRA"
   ],
-  "description": "Trains a LoRA on MAGI-2 (482B MoE audio-video) using streamed ComfyUI W4A8 ConvRot256 base weights (Alissonerdx/MAGI-2-ComfyUI) and Qwen3.5-27B W4A8 (0.90 GiB VRAM). Frozen weights stream layer-by-layer with gradient checkpointing while trainable LoRA adapters stay on GPU.",
+  "description": "Not available yet: MAGI-2 cannot be trained on videos in LatentFlow. LatentFlow still has no video and sound encoder for it. Few-step distillation from prompts works: see 'MAGI-2 Few-Step Distillation (DMD2)'.",
   "nodes": [
     {
       "id": "ds_magi2",

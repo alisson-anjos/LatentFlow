@@ -167,5 +167,7 @@
   "Metrics B": "Метрики B",
   "Reward model": "Модель награды",
   "Merged Middle": "Объединённая середина",
-  "Spatial Key": "Пространственный ключ"
+  "Spatial Key": "Пространственный ключ",
+  "Noise": "Шум",
+  "DMD2 Loss": "Loss DMD2"
 }

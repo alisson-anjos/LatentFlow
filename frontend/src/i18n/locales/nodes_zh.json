@@ -610,5 +610,21 @@
   "video_drawing": {
     "title": "绘画配对",
     "desc": "把每个真实片段变成与之对齐的平面绘画，并用作该真实片段的引导。引导没有纹理，因此用这些配对训练的 LoRA 会学会生成真实的皮肤、头发和布料：清晰且真实。"
+  },
+  "prompt_set": {
+    "title": "提示词集",
+    "desc": "用于不需要图片或视频的训练（例如 DMD2 蒸馏）的提示词。可在此输入，也可指定 .txt 文件、.jsonl 文件，或每个 .txt 一条提示词的文件夹。"
+  },
+  "text_embeddings": {
+    "title": "文本嵌入（文件）",
+    "desc": "已编码的提示词：包含 .safetensors 文件的文件夹或 .tar，每个文件一条提示词。无需加载文本编码器，训练开始得更快。"
+  },
+  "noise_clips": {
+    "title": "噪声片段",
+    "desc": "蒸馏时模型从噪声生成的片段的尺寸、时长和帧率。它代替数据集：不读取任何视频。"
+  },
+  "dmd2_distillation": {
+    "title": "DMD2 蒸馏",
+    "desc": "仅凭提示词教 LoRA 用很少的步数生成。LoRA 从噪声生成片段；冻结的模型和第二个 LoRA（fake score，学习第一个 LoRA 的输出）告诉它如何更接近完整模型。要继续训练已完成的 LoRA，请在 LoRA Adapter 中设置 'Warm-Start LoRA'。"
   }
 }

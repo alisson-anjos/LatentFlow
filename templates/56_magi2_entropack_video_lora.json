@@ -13,7 +13,7 @@
     "Style",
     "LoRA"
   ],
-  "description": "Trains a portable style/general LoRA on MAGI-2 using streamed EntroPack (E8 + tile-rANS) weights (sharded folder or single unified .safetensors). Recommended base: entropack_3.4b (~213 GB, >= W4A8 quality). Routed MoE experts stay frozen while attention + shared experts + dense layers train (~100-200 MB LoRA, compatible with W4A8, QTIP 2-bit, and EntroPack in ComfyUI).",
+  "description": "Not available yet: MAGI-2 cannot be trained on videos in LatentFlow. LatentFlow still has no video and sound encoder for it. Few-step distillation from prompts works: see 'MAGI-2 Few-Step Distillation (DMD2)'.",
   "nodes": [
     {
       "id": "ds_magi2",
@@ -106,7 +106,7 @@
         "adapter_type": "LoRA",
         "rank": 32,
         "alpha": 32,
-        "target_modules": "block\\.layers\\.\\d+\\.attn\\.(linear_qkv|linear_proj)\\.proj(_\\d+)?,block\\.layers\\.\\d+\\.mlp\\.(split_linear|merge_linear|shared_gate_up_proj|shared_down_proj|gate_up_proj|down_proj)\\.proj(_\\d+)?",
+        "target_modules": "block\\.layers\\.\\d+\\.attention\\.(linear_qkv|linear_proj)\\.proj(_\\d+)?,block\\.layers\\.\\d+\\.mlp\\.(split_linear|merge_linear|shared_gate_up_proj|shared_down_proj|gate_up_proj|down_proj)\\.proj(_\\d+)?",
         "export_format": "comfyui"
       }
     },

@@ -1,4 +1,4 @@
-"""Generic EntroPack (E8 + tile-rANS) reader & frozen autograd layers for LatentFlow training.
+"""Generic EntroPack (E8 + tile-rANS) reader.
 
 Supports both sharded (``model.safetensors.index.json``) and unified single-file
 ``.safetensors`` checkpoints in ``magi2_entropack_v1`` / ``magi2_entropack_v2`` /
@@ -17,8 +17,6 @@ from pathlib import Path
 from typing import Any
 
 import torch
-import torch.nn as nn
-import torch.nn.functional as F
 from torch import Tensor
 
 _SUPPORTED_FORMATS = ("magi2_entropack_v1", "magi2_entropack_v2", "entropack_v1")
@@ -228,7 +226,6 @@ class EntroPackSlabReader:
         with self._lock:
             cached = self._ram_cache.get(key)
             if cached is not None:
-                self._ram_cache.move_to_end(key)
                 return cached
         shard_name = self.weight_map[key]
         fd, dstart, hdr = self._open_shard(shard_name)
@@ -249,11 +246,10 @@ class EntroPackSlabReader:
             mv[done : done + len(chunk)] = chunk
             done += len(chunk)
         t = torch.frombuffer(buf, dtype=dtype).view(*shape)
-        if self.ram_cache_bytes > 0 and nbytes <= self.ram_cache_bytes:
-            with self._lock:
-                while self._ram_used + nbytes > self.ram_cache_bytes and self._ram_cache:
-                    _, old = self._ram_cache.popitem(last=False)
-                    self._ram_used -= old.numel() * old.element_size()
+        # Layers are read in the same order again and again: throwing out the oldest would never give a hit when the
+        # model is larger than the RAM. What came first stays, the rest is read from the disk every time.
+        with self._lock:
+            if key not in self._ram_cache and self._ram_used + nbytes <= self.ram_cache_bytes:
                 self._ram_cache[key] = t
                 self._ram_used += nbytes
         return t
@@ -297,116 +293,3 @@ class EntroPackSlabReader:
 
     def load_slab_tensor(self, slab_key: str, device: torch.device, is_non_moe: bool = False) -> Tensor:
         return self.decompress_blob(slab_key, self.read_raw_cpu(slab_key), device, is_non_moe=is_non_moe)
-
-
-class _FrozenEntroPackLinearFn(torch.autograd.Function):
-    """Differentiable frozen EntroPack linear (keeps only compressed uint8 blob in autograd ctx)."""
-
-    @staticmethod
-    def forward(ctx, x: Tensor, reader: EntroPackSlabReader, slab_key: str, r0: int | None, r1: int | None, bias: Tensor | None) -> Tensor:
-        w = reader.load_slab_tensor(slab_key, x.device, is_non_moe=True)
-        if r0 is not None and r1 is not None:
-            w = w[r0:r1]
-        y = F.linear(x, w.to(x.dtype), None if bias is None else bias.to(x.dtype))
-        ctx.reader = reader
-        ctx.slab_key = slab_key
-        ctx.r0 = r0
-        ctx.r1 = r1
-        ctx.has_bias = bias is not None
-        ctx.in_dtype = x.dtype
-        ctx.device = x.device
-        ctx.save_for_backward()
-        return y
-
-    @staticmethod
-    def backward(ctx, grad_out: Tensor):
-        w = ctx.reader.load_slab_tensor(ctx.slab_key, ctx.device, is_non_moe=True)
-        if ctx.r0 is not None and ctx.r1 is not None:
-            w = w[ctx.r0 : ctx.r1]
-        grad_x = (grad_out.to(w.dtype) @ w).to(ctx.in_dtype)
-        return grad_x, None, None, None, None, None
-
-
-class EntroPackLinear(nn.Module):
-    """Drop-in frozen ``nn.Linear`` replacement backed by one compressed EntroPack slab."""
-
-    def __init__(self, in_features: int, out_features: int, bias: bool = False) -> None:
-        super().__init__()
-        self.in_features = in_features
-        self.out_features = out_features
-        self.weight = nn.Parameter(torch.empty(0, dtype=torch.bfloat16, device="meta"), requires_grad=False)
-        if bias:
-            self.bias = nn.Parameter(torch.empty(out_features, dtype=torch.bfloat16, device="meta"), requires_grad=False)
-        else:
-            self.register_parameter("bias", None)
-        self._ep_reader: EntroPackSlabReader | None = None
-        self._slab_key: str | None = None
-        self._r0: int | None = None
-        self._r1: int | None = None
-
-    def set_slab(
-        self,
-        reader: EntroPackSlabReader,
-        slab_key: str,
-        r0: int | None = None,
-        r1: int | None = None,
-        bias: Tensor | None = None,
-    ) -> None:
-        self._ep_reader = reader
-        self._slab_key = slab_key
-        self._r0 = r0
-        self._r1 = r1
-        if bias is not None and self.bias is not None:
-            self.bias = nn.Parameter(bias.detach(), requires_grad=False)
-
-    def clear_to_meta(self) -> None:
-        self._ep_reader = None
-        self._slab_key = None
-        self._r0 = None
-        self._r1 = None
-
-    def forward(self, x: Tensor) -> Tensor:
-        if self._ep_reader is None or self._slab_key is None:
-            raise RuntimeError("EntroPackLinear forward called without an attached slab.")
-        if x.requires_grad:
-            return _FrozenEntroPackLinearFn.apply(x, self._ep_reader, self._slab_key, self._r0, self._r1, self.bias)
-        w = self._ep_reader.load_slab_tensor(self._slab_key, x.device, is_non_moe=True)
-        if self._r0 is not None and self._r1 is not None:
-            w = w[self._r0 : self._r1]
-        return F.linear(x, w.to(x.dtype), None if self.bias is None else self.bias.to(x.dtype))
-
-
-class FrozenEntroPackMoEExpertFn(torch.autograd.Function):
-    """Differentiable wrt routed ``rows`` without storing unpacked BF16 expert weights in VRAM."""
-
-    @staticmethod
-    def forward(ctx, rows: Tensor, w_gu_bf16: Tensor, w_dn_bf16: Tensor, swiglu_fn, gu_key: str, dn_key: str, local_e: int, chunk_experts: int, d_expert: int, d_head: int, reader: EntroPackSlabReader) -> Tensor:
-        gu = F.linear(rows, w_gu_bf16.to(rows.dtype))
-        h = swiglu_fn(gu)
-        out = F.linear(h, w_dn_bf16.to(h.dtype))
-        ctx.save_for_backward(rows)
-        ctx.swiglu_fn = swiglu_fn
-        ctx.gu_key = gu_key
-        ctx.dn_key = dn_key
-        ctx.local_e = local_e
-        ctx.chunk_experts = chunk_experts
-        ctx.d_expert = d_expert
-        ctx.d_head = d_head
-        ctx.reader = reader
-        return out
-
-    @staticmethod
-    def backward(ctx, grad_out: Tensor):
-        (rows,) = ctx.saved_tensors
-        w_gu = ctx.reader.load_slab_tensor(ctx.gu_key, rows.device, is_non_moe=False).reshape(
-            ctx.chunk_experts, 2 * ctx.d_expert, ctx.d_head
-        )[ctx.local_e]
-        w_dn = ctx.reader.load_slab_tensor(ctx.dn_key, rows.device, is_non_moe=False).reshape(
-            ctx.chunk_experts, ctx.d_head, ctx.d_expert
-        )[ctx.local_e]
-        with torch.enable_grad():
-            r_req = rows.detach().requires_grad_(True)
-            h = ctx.swiglu_fn(F.linear(r_req, w_gu.to(r_req.dtype)))
-            out = F.linear(h, w_dn.to(h.dtype))
-            (grad_rows,) = torch.autograd.grad(out, r_req, grad_out)
-        return (grad_rows,) + (None,) * 10

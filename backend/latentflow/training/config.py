@@ -24,6 +24,7 @@ SUPPORTED_NODES = {
     "perceptual_loss", "facial_pose_loss", "loss_mixer", "masked_loss", "vlm_critic", "rl_objective",
     "dataset_switch", "noise_schedule_switch", "loss_gate", "training_guard", "validation_evaluator", "prior_preservation",
     "patch_plan", "base_distillation", "merged_middle", "spatial_key",
+    "prompt_set", "text_embeddings", "noise_clips", "dmd2_distillation",
 }
 DATA_NODES = {"dataset_loader", "load_image", "dataset_augment", "dataset_filter", "bucket_planner", "video_frame_extractor", "reroute",
               "vlm_critic", "dataset_switch"}
@@ -73,6 +74,13 @@ def unsupported_nodes(nodes: list[GraphNode]) -> list[str]:
 def unsupported_settings(nodes: list[GraphNode]) -> list[str]:
     """Options that would change what is learned but that no backend honours yet."""
     found = []
+    types = {n.type for n in nodes}
+    if types & {"trainer_engine"} and types & {"prompt_set", "text_embeddings", "noise_clips"} and "dmd2_distillation" not in types:
+        found.append("a training on prompts and noise alone (connect a DMD2 Distillation node to the Trainer Engine)")
+    if any(n.type == "dit_model" and str(n.params.get("architecture", "")).startswith("MAGI-2") for n in nodes) \
+            and types & {"dataset_loader", "load_video", "vae_encoder"}:
+        found.append("MAGI-2 on video files, as LatentFlow cannot encode video and sound for it (few-step distillation from "
+                     "prompts works: template 'MAGI-2 Few-Step Distillation (DMD2)')")
     for node in nodes:
         p = node.params
         anchored = any(n.type == "dit_model" and str(n.params.get("architecture", "")).endswith("FL2VA") for n in nodes)
@@ -180,7 +188,7 @@ class TrainConfig:
 #: nodes that only configure the training and therefore must be wired into the graph to count
 MUST_BE_WIRED = ("lora_adapter", "lr_scheduler", "noise_scheduler", "sample_generator", "perceptual_loss", "facial_pose_loss",
                  "loss_mixer", "masked_loss", "noise_schedule_switch", "loss_gate", "training_guard", "validation_evaluator", "prior_preservation",
-                 "patch_plan", "base_distillation", "merged_middle", "spatial_key")
+                 "patch_plan", "base_distillation", "merged_middle", "spatial_key", "prompt_set", "text_embeddings", "noise_clips", "dmd2_distillation")
 
 
 def unwired_nodes(plan: CompiledPlan) -> list[str]:

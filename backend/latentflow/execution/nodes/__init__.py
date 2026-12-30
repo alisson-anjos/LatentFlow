@@ -7,6 +7,7 @@ from latentflow.execution.nodes import (  # noqa: F401
     data_sinks,
     data_sources,
     data_transforms,
+    distillation,
     image_ops,
     stream_ops,
     losses,

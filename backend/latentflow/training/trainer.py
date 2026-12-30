@@ -52,7 +52,6 @@ from latentflow.models.common.download_watch import listen
 from latentflow.models.common.adapters import AdapterSpec
 from latentflow.models.common.text_encoder_source import training_text_encoder_params
 from latentflow.models.common.vae_source import training_vae_params
-from latentflow.models.common.lora import load_lora, resume_lora
 from latentflow.training.encode_cache import item_identity
 from latentflow.training.encoding import Encoders, build_cache
 from latentflow.training.node_history import NodeHistory
@@ -450,6 +449,32 @@ class TrainingRun:
             if self.node_outputs is not None:
                 self.node_outputs.close()
 
+    async def _starting_point(self, spec: AdapterSpec) -> tuple[Any, str]:
+        """The checkpoint to resume, and the LoRA to start from ('' for a new one)."""
+        config = self.config
+        warm = str(config.lora.get("init_from_lora_path", "") or "").strip()
+        chained = await in_thread(resolve_path_reference, warm, WORKSPACE)
+        if chained:
+            warm = str(chained[0])
+            await self.log(f"[Warm start] {REFERENCE_PREFIX}{chained[1]} -> {warm}")
+        resume = find_resume_point(self._file(config.resume_from)) if config.resume_from else None
+        if resume is None and config.resume_latest and not warm:
+            backbone = next((node.params for node in self.plan.nodes_by_id.values() if node.type == "dit_model"), {})
+            resume = await in_thread(find_latest_tab_checkpoint, self.session.tab_id, config.output_root or config.output_dir.parent,
+                                     config.output_name, backbone)
+        if resume:
+            await self.log(f"[Resume] selected {resume.weights.name} (step {resume.step})")
+            await in_thread(validate_resume_adapter, resume.weights, spec)
+        elif not warm:
+            await self.log("[Resume] Starting fresh. No checkpoint selected." if config.resume_latest
+                           else "[Resume] Automatic checkpoint selection is disabled. Starting fresh.")
+        if resume and config.stop_mode != "epochs" and resume.step >= config.steps:
+            raise RuntimeError(f"Resume: {resume.weights.name} is already at step {resume.step}; set Max Steps above it "
+                               "(it counts the total, including the steps already done).")
+        if not resume and warm and not self._file(warm).is_file():
+            raise RuntimeError(f"Warm start: LoRA not found: {warm}")
+        return resume, warm
+
     async def _run(self) -> None:
         config = self.config
         refused = unsupported_nodes(list(self.plan.nodes_by_id.values()))
@@ -479,27 +504,7 @@ class TrainingRun:
                            "settings have no effect", "warn")
         for kind in unwired_nodes(self.plan):
             await self.log(f"[Graph] '{kind}' is not connected to anything, so it is ignored.", "warn")
-        warm = str(config.lora.get("init_from_lora_path", "") or "").strip()
-        chained = await in_thread(resolve_path_reference, warm, WORKSPACE)
-        if chained:
-            warm = str(chained[0])
-            await self.log(f"[Warm start] {REFERENCE_PREFIX}{chained[1]} -> {warm}")
-        resume = find_resume_point(self._file(config.resume_from)) if config.resume_from else None
-        if resume is None and config.resume_latest and not warm:
-            backbone = next((node.params for node in self.plan.nodes_by_id.values() if node.type == "dit_model"), {})
-            resume = await in_thread(find_latest_tab_checkpoint, self.session.tab_id, config.output_root or config.output_dir.parent,
-                                     config.output_name, backbone)
-        if resume:
-            await self.log(f"[Resume] selected {resume.weights.name} (step {resume.step})")
-            await in_thread(validate_resume_adapter, resume.weights, spec)
-        elif not warm:
-            await self.log("[Resume] Starting fresh. No checkpoint selected." if config.resume_latest
-                           else "[Resume] Automatic checkpoint selection is disabled. Starting fresh.")
-        if resume and config.stop_mode != "epochs" and resume.step >= config.steps:
-            raise RuntimeError(f"Resume: {resume.weights.name} is already at step {resume.step}; set Max Steps above it "
-                               "(it counts the total, including the steps already done).")
-        if not resume and warm and not self._file(warm).is_file():
-            raise RuntimeError(f"Warm start: LoRA not found: {warm}")
+        resume, warm = await self._starting_point(spec)
         # the phase bar shows the dataset being measured (every clip is opened) before anything is encoded
         report = LivePhaseReporter(asyncio.get_running_loop(), self.session, self.broadcast, self._emit)
         held_out = []
@@ -691,9 +696,9 @@ class TrainingRun:
         if source:
             try:
                 if resume:
-                    layers, resized_layers = await in_thread(resume_lora, self.backend.transformer, source)
+                    layers, resized_layers = await in_thread(self.backend.load_lora, source, True)
                 else:
-                    layers = await in_thread(load_lora, self.backend.transformer, source)
+                    layers, _ = await in_thread(self.backend.load_lora, source)
             except RuntimeError as exc:
                 raise RuntimeError(f"{source.name} does not fit this LoRA setup (check adapter type, target modules and base model): {exc}") from exc
             await self.log(f"[{'Resume' if resume else 'Warm start'}] {layers} LoRA layers loaded from {source}")

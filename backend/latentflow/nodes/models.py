@@ -245,6 +245,7 @@ class DiTModelNode(BaseNode):
                     "none (bf16)",
                     "int8convrot",
                     "w4a8",
+                    "entropack",
                     "fp8_e4m3",
                     "fp8_scaled",
                     "nf4 (QLoRA)",
@@ -376,6 +377,18 @@ class DiTModelNode(BaseNode):
                 default=False,
                 visible_when={"architecture": ["Qwen-Image-2.1"]},
                 description="Enables native 64ch RGBA transparent background training on Qwen-Image-2.1.",
+            ),
+            ParamSpec(
+                name="ram_cache_gb",
+                label="RAM for Weights (GB)",
+                kind="number",
+                default=0,
+                min=0,
+                max=1024,
+                step=1,
+                visible_when={"architecture": ["MAGI-2"]},
+                description="MAGI-2 with EntroPack weights only: how much of the model stays in RAM instead of being read from "
+                            "the disk at every pass. 0 chooses it from the free RAM.",
             ),
             ParamSpec(
                 name="gradient_checkpointing",

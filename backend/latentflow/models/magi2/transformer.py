@@ -1,714 +1,427 @@
-"""Pure-PyTorch MAGI-2 MoE audio-video transformer with W4A8 layer streaming for LoRA training.
+# Copyright (c) 2026 SandAI. All Rights Reserved.
+#
+# Use of this source code is governed by the LICENSE file in this folder.
+# Modified for LatentFlow: trainable adapters on frozen weights that are loaded one layer at a time.
 
-Designed so LatentFlow's existing ``inject_lora`` / ``LoRA`` / ``DoRA`` / ``LyCORIS`` / ``block_filter`` /
-``save_lora`` wrap every attention, dense MLP, and MoE shared/modality/split/merge projection cleanly,
-while frozen W4A8 ConvRot weights stream layer-by-layer from disk/RAM/VRAM and trainable LoRA adapters
-remain permanently resident on the training device.
+"""The MAGI-2 transformer (482B parameters, video and sound), built for training small adapters on it.
+
+One sequence of video, audio and text rows runs through 40 layers with four residual streams. The frozen weights stay
+on disk or in RAM: a layer is on the GPU only while it runs. For the backward pass every layer runs a second time from
+its saved input (``_Streamed``), so memory does not grow with the depth. Module names follow the released checkpoints.
 """
 
 from __future__ import annotations
 
-import math
-from dataclasses import dataclass
+from contextlib import contextmanager
 from typing import Any
 
 import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
-from torch.utils.checkpoint import checkpoint
 
 from latentflow.models.common.adapters import AdapterLinear
-from latentflow.models.common.convrot import rotate_groups
-from latentflow.models.common.entropack import (
-    EntroPackLinear,
-    EntroPackSlabReader,
-    FrozenEntroPackMoEExpertFn,
-)
-from latentflow.models.common.w4a8 import (
-    BITS_BY_FORMAT,
-    PreadSafetensors,
-    W4A8ConvRotLinear,
-    dequantize_w4a8_rotated,
-)
+from latentflow.models.magi2.config import Magi2Config
+from latentflow.models.magi2.experts import ExpertBank, routed_experts, swiglu7
+from latentflow.models.magi2.sequence import Layout, build_layout, time_features
 
-# Modality order matching SandAI-org/MAGI-2: 0=video, 1=audio, 2=text
-MOD_VIDEO, MOD_AUDIO, MOD_TEXT = 0, 1, 2
-NUM_MODALITY = 3
+NUM_MODALITY = 3  # video, audio, text
 
 
-@dataclass
-class Magi2Config:
-    """Architecture config for MAGI-2 (defaults match official 482B ``configs/magi2.json``)."""
-
-    hidden_size: int = 8192
-    num_layers: int = 40
-    num_heads_q: int = 64
-    num_heads_kv: int = 8
-    head_dim: int = 128
-    dense_intermediate_size: int = 32768
-    dense_first_layers: int = 2
-    dense_last_layers: int = 2
-    num_moe_heads: int = 16
-    num_experts: int = 256
-    top_k: int = 8
-    expert_intermediate_size: int = 512
-    shared_intermediate_size: int = 2048
-    modality_intermediate_size: int = 2048
-    route_scale: float = 1.0
-    video_channels: int = 48
-    audio_channels: int = 64
-    text_dim: int = 5120
-    video_patch_size: tuple[int, int, int] = (1, 2, 2)
-    video_shift: float = 5.0
-    audio_shift: float = 3.0
+def rms_norm(x: Tensor, weight: Tensor | None, sizes: list[int], dtype: torch.dtype) -> Tensor:
+    """``weight`` [m * dim]: one per modality (or one for all) over rows sorted by modality."""
+    t = x.float()
+    t = t * torch.rsqrt(t.pow(2).mean(-1, keepdim=True) + 1e-6)
+    if weight is None:
+        return t.to(dtype)
+    w = weight.float().view(-1, x.shape[-1])
+    if w.shape[0] > 1:
+        w = torch.cat([w[i].expand(n, -1) for i, n in enumerate(sizes)])
+        w = w.view(x.shape[0], *([1] * (x.dim() - 2)), x.shape[-1])
+    return (t * w).to(dtype)
 
 
-def swiglu7(x: Tensor) -> Tensor:
-    """Clamped SwiGLU in FP32 matching SandAI-org/MAGI-2."""
-    gate, linear = x.chunk(2, dim=-1)
-    gate = gate.float().clamp(max=7.0)
-    linear = linear.float().clamp(-7.0, 7.0)
-    return (gate * torch.sigmoid(1.702 * gate) * (linear + 1.0)).to(x.dtype)
-
-
-def _rms_norm(x: Tensor, weight: Tensor, eps: float = 1e-6) -> Tensor:
-    xf = x.float()
-    normed = xf * torch.rsqrt(xf.pow(2).mean(dim=-1, keepdim=True) + eps)
-    return (normed * weight.float()).to(x.dtype)
-
-
-class ModalityRMSNorm(nn.Module):
-    def __init__(self, dim: int, num_modality: int = 1, eps: float = 1e-6) -> None:
+class RMSNorm(nn.Module):
+    def __init__(self, dim: int, num_modality: int = 1, dtype: torch.dtype | None = None) -> None:
         super().__init__()
-        self.num_modality = num_modality
-        self.eps = eps
-        self.weight = nn.Parameter(torch.ones(num_modality, dim, dtype=torch.float32))
+        self.dtype = dtype
+        self.weight = nn.Parameter(torch.ones(num_modality * dim, dtype=torch.float32))
+
+    def forward(self, x: Tensor, sizes: list[int]) -> Tensor:
+        return rms_norm(x, self.weight, sizes, self.dtype or x.dtype)
+
+
+class GroupedLinear(nn.Module):
+    """A linear layer without bias and with one weight per modality. Each weight is a layer of its own (``proj``, or
+    ``proj_0`` to ``proj_2``), so every adapter type can wrap it."""
+
+    def __init__(self, in_features: int, out_features: int, num_modality: int = 1, dtype: torch.dtype = torch.bfloat16) -> None:
+        super().__init__()
+        self.in_features, self.out_features, self.num_modality, self.dtype = in_features, out_features, num_modality, dtype
+        for name in self.names():
+            setattr(self, name, nn.Linear(in_features, out_features, bias=False, dtype=dtype))
+
+    def names(self) -> list[str]:
+        return ["proj"] if self.num_modality == 1 else [f"proj_{i}" for i in range(self.num_modality)]
+
+    def set_weight(self, weight: Tensor) -> None:
+        """``weight`` [m * out, in], as it is stored."""
+        if weight.shape != (self.num_modality * self.out_features, self.in_features):
+            raise RuntimeError(f"MAGI-2: a weight has shape {list(weight.shape)}, expected "
+                               f"{[self.num_modality * self.out_features, self.in_features]}")
+        for name, part in zip(self.names(), weight.split(self.out_features)):
+            layer = getattr(self, name)
+            layer = layer.base if isinstance(layer, AdapterLinear) else layer
+            layer.weight = nn.Parameter(part.to(self.dtype), requires_grad=False)
 
     def forward(self, x: Tensor, sizes: list[int] | None = None) -> Tensor:
-        if self.num_modality == 1 or sizes is None:
-            return _rms_norm(x, self.weight[0], self.eps)
-        outs = []
-        for i, chunk in enumerate(x.split(sizes, dim=0)):
-            if chunk.shape[0]:
-                outs.append(_rms_norm(chunk, self.weight[i], self.eps))
-        return torch.cat(outs, dim=0)
-
-
-class ModalityGroupedLinear(nn.Module):
-    """Stores per-modality ``nn.Linear`` (or ``W4A8ConvRotLinear``) slices so LoRA wraps each natively."""
-
-    def __init__(self, in_features: int, out_features: int, num_modality: int = 1, bias: bool = False) -> None:
-        super().__init__()
-        self.in_features = in_features
-        self.out_features = out_features
-        self.num_modality = num_modality
-        if num_modality == 1:
-            self.proj = nn.Linear(in_features, out_features, bias=bias)
-        else:
-            for i in range(num_modality):
-                setattr(self, f"proj_{i}", nn.Linear(in_features, out_features, bias=bias))
-
-    def _slice_module(self, i: int) -> nn.Module:
-        return self.proj if self.num_modality == 1 else getattr(self, f"proj_{i}")
-
-    def forward(self, x: Tensor, sizes: list[int] | None = None) -> Tensor:
-        if self.num_modality == 1 or sizes is None:
+        if self.num_modality == 1:
             return self.proj(x)
-        outs = []
-        for i, chunk in enumerate(x.split(sizes, dim=0)):
-            if chunk.shape[0]:
-                outs.append(self._slice_module(i)(chunk))
-        return torch.cat(outs, dim=0)
+        return torch.cat([getattr(self, name)(rows) for name, rows in zip(self.names(), x.split(sizes)) if rows.shape[0]])
+
+
+def apply_rope(x: Tensor, rope: Tensor) -> Tensor:
+    half = rope.shape[-1] // 2
+    sin, cos = rope.float()[:, None].tensor_split(2, -1)
+    a, b, rest = x[..., :half], x[..., half:2 * half], x[..., 2 * half:]
+    return torch.cat([a * cos - b * sin, b * cos + a * sin, rest], -1).to(torch.bfloat16)
 
 
 def attention_with_sinks(q: Tensor, k: Tensor, v: Tensor, sinks: Tensor) -> Tensor:
-    """Grouped-query attention with learned attention sinks ``[H]`` (exact Flash/SDPA)."""
-    S, H, D = q.shape
-    G = k.shape[1]
-    rep = H // G
-    qh = q.permute(1, 0, 2).unsqueeze(0).contiguous()
-    kh = k.repeat_interleave(rep, dim=1).permute(1, 0, 2).unsqueeze(0).contiguous()
-    vh = v.repeat_interleave(rep, dim=1).permute(1, 0, 2).unsqueeze(0).contiguous()
-    scale = D**-0.5
-
-    if q.is_cuda and not q.requires_grad and not k.requires_grad and not v.requires_grad:
-        try:
-            out_fa, lse_fa, *_ = torch.ops.aten._scaled_dot_product_flash_attention(
-                qh, kh, vh, 0.0, False, False, scale=scale
-            )
-            w = torch.sigmoid(lse_fa[0].float() - sinks.float()[:, None])
-            return (out_fa[0].float() * w[..., None]).permute(1, 0, 2).to(q.dtype)
-        except Exception:
-            pass
-
-    # Differentiable exact attention with sink logit for training / CPU fallback
-    kt = kh[0].transpose(-1, -2)
-    scores = torch.bmm(qh[0].float(), kt.float()) * scale
-    sink_col = sinks.float().view(H, 1, 1)
-    max_l = torch.maximum(scores.amax(dim=-1, keepdim=True), sink_col)
-    exp_s = torch.exp(scores - max_l)
-    denom = exp_s.sum(dim=-1, keepdim=True) + torch.exp(sink_col - max_l)
-    probs = exp_s / denom
-    ctx = torch.bmm(probs.to(vh.dtype), vh[0])
-    return ctx.permute(1, 0, 2).to(q.dtype)
+    """q [rows, H, D], k and v [rows, G, D]. A sink takes part in every row's softmax and carries no value, so it only
+    scales the result by ``sigmoid(logsumexp - sink)``. On CUDA the logsumexp comes from FlashAttention, which has no
+    gradient for it: there the gradient passes through the attention but not through this scale."""
+    heads, repeat = q.shape[1], q.shape[1] // k.shape[1]
+    q = q.transpose(0, 1).contiguous()
+    k, v = (t.repeat_interleave(repeat, dim=1).transpose(0, 1).contiguous() for t in (k, v))
+    if q.is_cuda and q.dtype in (torch.bfloat16, torch.float16):
+        result = torch.ops.aten._scaled_dot_product_flash_attention(q[None], k[None], v[None], 0.0, False, False)
+        out, logsumexp = result[0][0], result[1][0].detach()
+        scale = torch.sigmoid(logsumexp.float() - sinks.float().view(heads, 1))[..., None]
+        return (out.float() * scale).transpose(0, 1).to(q.dtype)
+    scores = q.float() @ k.float().transpose(1, 2) * q.shape[-1] ** -0.5
+    sinks = sinks.float().view(heads, 1, 1)
+    top = torch.maximum(scores.amax(-1, keepdim=True), sinks).detach()
+    weights = torch.exp(scores - top)
+    weights = weights / (weights.sum(-1, keepdim=True) + torch.exp(sinks - top))
+    return (weights @ v.float()).transpose(0, 1).to(q.dtype)
 
 
-class Magi2Attention(nn.Module):
+class Attention(nn.Module):
+    def __init__(self, cfg: Magi2Config, num_modality: int) -> None:
+        super().__init__()
+        self.heads, self.kv_heads, self.head_dim = cfg.num_heads_q, cfg.num_heads_kv, cfg.head_dim
+        self.split = [self.heads * self.head_dim, self.kv_heads * self.head_dim, self.kv_heads * self.head_dim]
+        self.pre_norm = RMSNorm(cfg.hidden_size, num_modality)
+        self.linear_g = GroupedLinear(cfg.hidden_size, self.heads, num_modality, dtype=torch.float32)
+        self.linear_qkv = GroupedLinear(cfg.hidden_size, sum(self.split), num_modality)
+        self.linear_proj = GroupedLinear(self.split[0], cfg.hidden_size, num_modality)
+        self.sinks = nn.Parameter(torch.zeros(self.heads, dtype=torch.float32))
+        self.q_norm = RMSNorm(self.head_dim, num_modality, dtype=torch.float32)
+        self.k_norm = RMSNorm(self.head_dim, num_modality, dtype=torch.float32)
+
+    def forward(self, x: Tensor, layout: Layout) -> Tensor:
+        rows, sizes = x.shape[0], layout.sizes
+        x = self.pre_norm(x, sizes)
+        gate = torch.sigmoid(self.linear_g(x.float(), sizes))
+        q, k, v = self.linear_qkv(x, sizes).split(self.split, dim=1)
+        q = apply_rope(self.q_norm(q.reshape(rows, self.heads, self.head_dim), sizes), layout.rope)
+        k = apply_rope(self.k_norm(k.reshape(rows, self.kv_heads, self.head_dim), sizes), layout.rope)
+        out = attention_with_sinks(q, k, v.reshape(rows, self.kv_heads, self.head_dim), self.sinks)
+        return self.linear_proj((out.float() * gate.float()[..., None]).flatten(1).to(torch.bfloat16), sizes)
+
+
+class DenseMLP(nn.Module):
     def __init__(self, cfg: Magi2Config) -> None:
         super().__init__()
-        h = cfg.hidden_size
-        self.num_heads_q = cfg.num_heads_q
-        self.num_heads_kv = cfg.num_heads_kv
-        self.head_dim = cfg.head_dim
-        self.q_size = cfg.num_heads_q * cfg.head_dim
-        self.kv_size = cfg.num_heads_kv * cfg.head_dim
-        self.pre_norm = ModalityRMSNorm(h, NUM_MODALITY)
-        self.linear_qkv = ModalityGroupedLinear(h, self.q_size + 2 * self.kv_size, NUM_MODALITY)
-        self.linear_g = nn.Linear(h, cfg.num_heads_q, bias=False)
-        self.q_norm = ModalityRMSNorm(cfg.head_dim, NUM_MODALITY)
-        self.k_norm = ModalityRMSNorm(cfg.head_dim, NUM_MODALITY)
-        self.sinks = nn.Parameter(torch.zeros(cfg.num_heads_q, dtype=torch.float32))
-        self.linear_proj = ModalityGroupedLinear(self.q_size, h, NUM_MODALITY)
+        self.pre_norm = RMSNorm(cfg.hidden_size, NUM_MODALITY)
+        self.gate_up_proj = GroupedLinear(cfg.hidden_size, 2 * cfg.dense_intermediate_size, NUM_MODALITY)
+        self.down_proj = GroupedLinear(cfg.dense_intermediate_size, cfg.hidden_size, NUM_MODALITY)
 
-    def forward(self, x: Tensor, sizes: list[int]) -> Tensor:
-        xn = self.pre_norm(x, sizes)
-        gate = torch.sigmoid(self.linear_g(xn)).unsqueeze(-1)
-        qkv = self.linear_qkv(xn, sizes)
-        q, k, v = qkv.split([self.q_size, self.kv_size, self.kv_size], dim=-1)
-        S = x.shape[0]
-        q = self.q_norm(q.reshape(S, self.num_heads_q, self.head_dim), sizes)
-        k = self.k_norm(k.reshape(S, self.num_heads_kv, self.head_dim), sizes)
-        v = v.reshape(S, self.num_heads_kv, self.head_dim)
-        attended = attention_with_sinks(q, k, v, self.sinks)
-        gated = (attended * gate.to(attended.dtype)).reshape(S, self.q_size)
-        return self.linear_proj(gated, sizes)
-
-
-class Magi2DenseMLP(nn.Module):
-    def __init__(self, cfg: Magi2Config) -> None:
-        super().__init__()
-        h = cfg.hidden_size
-        self.pre_norm = ModalityRMSNorm(h, NUM_MODALITY)
-        self.gate_up_proj = ModalityGroupedLinear(h, 2 * cfg.dense_intermediate_size, NUM_MODALITY)
-        self.down_proj = ModalityGroupedLinear(cfg.dense_intermediate_size, h, NUM_MODALITY)
-
-    def forward(self, x: Tensor, sizes: list[int]) -> Tensor:
-        xn = self.pre_norm(x, sizes)
-        return self.down_proj(swiglu7(self.gate_up_proj(xn, sizes)), sizes)
-
-
-class _FrozenMoEExpertFn(torch.autograd.Function):
-    """Differentiable wrt ``rows`` without storing unpacked BF16 expert weights in autograd ctx."""
-
-    @staticmethod
-    def forward(
-        ctx, rows: Tensor,
-        gu_q: Tensor, gu_sr: Tensor, gu_sc: Tensor, gu_cb: Tensor | None,
-        dn_q: Tensor, dn_sr: Tensor, dn_sc: Tensor, dn_cb: Tensor | None,
-        group_size: int, convrot_groupsize: int, bits: int,
-    ) -> Tensor:
-        w_gu = dequantize_w4a8_rotated(gu_q, gu_sr, gu_sc, gu_cb, group_size=group_size, bits=bits, out_dtype=rows.dtype)
-        w_dn = dequantize_w4a8_rotated(dn_q, dn_sr, dn_sc, dn_cb, group_size=group_size, bits=bits, out_dtype=rows.dtype)
-        xr = rotate_groups(rows.float(), convrot_groupsize).to(rows.dtype) if convrot_groupsize else rows
-        gu_out = F.linear(xr, w_gu)
-        h = swiglu7(gu_out)
-        hr = rotate_groups(h.float(), convrot_groupsize).to(h.dtype) if convrot_groupsize else h
-        out = F.linear(hr, w_dn)
-        ctx.save_for_backward(
-            rows, gu_q, gu_sr, gu_sc, gu_cb if gu_cb is not None else torch.empty(0, device=rows.device),
-            dn_q, dn_sr, dn_sc, dn_cb if dn_cb is not None else torch.empty(0, device=rows.device),
-        )
-        ctx.has_gu_cb = gu_cb is not None
-        ctx.has_dn_cb = dn_cb is not None
-        ctx.group_size = group_size
-        ctx.convrot_groupsize = convrot_groupsize
-        ctx.bits = bits
-        return out
-
-    @staticmethod
-    def backward(ctx, grad_out: Tensor):
-        rows, gu_q, gu_sr, gu_sc, gu_cb_s, dn_q, dn_sr, dn_sc, dn_cb_s = ctx.saved_tensors
-        gu_cb = gu_cb_s if ctx.has_gu_cb else None
-        dn_cb = dn_cb_s if ctx.has_dn_cb else None
-        gs, rot, bits = ctx.group_size, ctx.convrot_groupsize, ctx.bits
-        w_gu = dequantize_w4a8_rotated(gu_q, gu_sr, gu_sc, gu_cb, group_size=gs, bits=bits, out_dtype=grad_out.dtype)
-        w_dn = dequantize_w4a8_rotated(dn_q, dn_sr, dn_sc, dn_cb, group_size=gs, bits=bits, out_dtype=grad_out.dtype)
-        with torch.enable_grad():
-            r_req = rows.detach().requires_grad_(True)
-            xr = rotate_groups(r_req.float(), rot).to(r_req.dtype) if rot else r_req
-            h = swiglu7(F.linear(xr, w_gu))
-            hr = rotate_groups(h.float(), rot).to(h.dtype) if rot else h
-            out = F.linear(hr, w_dn)
-            (grad_rows,) = torch.autograd.grad(out, r_req, grad_out)
-        return (grad_rows,) + (None,) * 11
+    def forward(self, x: Tensor, layout: Layout, routed: Tensor | None = None) -> tuple[Tensor, None]:
+        x = self.pre_norm(x, layout.sizes)
+        return self.down_proj(swiglu7(self.gate_up_proj(x, layout.sizes)).to(x.dtype), layout.sizes), None
 
 
 class MultiHeadMoE(nn.Module):
     def __init__(self, cfg: Magi2Config) -> None:
         super().__init__()
-        self.num_heads = cfg.num_moe_heads
-        self.num_experts = cfg.num_experts
-        self.top_k = cfg.top_k
-        self.route_scale = cfg.route_scale
-        self.d_head = cfg.hidden_size // cfg.num_moe_heads
-        self.d_expert = cfg.expert_intermediate_size
-
-        total_e = self.num_heads * self.num_experts
-        self.router_weight = nn.Parameter(torch.zeros(total_e, self.d_head, dtype=torch.float32), requires_grad=False)
-        self.register_buffer("expert_bias", torch.zeros(total_e, dtype=torch.float32))
-        # Optional packed W4A8 expert banks (loaded per layer by streamer)
-        self._packed_bank: dict[str, Any] | None = None
-        # Optional EntroPack E8+tile-rANS slab bank (streamed per active 64E slab)
-        self._ep_bank: dict[str, Any] | None = None
-        # Optional dense BF16 expert banks (used by tiny unquantized unit tests)
-        self.W_gate_up: nn.Parameter | None = None
-        self.W_down: nn.Parameter | None = None
+        self.heads, self.experts, self.top_k, self.route_scale = cfg.num_moe_heads, cfg.num_experts, cfg.top_k, cfg.route_scale
+        self.width = cfg.routed_size // cfg.num_moe_heads
+        self.router = nn.Module()
+        self.router.weight = nn.Parameter(torch.zeros(self.heads * self.experts, self.width, dtype=torch.float32))
+        self.router.register_buffer("expert_bias", torch.zeros(self.heads * self.experts, dtype=torch.float32))
+        self.bank: ExpertBank | None = None  # there only while the layer runs
 
     def forward(self, x: Tensor) -> Tensor:
-        S, _ = x.shape
-        H, E, d = self.num_heads, self.num_experts, self.d_head
-        xh = x.view(S, H, d)
-        out = x.new_zeros(S, H, d, dtype=torch.float32)
-
-        for h in range(H):
-            head_x = xh[:, h]
-            r_w = self.router_weight[h * E : (h + 1) * E].float()
-            r_b = self.expert_bias[h * E : (h + 1) * E].float()
-            scores = torch.sigmoid(F.linear(head_x.detach().float(), r_w))
-            ids = (scores + r_b).topk(min(self.top_k, E), dim=-1).indices
-            weights = F.normalize(scores.gather(1, ids), p=1, dim=-1, eps=1e-12) * self.route_scale
-
-            flat = ids.flatten()
-            order = torch.argsort(flat, stable=True)
-            tokens = order // ids.shape[1]
-            wts = weights.flatten()[order].to(x.dtype)
-            counts = torch.bincount(flat, minlength=E).tolist()
-            head_out = x.new_zeros(S, d, dtype=torch.float32)
-
-            offset = 0
-            ep_cur_slab = -1
-            ep_w_gu_s: Tensor | None = None
-            ep_w_dn_s: Tensor | None = None
-            for e, n in enumerate(counts):
-                if n == 0:
-                    continue
-                toks = tokens[offset : offset + n]
-                rows = head_x.index_select(0, toks)
-                ge = h * E + e
-                if self._packed_bank is not None:
-                    b = self._packed_bank
-                    y = _FrozenMoEExpertFn.apply(
-                        rows,
-                        b["gu_q"][ge], b["gu_sr"][ge], b["gu_sc"][ge], b["gu_cb"],
-                        b["dn_q"][ge], b["dn_sr"][ge], b["dn_sc"][ge], b["dn_cb"],
-                        b["group_size"], b["convrot_groupsize"], b["bits"],
-                    )
-                elif self._ep_bank is not None:
-                    eb = self._ep_bank
-                    ep_r: EntroPackSlabReader = eb["reader"]
-                    cs = int(eb["chunk_experts"])
-                    slab_idx = ge // cs
-                    local_e = ge % cs
-                    gk = f"{eb['gu_prefix']}.ep_slab_{slab_idx:03d}"
-                    dk = f"{eb['dn_prefix']}.ep_slab_{slab_idx:03d}"
-                    if slab_idx != ep_cur_slab:
-                        ep_w_gu_s = ep_r.load_slab_tensor(gk, rows.device, is_non_moe=False).reshape(cs, 2 * self.d_expert, d)
-                        ep_w_dn_s = ep_r.load_slab_tensor(dk, rows.device, is_non_moe=False).reshape(cs, d, self.d_expert)
-                        ep_cur_slab = slab_idx
-                    assert ep_w_gu_s is not None and ep_w_dn_s is not None
-                    y = FrozenEntroPackMoEExpertFn.apply(
-                        rows, ep_w_gu_s[local_e], ep_w_dn_s[local_e], swiglu7,
-                        gk, dk, local_e, cs, self.d_expert, d, ep_r,
-                    )
-                elif self.W_gate_up is not None and self.W_down is not None:
-                    gu = F.linear(rows, self.W_gate_up[ge])
-                    y = F.linear(swiglu7(gu), self.W_down[ge])
-                else:
-                    y = rows
-                head_out = head_out.index_add(0, toks, (y * wts[offset : offset + n, None]).float())
-                offset += n
-            out[:, h] = head_out
-        return out.to(x.dtype).reshape(S, H * d)
+        if self.bank is None:
+            raise RuntimeError("MAGI-2: the routed experts of this layer are not loaded.")
+        x = x.view(x.shape[0], self.heads, self.width)
+        scores = torch.sigmoid(torch.einsum("shd,hed->hse", x.float(), self.router.weight.view(self.heads, self.experts, -1).float()))
+        ids = (scores + self.router.expert_bias.view(self.heads, 1, -1)).topk(min(self.top_k, self.experts), dim=-1).indices
+        probs = F.normalize(scores.gather(-1, ids), p=1, dim=-1, eps=1e-12) * self.route_scale
+        return routed_experts(x, probs, ids, self.bank, self.experts).flatten(1)
 
 
-class Magi2MoEMLP(nn.Module):
+class MoEMLP(nn.Module):
+    """Routed experts, an expert shared by every row and one per modality."""
+
     def __init__(self, cfg: Magi2Config) -> None:
         super().__init__()
-        h = cfg.hidden_size
-        self.pre_norm = ModalityRMSNorm(h, NUM_MODALITY)
-        self.split_linear = ModalityGroupedLinear(h, h, 1)
-        self.merge_linear = ModalityGroupedLinear(h, h, 1)
+        hidden, shared, own = cfg.hidden_size, cfg.shared_intermediate_size, cfg.modality_intermediate_size
+        self.pre_norm = RMSNorm(hidden, NUM_MODALITY)
+        self.split_linear = GroupedLinear(hidden, cfg.routed_size)
+        self.merge_linear = GroupedLinear(cfg.routed_size, hidden)
         self.moe_mlp = MultiHeadMoE(cfg)
-        self.shared_gate_up_proj = ModalityGroupedLinear(h, 2 * cfg.shared_intermediate_size, 1)
-        self.shared_down_proj = ModalityGroupedLinear(cfg.shared_intermediate_size, h, 1)
-        self.modality_gate_up_proj = ModalityGroupedLinear(h, 2 * cfg.modality_intermediate_size, NUM_MODALITY)
-        self.modality_down_proj = ModalityGroupedLinear(cfg.modality_intermediate_size, h, NUM_MODALITY)
+        self.shared_gate_up_proj = GroupedLinear(hidden, 2 * shared)
+        self.shared_down_proj = GroupedLinear(shared, hidden)
+        self.modality_gate_up_proj = GroupedLinear(hidden, 2 * own, NUM_MODALITY)
+        self.modality_down_proj = GroupedLinear(own, hidden, NUM_MODALITY)
 
-    def forward(self, x: Tensor, sizes: list[int]) -> Tensor:
-        xn = self.pre_norm(x, sizes)
-        routed = self.merge_linear(self.moe_mlp(self.split_linear(xn)))
-        shared = self.shared_down_proj(swiglu7(self.shared_gate_up_proj(xn)))
-        specific = self.modality_down_proj(swiglu7(self.modality_gate_up_proj(xn, sizes)), sizes)
-        return routed + shared + specific
+    def forward(self, x: Tensor, layout: Layout, routed: Tensor | None = None) -> tuple[Tensor, Tensor]:
+        """``routed``: the routed experts' result of an earlier run on the same input."""
+        x = self.pre_norm(x, layout.sizes)
+        if routed is None:
+            routed = self.merge_linear(self.moe_mlp(self.split_linear(x)))
+        shared = self.shared_down_proj(swiglu7(self.shared_gate_up_proj(x)).to(x.dtype))
+        own = swiglu7(self.modality_gate_up_proj(x, layout.sizes)).to(x.dtype)
+        return routed + (shared + self.modality_down_proj(own, layout.sizes)), routed
+
+
+class HyperConnection(nn.Module):
+    """Mixes the residual streams into the input of a branch, and its output back into them."""
+
+    def __init__(self, cfg: Magi2Config, num_modality: int) -> None:
+        super().__init__()
+        n = self.n = cfg.num_streams
+        self.proj = GroupedLinear(n * cfg.hidden_size, 2 * n + n * n, num_modality, dtype=torch.float32)
+        self.bias = nn.Parameter(torch.zeros(2 * n + n * n, dtype=torch.float32))
+
+    def pre(self, s: Tensor, sizes: list[int]) -> tuple[Tensor, Tensor, Tensor]:
+        rows, n = s.shape[0], self.n
+        logits = self.proj(rms_norm(s.flatten(1), None, [], torch.float32), sizes) + self.bias
+        pre, post, mix = logits.split([n, n, n * n], dim=-1)
+        m = torch.softmax(mix.view(rows, n, n), dim=-1) + 1e-12
+        for _ in range(20):  # Sinkhorn: every row and column of the mix sums to 1
+            m = m / (m.sum(dim=-2, keepdim=True) + 1e-12)
+            m = m / (m.sum(dim=-1, keepdim=True) + 1e-12)
+        mixed = torch.einsum("tn,tnc->tc", torch.sigmoid(pre).to(s.dtype).float(), s.float())
+        return (2 * torch.sigmoid(post)).to(s.dtype), m.to(s.dtype), mixed.to(s.dtype)
+
+    @staticmethod
+    def post(s: Tensor, out: Tensor, spread: Tensor, mix: Tensor) -> Tensor:
+        spread = torch.einsum("tn,tc->tnc", spread.float(), out.float())
+        return (torch.einsum("tij,tjc->tic", mix.float(), s.float()) + spread).to(s.dtype)
 
 
 class Magi2Layer(nn.Module):
-    def __init__(self, cfg: Magi2Config, is_moe: bool) -> None:
+    def __init__(self, cfg: Magi2Config, index: int) -> None:
         super().__init__()
-        self.attn = Magi2Attention(cfg)
-        self.mlp: nn.Module = Magi2MoEMLP(cfg) if is_moe else Magi2DenseMLP(cfg)
-        self.post_attn_norm = ModalityRMSNorm(cfg.hidden_size, NUM_MODALITY)
-        self.post_mlp_norm = ModalityRMSNorm(cfg.hidden_size, NUM_MODALITY)
+        moe = cfg.is_moe(index)
+        modalities = 1 if moe else NUM_MODALITY
+        self.attention = Attention(cfg, modalities)
+        self.mlp: nn.Module = MoEMLP(cfg) if moe else DenseMLP(cfg)
+        self.mhc_attn = HyperConnection(cfg, modalities)
+        self.mhc_mlp = HyperConnection(cfg, modalities)
 
-    def forward(self, x: Tensor, sizes: list[int]) -> Tensor:
-        x = x + self.post_attn_norm(self.attn(x, sizes), sizes)
-        x = x + self.post_mlp_norm(self.mlp(x, sizes), sizes)
-        return x
+    def forward(self, x: Tensor, layout: Layout, routed: Tensor | None = None) -> tuple[Tensor, Tensor | None]:
+        s = x.view(x.shape[0], self.mhc_attn.n, -1)
+        spread, mix, inputs = self.mhc_attn.pre(s, layout.sizes)
+        s = HyperConnection.post(s, self.attention(inputs, layout), spread, mix)
+        spread, mix, inputs = self.mhc_mlp.pre(s, layout.sizes)
+        out, routed = self.mlp(inputs, layout, routed)
+        return HyperConnection.post(s, out, spread, mix).flatten(1), routed
+
+
+class PreAdapter(nn.Module):
+    def __init__(self, cfg: Magi2Config) -> None:
+        super().__init__()
+        width = cfg.hidden_size * cfg.num_streams
+        self.video_embedder = nn.Linear(cfg.video_channels, width, dtype=torch.float32)
+        self.text_embedder = nn.Linear(cfg.text_dim, width, dtype=torch.float32)
+        self.audio_embedder = nn.Linear(cfg.audio_channels, width, dtype=torch.float32)
+
+
+class PostAdapter(nn.Module):
+    def __init__(self, cfg: Magi2Config) -> None:
+        super().__init__()
+        width = cfg.hidden_size * cfg.num_streams
+        self.final_linear_video = nn.Linear(width, cfg.video_channels, bias=False, dtype=torch.float32)
+        self.final_linear_audio = nn.Linear(width, cfg.audio_channels, bias=False, dtype=torch.float32)
+
+
+class HostSlots:
+    """Pinned host buffers for the saved layer inputs. They are used again, because pinning memory is slow."""
+
+    def __init__(self) -> None:
+        self.free: dict[tuple, list[Tensor]] = {}
+
+    def put(self, x: Tensor) -> Tensor:
+        if not x.is_cuda:
+            return x.detach().clone()
+        same = self.free.setdefault((x.shape, x.dtype), [])
+        host = same.pop() if same else torch.empty(x.shape, dtype=x.dtype, pin_memory=True)
+        return host.copy_(x.detach())
+
+    def give_back(self, host: Tensor) -> None:
+        if host.is_pinned():
+            # clips have many lengths: keep the buffers of the last few only
+            while len(self.free) > 4:
+                self.free.pop(next(iter(self.free)))
+            self.free.setdefault((host.shape, host.dtype), []).append(host)
+
+    def clear(self) -> None:
+        self.free.clear()
+
+
+class _Streamed(torch.autograd.Function):
+    """One layer, run without a graph. The backward pass runs it again from its saved input, with a graph; the
+    gradients of the adapters are added to them there. The adapters must be the ones of the forward pass."""
+
+    @staticmethod
+    def forward(ctx, x: Tensor, model: "Magi2Transformer", index: int, layout: Layout) -> Tensor:
+        ctx.job = model, index, layout
+        with model.loaded(index, experts=True):
+            out, routed = model.block.layers[index](x, layout)
+        ctx.x = model.slots.put(x)
+        ctx.routed = None if routed is None or model.routed_gradient else model.slots.put(routed)
+        return out
+
+    @staticmethod
+    def backward(ctx, grad: Tensor):
+        model, index, layout = ctx.job
+        if ctx.x is None:
+            raise RuntimeError("MAGI-2: a step can be used for one backward pass only.")
+        x = ctx.x.to(grad.device).requires_grad_(True)
+        routed = None if ctx.routed is None else ctx.routed.to(grad.device)
+        with torch.enable_grad(), model.loaded(index, experts=routed is None):
+            out, _ = model.block.layers[index](x, layout, routed)
+            torch.autograd.backward(out, grad)
+        for host in (ctx.x, ctx.routed):
+            if host is not None:
+                model.slots.give_back(host)
+        ctx.x = ctx.routed = None
+        return x.grad, None, None, None
 
 
 class Magi2Transformer(nn.Module):
-    """Pure-PyTorch MAGI-2 transformer supporting W4A8 streaming + LoRA training."""
-
     def __init__(self, cfg: Magi2Config) -> None:
         super().__init__()
         self.cfg = cfg
-        self.gradient_checkpointing = False
-        self._reader: PreadSafetensors | None = None
-        self._ep_reader: EntroPackSlabReader | None = None
-        self._ep_layer_logical: dict[int, list[str]] = {}
-        self._stream_device: torch.device | None = None
-        self._layer_keys: dict[int, list[str]] = {}
-        self._layer_markers: dict[int, dict[str, dict]] = {}
-        self._moe_ram_cache: dict[int, dict[str, Any]] = {}
-        self._moe_ram_bytes = 0
-        self._ram_cache_limit = 0
-
-        pt, ph, pw = cfg.video_patch_size
-        patch_dim = cfg.video_channels * pt * ph * pw
-        self.video_in = nn.Linear(patch_dim, cfg.hidden_size)
-        self.video_out = nn.Linear(cfg.hidden_size, patch_dim)
-        self.audio_in = nn.Linear(cfg.audio_channels, cfg.hidden_size)
-        self.audio_out = nn.Linear(cfg.hidden_size, cfg.audio_channels)
-        self.text_in = nn.Linear(cfg.text_dim, cfg.hidden_size)
-        self.time_embed = nn.Sequential(
-            nn.Linear(2, cfg.hidden_size),
-            nn.SiLU(),
-            nn.Linear(cfg.hidden_size, cfg.hidden_size),
-        )
-
+        #: let the gradient pass through the routed experts too. Exact, but it reads them a second time
+        self.routed_gradient = False
+        self.gradient_checkpointing = True  # a layer always runs again: nothing else fits
+        self.weights: Any = None
+        self.slots = HostSlots()
+        self.pre_adapter = PreAdapter(cfg)
+        self.post_adapter = PostAdapter(cfg)
         self.block = nn.Module()
-        layers: list[nn.Module] = []
-        for i in range(cfg.num_layers):
-            is_moe = cfg.dense_first_layers <= i < (cfg.num_layers - cfg.dense_last_layers)
-            layers.append(Magi2Layer(cfg, is_moe=is_moe))
-        self.block.layers = nn.ModuleList(layers)
+        self.block.layers = nn.ModuleList(Magi2Layer(cfg, i) for i in range(cfg.num_layers))
 
-    def _convert_layer_to_w4a8(self, layer_idx: int) -> None:
-        layer = self.block.layers[layer_idx]
-        markers = self._layer_markers.get(layer_idx, {})
-        for prefix, marker in markers.items():
-            local = prefix.split(f"block.layers.{layer_idx}.", 1)[1]
-            if local.endswith(("moe_mlp.W_gate_up", "moe_mlp.W_down")):
-                continue
-            fmt = marker.get("format", "")
-            bits = BITS_BY_FORMAT.get(fmt)
-            if bits is None:
-                continue
-            gs = int(marker.get("group_size", 16))
-            rot = int(marker.get("convrot_groupsize", 256))
-            mod = layer.get_submodule(local)
-            if isinstance(mod, ModalityGroupedLinear):
-                out_f = mod.out_features
-                for m_i in range(mod.num_modality):
-                    w4 = W4A8ConvRotLinear(mod.in_features, out_f, bias=False, group_size=gs, convrot_groupsize=rot, bits=bits)
-                    attr = "proj" if mod.num_modality == 1 else f"proj_{m_i}"
-                    setattr(mod, attr, w4)
-            elif isinstance(mod, nn.Linear):
-                parent_name, _, leaf = local.rpartition(".")
-                parent = layer.get_submodule(parent_name) if parent_name else layer
-                setattr(parent, leaf, W4A8ConvRotLinear(mod.in_features, mod.out_features, bias=mod.bias is not None, group_size=gs, convrot_groupsize=rot, bits=bits))
+    # --- weights --------------------------------------------------------------------------------------------
+    def weight_names(self) -> dict[str, tuple[int, ...]]:
+        """Name in the file -> shape, of every weight the model needs."""
+        names: dict[str, tuple[int, ...]] = {}
+        for path, module in self.named_modules():
+            if isinstance(module, GroupedLinear):
+                names[f"{path}.weight"] = (module.num_modality * module.out_features, module.in_features)
+            elif isinstance(module, MultiHeadMoE):
+                total, f = module.heads * module.experts, self.cfg.expert_intermediate_size
+                names[f"{path}.W_gate_up"] = (total, 2 * f, module.width)
+                names[f"{path}.W_down"] = (total, module.width, f)
+                names[f"{path}.router.expert_bias"] = (total,)
+        for path, parameter in self.named_parameters():
+            owner = path.rsplit(".", 2)
+            if not (len(owner) == 3 and owner[1].startswith("proj") and f"{owner[0]}.weight" in names):
+                names[path] = tuple(parameter.shape)
+        return names
 
-    def attach_w4a8_streamer(
-        self,
-        reader: PreadSafetensors,
-        device: torch.device,
-        ram_cache_gb: float = 0.0,
-    ) -> None:
-        """Bind a single-file or sharded W4A8 reader so frozen layers stream during forward & recompute."""
-        self._reader = reader
-        self._stream_device = device
-        self._ram_cache_limit = int(max(0.0, ram_cache_gb) * (1024**3))
-        self._layer_keys.clear()
-        self._layer_markers.clear()
-
-        for key in reader.keys():
-            if key.startswith("block.layers."):
-                li = int(key.split(".")[2])
-                self._layer_keys.setdefault(li, []).append(key)
-                if key.endswith(".comfy_quant"):
-                    prefix = key.removesuffix(".comfy_quant")
-                    self._layer_markers.setdefault(li, {})[prefix] = reader.read_quant_marker(prefix) or {}
-
-        for li in range(len(self.block.layers)):
-            self._convert_layer_to_w4a8(li)
-
-    def attach_entropack_streamer(
-        self,
-        reader: EntroPackSlabReader,
-        device: torch.device,
-    ) -> None:
-        """Bind a sharded or single-file EntroPack reader for low-VRAM LoRA/Distill training."""
-        self._ep_reader = reader
-        self._stream_device = device
-        self._ep_layer_logical.clear()
-
-        seen: set[str] = set()
-        for raw_key in reader.keys():
-            logical = raw_key.split(".ep_slab_", 1)[0]
-            if logical in seen:
-                continue
-            seen.add(logical)
-            if logical.startswith("block.layers."):
-                li = int(logical.split(".")[2])
-                self._ep_layer_logical.setdefault(li, []).append(logical)
-
-        # Replace frozen linear projections that are stored as `.ep_slab_000` with EntroPackLinear
-        for li, logicals in self._ep_layer_logical.items():
-            layer = self.block.layers[li]
-            for logical in logicals:
-                if logical.endswith((".moe_mlp.W_gate_up", ".moe_mlp.W_down")):
-                    continue
-                if f"{logical}.ep_slab_000" not in reader:
-                    continue
-                if not logical.endswith(".weight"):
-                    continue
-                local = logical.split(f"block.layers.{li}.", 1)[1].removesuffix(".weight")
-                # Map MAGI-2-ComfyUI attention naming -> LatentFlow naming
-                if local.startswith("attention."):
-                    local = "attn." + local.removeprefix("attention.")
-                try:
-                    mod = layer.get_submodule(local)
-                except AttributeError:
-                    continue
-                if isinstance(mod, ModalityGroupedLinear):
-                    for m_i in range(mod.num_modality):
-                        attr = "proj" if mod.num_modality == 1 else f"proj_{m_i}"
-                        setattr(mod, attr, EntroPackLinear(mod.in_features, mod.out_features, bias=False))
-                elif isinstance(mod, nn.Linear):
-                    parent_name, _, leaf = local.rpartition(".")
-                    parent = layer.get_submodule(parent_name) if parent_name else layer
-                    setattr(parent, leaf, EntroPackLinear(mod.in_features, mod.out_features, bias=mod.bias is not None))
-
-    def _load_layer_entropack(self, layer_idx: int) -> None:
-        if self._ep_reader is None or self._stream_device is None:
-            return
-        dev = self._stream_device
-        reader = self._ep_reader
-        layer = self.block.layers[layer_idx]
-        for logical in self._ep_layer_logical.get(layer_idx, ()):
-            if logical.endswith((".moe_mlp.W_gate_up", ".moe_mlp.W_down")):
-                continue
-            local = logical.split(f"block.layers.{layer_idx}.", 1)[1]
-            if local.startswith("attention."):
-                local = "attn." + local.removeprefix("attention.")
-            if local == "mlp.moe_mlp.router.weight":
-                local = "mlp.moe_mlp.router_weight"
-            elif local == "mlp.moe_mlp.router.expert_bias":
-                local = "mlp.moe_mlp.expert_bias"
-            slab_key = f"{logical}.ep_slab_000"
-            if slab_key in reader and local.endswith(".weight"):
-                mod_name = local.removesuffix(".weight")
-                try:
-                    mod = layer.get_submodule(mod_name)
-                except AttributeError:
-                    continue
-                if isinstance(mod, ModalityGroupedLinear):
-                    out_f = mod.out_features
-                    for m_i in range(mod.num_modality):
-                        target = mod._slice_module(m_i)
-                        if isinstance(target, AdapterLinear):
-                            target = target.base
-                        if isinstance(target, EntroPackLinear):
-                            r0, r1 = (m_i * out_f, (m_i + 1) * out_f) if mod.num_modality > 1 else (None, None)
-                            target.set_slab(reader, slab_key, r0, r1)
-                elif isinstance(mod, (EntroPackLinear, AdapterLinear)):
-                    target = mod.base if isinstance(mod, AdapterLinear) else mod
-                    if isinstance(target, EntroPackLinear):
-                        target.set_slab(reader, slab_key)
-            elif logical in reader:
-                parent_name, _, attr = local.rpartition(".")
-                try:
-                    parent = layer.get_submodule(parent_name) if parent_name else layer
-                except AttributeError:
-                    continue
-                t = reader.read_raw_cpu(logical).to(dev, non_blocking=True)
-                if attr in parent._buffers:
-                    parent._buffers[attr] = t
-                elif attr in parent._parameters:
-                    parent._parameters[attr] = nn.Parameter(t, requires_grad=False)
-        if hasattr(layer.mlp, "moe_mlp"):
-            gu_p = f"block.layers.{layer_idx}.mlp.moe_mlp.W_gate_up"
-            dn_p = f"block.layers.{layer_idx}.mlp.moe_mlp.W_down"
-            if f"{gu_p}.ep_slab_000" in reader and f"{dn_p}.ep_slab_000" in reader:
-                layer.mlp.moe_mlp._ep_bank = {
-                    "reader": reader,
-                    "gu_prefix": gu_p,
-                    "dn_prefix": dn_p,
-                    "chunk_experts": reader.chunk_experts,
-                }
-
-    def _load_layer_frozen(self, layer_idx: int) -> None:
-        if self._ep_reader is not None:
-            self._load_layer_entropack(layer_idx)
-            return
-        if self._reader is None or self._stream_device is None:
-            return
-        dev = self._stream_device
-        reader = self._reader
-        layer = self.block.layers[layer_idx]
-        markers = self._layer_markers.get(layer_idx, {})
-        consumed: set[str] = set()
-
-        for prefix, marker in markers.items():
-            for sfx in ("weight", "weight_s_rel", "weight_s_channel", "weight_codebook", "comfy_quant"):
-                consumed.add(f"{prefix}.{sfx}")
-            local = prefix.split(f"block.layers.{layer_idx}.", 1)[1]
-            if local.endswith(("moe_mlp.W_gate_up", "moe_mlp.W_down")):
-                continue
-            mod = layer.get_submodule(local)
-            q = reader.read_tensor(f"{prefix}.weight", dev)
-            sr = reader.read_tensor(f"{prefix}.weight_s_rel", dev)
-            sc = reader.read_tensor(f"{prefix}.weight_s_channel", dev)
-            cb = reader.read_tensor(f"{prefix}.weight_codebook", dev).float() if f"{prefix}.weight_codebook" in reader else None
-
-            if isinstance(mod, ModalityGroupedLinear):
-                out_f = mod.out_features
-                for m_i in range(mod.num_modality):
-                    target = mod._slice_module(m_i)
-                    if isinstance(target, AdapterLinear):
-                        target = target.base
-                    r0, r1 = m_i * out_f, (m_i + 1) * out_f
-                    if isinstance(target, W4A8ConvRotLinear):
-                        target.set_packed(q[r0:r1], sr[r0:r1], sc[r0:r1], cb)
-            elif isinstance(mod, (W4A8ConvRotLinear, AdapterLinear)):
-                target = mod.base if isinstance(mod, AdapterLinear) else mod
-                if isinstance(target, W4A8ConvRotLinear):
-                    target.set_packed(q, sr, sc, cb)
-
-        for key in self._layer_keys.get(layer_idx, ()):
-            if key in consumed:
-                continue
-            local = key.split(f"block.layers.{layer_idx}.", 1)[1]
-            if local == "mlp.moe_mlp.router.weight":
-                local = "mlp.moe_mlp.router_weight"
-            elif local == "mlp.moe_mlp.router.expert_bias":
-                local = "mlp.moe_mlp.expert_bias"
-            parent_name, _, attr = local.rpartition(".")
-            try:
-                parent = layer.get_submodule(parent_name) if parent_name else layer
-            except AttributeError:
-                continue
-            t = reader.read_tensor(key, dev)
-            if attr in parent._buffers:
-                parent._buffers[attr] = t
-            elif attr in parent._parameters:
-                parent._parameters[attr] = nn.Parameter(t, requires_grad=False)
-
-        if hasattr(layer.mlp, "moe_mlp"):
-            gu_p = f"block.layers.{layer_idx}.mlp.moe_mlp.W_gate_up"
-            dn_p = f"block.layers.{layer_idx}.mlp.moe_mlp.W_down"
-            if gu_p in markers and dn_p in markers:
-                if layer_idx in self._moe_ram_cache:
-                    cached = self._moe_ram_cache[layer_idx]
-                    layer.mlp.moe_mlp._packed_bank = {
-                        k: (v.to(dev) if isinstance(v, Tensor) else v) for k, v in cached.items()
-                    }
-                else:
-                    gm = markers[gu_p]
-                    bank = {
-                        "gu_q": reader.read_tensor(f"{gu_p}.weight", "cpu"),
-                        "gu_sr": reader.read_tensor(f"{gu_p}.weight_s_rel", "cpu"),
-                        "gu_sc": reader.read_tensor(f"{gu_p}.weight_s_channel", "cpu"),
-                        "gu_cb": reader.read_tensor(f"{gu_p}.weight_codebook", "cpu").float() if f"{gu_p}.weight_codebook" in reader else None,
-                        "dn_q": reader.read_tensor(f"{dn_p}.weight", "cpu"),
-                        "dn_sr": reader.read_tensor(f"{dn_p}.weight_s_rel", "cpu"),
-                        "dn_sc": reader.read_tensor(f"{dn_p}.weight_s_channel", "cpu"),
-                        "dn_cb": reader.read_tensor(f"{dn_p}.weight_codebook", "cpu").float() if f"{dn_p}.weight_codebook" in reader else None,
-                        "group_size": int(gm.get("group_size", 16)),
-                        "convrot_groupsize": int(gm.get("convrot_groupsize", 256)),
-                        "bits": BITS_BY_FORMAT[gm["format"]],
-                    }
-                    b_bytes = sum(v.numel() * v.element_size() for v in bank.values() if isinstance(v, Tensor))
-                    if self._ram_cache_limit > 0 and self._moe_ram_bytes + b_bytes <= self._ram_cache_limit:
-                        self._moe_ram_cache[layer_idx] = bank
-                        self._moe_ram_bytes += b_bytes
-                    layer.mlp.moe_mlp._packed_bank = {
-                        k: (v.to(dev) if isinstance(v, Tensor) else v) for k, v in bank.items()
-                    }
-
-    def _clear_layer_frozen(self, layer_idx: int) -> None:
-        if self._reader is None and self._ep_reader is None:
-            return
-        layer = self.block.layers[layer_idx]
-        if hasattr(layer.mlp, "moe_mlp"):
-            layer.mlp.moe_mlp._packed_bank = None
-            layer.mlp.moe_mlp._ep_bank = None
-        for mod in layer.modules():
-            if isinstance(mod, (W4A8ConvRotLinear, EntroPackLinear)):
-                mod.clear_to_meta()
-
-    def _run_layer(self, idx: int, x: Tensor, sizes: list[int]) -> Tensor:
-        self._load_layer_frozen(idx)
-        try:
-            return self.block.layers[idx](x, sizes)
-        finally:
-            self._clear_layer_frozen(idx)
-
-    def forward(
-        self,
-        video_noisy: Tensor,
-        audio_noisy: Tensor,
-        text_embeds: Tensor,
-        video_sigma: Tensor,
-        audio_sigma: Tensor,
-    ) -> tuple[Tensor, Tensor]:
-        """Forward pass returning ``(video_velocity, audio_velocity)`` matching noisy inputs."""
-        b, c, t, h, w = video_noisy.shape
-        if b != 1:
-            raise ValueError(f"Magi2Transformer streaming training expects batch size 1, got {b}.")
-        pt, ph, pw = self.cfg.video_patch_size
-        tp, hp, wp = t // pt, h // ph, w // pw
-        vid_tok = video_noisy.view(c, tp, pt, hp, ph, wp, pw).permute(1, 3, 5, 0, 2, 4, 6).reshape(tp * hp * wp, c * pt * ph * pw)
-        aud_tok = audio_noisy[0]
-        txt_tok = text_embeds[0]
-
-        sig_pair = torch.stack([video_sigma.reshape(-1)[0].float(), audio_sigma.reshape(-1)[0].float()]).unsqueeze(0).to(self.video_in.weight.dtype)
-        t_emb = self.time_embed(sig_pair)
-
-        xv = self.video_in(vid_tok) + t_emb
-        xa = self.audio_in(aud_tok) + t_emb
-        xt = self.text_in(txt_tok)
-        sizes = [xv.shape[0], xa.shape[0], xt.shape[0]]
-        x = torch.cat([xv, xa, xt], dim=0)
-
-        for idx in range(len(self.block.layers)):
-            if self.gradient_checkpointing and x.requires_grad:
-                x = checkpoint(self._run_layer, idx, x, sizes, use_reentrant=False)
+    def attach(self, weights: Any, device: torch.device) -> None:
+        """Take the frozen weights from ``weights`` (see ``weights.py``). Call it before adding adapters."""
+        needed, found = set(self.weight_names()), set(weights.names())
+        if needed != found:
+            missing, unknown = sorted(needed - found), sorted(found - needed)
+            raise RuntimeError(f"This is not a complete MAGI-2 checkpoint: {len(missing)} weights missing {missing[:3]}, "
+                               f"{len(unknown)} unknown {unknown[:3]}.")
+        self.requires_grad_(False)
+        self.weights, self.device = weights, device
+        self._layer_names: dict[int, list[str]] = {}
+        for name in sorted(needed):
+            if name.startswith("block.layers."):
+                if not name.endswith((".W_gate_up", ".W_down")):
+                    self._layer_names.setdefault(int(name.split(".")[2]), []).append(name)
             else:
-                x = self._run_layer(idx, x, sizes)
+                self._set(name, weights.tensor(name, device))
 
-        ov, oa, _ = x.split(sizes, dim=0)
-        vid_out = self.video_out(ov).view(tp, hp, wp, c, pt, ph, pw).permute(3, 0, 4, 1, 5, 2, 6).reshape(1, c, t, h, w)
-        aud_out = self.audio_out(oa).unsqueeze(0)
-        return vid_out, aud_out
+    def _set(self, name: str, tensor: Tensor | None) -> None:
+        path, _, leaf = name.rpartition(".")
+        module = self.get_submodule(path)
+        if isinstance(module, GroupedLinear):
+            if tensor is None:
+                tensor = torch.empty(module.num_modality * module.out_features, module.in_features, device="meta")
+            module.set_weight(tensor)
+            return
+        old = getattr(module, leaf)
+        if tensor is None:
+            tensor = torch.empty(old.shape, dtype=old.dtype, device="meta")
+        if tensor.shape != old.shape:
+            raise RuntimeError(f"MAGI-2: '{name}' has shape {list(tensor.shape)}, expected {list(old.shape)}")
+        if leaf in module._buffers:
+            module._buffers[leaf] = tensor.to(old.dtype)
+        else:
+            module._parameters[leaf] = nn.Parameter(tensor.to(old.dtype), requires_grad=False)
 
-    def close_streamer(self) -> None:
-        self._moe_ram_cache.clear()
-        self._moe_ram_bytes = 0
-        self._ep_layer_logical.clear()
-        if self._reader is not None:
-            self._reader.close()
-            self._reader = None
-        if self._ep_reader is not None:
-            self._ep_reader.close()
-            self._ep_reader = None
+    @contextmanager
+    def loaded(self, index: int, experts: bool):
+        """The frozen weights of one layer, on the training device."""
+        moe = getattr(self.block.layers[index].mlp, "moe_mlp", None)
+        try:
+            for name in self._layer_names[index]:
+                self._set(name, self.weights.tensor(name, self.device))
+            if moe is not None and experts:
+                moe.bank = self.weights.experts(index, self.device)
+            yield
+        finally:
+            for name in self._layer_names[index]:
+                self._set(name, None)
+            if moe is not None:
+                moe.bank = None
+
+    # --- forward --------------------------------------------------------------------------------------------
+    def first_trainable(self) -> int:
+        """The backward pass can stop at this layer."""
+        for index, layer in enumerate(self.block.layers):
+            if any(p.requires_grad for p in layer.parameters()):
+                return index
+        return len(self.block.layers)
+
+    def forward(self, video: Tensor, audio: Tensor, text: Tensor, video_time: float, audio_time: float,
+                fps: float = 12.5) -> tuple[Tensor, Tensor]:
+        """video [C, T, H, W], audio [A, 64] (A may be 0), text [L, 5120]; times in 0 to 1. Returns both velocities
+        (noise minus clean), in fp32."""
+        cfg, embed = self.cfg, self.pre_adapter
+        channels, *grid = video.shape
+        layout = build_layout(cfg, tuple(grid), audio.shape[0], text.shape[0], fps, video.device)
+        with torch.no_grad():
+            parts = [embed.video_embedder(video.flatten(1).t().float()), embed.audio_embedder(audio.float()),
+                     embed.text_embedder(text.float())]
+            hidden = torch.cat([part.to(torch.bfloat16) for part in parts])
+            times = torch.cat([torch.full((n,), t, device=video.device) for n, t in zip(layout.sizes, (video_time, audio_time, 0.0))])
+            hidden[:, :cfg.time_channels] = time_features(cfg.time_channels, times).to(hidden.dtype)
+        start = self.first_trainable() if torch.is_grad_enabled() else cfg.num_layers
+        for index in range(cfg.num_layers):
+            if index < start:
+                with torch.no_grad(), self.loaded(index, experts=True):
+                    hidden = self.block.layers[index](hidden, layout)[0]
+            else:
+                hidden = _Streamed.apply(hidden.requires_grad_(True) if index == start else hidden, self, index, layout)
+        rows, heard, _ = hidden.split(layout.sizes)
+        post = self.post_adapter
+        out = post.final_linear_video(rms_norm(rows, None, [], torch.float32))
+        sound = post.final_linear_audio(rms_norm(heard, None, [], torch.float32))
+        return out.t().reshape(channels, *grid), sound
+
+    def close(self) -> None:
+        self.slots.clear()
+        if self.weights is not None:
+            self.weights.close()
+            self.weights = None

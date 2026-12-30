@@ -1,0 +1,104 @@
+"""Qwen3.5-27B as MAGI-2 reads prompts: the hidden states of the prompt two layers below the top.
+
+The weights stream from the W4A8 file one layer at a time, and every prompt goes through a layer before the next one is
+read, so hundreds of prompts cost one pass over the file.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable
+
+import torch
+from torch import Tensor, nn
+
+from latentflow.models.moss_image.text_encoder import Layer, Qwen35Config
+from latentflow.models.magi2.weights import REPO, PackedWeights
+
+# The text around the prompt, verbatim: changing (or translating) it changes the features.
+RULES = (
+    "以下是本次请求的参考素材。ref_N 是全局槽位编号；figure_N、video_N、\n"
+    "audio_N 是各模态内的槽位编号。同一行两个编号指同一个参考槽位。\n"
+    "请结合参考素材理解后面的 User Prompt。\n\n"
+)
+BEFORE = f"<|im_start|>user\n{RULES}User Prompt:"
+AFTER = "<|im_end|>\n"
+MAX_TOKENS = 16384
+SHAPE = Qwen35Config(hidden_size=5120, intermediate_size=17408, num_layers=64, num_heads=24, num_kv_heads=4, value_heads=48)
+USED_LAYERS = 62  # the features are what enters the 63rd layer
+PREFIX = "model.language_model."
+
+
+def token_ids(tokenizer, prompt: str) -> tuple[list[int], int]:
+    """Tokens of the message and the index of the first one of the prompt. The model was trained with the line break and
+    the prompt tokenized apart. The end of the message belongs to the features too."""
+    before, line, own, after = (tokenizer.encode(text, add_special_tokens=False).ids for text in (BEFORE, "\n", prompt, AFTER))
+    if not own:
+        raise ValueError("The prompt is empty.")
+    if len(own) > MAX_TOKENS:
+        raise ValueError(f"A MAGI-2 prompt has at most {MAX_TOKENS} tokens, this one has {len(own)}.")
+    return before + line + own + after, len(before) + len(line)
+
+
+class Magi2TextEncoder:
+    def __init__(self, path: Path, device: torch.device, shape: Qwen35Config = SHAPE, used_layers: int = USED_LAYERS,
+                 tokenizer=None) -> None:
+        self.weights, self.device, self.shape, self.used_layers = PackedWeights(path), device, shape, used_layers
+        self.tokenizer = tokenizer or self._tokenizer(path)
+
+    @staticmethod
+    def _tokenizer(path: Path):
+        from tokenizers import Tokenizer
+
+        from latentflow.models.common.downloads import fetch_file
+
+        near = next((p for p in (path.parent / "tokenizer.json", path.parent / "text_encoder" / "tokenizer.json") if p.is_file()), None)
+        return Tokenizer.from_file(str(near or fetch_file("Qwen/Qwen3.5-27B", "tokenizer.json")))
+
+    def _embed(self, ids: list[int]) -> Tensor:
+        reader, name = self.weights.reader, f"{PREFIX}embed_tokens"
+        rows = torch.cat([reader.read_slice0_range(f"{name}.weight", i, i + 1, "cpu") for i in ids]).float()
+        if f"{name}.weight_scale" in reader:
+            rows = rows * torch.cat([reader.read_slice0_range(f"{name}.weight_scale", i, i + 1, "cpu") for i in ids]).float()
+        return rows.to(torch.bfloat16)[None]
+
+    def _layer(self, index: int) -> Layer:
+        with torch.device("meta"):
+            layer = Layer(self.shape, (index + 1) % self.shape.full_every == 0)
+        for name, _ in list(layer.named_parameters()):
+            path, _, leaf = name.rpartition(".")
+            value = self.weights.tensor(f"{PREFIX}layers.{index}.{name}", self.device)
+            layer.get_submodule(path)._parameters[leaf] = nn.Parameter(value, requires_grad=False)
+        return layer
+
+    @torch.inference_mode()
+    def encode(self, prompts: list[str], progress: Callable[[int, int], None] = lambda done, total: None) -> list[Tensor]:
+        """[tokens, 5120] in bf16, on the CPU, for every prompt."""
+        c, first, hidden = self.shape, [], []
+        for prompt in prompts:
+            ids, start = token_ids(self.tokenizer, prompt)
+            first.append(start)
+            hidden.append(self._embed(ids))
+        inverse = 1.0 / c.rope_theta ** (torch.arange(0, c.rotary_dim, 2, dtype=torch.float32, device=self.device) / c.rotary_dim)
+        angles = torch.arange(max(h.shape[1] for h in hidden), dtype=torch.float32, device=self.device)[:, None] * inverse
+        angles = torch.cat((angles, angles), dim=-1)
+        cos, sin = angles.cos(), angles.sin()
+        for index in range(self.used_layers):
+            layer = self._layer(index)
+            for i, h in enumerate(hidden):
+                hidden[i] = layer(h.to(self.device), cos[:h.shape[1]], sin[:h.shape[1]]).cpu()
+            progress(index + 1, self.used_layers)
+        found = [h[0, start:].clone() for h, start in zip(hidden, first)]
+        if not all(torch.isfinite(f).all() for f in found):
+            raise RuntimeError("The MAGI-2 text encoder returned values that are not finite.")
+        return found
+
+    def close(self) -> None:
+        self.weights.close()
+
+
+def text_encoder_path(params: dict) -> Path:
+    from latentflow.models.common.downloads import fetch_file
+    from latentflow.models.common.text_encoder_source import text_encoder_file
+
+    return Path(text_encoder_file(params, lambda: fetch_file(REPO, "qwen3.5_27b_w4a8_int.safetensors")))

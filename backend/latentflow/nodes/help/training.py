@@ -1,6 +1,18 @@
 """Training, optimisation and loss nodes."""
 
 HELP = {
+    "prompt_set": {
+        "options": {
+            "source": {
+                "text": "The prompts typed in this node.",
+                "file_or_folder": "A .txt or .jsonl file, or a folder with one prompt per .txt file.",
+            },
+            "layout": {
+                "one_per_line": "Every line is a prompt.",
+                "blank_line_between": "A prompt can have several lines. An empty line starts the next one.",
+            },
+        },
+    },
     "trainer_engine": {
         "params": {
             "stop_mode": "How the length of the run is counted.",
@@ -219,5 +231,5 @@ LIST_SETTINGS = {
     },
     "lr_scheduler": {
         "schedule_type": "Shape of the learning rate over the run."
-    }
+    },
 }

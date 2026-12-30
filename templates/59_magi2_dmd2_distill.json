@@ -1,0 +1,209 @@
+{
+  "id": "magi2-dmd2-distill",
+  "name": "MAGI-2 Few-Step Distillation (DMD2)",
+  "model_family": "MAGI-2",
+  "modality": "video",
+  "badge": "MAGI-2 · Distill",
+  "tags": [
+    "MAGI-2",
+    "DMD2",
+    "Distill",
+    "EntroPack",
+    "Video",
+    "Audio",
+    "LoRA"
+  ],
+  "description": "Trains a LoRA that makes MAGI-2 generate in 6 to 8 steps. It learns from prompts alone: no videos are needed. Text Embeddings reads prompts that are already encoded; to use your own text, replace it with a Prompt Set and a Text Encoder. To continue from a LoRA, set its path in Warm-Start LoRA on the LoRA Adapter.",
+  "nodes": [
+    {
+      "id": "emb",
+      "type": "text_embeddings",
+      "position": {
+        "x": 30,
+        "y": 40
+      },
+      "params": {
+        "path": "./workspace/datasets/text_embeddings",
+        "limit": 0
+      }
+    },
+    {
+      "id": "clips",
+      "type": "noise_clips",
+      "position": {
+        "x": 30,
+        "y": 330
+      },
+      "params": {
+        "clips": "448x256 3.3s 12.5fps 2\n640x352 3.3s 12.5fps 1"
+      }
+    },
+    {
+      "id": "lora",
+      "type": "lora_adapter",
+      "position": {
+        "x": 30,
+        "y": 640
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 32,
+        "alpha": 32,
+        "target_modules": "attention.linear_qkv, attention.linear_proj, mlp.shared_gate_up_proj, mlp.shared_down_proj",
+        "target_blocks": "2-37",
+        "init_from_lora_path": "",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit",
+      "type": "dit_model",
+      "position": {
+        "x": 430,
+        "y": 190
+      },
+      "params": {
+        "architecture": "MAGI-2",
+        "model_id": "Alissonerdx/MAGI-2-ComfyUI",
+        "model_source": "local_safetensors_or_folder",
+        "local_model_path": "./workspace/models/MAGI-2/entropack_2.3b_sharded",
+        "quantization": "entropack",
+        "offload_strategy": "layer_offload_pinned",
+        "block_swap_layers": -1,
+        "is_edit_training": false,
+        "gradient_checkpointing": true,
+        "ram_cache_gb": 0
+      }
+    },
+    {
+      "id": "dmd2",
+      "type": "dmd2_distillation",
+      "position": {
+        "x": 830,
+        "y": 40
+      },
+      "params": {
+        "generation_steps": "6, 8",
+        "rounds_per_step": 2,
+        "fake_updates": 2,
+        "fake_learning_rate": 0.00012,
+        "warmup_rounds": 0,
+        "ema_decay": 0.92,
+        "learn_blocks": "",
+        "learn_modules": "",
+        "keep_start": 0.0,
+        "sound_weight": 0.8,
+        "noise_min": 0.05,
+        "noise_max": 0.78,
+        "even_noise_share": 0.0,
+        "gradient_clamp": 3.0,
+        "seed": 42
+      }
+    },
+    {
+      "id": "opt",
+      "type": "optimizer",
+      "position": {
+        "x": 830,
+        "y": 560
+      },
+      "params": {
+        "optimizer_type": "AdamW",
+        "learning_rate": 3e-05,
+        "weight_decay": 0.001,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1230,
+        "y": 190
+      },
+      "params": {
+        "max_steps": 60,
+        "precision": "bf16",
+        "distributed_strategy": "single_gpu",
+        "num_gpus": 1,
+        "grad_accum": 1,
+        "sample_every": 0,
+        "save_every_steps": 10,
+        "output_dir": "./workspace/runs/magi2_dmd2",
+        "output_name": "magi2_dmd2",
+        "save_optimizer_state": true
+      }
+    },
+    {
+      "id": "met",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 1630,
+        "y": 190
+      },
+      "params": {
+        "track_psnr": false,
+        "track_grad_norm": true,
+        "log_backend": "local_ui"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "emb",
+      "sourceHandle": "conditioning",
+      "target": "dit",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "e2",
+      "source": "clips",
+      "sourceHandle": "latent",
+      "target": "dit",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "e3",
+      "source": "lora",
+      "sourceHandle": "lora",
+      "target": "dit",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "e4",
+      "source": "dit",
+      "sourceHandle": "prediction",
+      "target": "dmd2",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "e5",
+      "source": "dit",
+      "sourceHandle": "model",
+      "target": "opt",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e6",
+      "source": "dmd2",
+      "sourceHandle": "loss",
+      "target": "tr",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "e7",
+      "source": "opt",
+      "sourceHandle": "optimizer",
+      "target": "tr",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "e8",
+      "source": "tr",
+      "sourceHandle": "metrics",
+      "target": "met",
+      "targetHandle": "metrics"
+    }
+  ]
+}

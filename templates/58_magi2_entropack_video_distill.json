@@ -13,7 +13,7 @@
     "Distill",
     "LoRA"
   ],
-  "description": "Distills a 4-8 step LoRA on MAGI-2 using streamed EntroPack (E8 + tile-rANS) weights (entropack_3.4b recommended, >= W4A8 quality in 48 GB less space). Combines teacher self-distillation (base_distillation) with flow-matching reflow on attention/dense/shared-expert LoRA adapters.",
+  "description": "Not available yet: MAGI-2 cannot be trained on videos in LatentFlow. To make a few-step LoRA, use 'MAGI-2 Few-Step Distillation (DMD2)', which learns from prompts.",
   "nodes": [
     {
       "id": "ds_magi2",
@@ -106,7 +106,7 @@
         "adapter_type": "LoRA",
         "rank": 32,
         "alpha": 32,
-        "target_modules": "block\\.layers\\.\\d+\\.attn\\.(linear_qkv|linear_proj)\\.proj(_\\d+)?,block\\.layers\\.\\d+\\.mlp\\.(split_linear|merge_linear|shared_gate_up_proj|shared_down_proj|gate_up_proj|down_proj)\\.proj(_\\d+)?",
+        "target_modules": "block\\.layers\\.\\d+\\.attention\\.(linear_qkv|linear_proj)\\.proj(_\\d+)?,block\\.layers\\.\\d+\\.mlp\\.(split_linear|merge_linear|shared_gate_up_proj|shared_down_proj|gate_up_proj|down_proj)\\.proj(_\\d+)?",
         "export_format": "comfyui"
       }
     },

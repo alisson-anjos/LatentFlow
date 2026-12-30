@@ -610,5 +610,21 @@
   "video_drawing": {
     "title": "Pares de desenho",
     "desc": "Transforma cada clipe real em um desenho chapado, alinhado com ele, e usa o desenho como guia do clipe real. O guia não tem textura, então uma LoRA treinada nos pares aprende a criar pele, cabelo e tecido reais: nitidez e realismo."
+  },
+  "prompt_set": {
+    "title": "Conjunto de prompts",
+    "desc": "Prompts para um treino que não precisa de imagens nem vídeos, como a Destilação DMD2. Digite aqui ou indique um arquivo .txt, um .jsonl ou uma pasta com um prompt por arquivo .txt."
+  },
+  "text_embeddings": {
+    "title": "Embeddings de texto (arquivos)",
+    "desc": "Prompts já codificados: uma pasta ou um .tar de arquivos .safetensors, um prompt por arquivo. O encoder de texto não é carregado, então o treino começa mais cedo."
+  },
+  "noise_clips": {
+    "title": "Clipes de ruído",
+    "desc": "Tamanhos, durações e fps dos clipes que o modelo cria a partir de ruído durante uma destilação. Fica no lugar de um dataset: nenhum vídeo é lido."
+  },
+  "dmd2_distillation": {
+    "title": "Destilação DMD2",
+    "desc": "Ensina um LoRA a gerar em poucos passos, só com prompts. O LoRA cria clipes a partir de ruído; o modelo congelado e um segundo LoRA (o fake score, que aprende o que o primeiro faz) mostram como chegar mais perto do modelo completo. Para continuar um LoRA pronto, use 'Warm-Start LoRA' no LoRA Adapter."
   }
 }

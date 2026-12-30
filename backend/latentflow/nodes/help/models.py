@@ -96,6 +96,7 @@ HELP = {
                 "none (bf16)": "Original precision: best quality, most memory.",
                 "int8convrot": "ComfyUI int8 with rotation (ConvRot): about half the memory, very close to bf16.",
                 "w4a8": "4 bit codebook weights with int8 activations and ConvRot256: streamed ComfyUI W4A8 layout used by MAGI-2.",
+                "entropack": "Keeps MAGI-2 in EntroPack: the smallest files. Needs the 'entropack' package and an NVIDIA GPU.",
                 "fp8_e4m3": "8 bit float weights: half the memory, small quality cost.",
                 "fp8_scaled": "fp8 with per-tensor scales, as ComfyUI publishes them.",
                 "nf4 (QLoRA)": "4 bit NormalFloat: a quarter of the memory, larger quality cost.",

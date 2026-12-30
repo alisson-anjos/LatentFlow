@@ -5,10 +5,14 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from contextlib import nullcontext
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 import torch
 from PIL import Image, ImageOps
+
+if TYPE_CHECKING:
+    from latentflow.models.common.adapters import AdapterSpec
+    from latentflow.training.dmd2.settings import Clip, Stream
 
 
 class TrainingBackend(ABC):
@@ -179,6 +183,32 @@ class TrainingBackend(ABC):
         if self.sigma_grid:
             return (*self.sigma_grid, 0.0)
         return tuple(float(v) for v in torch.linspace(1.0, 0.0, 13))
+
+    def load_lora(self, path: Path, resize: bool = False) -> tuple[int, int]:
+        """Fill the adapters from a saved LoRA. Returns (layers loaded, layers adapted to another rank)."""
+        from latentflow.models.common.lora import load_lora, resume_lora
+
+        return resume_lora(self.transformer, path) if resize else (load_lora(self.transformer, path), 0)
+
+    # --- few-step distillation (training/dmd2): the model makes its own clips, from noise ---
+    supports_few_step: bool = False
+
+    def few_step_streams(self) -> "tuple[Stream, ...]":
+        """What the model generates together, for example the picture and the sound."""
+        raise NotImplementedError
+
+    def few_step_clip(self, clip: "Clip") -> "Clip":
+        """The nearest clip that the model can generate."""
+        return clip
+
+    def few_step_noise(self, clip: "Clip") -> list[torch.Tensor]:
+        """Pure noise for every stream."""
+        raise NotImplementedError
+
+    def few_step_predict(self, noisy: list[torch.Tensor], times: list[float], conditioning: dict[str, torch.Tensor],
+                         clip: "Clip") -> list[torch.Tensor]:
+        """Velocity (noise minus clean) of every stream at its own noise level."""
+        raise NotImplementedError
 
     # --- outputs ---
     @abstractmethod

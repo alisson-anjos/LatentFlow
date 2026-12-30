@@ -167,5 +167,7 @@
   "Metrics B": "指标 B",
   "Reward model": "奖励模型",
   "Merged Middle": "合并中间层",
-  "Spatial Key": "空间钥匙"
+  "Spatial Key": "空间钥匙",
+  "Noise": "噪声",
+  "DMD2 Loss": "DMD2 损失"
 }

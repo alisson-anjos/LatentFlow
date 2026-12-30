@@ -12,10 +12,15 @@ def make_hook(family: str):
         import torch
 
         from latentflow.training.backends import backend_class
+        from latentflow.training.dmd2 import dmd2_node
         from latentflow.training.trainer import TrainingRun
 
-        run = TrainingRun(backend_class(family), session, plan, dict(dit_node.params),
-                          max_steps, lr, loss_formula, emit_log, broadcast)
+        kind = TrainingRun
+        if dmd2_node(plan) is not None:
+            from latentflow.training.dmd2.run import Dmd2Run as kind
+
+        run = kind(backend_class(family), session, plan, dict(dit_node.params),
+                   max_steps, lr, loss_formula, emit_log, broadcast)
         try:
             await run.run()
         finally:

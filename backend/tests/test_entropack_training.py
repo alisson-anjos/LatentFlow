@@ -7,6 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import pytest
 import torch
 from safetensors.torch import save_file
 
@@ -16,12 +17,9 @@ if str(ROOT / "backend") not in sys.path:
 
 from latentflow.models.common.adapters import AdapterSpec
 from latentflow.models.common.entropack import (
-    EntroPackLinear,
     EntroPackSlabReader,
     is_entropack_path,
 )
-from latentflow.models.common.lora import inject_lora
-from latentflow.models.magi2.transformer import Magi2Config, Magi2Transformer
 
 
 def test_templates_valid():
@@ -46,7 +44,7 @@ def test_templates_valid():
 
 
 def test_is_entropack_path_and_reader():
-    import entropack as ep
+    ep = pytest.importorskip("entropack")
 
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     with tempfile.TemporaryDirectory() as td:
@@ -72,115 +70,57 @@ def test_is_entropack_path_and_reader():
             r.close()
 
 
-def test_entropack_linear_and_moe_lora_backward():
-    if not torch.cuda.is_available():
-        print("SKIP CUDA test (no GPU)")
-        return
-    import entropack as ep
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="EntroPack decodes on an NVIDIA GPU")
+def test_lora_learns_on_entropack_weights(tmp_path):
+    """Packed and ordinary weights give nearly the same picture and LoRA gradients."""
+    ep = pytest.importorskip("entropack")
+    from latentflow.models.magi2 import Magi2Config, Magi2Transformer
+    from latentflow.training.backends.magi2 import Magi2Backend
 
-    dev = torch.device("cuda")
-    ep_cfg = ep.EntroPackLossyConfig(target_bpp=3.4)
+    cuda = torch.device("cuda")
+    cfg = Magi2Config(hidden_size=256, num_layers=3, num_streams=2, num_heads_q=4, num_heads_kv=2, head_dim=64,
+                      dense_first_layers=1, dense_last_layers=1, dense_intermediate_size=256, num_moe_heads=1, num_experts=4,
+                      top_k=2, routed_size=256, expert_intermediate_size=256, shared_intermediate_size=256,
+                      modality_intermediate_size=256, video_channels=4, audio_channels=4, text_dim=12, time_channels=8)
+    torch.manual_seed(3)
+    plain = {name: (torch.ones(shape) if "norm" in name else torch.zeros(shape) if name.endswith(("sinks", "bias"))
+                    else torch.randn(shape) / shape[-1] ** 0.5)
+             for name, shape in Magi2Transformer(cfg).weight_names().items()}
 
-    def _pack(t: torch.Tensor) -> torch.Tensor:
-        return ep.compress(t.to(dev, torch.bfloat16).contiguous(), ep_cfg).state_dict()["entropack_quant_state"].cpu()
+    def pack(tensor, bpp):
+        packed = ep.compress(tensor.to(cuda, torch.bfloat16).contiguous(), ep.EntroPackLossyConfig(target_bpp=bpp))
+        return packed.state_dict()["entropack_quant_state"].cpu()
 
-    with tempfile.TemporaryDirectory() as td:
-        sdir = Path(td) / "ep_sharded"
-        sdir.mkdir()
-        tensors: dict[str, torch.Tensor] = {}
+    stored = {}
+    for name, tensor in plain.items():
+        if name.endswith((".W_gate_up", ".W_down")):
+            for slab, part in enumerate(tensor.split(2)):  # two experts in each part
+                stored[f"{name}.ep_slab_{slab:03d}"] = pack(part.reshape(-1, part.shape[-1]), 5.0)
+        elif "linear_qkv" in name or "gate_up_proj" in name:
+            stored[f"{name}.ep_slab_000"] = pack(tensor, 6.0)
+        else:
+            stored[name] = tensor
+    save_file({k: v.contiguous() for k, v in plain.items()}, str(tmp_path / "plain.safetensors"))
+    save_file({k: v.contiguous() for k, v in stored.items()}, str(tmp_path / "packed.safetensors"),
+              metadata={"entropack_format": "magi2_entropack_v1", "target_bpp": "5.0", "non_moe_bpp": "6.0", "chunk_experts": "2"})
 
-        # Tiny 1-layer MoE MAGI-2 config
-        cfg = Magi2Config(
-            hidden_size=64,
-            num_layers=1,
-            num_heads_q=4,
-            num_heads_kv=2,
-            head_dim=16,
-            dense_intermediate_size=64,
-            dense_first_layers=0,
-            dense_last_layers=0,
-            num_moe_heads=2,
-            num_experts=2,
-            top_k=1,
-            expert_intermediate_size=32,
-            shared_intermediate_size=32,
-            modality_intermediate_size=32,
-            video_channels=4,
-            video_patch_size=(1, 1, 1),
-            audio_channels=4,
-            text_dim=32,
-        )
-        # Synthesize matching keys in MAGI-2-ComfyUI naming
-        d_head = 64 // 2
-        tensors["block.layers.0.attention.linear_qkv.weight.ep_slab_000"] = _pack(torch.randn(3 * (64 + 2 * 32), 64))
-        tensors["block.layers.0.attention.linear_proj.weight.ep_slab_000"] = _pack(torch.randn(3 * 64, 64))
-        tensors["block.layers.0.attention.linear_g.weight"] = torch.randn(4, 64, dtype=torch.bfloat16)
-        tensors["block.layers.0.attention.sinks"] = torch.zeros(4)
-        tensors["block.layers.0.attention.pre_norm.weight"] = torch.ones(3, 64)
-        tensors["block.layers.0.attention.q_norm.weight"] = torch.ones(3, 16)
-        tensors["block.layers.0.attention.k_norm.weight"] = torch.ones(3, 16)
-        tensors["block.layers.0.post_attn_norm.weight"] = torch.ones(3, 64)
-        tensors["block.layers.0.post_mlp_norm.weight"] = torch.ones(3, 64)
-        tensors["block.layers.0.mlp.pre_norm.weight"] = torch.ones(3, 64)
-        tensors["block.layers.0.mlp.split_linear.weight.ep_slab_000"] = _pack(torch.randn(64, 64))
-        tensors["block.layers.0.mlp.merge_linear.weight.ep_slab_000"] = _pack(torch.randn(64, 64))
-        tensors["block.layers.0.mlp.shared_gate_up_proj.weight.ep_slab_000"] = _pack(torch.randn(64, 64))
-        tensors["block.layers.0.mlp.shared_down_proj.weight.ep_slab_000"] = _pack(torch.randn(64, 32))
-        tensors["block.layers.0.mlp.modality_gate_up_proj.weight.ep_slab_000"] = _pack(torch.randn(3 * 64, 64))
-        tensors["block.layers.0.mlp.modality_down_proj.weight.ep_slab_000"] = _pack(torch.randn(3 * 64, 32))
-        tensors["block.layers.0.mlp.moe_mlp.router.weight"] = torch.randn(4, d_head)
-        tensors["block.layers.0.mlp.moe_mlp.router.expert_bias"] = torch.zeros(4)
-        # chunk_experts = 2 (2 slabs total for 4 total experts across 2 heads)
-        for s in range(2):
-            tensors[f"block.layers.0.mlp.moe_mlp.W_gate_up.ep_slab_{s:03d}"] = _pack(torch.randn(2 * 64, d_head))
-            tensors[f"block.layers.0.mlp.moe_mlp.W_down.ep_slab_{s:03d}"] = _pack(torch.randn(2 * d_head, 32))
+    def run(file):
+        backend = Magi2Backend({"model_path": str(tmp_path / file), "magi2_config": cfg}, cuda)
+        backend.load_transformer(True)
+        params = backend.add_lora(4, 4.0, "attention.linear_qkv, mlp.shared_gate_up_proj", AdapterSpec("LoRA"))
+        torch.manual_seed(5)
+        for p in params:
+            torch.nn.init.normal_(p, std=0.05)
+        torch.manual_seed(4)
+        video, sound = backend.transformer(torch.randn(4, 2, 3, 4).to(cuda), torch.randn(5, 4).to(cuda),
+                                           torch.randn(4, 12).to(cuda), 0.7, 0.45, 12.5)
+        (video.square().mean() + sound.square().mean()).backward()
+        return video.detach().float(), torch.cat([p.grad.flatten().float() for p in params])
 
-        save_file(tensors, str(sdir / "model-00001-of-00001.safetensors"))
-        (sdir / "model.safetensors.index.json").write_text(
-            json.dumps(
-                {
-                    "metadata": {"format": "magi2_entropack_v1", "target_bpp": 3.4, "non_moe_bpp": 6.0, "chunk_experts": 2},
-                    "weight_map": {k: "model-00001-of-00001.safetensors" for k in tensors},
-                }
-            ),
-            encoding="utf-8",
-        )
-        assert is_entropack_path(sdir)
-
-        model = Magi2Transformer(cfg).to(device=dev, dtype=torch.bfloat16)
-        reader = EntroPackSlabReader(sdir, dev, ram_cache_gb=0.5)
-        model.attach_entropack_streamer(reader, dev)
-        model.gradient_checkpointing = True
-        assert any(isinstance(m, EntroPackLinear) for m in model.modules())
-
-        # Use the exact explicit target_modules string from template 56 via Magi2Backend regex logic
-        tpl56 = json.loads((ROOT / "templates" / "56_magi2_entropack_video_lora.json").read_text(encoding="utf-8"))
-        tm_str = next(n for n in tpl56["nodes"] if n["type"] == "lora_adapter")["params"]["target_modules"]
-        targets = [(t.strip() if "\\" in t else t.strip().replace(".", r"\.")) for t in tm_str.split(",") if t.strip()]
-        params = inject_lora(model, targets, rank=4, alpha=4.0, adapter=AdapterSpec(), device=dev)
-        assert len(params) > 0
-
-        vid = torch.randn(1, 4, 2, 4, 4, device=dev, dtype=torch.bfloat16)
-        aud = torch.randn(1, 6, 4, device=dev, dtype=torch.bfloat16)
-        txt = torch.randn(1, 3, 32, device=dev, dtype=torch.bfloat16)
-        vs = torch.tensor([0.5], device=dev)
-        as_ = torch.tensor([0.5], device=dev)
-
-        vp, ap = model(vid, aud, txt, vs, as_)
-        loss = (vp.float() ** 2).mean() + (ap.float() ** 2).mean()
-        loss.backward()
-
-        grads = [p.grad for p in params if p.grad is not None]
-        assert len(grads) > 0, "Expected nonzero LoRA grads through EntroPack streamer!"
-        assert all(torch.isfinite(g).all() for g in grads)
-        assert any(g.abs().sum().item() > 0 for g in grads)
-        model.close_streamer()
+    (a, grad_a), (b, grad_b) = run("plain.safetensors"), run("packed.safetensors")
+    assert 0 < float((a - b).norm() / a.norm()) < 0.2
+    assert float(torch.nn.functional.cosine_similarity(grad_a, grad_b, dim=0)) > 0.95
 
 
 if __name__ == "__main__":
-    test_templates_valid()
-    print("PASS test_templates_valid")
-    test_is_entropack_path_and_reader()
-    print("PASS test_is_entropack_path_and_reader")
-    test_entropack_linear_and_moe_lora_backward()
-    print("PASS test_entropack_linear_and_moe_lora_backward")
+    raise SystemExit(pytest.main([__file__, "-q"]))

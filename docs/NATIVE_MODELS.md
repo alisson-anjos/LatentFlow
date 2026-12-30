@@ -215,20 +215,22 @@ Not verified yet: full-scale 9.3B Edit LoRA quality run on real gated weights.
 
 ## MAGI-2
 
-Pure-PyTorch streaming LoRA training support for **MAGI-2** (482B MoE audio-video diffusion transformer) quantized to ComfyUI `asym_w4a8_int8` + ConvRot (group size 256), in `models/common/w4a8.py`, `models/magi2/`, and `training/backends/magi2.py`, with ready-to-use workflows **`templates/54_magi2_w4a8_video_lora.json`** and **`templates/55_magi2_w4a8_video_distill.json`** (few-step self-distillation via `base_distillation` + `noise_scheduler` + `rank=32` LoRA):
-- **Architecture:** 40 layers (`hidden_size=6144`, `64` Q / `8` KV heads, `mhc_config.num_stream=4`): leading dense layers `[0, 1]`, 36 multi-head MoE layers `[2..37]` (`16` heads × `256` experts, `top_k=8`), and trailing dense layers `[38, 39]`.
-- **Latents & Conditioning:** 48-channel `Wan2.2` video VAE (`16×4×`), 64-channel `EAR_VAE` stereo audio, and `5120d` `Qwen3.5-27B` text encoder (`Alissonerdx/MAGI-2-ComfyUI`: `magi2_w4a8_int.safetensors` + `qwen3.5_27b_w4a8_int.safetensors`).
-- **Streaming `W4A8` Engine (`models/common/w4a8.py`):** `PreadSafetensors` reads single files larger than host RAM (bypassing Linux `safe_open()` `ENOMEM`) and sharded layouts with cross-platform Windows fallback (`mmap.ACCESS_READ`, locked `seek+read`). `W4A8ConvRotLinear` keeps frozen base weights packed in `int8` and supports standard `LoRALinear` injection + gradient checkpointing with `layer_offload_pinned`.
-- **Streaming Quantization Tool (`scripts/quantize_hf_streaming.py`):** Shard-by-shard Hugging Face quantization pipeline used to produce the public `Alissonerdx/MAGI-2-ComfyUI` checkpoints (`sand-ai/MAGI-2` 965.09 GB → `256.09 GiB`, `7.3052%` mean L2 error; `Qwen3.5-27B` 55.56 GB → `17.00 GiB`, `5.9799%` mean L2 error).
+Native PyTorch model of MAGI-2 (482B MoE, video and sound) in `models/magi2/`, trained by `training/backends/magi2.py`.
+The frozen weights are read layer by layer from EntroPack or W4A8 files, so neither the GPU nor the RAM has to hold the model.
+
+**What can be trained:** few-step distillation from prompts (templates 59 and 60, see [MAGI2_DMD2.md](MAGI2_DMD2.md)). LoRAs
+train on attention and the shared expert; the routed experts stay frozen. Files use the layout of the ComfyUI node.
+
+**Not available yet:** training on videos (templates 54-58), as there is no video and sound encoder for it here, and previews.
 
 | Check | How | Result |
 | :--- | :--- | :--- |
-| Registry / plugin / file map / `layer_offload_pinned`, template 54 & 55 (distill) validation, W4A8 streaming LoRA train & roundtrip (zero `diffusers`/`peft`/`transformers`) | `tests/test_magi2_lora.py` | Pass (4/4) |
-| EntroPack (`E8 + tile-rANS`) sharded + single-file reader, templates 56–58 (`target_modules` verified), real CUDA LoRA forward+backward gradient flow (`torch 2.14.0+cu130` + `entropack 0.1.10`) | `backend/tests/test_entropack_training.py` | Pass (3/3) |
+| Output against the ComfyUI node's model, tiny model, 3 clip shapes | `tests/test_magi2_model.py` | Same (largest difference 7e-6) |
+| Gradients of streamed weights against ordinary weights; LoRA files, ranks | `tests/test_magi2_model.py` | Pass |
+| DMD2 loop: warm start, resume, chosen blocks | `tests/test_dmd2.py` | Pass |
+| EntroPack reader | `tests/test_entropack_training.py` | Pass |
 
-**EntroPack Training (`models/common/entropack.py`):** Sharded or unified single-file `entropack_*` checkpoints (`1.7b`–`3.4b` or mixed-BPP) stream layer-by-layer with lazy `entropack` import (`pip install "numpy>=1.23" "dahuffman>=0.4" "cupy-cuda12x<14"` or `"cupy-cuda13x>=14"`, then `pip install --no-deps entropack`). Templates `56` (style/video `rank=32`), `57` (character `rank=64`), and `58` (few-step distill `rank=32`) set explicit `target_modules` on attention, `split_linear`/`merge_linear`, `shared_gate_up_proj`/`shared_down_proj`, and dense `gate_up_proj`/`down_proj`, keeping routed MoE experts frozen for compact, cross-quant portable LoRAs.
-
-Not verified yet: full-scale 482B MAGI-2 LoRA training quality run on real `256 GiB` W4A8 / `213 GB` EntroPack `3.4b` weights.
+Not verified yet: a training on the real weights.
 
 ## DynamicVRAM (`training/memory/block_swap.py`)
 

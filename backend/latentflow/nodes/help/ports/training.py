@@ -210,4 +210,27 @@ PORTS: dict[str, dict[str, dict[str, str]]] = {
             "metrics": "The training that should copy the original model, from Trainer Engine. Connecting it turns the distillation on.",
         },
     },
+    "prompt_set": {
+        "outputs": {
+            "text": "The prompts, in order. Connect to the Text Encoder that feeds Generative Backbone.",
+        },
+    },
+    "text_embeddings": {
+        "outputs": {
+            "conditioning": "The encoded prompts. Connect to Text Cond on Generative Backbone.",
+        },
+    },
+    "noise_clips": {
+        "outputs": {
+            "latent": "Noise in the sizes of the list. Connect to Noisy Latent on Generative Backbone, where a dataset would go.",
+        },
+    },
+    "dmd2_distillation": {
+        "inputs": {
+            "prediction": "The model with the LoRA to distill, from Generative Backbone.",
+        },
+        "outputs": {
+            "loss": "Connect to Trainer Engine. It turns the training into a DMD2 distillation.",
+        },
+    },
 }

@@ -167,5 +167,7 @@
   "Metrics B": "Métricas B",
   "Reward model": "Modelo de recompensa",
   "Merged Middle": "Miolo mesclado",
-  "Spatial Key": "Chave espacial"
+  "Spatial Key": "Chave espacial",
+  "Noise": "Ruído",
+  "DMD2 Loss": "Loss DMD2"
 }

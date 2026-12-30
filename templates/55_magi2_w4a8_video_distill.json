@@ -13,7 +13,7 @@
     "Distill",
     "LoRA"
   ],
-  "description": "Distills a few-step LoRA on MAGI-2 (482B MoE audio-video) using streamed ComfyUI W4A8 ConvRot256 base weights (Alissonerdx/MAGI-2-ComfyUI) and Qwen3.5-27B W4A8 (0.90 GiB VRAM). Combines teacher self-distillation (base_distillation) with flow-matching reflow on dense/attention/shared-expert LoRA adapters.",
+  "description": "Not available yet: MAGI-2 cannot be trained on videos in LatentFlow. To make a few-step LoRA, use 'MAGI-2 Few-Step Distillation (DMD2)', which learns from prompts.",
   "nodes": [
     {
       "id": "ds_magi2",

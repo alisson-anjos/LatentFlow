@@ -27,6 +27,9 @@ MESSAGES = {
     "model_missing": "{node}: the model file {path} does not exist. Correct the path (the File Manager shows your files) "
                      "or switch the source back to the automatic download.",
     "sampler_reference_missing": "Validation Sampler: reference {path} was not found. Select the file again in Validation Samples.",
+    "prompts_unset": "{node}: no prompts yet. Type them in the node or choose a file.",
+    "prompts_missing": "{node}: {path} does not exist or has no prompts in it. Correct the path.",
+    "lora_missing": "{node}: the LoRA to continue from, {path}, was not found. Correct 'Warm-Start LoRA' or leave it empty.",
     "media_unset": "{node}: choose or upload a file in this node.",
     "media_missing": "{node}: the file {path} does not exist. Upload it again or correct the path.",
 }
@@ -87,6 +90,19 @@ def _file(node: GraphNode, key: str, label: str, unset: str, missing: str, folde
     return _issue(node, missing, node=label, path=raw)
 
 
+def _prompts(node: GraphNode) -> ValidationIssue | None:
+    encoded = node.type == "text_embeddings"
+    label = "Text Embeddings" if encoded else "Prompt Set"
+    if not encoded and str(node.params.get("source", "text")) == "text":
+        return None if str(node.params.get("prompts", "")).strip() else _issue(node, "prompts_unset", node=label)
+    raw = str(node.params.get("path", "")).strip()
+    if not raw:
+        return _issue(node, "prompts_unset", node=label)
+    path, wanted = _resolve_local_path(raw), {".safetensors"} if encoded else {".txt", ".jsonl"}
+    found = path.is_file() or path.is_dir() and any(f.suffix.lower() in wanted for f in path.rglob("*"))
+    return None if found else _issue(node, "prompts_missing", node=label, path=raw)
+
+
 def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
     found: list[ValidationIssue | None] = []
     calibration = any(node.type == "platos_key" for node in nodes)
@@ -107,6 +123,12 @@ def setup_issues(nodes: list[GraphNode]) -> list[ValidationIssue]:
             raw = str(node.params.get("warm_start_path") or "").strip()
             if raw and not _resolve_local_path(raw).is_file():
                 found.append(_issue(node, "warm_start_missing", path=raw))
+        elif node.type in {"prompt_set", "text_embeddings"} and not node.bypassed:
+            found.append(_prompts(node))
+        elif node.type == "lora_adapter" and any(other.type == "dmd2_distillation" for other in nodes):
+            raw = str(node.params.get("init_from_lora_path") or "").strip()
+            if raw and not raw.startswith("@") and not _resolve_local_path(raw).exists():
+                found.append(_issue(node, "lora_missing", node="LoRA / Adapter", path=raw))
         elif node.type == "llm_model":
             raw = str(node.params.get("path", "")).strip()
             folder = _resolve_local_path(raw)
