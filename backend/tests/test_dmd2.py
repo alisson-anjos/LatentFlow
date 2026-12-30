@@ -283,3 +283,17 @@ def test_a_node_that_is_not_connected_does_not_start_a_distillation(tiny, embedd
     assert dmd2_node(GraphCompiler.compile(payload)) is not None
     plan = SimpleNamespace(nodes_by_id={n.id: n for n in payload.nodes}, edges=[])
     assert dmd2_node(plan) is None
+
+
+def test_list_fields_write_text_that_the_training_reads() -> None:
+    """The interface writes these texts from its fields (frontend/src/components/ListFields.tsx)."""
+    from latentflow.models.common.lora import parse_block_filter
+    from latentflow.nodes.distillation import Dmd2DistillationNode, NoiseClipsNode
+    from latentflow.training.dmd2.settings import parse_clips, parse_steps
+
+    editors = {p.name: p.editor for node in (NoiseClipsNode, Dmd2DistillationNode) for p in node.spec.params if p.editor}
+    assert editors == {"clips": "clips", "generation_steps": "numbers", "learn_blocks": "ranges", "learn_modules": "words"}
+    clips = parse_clips("256x448 5s 25fps 0.5\n1280x720 1.4s 12.5fps 3")
+    assert [(c.width, c.height, c.seconds, c.fps, c.weight) for c in clips] == [(256, 448, 5, 25, 0.5), (1280, 720, 1.4, 12.5, 3)]
+    assert parse_steps("4, 6, 8") == (4, 6, 8)
+    assert parse_block_filter("3,10-25") == [(None, 3, 3), (None, 10, 25)]

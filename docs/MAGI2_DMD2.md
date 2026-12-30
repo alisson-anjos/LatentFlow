@@ -38,7 +38,7 @@ With a CUDA 13 PyTorch, use `"cupy-cuda13x>=14"`. If the environment has no `pip
 2. **Generative Backbone**: set the folder of the model.
 3. **Text Embeddings**: set the folder or `.tar` with the encoded prompts. To use plain text, replace it with
    **Prompt Set** -> **Text Encoder** -> *Text Cond*. `Save Encoded Prompts To` keeps the result for the next run.
-4. **Noise Clips**: list the sizes and lengths you want to generate.
+4. **Noise Clips**: add the sizes you want to generate, each with its seconds, FPS and how often it is trained.
 5. Start the training.
 
 ## Continue a LoRA

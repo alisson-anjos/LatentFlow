@@ -15,6 +15,8 @@ export interface ParamSpec {
   options?: string[];
   option_help?: Record<string, string>;
   option_groups?: Record<string, string>;
+  editor?: '' | 'clips' | 'numbers' | 'ranges' | 'words';
+  suggestions?: string[];
   min?: number;
   max?: number;
   step?: number;

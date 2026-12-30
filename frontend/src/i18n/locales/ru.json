@@ -1079,5 +1079,21 @@
   "telemetry.compare_vs": "vs",
   "telemetry.compare_boost": "Усилить 3×",
   "telemetry.same_sample_prev": "Предыдущий шаг того же примера (↑)",
-  "telemetry.same_sample_next": "Следующий шаг того же примера (↓)"
+  "telemetry.same_sample_next": "Следующий шаг того же примера (↓)",
+  "clips.width": "Ширина",
+  "clips.height": "Высота",
+  "clips.swap": "Поменять ширину и высоту",
+  "clips.seconds": "Секунды",
+  "clips.fps": "FPS",
+  "clips.weight": "Частота",
+  "clips.share": "{percent}% клипов",
+  "clips.add": "Добавить:",
+  "list.remove": "Удалить",
+  "list.unread": "Не удалось прочитать:",
+  "list.all": "Все",
+  "list.only": "Только некоторые",
+  "list.from": "От",
+  "list.to": "До",
+  "list.add_range": "Добавить диапазон",
+  "list.other": "другое"
 }

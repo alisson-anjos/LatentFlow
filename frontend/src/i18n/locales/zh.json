@@ -1079,5 +1079,21 @@
   "telemetry.compare_vs": "对比",
   "telemetry.compare_boost": "增强 3×",
   "telemetry.same_sample_prev": "同一样本的更早步数 (↑)",
-  "telemetry.same_sample_next": "同一样本的更晚步数 (↓)"
+  "telemetry.same_sample_next": "同一样本的更晚步数 (↓)",
+  "clips.width": "宽",
+  "clips.height": "高",
+  "clips.swap": "交换宽和高",
+  "clips.seconds": "秒数",
+  "clips.fps": "FPS",
+  "clips.weight": "频率",
+  "clips.share": "占片段的 {percent}%",
+  "clips.add": "添加：",
+  "list.remove": "删除",
+  "list.unread": "无法读取：",
+  "list.all": "全部",
+  "list.only": "仅部分",
+  "list.from": "从",
+  "list.to": "到",
+  "list.add_range": "添加范围",
+  "list.other": "其他"
 }

@@ -765,7 +765,7 @@
   "Prompt Limit": "Limite de prompts",
   "Save Encoded Prompts To": "Salvar prompts codificados em",
   "Folder, .tar or .safetensors": "Pasta, .tar ou .safetensors",
-  "Clips (one per line)": "Clipes (um por linha)",
+  "Clips": "Clipes",
   "Generation Steps": "Passos de geração",
   "Rounds per Training Step": "Rodadas por passo de treino",
   "Fake Score Updates per Clip": "Atualizações do fake score por clipe",

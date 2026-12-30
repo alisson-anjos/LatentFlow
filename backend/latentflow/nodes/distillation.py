@@ -68,9 +68,9 @@ class NoiseClipsNode(BaseNode):
         inputs=[],
         outputs=[PortSpec(id="latent", label="Noise", port_type=PortType.LATENT)],
         params=[
-            ParamSpec(name="clips", label="Clips (one per line)", kind="code", default=CLIPS, placeholder=CLIPS,
-                      description="Write 'width x height, seconds, fps' and how often the clip is drawn, such as '640x352 3.3s 12.5fps 1'. "
-                                  "A clip with 2 is drawn twice as often as one with 1. Sizes are adjusted to what the model can make. "
+            ParamSpec(name="clips", label="Clips", kind="code", default=CLIPS, placeholder=CLIPS, editor="clips",
+                      description="Sizes and lengths that the model practises. 'How often' sets how many of the clips have that size: "
+                                  "a clip with 2 is drawn twice as often as one with 1. Sizes are adjusted to what the model can make. "
                                   "Train the sizes you want to generate: larger and longer clips take more time and VRAM."),
         ],
     )
@@ -87,6 +87,7 @@ class Dmd2DistillationNode(BaseNode):
         outputs=[PortSpec(id="loss", label="DMD2 Loss", port_type=PortType.LOSS)],
         params=[
             ParamSpec(name="generation_steps", label="Generation Steps", kind="string", default="6, 8", placeholder="6, 8",
+                      editor="numbers", suggestions=["2", "4", "6", "8", "10", "12"],
                       description="With how many steps the LoRA will be used. With several numbers, one is drawn for every clip. "
                                   "Fewer steps are harder to learn and cost quality."),
             ParamSpec(name="rounds_per_step", label="Rounds per Training Step", kind="integer", default=2, min=1, max=20,
@@ -100,11 +101,12 @@ class Dmd2DistillationNode(BaseNode):
                                   "new LoRA, 20 when continuing from one, none when resuming with the saved training state."),
             ParamSpec(name="ema_decay", label="Average (EMA) Decay", kind="number", default=0.92, min=0.0, max=0.9999, step=0.01,
                       description="The saved LoRA is a moving average of the training. Closer to 1 is smoother and reacts later."),
-            ParamSpec(name="learn_blocks", label="Blocks That Learn", kind="string", default="", placeholder="10-25",
-                      description="Blocks of the LoRA that learn, such as '10-25' or '2-9,30-37'. The others keep their weights and stay in "
-                                  "the saved file. Empty: all."),
+            ParamSpec(name="learn_blocks", label="Blocks That Learn", kind="string", default="", placeholder="10-25", editor="ranges",
+                      description="Blocks of the LoRA that learn. The others keep their weights and stay in the saved file."),
             ParamSpec(name="learn_modules", label="Modules That Learn", kind="string", default="", placeholder="attention",
-                      description="Only modules with one of these words in their name learn, such as 'attention'. Empty: all."),
+                      editor="words", suggestions=["attention", "shared"],
+                      description="Parts of the LoRA that learn: 'attention' or the 'shared' layers. The others keep their weights and "
+                                  "stay in the saved file. For another part, type a word of its name."),
             ParamSpec(name="keep_start", label="Hold on to the Start", kind="number", default=0.0, min=0.0, max=0.5, step=0.005,
                       description="After every step, move the LoRA this share of the way back to where it started, such as 0.01. It "
                                   "protects a LoRA that is already good. 0 turns it off."),

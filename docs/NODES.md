@@ -440,7 +440,7 @@ Sizes, durations and frame rates of the clips that the model makes from noise du
 
 | Setting | Default | What it does |
 | :--- | :--- | :--- |
-| Clips (one per line) `clips` | `448x256 3.3s 12.5fps 2 640x352 3.3s 12.5` | Write 'width x height, seconds, fps' and how often the clip is drawn, such as '640x352 3.3s 12.5fps 1'. A clip with 2 is drawn twice as often as one with 1. Sizes are adjusted to what the model can make. Train the sizes you want to generate: larger and longer clips take more time and VRAM. |
+| Clips `clips` | `448x256 3.3s 12.5fps 2 640x352 3.3s 12.5` | Sizes and lengths that the model practises. 'How often' sets how many of the clips have that size: a clip with 2 is drawn twice as often as one with 1. Sizes are adjusted to what the model can make. Train the sizes you want to generate: larger and longer clips take more time and VRAM. |
 
 <a id="prompt_set"></a>
 ### Prompt Set (`prompt_set`)
@@ -2319,8 +2319,8 @@ Teaches a LoRA to generate in a few steps, from prompts alone. The LoRA makes cl
 | Fake Score Learning Rate `fake_learning_rate` | `0.00012` | Learning rate of the fake score. It has to follow the LoRA, so it is about 4 times the one of the Optimizer. |
 | Warm-Up Rounds `warmup_rounds` | `0` | Rounds in which only the fake score learns, before the first update of the LoRA. 0 chooses it: 6 for a new LoRA, 20 when continuing from one, none when resuming with the saved training state. |
 | Average (EMA) Decay `ema_decay` | `0.92` | The saved LoRA is a moving average of the training. Closer to 1 is smoother and reacts later. |
-| Blocks That Learn `learn_blocks` | `` | Blocks of the LoRA that learn, such as '10-25' or '2-9,30-37'. The others keep their weights and stay in the saved file. Empty: all. |
-| Modules That Learn `learn_modules` | `` | Only modules with one of these words in their name learn, such as 'attention'. Empty: all. |
+| Blocks That Learn `learn_blocks` | `` | Blocks of the LoRA that learn. The others keep their weights and stay in the saved file. |
+| Modules That Learn `learn_modules` | `` | Parts of the LoRA that learn: 'attention' or the 'shared' layers. The others keep their weights and stay in the saved file. For another part, type a word of its name. |
 | Hold on to the Start `keep_start` | `0.0` | After every step, move the LoRA this share of the way back to where it started, such as 0.01. It protects a LoRA that is already good. 0 turns it off. |
 | Sound Weight `sound_weight` | `0.8` | Weight of the sound against the picture, for models that make both. |
 | Lowest Noise `noise_min` | `0.05` | Lower end of the noise at which the clips are compared, before the model's own shift. |

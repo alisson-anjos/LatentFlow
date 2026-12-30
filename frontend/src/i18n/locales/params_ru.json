@@ -765,7 +765,7 @@
   "Prompt Limit": "Лимит промптов",
   "Save Encoded Prompts To": "Сохранять закодированные промпты в",
   "Folder, .tar or .safetensors": "Папка, .tar или .safetensors",
-  "Clips (one per line)": "Клипы (по одному в строке)",
+  "Clips": "Клипы",
   "Generation Steps": "Шаги генерации",
   "Rounds per Training Step": "Раундов на шаг обучения",
   "Fake Score Updates per Clip": "Обновлений fake score на клип",

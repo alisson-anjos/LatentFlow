@@ -2632,7 +2632,7 @@
       "params": [
         {
           "name": "clips",
-          "label": "Clips (one per line)",
+          "label": "Clips",
           "kind": "code",
           "default": "448x256 3.3s 12.5fps 2\n640x352 3.3s 12.5fps 1",
           "options": null,
@@ -2640,7 +2640,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "Write 'width x height, seconds, fps' and how often the clip is drawn, such as '640x352 3.3s 12.5fps 1'. A clip with 2 is drawn twice as often as one with 1. Sizes are adjusted to what the model can make. Train the sizes you want to generate: larger and longer clips take more time and VRAM."
+          "description": "Sizes and lengths that the model practises. 'How often' sets how many of the clips have that size: a clip with 2 is drawn twice as often as one with 1. Sizes are adjusted to what the model can make. Train the sizes you want to generate: larger and longer clips take more time and VRAM."
         }
       ]
     },
@@ -17062,7 +17062,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "Blocks of the LoRA that learn, such as '10-25' or '2-9,30-37'. The others keep their weights and stay in the saved file. Empty: all."
+          "description": "Blocks of the LoRA that learn. The others keep their weights and stay in the saved file."
         },
         {
           "name": "learn_modules",
@@ -17074,7 +17074,7 @@
           "min": null,
           "max": null,
           "visible_when": null,
-          "description": "Only modules with one of these words in their name learn, such as 'attention'. Empty: all."
+          "description": "Parts of the LoRA that learn: 'attention' or the 'shared' layers. The others keep their weights and stay in the saved file. For another part, type a word of its name."
         },
         {
           "name": "keep_start",

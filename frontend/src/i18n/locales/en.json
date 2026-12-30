@@ -1079,5 +1079,21 @@
   "telemetry.compare_vs": "vs",
   "telemetry.compare_boost": "Boost 3×",
   "telemetry.same_sample_prev": "Older step of same sample (↑)",
-  "telemetry.same_sample_next": "Newer step of same sample (↓)"
+  "telemetry.same_sample_next": "Newer step of same sample (↓)",
+  "clips.width": "Width",
+  "clips.height": "Height",
+  "clips.swap": "Swap width and height",
+  "clips.seconds": "Seconds",
+  "clips.fps": "FPS",
+  "clips.weight": "How often",
+  "clips.share": "{percent}% of the clips",
+  "clips.add": "Add:",
+  "list.remove": "Remove",
+  "list.unread": "Cannot be read:",
+  "list.all": "All",
+  "list.only": "Only some",
+  "list.from": "From",
+  "list.to": "To",
+  "list.add_range": "Add range",
+  "list.other": "other"
 }

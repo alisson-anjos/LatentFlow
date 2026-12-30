@@ -28,6 +28,7 @@ import type { StreamAddition } from '../lib/streamAdditions';
 import { NodeHistory } from './NodeHistory';
 import type { FlowNodeData, NodeMetricSnapshot, NodeValidationState } from '../types/graph';
 import { CustomSelect } from './CustomSelect';
+import { ListField } from './ListFields';
 import { NodeArtwork } from './NodeArtwork';
 
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -1171,7 +1172,11 @@ export function NodeInspector({
                       </FamilyFilter>
                     )}
 
-                    {p.kind === 'string' && (() => {
+                    {p.editor && (
+                      <ListField param={p} value={String(val ?? '')} onChange={(next) => onParamChange(nodeId, p.name, next)} />
+                    )}
+
+                    {!p.editor && p.kind === 'string' && (() => {
                       const pathCfg = getPathFieldConfig(spec.type, p.name, params);
                       if (!pathCfg && isColorParam(p.name, p.default, val)) {
                         const rawStr = String(val ?? '');
@@ -1271,7 +1276,7 @@ export function NodeInspector({
                       );
                     })()}
 
-                    {p.kind === 'code' && (
+                    {!p.editor && p.kind === 'code' && (
                       <div className="space-y-2">
                         <textarea
                           rows={3}

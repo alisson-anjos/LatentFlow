@@ -765,7 +765,7 @@
   "Prompt Limit": "提示词上限",
   "Save Encoded Prompts To": "编码后的提示词保存到",
   "Folder, .tar or .safetensors": "文件夹、.tar 或 .safetensors",
-  "Clips (one per line)": "片段（每行一个）",
+  "Clips": "片段",
   "Generation Steps": "生成步数",
   "Rounds per Training Step": "每个训练步的轮数",
   "Fake Score Updates per Clip": "每个片段的 fake score 更新次数",

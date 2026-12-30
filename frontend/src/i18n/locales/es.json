@@ -1079,5 +1079,21 @@
   "telemetry.compare_vs": "vs",
   "telemetry.compare_boost": "Realzar 3×",
   "telemetry.same_sample_prev": "Paso anterior de la misma muestra (↑)",
-  "telemetry.same_sample_next": "Siguiente paso de la misma muestra (↓)"
+  "telemetry.same_sample_next": "Siguiente paso de la misma muestra (↓)",
+  "clips.width": "Ancho",
+  "clips.height": "Alto",
+  "clips.swap": "Intercambiar ancho y alto",
+  "clips.seconds": "Segundos",
+  "clips.fps": "FPS",
+  "clips.weight": "Frecuencia",
+  "clips.share": "{percent}% de los clips",
+  "clips.add": "Añadir:",
+  "list.remove": "Quitar",
+  "list.unread": "No se puede leer:",
+  "list.all": "Todos",
+  "list.only": "Solo algunos",
+  "list.from": "De",
+  "list.to": "A",
+  "list.add_range": "Añadir rango",
+  "list.other": "otro"
 }
