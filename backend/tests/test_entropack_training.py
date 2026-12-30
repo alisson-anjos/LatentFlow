@@ -22,27 +22,6 @@ from latentflow.models.common.entropack import (
 )
 
 
-def test_templates_valid():
-    tpl_dir = ROOT / "templates"
-    for name in (
-        "56_magi2_entropack_video_lora.json",
-        "57_magi2_entropack_character_lora.json",
-        "58_magi2_entropack_video_distill.json",
-    ):
-        p = tpl_dir / name
-        assert p.is_file(), f"Missing template {p}"
-        data = json.loads(p.read_text(encoding="utf-8"))
-        assert "nodes" in data and "edges" in data
-        dit = [n for n in data["nodes"] if n["type"] == "dit_model"]
-        assert len(dit) == 1
-        assert dit[0]["params"]["quantization"] == "entropack"
-        assert dit[0]["params"]["gradient_checkpointing"] is True
-        lora_nodes = [n for n in data["nodes"] if n["type"] == "lora_adapter"]
-        assert len(lora_nodes) == 1
-        tm = lora_nodes[0]["params"]["target_modules"]
-        assert "linear_qkv" in tm and "shared_gate_up_proj" in tm and "W_gate_up" not in tm
-
-
 def test_is_entropack_path_and_reader():
     ep = pytest.importorskip("entropack")
 

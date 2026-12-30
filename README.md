@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  Single-port (<code>:8000</code>) FastAPI + ReactFlow + SQLite application · <strong>55 built-in workflow templates</strong>.
+  Single-port (<code>:8000</code>) FastAPI + ReactFlow + SQLite application · <strong>54 built-in workflow templates</strong>.
 </p>
 
 ---
@@ -90,7 +90,7 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 
 ## Highlights
 
-- **Visual pipeline editor:** typed ports, tensor-contract validation, drop-a-wire-on-a-node auto connect, compatible-model auto-sync confirmation when changing the Generative Backbone, **59 curated templates** (including MOSS-Image, FLUX.2 Klein 9B, MiniMax-H3, Qwen-Image-2.1, MAGI-2 W4A8 & EntroPack, Z-Image Turbo, Ideogram 4 / 4.6 dev, Grounded Referring Segmentation, Agent World Models / PPO, and Curriculum Control-Flow LoRA).
+- **Visual pipeline editor:** typed ports, tensor-contract validation, drop-a-wire-on-a-node auto connect, compatible-model auto-sync confirmation when changing the Generative Backbone, **54 curated templates** (including MOSS-Image, FLUX.2 Klein 9B, MiniMax-H3, Qwen-Image-2.1, MAGI-2 W4A8 & EntroPack, Z-Image Turbo, Ideogram 4 / 4.6 dev, Grounded Referring Segmentation, Agent World Models / PPO, and Curriculum Control-Flow LoRA).
 - **Dynamic training control-flow (`If` / Curriculum):** `dataset_switch` (step/progress/EMA-loss switching, crossfade, alternating cadence), `noise_schedule_switch`, `loss_gate` (skips aux GPU decode when closed), and `training_guard` (gradient spike skip, auto-save best EMA checkpoint, LR plateau decay, early stop), plus lazy `first_use` dataset encoding, portable latent cache, and one-click Free VRAM.
 - **Pure-PyTorch speed & quality controls:** **Auto / Partial Gradient Checkpointing** (`full`, `partial_50`, `partial_25`, `auto` — measured `+25%` step speedup on MOSS-Image & `+27%` on FLUX.2 Klein 4B on A40), genuine **`PureCAMEOptimizer`**, surgical **block-targeted LoRAs** (`target_blocks`, e.g. `single_blocks:1-16` or `double_blocks:0-7,single_blocks:0-1`), universal frozen **Assistant / Context LoRAs**, **`clean_end_likeness`** timestep curriculum, and prioritized PyTorch SDPA **Flash / Efficient** attention kernels.
 - **Native multi-GPU training:** block-parallel model distribution (`pytorch_block_parallel`) across native architectures and native data parallel (`pytorch_data_parallel`); see [docs/MULTI_GPU.md](docs/MULTI_GPU.md).

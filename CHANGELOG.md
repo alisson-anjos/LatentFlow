@@ -17,7 +17,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - **MAGI-2 model:** the previous version was not the real architecture, so LoRAs trained with it would not have worked. It now gives the same output as the ComfyUI node.
-- MAGI-2 templates 54-58 now say that training on videos is not available yet, instead of starting a training that cannot work.
+- Removed the five MAGI-2 templates for training on videos: they could not work without a video and sound encoder.
+- MAGI-2 with EntroPack weights is no longer refused as an unknown quantization.
 
 
 ## [1.0.56] - 2026-12-28

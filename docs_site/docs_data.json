@@ -1,7 +1,7 @@
 {
   "version": "1.0.56",
   "node_count": 157,
-  "template_count": 59,
+  "template_count": 54,
   "nodes": [
     {
       "type": "rl_objective",
@@ -22118,184 +22118,6 @@
       "needs": []
     },
     {
-      "file": "54_magi2_w4a8_video_lora.json",
-      "number": "54",
-      "id": "magi2-w4a8-video-lora",
-      "name": "MAGI-2 W4A8 LoRA (482B MoE Audio-Video)",
-      "badge": "MAGI-2",
-      "modality": "video",
-      "family": "MAGI-2",
-      "tags": [
-        "MAGI-2",
-        "W4A8",
-        "MoE",
-        "Video",
-        "Audio",
-        "LoRA"
-      ],
-      "vram": "",
-      "description": "Not available yet: MAGI-2 cannot be trained on videos in LatentFlow. LatentFlow still has no video and sound encoder for it. Few-step distillation from prompts works: see 'MAGI-2 Few-Step Distillation (DMD2)'.",
-      "node_count": 10,
-      "node_types": [
-        "custom_loss",
-        "dataset_loader",
-        "dit_model",
-        "latent_cache",
-        "lora_adapter",
-        "metrics_monitor",
-        "optimizer",
-        "text_encoder",
-        "trainer_engine",
-        "vae_encoder"
-      ],
-      "runnable": false,
-      "needs": []
-    },
-    {
-      "file": "55_magi2_w4a8_video_distill.json",
-      "number": "55",
-      "id": "magi2-w4a8-video-distill",
-      "name": "MAGI-2 W4A8 Few-Step Distill (482B MoE Audio-Video)",
-      "badge": "MAGI-2 · Distill",
-      "modality": "video",
-      "family": "MAGI-2",
-      "tags": [
-        "MAGI-2",
-        "W4A8",
-        "MoE",
-        "Video",
-        "Audio",
-        "Distill",
-        "LoRA"
-      ],
-      "vram": "",
-      "description": "Not available yet: MAGI-2 cannot be trained on videos in LatentFlow. To make a few-step LoRA, use 'MAGI-2 Few-Step Distillation (DMD2)', which learns from prompts.",
-      "node_count": 12,
-      "node_types": [
-        "base_distillation",
-        "custom_loss",
-        "dataset_loader",
-        "dit_model",
-        "latent_cache",
-        "lora_adapter",
-        "metrics_monitor",
-        "noise_scheduler",
-        "optimizer",
-        "text_encoder",
-        "trainer_engine",
-        "vae_encoder"
-      ],
-      "runnable": false,
-      "needs": []
-    },
-    {
-      "file": "56_magi2_entropack_video_lora.json",
-      "number": "56",
-      "id": "magi2-entropack-video-lora",
-      "name": "MAGI-2 EntroPack Style/Video LoRA (482B MoE)",
-      "badge": "MAGI-2 · EntroPack",
-      "modality": "video",
-      "family": "MAGI-2",
-      "tags": [
-        "MAGI-2",
-        "EntroPack",
-        "MoE",
-        "Video",
-        "Audio",
-        "Style",
-        "LoRA"
-      ],
-      "vram": "",
-      "description": "Not available yet: MAGI-2 cannot be trained on videos in LatentFlow. LatentFlow still has no video and sound encoder for it. Few-step distillation from prompts works: see 'MAGI-2 Few-Step Distillation (DMD2)'.",
-      "node_count": 10,
-      "node_types": [
-        "custom_loss",
-        "dataset_loader",
-        "dit_model",
-        "latent_cache",
-        "lora_adapter",
-        "metrics_monitor",
-        "optimizer",
-        "text_encoder",
-        "trainer_engine",
-        "vae_encoder"
-      ],
-      "runnable": false,
-      "needs": []
-    },
-    {
-      "file": "57_magi2_entropack_character_lora.json",
-      "number": "57",
-      "id": "magi2-entropack-character-lora",
-      "name": "MAGI-2 EntroPack Character LoRA (482B MoE)",
-      "badge": "MAGI-2 · EntroPack Char",
-      "modality": "video",
-      "family": "MAGI-2",
-      "tags": [
-        "MAGI-2",
-        "EntroPack",
-        "MoE",
-        "Video",
-        "Audio",
-        "Character",
-        "LoRA"
-      ],
-      "vram": "",
-      "description": "Not available yet: MAGI-2 cannot be trained on videos in LatentFlow. LatentFlow still has no video and sound encoder for it. Few-step distillation from prompts works: see 'MAGI-2 Few-Step Distillation (DMD2)'.",
-      "node_count": 10,
-      "node_types": [
-        "custom_loss",
-        "dataset_loader",
-        "dit_model",
-        "latent_cache",
-        "lora_adapter",
-        "metrics_monitor",
-        "optimizer",
-        "text_encoder",
-        "trainer_engine",
-        "vae_encoder"
-      ],
-      "runnable": false,
-      "needs": []
-    },
-    {
-      "file": "58_magi2_entropack_video_distill.json",
-      "number": "58",
-      "id": "magi2-entropack-video-distill",
-      "name": "MAGI-2 EntroPack Few-Step Distill (482B MoE)",
-      "badge": "MAGI-2 · EntroPack Distill",
-      "modality": "video",
-      "family": "MAGI-2",
-      "tags": [
-        "MAGI-2",
-        "EntroPack",
-        "MoE",
-        "Video",
-        "Audio",
-        "Distill",
-        "LoRA"
-      ],
-      "vram": "",
-      "description": "Not available yet: MAGI-2 cannot be trained on videos in LatentFlow. To make a few-step LoRA, use 'MAGI-2 Few-Step Distillation (DMD2)', which learns from prompts.",
-      "node_count": 12,
-      "node_types": [
-        "base_distillation",
-        "custom_loss",
-        "dataset_loader",
-        "dit_model",
-        "latent_cache",
-        "lora_adapter",
-        "metrics_monitor",
-        "noise_scheduler",
-        "optimizer",
-        "text_encoder",
-        "trainer_engine",
-        "vae_encoder"
-      ],
-      "runnable": false,
-      "needs": []
-    },
-    {
       "file": "59_magi2_dmd2_distill.json",
       "number": "59",
       "id": "magi2-dmd2-distill",
@@ -22325,7 +22147,7 @@
         "text_embeddings",
         "trainer_engine"
       ],
-      "runnable": false,
+      "runnable": true,
       "needs": []
     }
   ],
@@ -22481,11 +22303,6 @@
       "trains": true,
       "summary": "MAGI-2 (482B MoE): 40-layer audio-video DiT with 16-head 256-expert MoE, 48ch Wan2.2 video VAE, EAR stereo audio, and Qwen3.5-27B text encoder (streamed W4A8 ConvRot256).",
       "templates": [
-        "54",
-        "55",
-        "56",
-        "57",
-        "58",
         "59"
       ]
     },

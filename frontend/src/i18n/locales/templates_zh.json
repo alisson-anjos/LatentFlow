@@ -264,34 +264,9 @@
     "desc": "像 1x4x4 令牌那样让真实视频的细节融化，并训练 LoRA 根据融化的引导还原清晰视频。参见 docs/H3_DETAIL_REPAIR.md。",
     "badge": "融化引导 · 真实视频"
   },
-  "magi2-w4a8-video-lora": {
-    "name": "MAGI-2 W4A8 LoRA（482B MoE 音视频）",
-    "desc": "暂不可用：LatentFlow 尚不能用视频训练 MAGI-2。要制作少步 LoRA，请使用从提示词学习的“MAGI-2 少步蒸馏（DMD2）”。",
-    "badge": "MAGI-2 · 482B MoE · 流式 W4A8"
-  },
-  "magi2-w4a8-video-distill": {
-    "name": "MAGI-2 W4A8 少步蒸馏（482B MoE 音视频）",
-    "desc": "暂不可用：LatentFlow 尚不能用视频训练 MAGI-2。要制作少步 LoRA，请使用从提示词学习的“MAGI-2 少步蒸馏（DMD2）”。",
-    "badge": "MAGI-2 · Reflow · 少步"
-  },
   "magi2-dmd2-distill": {
     "name": "MAGI-2 少步蒸馏（DMD2）",
     "desc": "训练一个让 MAGI-2 用 6 到 8 步生成的 LoRA。仅凭提示词学习，不需要视频。要继续训练已有的 LoRA，请在 LoRA / Adapter 节点的“从已有 LoRA 继续”中选择文件。",
     "badge": "MAGI-2 · 蒸馏"
-  },
-  "magi2-entropack-video-lora": {
-    "name": "MAGI-2 EntroPack Style/Video LoRA (482B MoE)",
-    "badge": "MAGI-2 · EntroPack",
-    "desc": "暂不可用：LatentFlow 尚不能用视频训练 MAGI-2。要制作少步 LoRA，请使用从提示词学习的“MAGI-2 少步蒸馏（DMD2）”。"
-  },
-  "magi2-entropack-video-distill": {
-    "name": "MAGI-2 EntroPack Few-Step Distill (482B MoE)",
-    "badge": "MAGI-2 · EntroPack Distill",
-    "desc": "暂不可用：LatentFlow 尚不能用视频训练 MAGI-2。要制作少步 LoRA，请使用从提示词学习的“MAGI-2 少步蒸馏（DMD2）”。"
-  },
-  "magi2-entropack-character-lora": {
-    "name": "MAGI-2 EntroPack Character LoRA (482B MoE)",
-    "badge": "MAGI-2 · EntroPack Char",
-    "desc": "暂不可用：LatentFlow 尚不能用视频训练 MAGI-2。要制作少步 LoRA，请使用从提示词学习的“MAGI-2 少步蒸馏（DMD2）”。"
   }
 }

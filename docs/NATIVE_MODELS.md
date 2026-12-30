@@ -221,7 +221,7 @@ The frozen weights are read layer by layer from EntroPack or W4A8 files, so neit
 **What can be trained:** few-step distillation from prompts (template 59, see [MAGI2_DMD2.md](MAGI2_DMD2.md)). LoRAs
 train on attention and the shared expert; the routed experts stay frozen. Files use the layout of the ComfyUI node.
 
-**Not available yet:** training on videos (templates 54-58), as there is no video and sound encoder for it here, and previews.
+**Not available yet:** training on videos, as there is no video and sound encoder for it here, and previews.
 
 | Check | How | Result |
 | :--- | :--- | :--- |

@@ -55,3 +55,9 @@ def test_every_workflow_with_a_base_model_is_tagged_with_it() -> None:
         if tags:
             family = str(template.get("model_family", "")).replace(" ", "").lower()
             assert any(family.split("-")[0].split(".")[0] in tag.replace(" ", "").lower() for tag in tags), (path.name, family, tags)
+
+
+def test_every_magi2_template_can_run() -> None:
+    for path in TEMPLATES.glob("*magi2*.json"):
+        status = annotate_template(json.loads(path.read_text()))["availability"]
+        assert status["runnable"], (path.name, status["missing"])

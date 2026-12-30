@@ -264,34 +264,9 @@
     "desc": "Derrete vídeos reais como os tokens 1x4x4 fazem e treina uma LoRA que recupera o vídeo nítido a partir do guia derretido. Veja docs/H3_DETAIL_REPAIR.md.",
     "badge": "Guia derretido · vídeo real"
   },
-  "magi2-w4a8-video-lora": {
-    "name": "MAGI-2 W4A8 LoRA (482B MoE Áudio-Vídeo)",
-    "desc": "Ainda não disponível: o LatentFlow não treina o MAGI-2 com vídeos. Para um LoRA de poucos passos, use 'MAGI-2 Destilação em poucos passos (DMD2)', que aprende com prompts.",
-    "badge": "MAGI-2 · 482B MoE · Streaming W4A8"
-  },
-  "magi2-w4a8-video-distill": {
-    "name": "MAGI-2 W4A8 Destilação Poucos Passos (482B MoE Áudio-Vídeo)",
-    "desc": "Ainda não disponível: o LatentFlow não treina o MAGI-2 com vídeos. Para um LoRA de poucos passos, use 'MAGI-2 Destilação em poucos passos (DMD2)', que aprende com prompts.",
-    "badge": "MAGI-2 · Reflow · Poucos Passos"
-  },
   "magi2-dmd2-distill": {
     "name": "MAGI-2 Destilação em poucos passos (DMD2)",
     "desc": "Treina um LoRA para o MAGI-2 gerar em 6 a 8 passos. Aprende só com prompts: não precisa de vídeos. Para continuar um LoRA que você já tem, escolha o arquivo em 'Continuar de um LoRA', no node LoRA / Adapter.",
     "badge": "MAGI-2 · Destilação"
-  },
-  "magi2-entropack-video-lora": {
-    "name": "MAGI-2 EntroPack Style/Video LoRA (482B MoE)",
-    "badge": "MAGI-2 · EntroPack",
-    "desc": "Ainda não disponível: o LatentFlow não treina o MAGI-2 com vídeos. Para um LoRA de poucos passos, use 'MAGI-2 Destilação em poucos passos (DMD2)', que aprende com prompts."
-  },
-  "magi2-entropack-video-distill": {
-    "name": "MAGI-2 EntroPack Few-Step Distill (482B MoE)",
-    "badge": "MAGI-2 · EntroPack Distill",
-    "desc": "Ainda não disponível: o LatentFlow não treina o MAGI-2 com vídeos. Para um LoRA de poucos passos, use 'MAGI-2 Destilação em poucos passos (DMD2)', que aprende com prompts."
-  },
-  "magi2-entropack-character-lora": {
-    "name": "MAGI-2 EntroPack Character LoRA (482B MoE)",
-    "badge": "MAGI-2 · EntroPack Char",
-    "desc": "Ainda não disponível: o LatentFlow não treina o MAGI-2 com vídeos. Para um LoRA de poucos passos, use 'MAGI-2 Destilação em poucos passos (DMD2)', que aprende com prompts."
   }
 }
