@@ -19,6 +19,7 @@ from latentflow.engine.audio import load_audio
 from latentflow.engine.dataset_stream import IMAGE_EXTS
 from latentflow.engine.video import load_clip
 from latentflow.models.common.adapters import AdapterSpec
+from latentflow.models.common.entropack import EntroPackSlabReader, is_entropack_path
 from latentflow.models.common.lora import inject_lora, matching_linears, save_lora
 from latentflow.models.common.w4a8 import PreadSafetensors
 from latentflow.models.magi2.transformer import Magi2Config, Magi2Transformer
@@ -59,6 +60,7 @@ class Magi2Backend(TrainingBackend):
         self.transformer: Magi2Transformer | None = None
         self.lora_targets: list[str] = []
         self._extra: torch.Tensor | None = None
+        self.quantized_format: str = "w4a8"
 
     @staticmethod
     def fit_frames(count: int) -> int:
@@ -127,12 +129,21 @@ class Magi2Backend(TrainingBackend):
         self.cfg = self.files.config()
         model_path = self.params.get("model_path") or self.params.get("local_path")
         ram_cache_gb = float(self.params.get("ram_cache_gb", 0.0) or 0.0)
+        quant_pref = str(self.params.get("quantization") or "").strip().lower()
+        target_path = Path(str(model_path)).expanduser().resolve() if model_path else self.files.transformer_path()
+        use_entropack = quant_pref == "entropack" or is_entropack_path(target_path)
 
-        if model_path:
-            with torch.device("meta"):
-                self.transformer = Magi2Transformer(self.cfg)
-            reader = PreadSafetensors(model_path)
+        with torch.device("meta"):
+            self.transformer = Magi2Transformer(self.cfg)
+        if use_entropack:
+            ep_reader = EntroPackSlabReader(target_path, self.device, ram_cache_gb=ram_cache_gb)
+            self.transformer.attach_entropack_streamer(ep_reader, self.device)
+            self.quantized_format = "entropack"
+        else:
+            reader = PreadSafetensors(target_path)
             self.transformer.attach_w4a8_streamer(reader, self.device, ram_cache_gb=ram_cache_gb)
+            self.quantized_format = "w4a8"
+        if model_path:
             # Materialize tiny non-layer head/embed projections on device
             for key in ("video_in", "video_out", "audio_in", "audio_out", "text_in"):
                 mod = getattr(self.transformer, key)
@@ -142,12 +153,6 @@ class Magi2Backend(TrainingBackend):
             for layer in self.transformer.time_embed:
                 if hasattr(layer, "reset_parameters"):
                     layer.reset_parameters()
-        else:
-            path = self.files.transformer_path()
-            with torch.device("meta"):
-                self.transformer = Magi2Transformer(self.cfg)
-            reader = PreadSafetensors(path)
-            self.transformer.attach_w4a8_streamer(reader, self.device, ram_cache_gb=ram_cache_gb)
         self.transformer.gradient_checkpointing = bool(gradient_checkpointing)
 
     def add_lora(
@@ -224,6 +229,7 @@ class Magi2Backend(TrainingBackend):
             {
                 "base_model": "MAGI-2",
                 "quantized_base": "Alissonerdx/MAGI-2-ComfyUI",
+                "quantized_format": self.quantized_format,
                 "trainer": "LatentFlow",
             },
         )

@@ -94,7 +94,7 @@ def matching_linears(
     return [
         name
         for name, module in model.named_modules()
-        if isinstance(module, nn.Linear)
+        if (isinstance(module, nn.Linear) or module.__class__.__name__ == "EntroPackLinear")
         and not any(name.startswith(prefix) for prefix in exclude_prefixes)
         and any(c.search(name) for c in compiled)
         and matches_block_filter(name, block_filter)

@@ -19,6 +19,11 @@ from torch.utils.checkpoint import checkpoint
 
 from latentflow.models.common.adapters import AdapterLinear
 from latentflow.models.common.convrot import rotate_groups
+from latentflow.models.common.entropack import (
+    EntroPackLinear,
+    EntroPackSlabReader,
+    FrozenEntroPackMoEExpertFn,
+)
 from latentflow.models.common.w4a8 import (
     BITS_BY_FORMAT,
     PreadSafetensors,
@@ -253,6 +258,8 @@ class MultiHeadMoE(nn.Module):
         self.register_buffer("expert_bias", torch.zeros(total_e, dtype=torch.float32))
         # Optional packed W4A8 expert banks (loaded per layer by streamer)
         self._packed_bank: dict[str, Any] | None = None
+        # Optional EntroPack E8+tile-rANS slab bank (streamed per active 64E slab)
+        self._ep_bank: dict[str, Any] | None = None
         # Optional dense BF16 expert banks (used by tiny unquantized unit tests)
         self.W_gate_up: nn.Parameter | None = None
         self.W_down: nn.Parameter | None = None
@@ -279,6 +286,9 @@ class MultiHeadMoE(nn.Module):
             head_out = x.new_zeros(S, d, dtype=torch.float32)
 
             offset = 0
+            ep_cur_slab = -1
+            ep_w_gu_s: Tensor | None = None
+            ep_w_dn_s: Tensor | None = None
             for e, n in enumerate(counts):
                 if n == 0:
                     continue
@@ -292,6 +302,23 @@ class MultiHeadMoE(nn.Module):
                         b["gu_q"][ge], b["gu_sr"][ge], b["gu_sc"][ge], b["gu_cb"],
                         b["dn_q"][ge], b["dn_sr"][ge], b["dn_sc"][ge], b["dn_cb"],
                         b["group_size"], b["convrot_groupsize"], b["bits"],
+                    )
+                elif self._ep_bank is not None:
+                    eb = self._ep_bank
+                    ep_r: EntroPackSlabReader = eb["reader"]
+                    cs = int(eb["chunk_experts"])
+                    slab_idx = ge // cs
+                    local_e = ge % cs
+                    gk = f"{eb['gu_prefix']}.ep_slab_{slab_idx:03d}"
+                    dk = f"{eb['dn_prefix']}.ep_slab_{slab_idx:03d}"
+                    if slab_idx != ep_cur_slab:
+                        ep_w_gu_s = ep_r.load_slab_tensor(gk, rows.device, is_non_moe=False).reshape(cs, 2 * self.d_expert, d)
+                        ep_w_dn_s = ep_r.load_slab_tensor(dk, rows.device, is_non_moe=False).reshape(cs, d, self.d_expert)
+                        ep_cur_slab = slab_idx
+                    assert ep_w_gu_s is not None and ep_w_dn_s is not None
+                    y = FrozenEntroPackMoEExpertFn.apply(
+                        rows, ep_w_gu_s[local_e], ep_w_dn_s[local_e], swiglu7,
+                        gk, dk, local_e, cs, self.d_expert, d, ep_r,
                     )
                 elif self.W_gate_up is not None and self.W_down is not None:
                     gu = F.linear(rows, self.W_gate_up[ge])
@@ -347,6 +374,8 @@ class Magi2Transformer(nn.Module):
         self.cfg = cfg
         self.gradient_checkpointing = False
         self._reader: PreadSafetensors | None = None
+        self._ep_reader: EntroPackSlabReader | None = None
+        self._ep_layer_logical: dict[int, list[str]] = {}
         self._stream_device: torch.device | None = None
         self._layer_keys: dict[int, list[str]] = {}
         self._layer_markers: dict[int, dict[str, dict]] = {}
@@ -423,7 +452,115 @@ class Magi2Transformer(nn.Module):
         for li in range(len(self.block.layers)):
             self._convert_layer_to_w4a8(li)
 
+    def attach_entropack_streamer(
+        self,
+        reader: EntroPackSlabReader,
+        device: torch.device,
+    ) -> None:
+        """Bind a sharded or single-file EntroPack reader for low-VRAM LoRA/Distill training."""
+        self._ep_reader = reader
+        self._stream_device = device
+        self._ep_layer_logical.clear()
+
+        seen: set[str] = set()
+        for raw_key in reader.keys():
+            logical = raw_key.split(".ep_slab_", 1)[0]
+            if logical in seen:
+                continue
+            seen.add(logical)
+            if logical.startswith("block.layers."):
+                li = int(logical.split(".")[2])
+                self._ep_layer_logical.setdefault(li, []).append(logical)
+
+        # Replace frozen linear projections that are stored as `.ep_slab_000` with EntroPackLinear
+        for li, logicals in self._ep_layer_logical.items():
+            layer = self.block.layers[li]
+            for logical in logicals:
+                if logical.endswith((".moe_mlp.W_gate_up", ".moe_mlp.W_down")):
+                    continue
+                if f"{logical}.ep_slab_000" not in reader:
+                    continue
+                if not logical.endswith(".weight"):
+                    continue
+                local = logical.split(f"block.layers.{li}.", 1)[1].removesuffix(".weight")
+                # Map MAGI-2-ComfyUI attention naming -> LatentFlow naming
+                if local.startswith("attention."):
+                    local = "attn." + local.removeprefix("attention.")
+                try:
+                    mod = layer.get_submodule(local)
+                except AttributeError:
+                    continue
+                if isinstance(mod, ModalityGroupedLinear):
+                    for m_i in range(mod.num_modality):
+                        attr = "proj" if mod.num_modality == 1 else f"proj_{m_i}"
+                        setattr(mod, attr, EntroPackLinear(mod.in_features, mod.out_features, bias=False))
+                elif isinstance(mod, nn.Linear):
+                    parent_name, _, leaf = local.rpartition(".")
+                    parent = layer.get_submodule(parent_name) if parent_name else layer
+                    setattr(parent, leaf, EntroPackLinear(mod.in_features, mod.out_features, bias=mod.bias is not None))
+
+    def _load_layer_entropack(self, layer_idx: int) -> None:
+        if self._ep_reader is None or self._stream_device is None:
+            return
+        dev = self._stream_device
+        reader = self._ep_reader
+        layer = self.block.layers[layer_idx]
+        for logical in self._ep_layer_logical.get(layer_idx, ()):
+            if logical.endswith((".moe_mlp.W_gate_up", ".moe_mlp.W_down")):
+                continue
+            local = logical.split(f"block.layers.{layer_idx}.", 1)[1]
+            if local.startswith("attention."):
+                local = "attn." + local.removeprefix("attention.")
+            if local == "mlp.moe_mlp.router.weight":
+                local = "mlp.moe_mlp.router_weight"
+            elif local == "mlp.moe_mlp.router.expert_bias":
+                local = "mlp.moe_mlp.expert_bias"
+            slab_key = f"{logical}.ep_slab_000"
+            if slab_key in reader and local.endswith(".weight"):
+                mod_name = local.removesuffix(".weight")
+                try:
+                    mod = layer.get_submodule(mod_name)
+                except AttributeError:
+                    continue
+                if isinstance(mod, ModalityGroupedLinear):
+                    out_f = mod.out_features
+                    for m_i in range(mod.num_modality):
+                        target = mod._slice_module(m_i)
+                        if isinstance(target, AdapterLinear):
+                            target = target.base
+                        if isinstance(target, EntroPackLinear):
+                            r0, r1 = (m_i * out_f, (m_i + 1) * out_f) if mod.num_modality > 1 else (None, None)
+                            target.set_slab(reader, slab_key, r0, r1)
+                elif isinstance(mod, (EntroPackLinear, AdapterLinear)):
+                    target = mod.base if isinstance(mod, AdapterLinear) else mod
+                    if isinstance(target, EntroPackLinear):
+                        target.set_slab(reader, slab_key)
+            elif logical in reader:
+                parent_name, _, attr = local.rpartition(".")
+                try:
+                    parent = layer.get_submodule(parent_name) if parent_name else layer
+                except AttributeError:
+                    continue
+                t = reader.read_raw_cpu(logical).to(dev, non_blocking=True)
+                if attr in parent._buffers:
+                    parent._buffers[attr] = t
+                elif attr in parent._parameters:
+                    parent._parameters[attr] = nn.Parameter(t, requires_grad=False)
+        if hasattr(layer.mlp, "moe_mlp"):
+            gu_p = f"block.layers.{layer_idx}.mlp.moe_mlp.W_gate_up"
+            dn_p = f"block.layers.{layer_idx}.mlp.moe_mlp.W_down"
+            if f"{gu_p}.ep_slab_000" in reader and f"{dn_p}.ep_slab_000" in reader:
+                layer.mlp.moe_mlp._ep_bank = {
+                    "reader": reader,
+                    "gu_prefix": gu_p,
+                    "dn_prefix": dn_p,
+                    "chunk_experts": reader.chunk_experts,
+                }
+
     def _load_layer_frozen(self, layer_idx: int) -> None:
+        if self._ep_reader is not None:
+            self._load_layer_entropack(layer_idx)
+            return
         if self._reader is None or self._stream_device is None:
             return
         dev = self._stream_device
@@ -510,13 +647,14 @@ class Magi2Transformer(nn.Module):
                     }
 
     def _clear_layer_frozen(self, layer_idx: int) -> None:
-        if self._reader is None:
+        if self._reader is None and self._ep_reader is None:
             return
         layer = self.block.layers[layer_idx]
         if hasattr(layer.mlp, "moe_mlp"):
             layer.mlp.moe_mlp._packed_bank = None
+            layer.mlp.moe_mlp._ep_bank = None
         for mod in layer.modules():
-            if isinstance(mod, W4A8ConvRotLinear):
+            if isinstance(mod, (W4A8ConvRotLinear, EntroPackLinear)):
                 mod.clear_to_meta()
 
     def _run_layer(self, idx: int, x: Tensor, sizes: list[int]) -> Tensor:
@@ -567,6 +705,10 @@ class Magi2Transformer(nn.Module):
     def close_streamer(self) -> None:
         self._moe_ram_cache.clear()
         self._moe_ram_bytes = 0
+        self._ep_layer_logical.clear()
         if self._reader is not None:
             self._reader.close()
             self._reader = None
+        if self._ep_reader is not None:
+            self._ep_reader.close()
+            self._ep_reader = None
