@@ -22,6 +22,7 @@
 - **[H3_LOCAL_RESIDUAL.md](./H3_LOCAL_RESIDUAL.md)** — MiniMax-H3 local residual / track-guided video training.
 - **[ASSISTANT.md](./ASSISTANT.md)** — The in-app assistant: setup, tools, approvals, external MCP servers.
 - **[NATIVE_MODELS.md](./NATIVE_MODELS.md)** — Native PyTorch model implementations, weight sources, LoRA format and verification status.
+- **[ENTROPACK_PLAN.md](./ENTROPACK_PLAN.md)** — EntroPack (`E8` lattice + `tile-rANS`) training integration (MAGI-2 live, templates `56–58`) and remaining generic quantization roadmap.
 - **[MODEL_ARCHITECT.md](./MODEL_ARCHITECT.md)** — Modular pure-PyTorch **Model Architect** (from-scratch Image/Video/Audio/Omni AV DiT, LLM MoE, UNet, VAE, Clone Existing Architecture + `.safetensors` header inference, Live Visualizer & Coach, Side-by-Side Comparator, Euler Sampling & Standalone Export).
 - **[NODES.md](./NODES.md)** — Every node with its ports, generated from the registry (`scripts/build_node_reference.py`).
 - **[MCP_SERVER.md](./MCP_SERVER.md)** — Standalone MCP Server (`python -m latentflow.mcp_server`) allowing any AI tool (Claude Code, Cursor, Antigravity, Windsurf) to build workflows, push them LIVE to the browser UI, upload refs, run trainings, and inspect telemetry.

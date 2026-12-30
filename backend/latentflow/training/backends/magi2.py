@@ -159,7 +159,11 @@ class Magi2Backend(TrainingBackend):
         self, rank: int, alpha: float, targets: str, adapter: AdapterSpec, block_filter: str = ""
     ) -> list[torch.nn.Parameter]:
         assert self.transformer is not None
-        requested = [t.strip().replace(".", r"\.") for t in targets.split(",") if t.strip()]
+        requested = [
+            (t.strip() if "\\" in t else t.strip().replace(".", r"\."))
+            for t in targets.split(",")
+            if t.strip()
+        ]
         usable = [t for t in requested if matching_linears(self.transformer, [t], block_filter=block_filter)]
         self.lora_targets = usable if requested and len(usable) == len(requested) else list(DEFAULT_TARGETS)
         return inject_lora(

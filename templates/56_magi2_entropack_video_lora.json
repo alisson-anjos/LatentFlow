@@ -106,7 +106,7 @@
         "adapter_type": "LoRA",
         "rank": 32,
         "alpha": 32,
-        "target_modules": "",
+        "target_modules": "block\\.layers\\.\\d+\\.attn\\.(linear_qkv|linear_proj)\\.proj(_\\d+)?,block\\.layers\\.\\d+\\.mlp\\.(split_linear|merge_linear|shared_gate_up_proj|shared_down_proj|gate_up_proj|down_proj)\\.proj(_\\d+)?",
         "export_format": "comfyui"
       }
     },

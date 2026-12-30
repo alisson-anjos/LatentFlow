@@ -39,6 +39,10 @@ def test_templates_valid():
         assert len(dit) == 1
         assert dit[0]["params"]["quantization"] == "entropack"
         assert dit[0]["params"]["gradient_checkpointing"] is True
+        lora_nodes = [n for n in data["nodes"] if n["type"] == "lora_adapter"]
+        assert len(lora_nodes) == 1
+        tm = lora_nodes[0]["params"]["target_modules"]
+        assert "linear_qkv" in tm and "shared_gate_up_proj" in tm and "W_gate_up" not in tm
 
 
 def test_is_entropack_path_and_reader():
@@ -149,10 +153,10 @@ def test_entropack_linear_and_moe_lora_backward():
         model.gradient_checkpointing = True
         assert any(isinstance(m, EntroPackLinear) for m in model.modules())
 
-        targets = [
-            r"block\.layers\.\d+\.attn\.(linear_qkv|linear_proj)\.proj(_\d+)?",
-            r"block\.layers\.\d+\.mlp\.(split_linear|merge_linear|shared_gate_up_proj|shared_down_proj)\.proj(_\d+)?",
-        ]
+        # Use the exact explicit target_modules string from template 56 via Magi2Backend regex logic
+        tpl56 = json.loads((ROOT / "templates" / "56_magi2_entropack_video_lora.json").read_text(encoding="utf-8"))
+        tm_str = next(n for n in tpl56["nodes"] if n["type"] == "lora_adapter")["params"]["target_modules"]
+        targets = [(t.strip() if "\\" in t else t.strip().replace(".", r"\.")) for t in tm_str.split(",") if t.strip()]
         params = inject_lora(model, targets, rank=4, alpha=4.0, adapter=AdapterSpec(), device=dev)
         assert len(params) > 0
 

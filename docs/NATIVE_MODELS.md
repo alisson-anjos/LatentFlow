@@ -224,8 +224,11 @@ Pure-PyTorch streaming LoRA training support for **MAGI-2** (482B MoE audio-vide
 | Check | How | Result |
 | :--- | :--- | :--- |
 | Registry / plugin / file map / `layer_offload_pinned`, template 54 & 55 (distill) validation, W4A8 streaming LoRA train & roundtrip (zero `diffusers`/`peft`/`transformers`) | `tests/test_magi2_lora.py` | Pass (4/4) |
+| EntroPack (`E8 + tile-rANS`) sharded + single-file reader, templates 56–58 (`target_modules` verified), real CUDA LoRA forward+backward gradient flow (`torch 2.14.0+cu130` + `entropack 0.1.10`) | `backend/tests/test_entropack_training.py` | Pass (3/3) |
 
-Not verified yet: full-scale 482B MAGI-2 LoRA training quality run on real 256 GiB weights.
+**EntroPack Training (`models/common/entropack.py`):** Sharded or unified single-file `entropack_*` checkpoints (`1.7b`–`3.4b` or mixed-BPP) stream layer-by-layer with lazy `entropack` import (`pip install "numpy>=1.23" "dahuffman>=0.4" "cupy-cuda12x<14"` or `"cupy-cuda13x>=14"`, then `pip install --no-deps entropack`). Templates `56` (style/video `rank=32`), `57` (character `rank=64`), and `58` (few-step distill `rank=32`) set explicit `target_modules` on attention, `split_linear`/`merge_linear`, `shared_gate_up_proj`/`shared_down_proj`, and dense `gate_up_proj`/`down_proj`, keeping routed MoE experts frozen for compact, cross-quant portable LoRAs.
+
+Not verified yet: full-scale 482B MAGI-2 LoRA training quality run on real `256 GiB` W4A8 / `213 GB` EntroPack `3.4b` weights.
 
 ## DynamicVRAM (`training/memory/block_swap.py`)
 

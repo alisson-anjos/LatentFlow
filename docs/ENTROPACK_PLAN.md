@@ -1,6 +1,13 @@
 # EntroPack (`E8` Lattice + `tile-rANS`) Integration Plan
 
-> **Status:** Planned — start implementation after real video validation of `entropack_2.3b_sharded` and `entropack_3.4b_sharded` on the `entropack` branch of `MAGI-2-ComfyUI`.
+> **Status:** **MAGI-2 LoRA/Distill training live on `main` (`bd91066`)** — generic quantization engine (`quantize.py`) & `comfy_files.py` integration remain planned.
+
+## Implemented (MAGI-2 Training)
+- **`backend/latentflow/models/common/entropack.py`:** cross-platform reader (POSIX `os.pread` / Windows `O_BINARY` + locked `lseek+read`), sharded & unified single-file `.safetensors` support, lazy `entropack` import, zero-sync CPU header cache, `EntroPackLinear` + `FrozenEntroPackMoEExpertFn` (keeps only compressed `uint8` blobs in autograd context).
+- **`backend/latentflow/models/magi2/transformer.py` & `backend/latentflow/training/backends/magi2.py`:** `attach_entropack_streamer()`, per-slab `64E` reuse across active experts in each head, auto-detection (`quantization == "entropack"` or `is_entropack_path()`), and `quantized_format` LoRA metadata.
+- **Templates:** `templates/56_magi2_entropack_video_lora.json` (Style/Video, `rank=32`), `templates/57_magi2_entropack_character_lora.json` (Character, `rank=64`, `lr=8e-5`), and `templates/58_magi2_entropack_video_distill.json` (Few-Step Distill, `rank=32`, `sigma_grid` + `base_distillation`).
+- **Explicit trainable layers (`target_modules`):** attention (`linear_qkv`, `linear_proj`), MoE `split_linear` / `merge_linear`, `shared_gate_up_proj` / `shared_down_proj`, and dense `gate_up_proj` / `down_proj` (all `147,456` routed MoE experts stay frozen so LoRAs stay `~100–400 MB` and portable across `W4A8`, `QTIP 2-bit`, and `EntroPack`).
+- **Verified:** `backend/tests/test_entropack_training.py` passes **3/3** on RTX 5090 (`torch 2.14.0+cu130` + `entropack 0.1.10`) with finite nonzero LoRA gradients. Not yet verified: full-scale 482B real-video training quality run.
 
 ## Why EntroPack Fits LatentFlow
 - [`modelscope/entropack`](https://github.com/modelscope/entropack) (`Apache-2.0`, [arXiv:2609.34185](https://arxiv.org/abs/2609.34185)) is generic across any `nn.Linear` / MoE architecture (not MAGI-2-specific).
