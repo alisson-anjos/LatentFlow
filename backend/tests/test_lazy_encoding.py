@@ -46,6 +46,8 @@ class FakeBackend:
 
     def load_text_encoder(self) -> None: ...
 
+    def expect_captions(self, captions: list[str]) -> None: ...
+
     def release_text_encoder(self) -> None:
         self.text_released += 1
 

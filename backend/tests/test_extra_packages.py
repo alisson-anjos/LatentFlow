@@ -29,12 +29,19 @@ def wait() -> dict:
 
 
 def test_the_workflow_asks_for_the_package(monkeypatch, tmp_path) -> None:
-    node = GraphNode(id="dit", type="dit_model", params={"architecture": "MAGI-2", "quantization": "entropack",
-                                                         "model_source": "local_safetensors_or_folder", "local_model_path": str(tmp_path)})
+    local = tmp_path / "entropack_2b"
+    local.mkdir()
+    (local / "model.safetensors.index.json").write_text('{"metadata": {"format": "magi2_entropack_v2"}, "weight_map": {}}')
+    by_name = {"architecture": "MAGI-2", "model_source": "huggingface_auto", "magi2_version": "entropack_2b"}
+    by_path = {"architecture": "MAGI-2", "model_source": "local_safetensors_or_folder", "local_model_path": str(local)}
+    for params in (by_name, by_path):
+        node = GraphNode(id="dit", type="dit_model", params=params)
+        monkeypatch.setattr(extra_packages, "missing", lambda name: True)
+        assert [issue.code for issue in setup_issues([node])] == ["package_missing"]
+        monkeypatch.setattr(extra_packages, "missing", lambda name: False)
+        assert setup_issues([node]) == []
     monkeypatch.setattr(extra_packages, "missing", lambda name: True)
-    assert [issue.code for issue in setup_issues([node])] == ["package_missing"]
-    monkeypatch.setattr(extra_packages, "missing", lambda name: False)
-    assert setup_issues([node]) == []
+    assert setup_issues([GraphNode(id="dit", type="dit_model", params={**by_name, "magi2_version": "w4a8"})]) == []
 
 
 def test_install_runs_and_reports(monkeypatch) -> None:
