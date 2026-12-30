@@ -25,6 +25,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - **IA3 and BOFT adapters**: two more LyCORIS algorithms in the LoRA / Adapter node. IA3 multiplies the layer's input by a trained gain per channel, so it changes no weight at all. BOFT keeps the weight change orthogonal with a butterfly structure, which keeps the file small. Both save and load in the Studio's own layout for now (credit: `@aniketkarne`).
+- **MAGI-2 EntroPack (`E8` + `tile-rANS`) LoRA & Distill training support**:
+  - Cross-platform sharded and single-file `.safetensors` reader (`backend/latentflow/models/common/entropack.py`, POSIX `os.pread` / Windows `O_BINARY` + locked `lseek+read`), lazy `entropack` import, zero-sync CPU header cache, `EntroPackLinear` + `FrozenEntroPackMoEExpertFn` (compressed `uint8` autograd context), and `attach_entropack_streamer()` in `models/magi2/transformer.py`.
+  - Auto-detection in `training/backends/magi2.py` (`quantization == "entropack"` or `is_entropack_path()`), regex-safe `target_modules` handling, and `quantized_format` LoRA metadata.
+  - Three ready-to-use templates with explicit trainable `target_modules` (attention + `split`/`merge` + shared experts + dense layers; routed MoE experts stay frozen): **`56_magi2_entropack_video_lora.json`**, **`57_magi2_entropack_character_lora.json`**, and **`58_magi2_entropack_video_distill.json`**.
+  - Verified with `backend/tests/test_entropack_training.py` (**3/3 pass** on RTX 5090, `torch 2.14.0+cu130` + `entropack 0.1.10`). Updated `docs/ENTROPACK_PLAN.md`, `docs/NATIVE_MODELS.md`, `docs/INDEX.md`, `ROADMAP.md`, and `README.md`.
 
 ## [1.0.55] - 2026-12-24
 

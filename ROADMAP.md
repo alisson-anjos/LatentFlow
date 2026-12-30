@@ -6,7 +6,7 @@
 - [x] Single-port FastAPI + ReactFlow + SQLite studio with optional authentication
 - [x] Visual node editor with tensor-contract validation, templates, saved workflows and queue
 - [x] Dataset loading, image / dataset / caption operation nodes, export
-- [x] Native pure PyTorch training: FLUX.2 Klein 4B and 9B, Qwen-Image 2.1, MOSS-Image, MiniMax-H3 (Image + Video), LTX-2.5, Z-Image / Z-Image-Turbo, Ideogram 4 / 4.6 dev (LoRA, DoRA, LyCORIS, edit references)
+- [x] Native pure PyTorch training: FLUX.2 Klein 4B and 9B, Qwen-Image 2.1, MOSS-Image, MiniMax-H3 (Image + Video), LTX-2.5, MAGI-2 (W4A8 / EntroPack), Z-Image / Z-Image-Turbo, Ideogram 4 / 4.6 dev (LoRA, DoRA, LyCORIS, edit references)
 - [x] Native pure-PyTorch Multi-GPU training (`pytorch_block_parallel` and `pytorch_data_parallel`), verified on 2× NVIDIA A40 across 6 model families
 - [x] Dynamic training control-flow nodes (`dataset_switch`, `noise_schedule_switch`, `loss_gate`, `training_guard`), lazy `first_use` dataset encoding, portable encode cache, optional references, Model Locations, Model Atlas, and Free VRAM
 - [x] Agent World Models (JEPA), Environments (`ForageArena`), Rollouts/DAgger & closed-loop PPO (templates 44–46), plus VLM-grounded Referring Segmentation (template 43)
@@ -35,8 +35,8 @@
 - [x] LTX-2.5 training (template 05)
 - [ ] LTX-2.5 video and audio decoders for samples
 - [ ] Slider LoRAs for every model (text direction and image pair modes)
-- [x] LyCORIS adapters: LoHa, LoKr, GLoRA, diagonal OFT, full difference, DoRA variants
-- [ ] LyCORIS remaining: IA3 (no ComfyUI loader), BOFT, norm layers, Tucker for convolutions; model tools (merge, extract, resize) for these files
+- [x] LyCORIS adapters: LoHa, LoKr, GLoRA, diagonal OFT, full difference, DoRA variants, IA3 (no ComfyUI loader), BOFT
+- [ ] LyCORIS remaining: norm layers, Tucker for convolutions; model tools (merge, extract, resize) for these files
 - [x] Plato's Key in pure PyTorch (template 14)
 
 ## Before opening the repository
