@@ -322,8 +322,9 @@ class EntroPackSlabReader:
         else:
             ct = self._ep.CompressedTensor.from_state_dict({"entropack_quant_state": blob_dev})
         out = self._ep.decompress(ct, self._cfg_for_key(key, is_non_moe=is_non_moe))
-        if resident_in_vram and key not in self._ct_vram_cache:
-            # Retain validated CompressedTensor + EntroPack 0.1.10 CUDA decode plan for VRAM-resident slabs
+        # Cap cached decode plans to ~512 slabs (~2 GB) so EntroPack 0.1.10 lookup tables
+        # never silently eat 20+ GB of extra VRAM on top of vram_cache_bytes.
+        if resident_in_vram and key not in self._ct_vram_cache and len(self._ct_vram_cache) < 512:
             self._ct_vram_cache[key] = ct
         return out
 

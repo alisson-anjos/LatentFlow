@@ -253,14 +253,21 @@ class Dmd2Run(TrainingRun):
             for wi in range(s.warmstart_steps):
                 if self.session.stop_event.is_set():
                     break
+                ws_t0 = time.perf_counter()
                 pair = rng.choice(real_pairs)
                 res_ws = await in_thread(ws.step, wi, s.warmstart_steps, pair)
-                if (wi + 1) in (1, 10, 50) or (wi + 1) % 25 == 0 or wi + 1 == s.warmstart_steps:
-                    await self.log(
-                        f"[Stage 1 · Warm-Start] step {wi + 1}/{s.warmstart_steps} ({res_ws.bank}, {res_ws.task_type}, "
-                        f"t={res_ws.t:.3f}, knots={res_ws.used_knots}): loss_v={res_ws.loss_video:.4f}, "
-                        f"loss_a={res_ws.loss_audio:.4f}, gnorm={res_ws.gnorm:.3f}"
-                    )
+                ws_dt = time.perf_counter() - ws_t0
+                await self.log(
+                    f"[Stage 1 · Warm-Start] step {wi + 1}/{s.warmstart_steps} ({res_ws.bank}, {res_ws.task_type}, "
+                    f"t={res_ws.t:.3f}, knots={res_ws.used_knots}, {ws_dt:.1f}s): loss_v={res_ws.loss_video:.4f}, "
+                    f"loss_a={res_ws.loss_audio:.4f}, gnorm={res_ws.gnorm:.3f}"
+                )
+                report.report(
+                    "warmstart",
+                    f"Stage 1 · Warm-Start ({res_ws.bank})",
+                    100.0 * (wi + 1) / max(s.warmstart_steps, 1),
+                    f"step {wi + 1}/{s.warmstart_steps} · loss_v={res_ws.loss_video:.4f} loss_a={res_ws.loss_audio:.4f} · {ws_dt:.1f}s/step",
+                )
             for g_bank, a_bank in zip(self._gen_banks, self._avg_banks):
                 roles.copy(g_bank, a_bank)
             self.had_start = True  # treat warm-started LoRA as initialized for DMD2 critic warmup
