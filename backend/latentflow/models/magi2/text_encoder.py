@@ -56,10 +56,15 @@ class Magi2TextEncoder:
         return Tokenizer.from_file(str(near or fetch_file("Qwen/Qwen3.5-27B", "tokenizer.json")))
 
     def _embed(self, ids: list[int]) -> Tensor:
-        reader, name = self.weights.reader, f"{PREFIX}embed_tokens"
-        rows = torch.cat([reader.read_slice0_range(f"{name}.weight", i, i + 1, "cpu") for i in ids]).float()
-        if f"{name}.weight_scale" in reader:
-            rows = rows * torch.cat([reader.read_slice0_range(f"{name}.weight_scale", i, i + 1, "cpu") for i in ids]).float()
+        if not hasattr(self, "_emb_w"):
+            reader, name = self.weights.reader, f"{PREFIX}embed_tokens"
+            self._emb_w = reader.read_tensor(f"{name}.weight", "cpu")
+            self._emb_s = reader.read_tensor(f"{name}.weight_scale", "cpu") if f"{name}.weight_scale" in reader else None
+        idx = torch.tensor(ids, dtype=torch.long)
+        rows = self._emb_w[idx].float()
+        if self._emb_s is not None:
+            s = self._emb_s[idx].float() if (self._emb_s.ndim > 0 and self._emb_s.shape[0] == self._emb_w.shape[0]) else self._emb_s.float()
+            rows = rows * s
         return rows.to(torch.bfloat16)[None]
 
     def _layer(self, index: int) -> Layer:

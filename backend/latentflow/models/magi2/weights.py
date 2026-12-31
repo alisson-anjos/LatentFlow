@@ -122,8 +122,8 @@ class PackedWeights:
             if key.endswith(".comfy_quant"):
                 name = key.removesuffix(".comfy_quant")
                 self.markers[name] = self.reader.read_quant_marker(name) or {}
-                parts.update(f"{name}.{part}" for part in ("weight", "weight_s_rel", "weight_s_channel", "weight_codebook", "weight_codebook_qtip", "comfy_quant"))
-        unknown = {m.get("format") for m in self.markers.values()} - {*BITS_BY_FORMAT, *QTIP}
+                parts.update(f"{name}.{part}" for part in ("weight", "weight_scale", "weight_s_rel", "weight_s_channel", "weight_codebook", "weight_codebook_qtip", "comfy_quant"))
+        unknown = {m.get("format") for m in self.markers.values()} - {*BITS_BY_FORMAT, *QTIP, "int8_tensorwise"}
         if unknown:
             raise RuntimeError(f"{path.name}: this version of MAGI-2 ('{sorted(map(str, unknown))[0]}') cannot be used for training. "
                                "Choose a W4A8, QTIP or EntroPack version.")
@@ -140,6 +140,14 @@ class PackedWeights:
             last = min(last, self.reader.tensor_info(name)["shape"][0])
             return self.reader.read_slice0_range(name, first, last, device).to(torch.bfloat16)
         last = min(last, self.reader.tensor_info(f"{name}.weight")["shape"][0])
+        if marker["format"] == "int8_tensorwise":
+            data = self.reader.read_slice0_range(f"{name}.weight", first, last, device)
+            scale_info = self.reader.tensor_info(f"{name}.weight_scale")
+            if scale_info["shape"] and scale_info["shape"][0] == self.reader.tensor_info(f"{name}.weight")["shape"][0]:
+                scale = self.reader.read_slice0_range(f"{name}.weight_scale", first, last, device)
+            else:
+                scale = self.reader.read_tensor(f"{name}.weight_scale", device)
+            return (data.float() * scale.float()).to(torch.bfloat16)
         data, relative, channel = (self.reader.read_slice0_range(f"{name}.{part}", first, last, device)
                                    for part in ("weight", "weight_s_rel", "weight_s_channel"))
         if marker["format"] in QTIP:

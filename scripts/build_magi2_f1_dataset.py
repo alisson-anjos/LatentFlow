@@ -149,8 +149,8 @@ def build_prompts(args: argparse.Namespace) -> None:
             t0 = time.perf_counter()
             embeds = enc.encode(
                 texts,
-                progress=lambda done, tot: print(f"  [Encode] {done}/{tot} ({time.perf_counter()-t0:.0f}s)", flush=True)
-                if (done % 100 == 0 or done == tot) else None,
+                progress=lambda done, tot: print(f"  [Encode Layer] {done}/{tot} ({time.perf_counter()-t0:.0f}s)", flush=True)
+                if (done % 5 == 0 or done == 1 or done == tot) else None,
             )
             for idx, emb in zip(todo_idx, embeds):
                 save_file(
