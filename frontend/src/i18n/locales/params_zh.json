@@ -782,5 +782,21 @@
   "Difference Limit": "差异上限",
   "MAGI-2 Version": "MAGI-2 版本",
   "RAM for Weights (GB)": "权重占用内存 (GB)",
-  "Continue From LoRA (optional)": "从已有 LoRA 继续（可选）"
+  "Continue From LoRA (optional)": "从已有 LoRA 继续（可选）",
+  "VRAM for Weights (GB)": "权重显存缓存 (GB)",
+  "Phased 2-Bank LoRA (High/Low)": "分阶段双库 LoRA（高/低噪）",
+  "Phase Split t": "阶段划分阈值 t",
+  "AudioAnchor Weight": "AudioAnchor 音频锚点权重",
+  "Video-Only Critic GAN Weight": "仅视频 Critic GAN 权重",
+  "Critic GAN Head LR": "Critic GAN 判别头学习率",
+  "Real / Teacher Latents Path": "真实 / 教师潜变量路径",
+  "Stage 1 Warm-Start Steps": "阶段1 ODE 预热步数",
+  "Warm-Start Learning Rate": "预热阶段学习率",
+  "I2V Task Ratio": "图生视频 (I2V) 比例",
+  "Stage 3 Flow-GRPO Steps": "阶段3 Flow-GRPO 步数",
+  "GRPO Group Size (G)": "GRPO 组大小 (G)",
+  "GRPO KL Video Weight": "GRPO 视频 KL 权重",
+  "GRPO Min SDE Next t": "GRPO 最小 SDE 下一步 t",
+  "GRPO Learning Rate": "GRPO 学习率",
+  "GRPO Reward Weights": "GRPO 奖励权重"
 }

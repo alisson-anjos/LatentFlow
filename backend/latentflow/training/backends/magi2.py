@@ -57,7 +57,7 @@ class Magi2Backend(TrainingBackend):
     supports_assistant = False
     supports_few_step = True
     # the latents and captions are the same for every version of the model
-    params_without_encoding = frozenset({"model_source", "local_model_path", "magi2_version", "quantization", "ram_cache_gb"})
+    params_without_encoding = frozenset({"model_source", "local_model_path", "magi2_version", "quantization", "ram_cache_gb", "vram_cache_gb"})
 
     def __init__(self, dit_params: dict[str, Any], device: torch.device) -> None:
         super().__init__(dit_params, device)
@@ -159,7 +159,13 @@ class Magi2Backend(TrainingBackend):
         self.cfg = self.files.config()
         weights = self.params.get("magi2_weights")  # tests hand them over directly
         if weights is None:
-            weights = open_weights(self.files.transformer_path(), self.cfg, self.device, float(self.params.get("ram_cache_gb") or 0.0))
+            weights = open_weights(
+                self.files.transformer_path(),
+                self.cfg,
+                self.device,
+                float(self.params.get("ram_cache_gb") or 0.0),
+                float(self.params.get("vram_cache_gb") or 0.0),
+            )
         with torch.device("meta"):
             self.transformer = Magi2Transformer(self.cfg)
         self.transformer.attach(weights, self.device)
@@ -217,6 +223,22 @@ class Magi2Backend(TrainingBackend):
 
     def few_step_predict(self, noisy: list[torch.Tensor], times: list[float], conditioning: dict[str, torch.Tensor], clip: Clip) -> list[torch.Tensor]:
         return list(self.transformer(noisy[0], noisy[1], conditioning["embeds"].to(self.device), times[0], times[1], clip.fps))
+
+    def few_step_video_feature_dim(self) -> int:
+        return int(self.cfg.hidden_size * self.cfg.num_streams)
+
+    def few_step_predict_with_video_features(
+        self,
+        noisy: list[torch.Tensor],
+        times: list[float],
+        conditioning: dict[str, torch.Tensor],
+        clip: Clip,
+    ) -> tuple[list[torch.Tensor], torch.Tensor]:
+        vid, aud, feat = self.transformer(
+            noisy[0], noisy[1], conditioning["embeds"].to(self.device), times[0], times[1], clip.fps,
+            return_video_features=True,
+        )
+        return [vid, aud], feat
 
     # --- one prediction ---
     def predict(self, noisy: torch.Tensor, sigma: torch.Tensor, conditioning: dict[str, Any], references: list | None = None) -> torch.Tensor:

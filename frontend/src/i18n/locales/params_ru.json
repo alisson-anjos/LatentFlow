@@ -782,5 +782,21 @@
   "Difference Limit": "Предел разницы",
   "MAGI-2 Version": "Версия MAGI-2",
   "RAM for Weights (GB)": "RAM для весов (ГБ)",
-  "Continue From LoRA (optional)": "Продолжить с LoRA (необязательно)"
+  "Continue From LoRA (optional)": "Продолжить с LoRA (необязательно)",
+  "VRAM for Weights (GB)": "VRAM для весов (ГБ)",
+  "Phased 2-Bank LoRA (High/Low)": "Двухфазная LoRA (выс./низк. шум)",
+  "Phase Split t": "Порог разделения фаз (t)",
+  "AudioAnchor Weight": "Вес AudioAnchor",
+  "Video-Only Critic GAN Weight": "Вес Critic GAN (только видео)",
+  "Critic GAN Head LR": "Скорость обучения головы GAN",
+  "Real / Teacher Latents Path": "Путь к латентам (реальные / Teacher)",
+  "Stage 1 Warm-Start Steps": "Шаги Этапа 1 (ODE Warm-Start)",
+  "Warm-Start Learning Rate": "Learning rate для Warm-Start",
+  "I2V Task Ratio": "Доля задач I2V",
+  "Stage 3 Flow-GRPO Steps": "Шаги Этапа 3 (Flow-GRPO RL)",
+  "GRPO Group Size (G)": "Размер группы GRPO (G)",
+  "GRPO KL Video Weight": "Вес KL для видео (GRPO)",
+  "GRPO Min SDE Next t": "Мин. следующий t для SDE (GRPO)",
+  "GRPO Learning Rate": "Learning rate для GRPO",
+  "GRPO Reward Weights": "Веса наград (GRPO)"
 }

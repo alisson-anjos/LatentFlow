@@ -94,6 +94,10 @@ HELP = {
                              "local_safetensors_or_folder": "A file or folder you point to."},
             "magi2_version": {
                 "w4a8": "W4A8, 275 GB: the closest to the original model, and the default. Needs no extra package.",
+                "entropack_perexpert_3.4b": "Per-Expert EntroPack 3.4 bits, 217 GB (chunk=32, 8b trunk): beats W4A8 in quality at -39 GB.",
+                "entropack_perexpert_3b": "Per-Expert EntroPack 3 bits, 193 GB (chunk=32, 8b trunk).",
+                "entropack_perexpert_2.2b": "Per-Expert EntroPack 2.2 bits, 147 GB (137 GiB): fits 100% resident in a B200 183 GB GPU.",
+                "entropack_perexpert_1.8b": "Per-Expert EntroPack 1.8 bits, 124 GB (115 GiB): fits 100% resident in an H200 144 GB GPU.",
                 "entropack_3.4b": "EntroPack 3.4 bits, 213 GB. The EntroPack versions need the 'entropack' package and an NVIDIA GPU.",
                 "entropack_3b": "EntroPack 3 bits, 190 GB.",
                 "entropack_2.3b": "EntroPack 2.3 bits, 149 GB.",

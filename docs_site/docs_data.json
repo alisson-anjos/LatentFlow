@@ -1,7 +1,7 @@
 {
   "version": "1.0.57",
   "node_count": 157,
-  "template_count": 55,
+  "template_count": 57,
   "nodes": [
     {
       "type": "rl_objective",
@@ -13501,6 +13501,8 @@
             "W4A16 int",
             "QuIP# E8P 2-bit",
             "QTIP TCQ 2-bit",
+            "QTIP TCQ 1.5-bit",
+            "QTIP-1.5-Mix",
             "Dynamic {1,2,4}-bit QTIP"
           ],
           "option_help": {
@@ -13918,6 +13920,10 @@
           "default": "w4a8",
           "options": [
             "w4a8",
+            "entropack_perexpert_3.4b",
+            "entropack_perexpert_3b",
+            "entropack_perexpert_2.2b",
+            "entropack_perexpert_1.8b",
             "entropack_3.4b",
             "entropack_3b",
             "entropack_2.3b",
@@ -13928,6 +13934,10 @@
           ],
           "option_help": {
             "w4a8": "W4A8, 275 GB: the closest to the original model, and the default. Needs no extra package.",
+            "entropack_perexpert_3.4b": "Per-Expert EntroPack 3.4 bits, 217 GB (chunk=32, 8b trunk): beats W4A8 in quality at -39 GB.",
+            "entropack_perexpert_3b": "Per-Expert EntroPack 3 bits, 193 GB (chunk=32, 8b trunk).",
+            "entropack_perexpert_2.2b": "Per-Expert EntroPack 2.2 bits, 147 GB (137 GiB): fits 100% resident in a B200 183 GB GPU.",
+            "entropack_perexpert_1.8b": "Per-Expert EntroPack 1.8 bits, 124 GB (115 GiB): fits 100% resident in an H200 144 GB GPU.",
             "entropack_3.4b": "EntroPack 3.4 bits, 213 GB. The EntroPack versions need the 'entropack' package and an NVIDIA GPU.",
             "entropack_3b": "EntroPack 3 bits, 190 GB.",
             "entropack_2.3b": "EntroPack 2.3 bits, 149 GB.",
@@ -14247,6 +14257,22 @@
             ]
           },
           "description": "MAGI-2 with EntroPack weights only: how much of the model stays in RAM instead of being read from the disk at every pass. 0 chooses it from the free RAM."
+        },
+        {
+          "name": "vram_cache_gb",
+          "label": "VRAM for Weights (GB)",
+          "kind": "number",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 256.0,
+          "visible_when": {
+            "architecture": [
+              "MAGI-2"
+            ]
+          },
+          "description": "MAGI-2 with EntroPack weights only: keep compressed slabs resident in GPU HBM to avoid PCIe transfers (e.g. 145 GB on a B200 holds Per-Expert 2.2b 100% in VRAM). 0 keeps slabs in host RAM."
         },
         {
           "name": "gradient_checkpointing",
@@ -17211,6 +17237,186 @@
           "max": 2147483647.0,
           "visible_when": null,
           "description": "Draws the noise, prompts and clips."
+        },
+        {
+          "name": "phased",
+          "label": "Phased 2-Bank LoRA (High/Low)",
+          "kind": "boolean",
+          "default": false,
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Train two specialized student LoRA banks split at 'Phase Split t': student_high handles early motion/layout steps and student_low handles late fine detail (recommended for 4-step MAGI-2 distillation)."
+        },
+        {
+          "name": "phase_split_t",
+          "label": "Phase Split t",
+          "kind": "number",
+          "default": 0.88,
+          "options": null,
+          "option_help": null,
+          "min": 0.05,
+          "max": 0.99,
+          "visible_when": null,
+          "description": "Noise threshold dividing student_high (t >= split) and student_low (t < split). 0.88 matches MAGI-2 F1."
+        },
+        {
+          "name": "audio_anchor_weight",
+          "label": "AudioAnchor Weight",
+          "kind": "number",
+          "default": 0.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10.0,
+          "visible_when": null,
+          "description": "MSE anchor keeping student audio velocity aligned with the frozen teacher (e.g. 1.0 protects speech and lip-sync)."
+        },
+        {
+          "name": "video_gan_weight",
+          "label": "Video-Only Critic GAN Weight",
+          "kind": "number",
+          "default": 0.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 2.0,
+          "visible_when": null,
+          "description": "Adversarial sharpness weight using a video-only discriminator head on the critic (zero GAN gradient on audio). Requires 'Real / Teacher Latents Path' (e.g. 0.05)."
+        },
+        {
+          "name": "critic_gan_lr",
+          "label": "Critic GAN Head LR",
+          "kind": "number",
+          "default": 0.0001,
+          "options": null,
+          "option_help": null,
+          "min": 1e-07,
+          "max": 0.01,
+          "visible_when": null,
+          "description": "Learning rate for the lightweight video-only discriminator head."
+        },
+        {
+          "name": "real_latents_path",
+          "label": "Real / Teacher Latents Path",
+          "kind": "string",
+          "default": "",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Folder or .tar of teacher/real pair_*.safetensors (x0_video, x0_audio, x1_video, x1_audio, text, optional knots_*). Used by Stage 1 ODE Warm-Start, I2V conditioning, and Video-Only Critic GAN."
+        },
+        {
+          "name": "warmstart_steps",
+          "label": "Stage 1 Warm-Start Steps",
+          "kind": "integer",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 10000.0,
+          "visible_when": null,
+          "description": "Supervised ODE-knot / Reflow warm-start steps before DMD2 (e.g. 300). 0 skips Stage 1."
+        },
+        {
+          "name": "warmstart_lr",
+          "label": "Warm-Start Learning Rate",
+          "kind": "number",
+          "default": 3e-05,
+          "options": null,
+          "option_help": null,
+          "min": 1e-07,
+          "max": 0.01,
+          "visible_when": null,
+          "description": "Peak learning rate for Stage 1 ODE Warm-Start (linearly warmed up from 0.02x)."
+        },
+        {
+          "name": "i2v_ratio",
+          "label": "I2V Task Ratio",
+          "kind": "number",
+          "default": 0.0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 1.0,
+          "visible_when": null,
+          "description": "Share of warm-start and DMD2 steps conditioned on clean frame 0 from the real/teacher pairs (e.g. 0.25 for 75% T2AV / 25% I2V)."
+        },
+        {
+          "name": "grpo_steps",
+          "label": "Stage 3 Flow-GRPO Steps",
+          "kind": "integer",
+          "default": 0,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 2000.0,
+          "visible_when": null,
+          "description": "Optional online Flow-GRPO RL polish steps after DMD2 (e.g. 30-50) to boost motion and sharpness while anchored to Stage 2."
+        },
+        {
+          "name": "grpo_group_size",
+          "label": "GRPO Group Size (G)",
+          "kind": "integer",
+          "default": 4,
+          "options": null,
+          "option_help": null,
+          "min": 2.0,
+          "max": 16.0,
+          "visible_when": null,
+          "description": "Number of stochastic flow-SDE rollouts per prompt for group advantage normalization."
+        },
+        {
+          "name": "grpo_kl_weight",
+          "label": "GRPO KL Video Weight",
+          "kind": "number",
+          "default": 0.02,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 5.0,
+          "visible_when": null,
+          "description": "KL anchor weight keeping video velocity close to the Stage 2 DMD2 reference."
+        },
+        {
+          "name": "grpo_min_sde_next_t",
+          "label": "GRPO Min SDE Next t",
+          "kind": "number",
+          "default": 0.05,
+          "options": null,
+          "option_help": null,
+          "min": 0.0,
+          "max": 0.95,
+          "visible_when": null,
+          "description": "Minimum next-step noise floor for stochastic SDE exploration (0.05 matches gc558 --min-sde-next-t)."
+        },
+        {
+          "name": "grpo_lr",
+          "label": "GRPO Learning Rate",
+          "kind": "number",
+          "default": 5e-06,
+          "options": null,
+          "option_help": null,
+          "min": 1e-07,
+          "max": 0.001,
+          "visible_when": null,
+          "description": "Learning rate for Stage 3 Flow-GRPO RL polish."
+        },
+        {
+          "name": "grpo_reward_weights",
+          "label": "GRPO Reward Weights",
+          "kind": "string",
+          "default": "sharpness=0.5,motion=0.5,audio_energy=0.2",
+          "options": null,
+          "option_help": null,
+          "min": null,
+          "max": null,
+          "visible_when": null,
+          "description": "Comma-separated reward weights for Stage 3 Flow-GRPO (e.g. sharpness=0.5,motion=0.5,audio_energy=0.2)."
         }
       ]
     },
@@ -22237,6 +22443,79 @@
       ],
       "runnable": true,
       "needs": []
+    },
+    {
+      "file": "60_magi2_f1_phased_dmd2_4step.json",
+      "number": "60",
+      "id": "magi2-f1-phased-dmd2-4step",
+      "name": "MAGI-2 4-Step F1 Distillation (Warm-Start + Phased-DMD2 + Video GAN + Flow-GRPO)",
+      "badge": "MAGI-2 · F1 4-Step",
+      "modality": "video",
+      "family": "MAGI-2",
+      "tags": [
+        "MAGI-2",
+        "Phased-DMD2",
+        "4-Step",
+        "AudioAnchor",
+        "Video-GAN",
+        "Flow-GRPO",
+        "EntroPack",
+        "Per-Expert",
+        "B200",
+        "LoRA"
+      ],
+      "vram": "",
+      "description": "Full 3-stage F1 distillation pipeline (inspired by gc558/MAGI-2-preview-F1-Distill-RL-LoRAs) adapted for MAGI-2 482B: Stage 1 ODE/Reflow Warm-Start (300 steps), Stage 2 Phased-DMD2 (2-bank student_high/student_low split at t=0.88, rank=128, AudioAnchor, Video-Only Critic GAN, T2AV+I2V), and optional Stage 3 Flow-GRPO RL polish. Configured for Per-Expert 2.2b (137 GiB) resident in B200 183 GB HBM3e.",
+      "node_count": 8,
+      "node_types": [
+        "dit_model",
+        "dmd2_distillation",
+        "lora_adapter",
+        "metrics_monitor",
+        "noise_clips",
+        "optimizer",
+        "text_embeddings",
+        "trainer_engine"
+      ],
+      "runnable": true,
+      "needs": []
+    },
+    {
+      "file": "61_magi2_f1_phased_dmd2_96gb.json",
+      "number": "61",
+      "id": "magi2-f1-phased-dmd2-96gb",
+      "name": "MAGI-2 4-Step F1 Distillation — 96 GB GPU (RTX PRO 6000 / H100 NVL)",
+      "badge": "MAGI-2 · F1 96GB",
+      "modality": "video",
+      "family": "MAGI-2",
+      "tags": [
+        "MAGI-2",
+        "Phased-DMD2",
+        "4-Step",
+        "AudioAnchor",
+        "Video-GAN",
+        "Flow-GRPO",
+        "EntroPack",
+        "Per-Expert",
+        "RTX-PRO-6000",
+        "H100",
+        "LoRA"
+      ],
+      "vram": "",
+      "description": "Full 3-stage F1 4-step distillation recipe (gc558-style: ODE Warm-Start + Phased-DMD2 2-bank + AudioAnchor + Video-Only Critic GAN + Flow-GRPO RL) tuned for 96 GB GPUs (RTX PRO 6000 98 GB at ~$1.60/h or H100 NVL 96 GB at ~$2.79/h with >=192 GB host RAM). Keeps 60 GB of Per-Expert 2.2b resident in VRAM and the remaining 77 GB in pinned host RAM (zero SSD reads).",
+      "node_count": 8,
+      "node_types": [
+        "dit_model",
+        "dmd2_distillation",
+        "lora_adapter",
+        "metrics_monitor",
+        "noise_clips",
+        "optimizer",
+        "text_embeddings",
+        "trainer_engine"
+      ],
+      "runnable": true,
+      "needs": []
     }
   ],
   "models": [
@@ -22392,7 +22671,9 @@
       "summary": "MAGI-2 (482B MoE): 40-layer audio-video DiT with 16-head 256-expert MoE, 48ch Wan2.2 video VAE, EAR stereo audio, and Qwen3.5-27B text encoder (streamed W4A8 ConvRot256).",
       "templates": [
         "54",
-        "59"
+        "59",
+        "60",
+        "61"
       ]
     },
     {

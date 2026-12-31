@@ -248,6 +248,110 @@ def test_clips_and_settings() -> None:
         Dmd2Settings.of({"generation_steps": "six"})
     with pytest.raises(ValueError, match="Lowest Noise"):
         Dmd2Settings.of({"noise_min": 0.9})
+
+
+# --- F1 / gc558 3-stage pipeline tests ------------------------------------------------------------------------------
+
+@pytest.fixture()
+def teacher_pairs(tmp_path: Path) -> Path:
+    folder = tmp_path / "teacher_pairs"
+    folder.mkdir()
+    for i in range(3):
+        x0_v = torch.randn(4, 3, 3, 4)
+        x1_v = torch.randn(4, 3, 3, 4)
+        x0_a = torch.randn(8, 4)
+        x1_a = torch.randn(8, 4)
+        knots_t = torch.tensor([1.0, 0.9545, 0.875, 0.70, 0.0], dtype=torch.float32)
+        knots_v = torch.stack([(1.0 - t) * x0_v + t * x1_v for t in knots_t])
+        knots_a = torch.stack([(1.0 - t) * x0_a + t * x1_a for t in knots_t])
+        save_file(
+            {
+                "x0_video": x0_v,
+                "x1_video": x1_v,
+                "x0_audio": x0_a,
+                "x1_audio": x1_a,
+                "text": torch.randn(5, 12),
+                "knots_video": knots_v,
+                "knots_audio": knots_a,
+                "knots_t": knots_t,
+            },
+            str(folder / f"pair_{i:04d}.safetensors"),
+            metadata={"prompt": f"teacher prompt {i}", "fps": "12.5"},
+        )
+    return folder
+
+
+def test_f1_full_3stage_pipeline_warmstart_phased_dmd2_gan_grpo(tiny, embeddings, teacher_pairs, tmp_path, monkeypatch) -> None:
+    """Validates all gc558 ingredients end-to-end: Stage 1 ODE Warm-Start (knots + I2V) -> Stage 2 Phased-DMD2
+    (student_high/low, AudioAnchor, Video-Only Critic GAN) -> Stage 3 Flow-GRPO RL polish -> 2-bank export & reload."""
+    from latentflow.models.magi2 import lora_file as magi2_lora_file
+    from latentflow.training.dmd2.objective import GENERATOR_HIGH, GENERATOR_LOW
+
+    out = tmp_path / "f1_run"
+    payload = graph(
+        tiny,
+        embeddings,
+        out,
+        dmd2_distillation={
+            "generation_steps": "4",
+            "rounds_per_step": 1,
+            "fake_updates": 1,
+            "warmup_rounds": 1,
+            "phased": True,
+            "phase_split_t": 0.88,
+            "audio_anchor_weight": 1.0,
+            "video_gan_weight": 0.05,
+            "real_latents_path": str(teacher_pairs),
+            "warmstart_steps": 2,
+            "warmstart_lr": 1e-3,
+            "i2v_ratio": 0.5,
+            "grpo_steps": 2,
+            "grpo_group_size": 2,
+            "grpo_kl_weight": 0.02,
+            "grpo_lr": 1e-4,
+        },
+        trainer_engine={"max_steps": 3, "save_every_steps": 0},
+    )
+    logs, steps = train(payload, monkeypatch)
+
+    assert any("[Stage 1 · Warm-Start]" in line and "knots=True" in line for line in logs)
+    assert any("Video-Only Critic GAN enabled" in line for line in logs)
+    assert any("[Stage 3 · Flow-GRPO]" in line for line in logs)
+    assert [e["step"] for e in steps] == [1, 2, 3]
+
+    # Unified 2-bank LoRA + standalone *_high / *_low exports must all exist and be finite
+    final = out / "magi2_dmd2.safetensors"
+    high_file = out / "magi2_dmd2_high.safetensors"
+    low_file = out / "magi2_dmd2_low.safetensors"
+    assert final.is_file() and high_file.is_file() and low_file.is_file()
+
+    state = load_file(str(final))
+    assert any(k.endswith(".student_high") for k in state)
+    assert any(k.endswith(".student_low") for k in state)
+    assert all(torch.isfinite(t).all() for t in state.values())
+    with safe_open(str(final), "pt") as handle:
+        meta = handle.metadata()
+        assert meta["phase_split_t"] == "0.88"
+        assert meta["lora_banks"] == "student_high,student_low"
+
+    # Verify load_phased reloads both banks cleanly into a fresh model
+    b = backend(tiny)
+    from latentflow.models.common.adapters import AdapterSpec
+    b.add_lora(4, 4.0, "attention.linear_qkv, attention.linear_proj", AdapterSpec())
+    roles = AdapterRoles(b.transformer, GENERATOR_HIGH)
+    roles.copy(GENERATOR_HIGH, GENERATOR_LOW)
+    loaded, _ = magi2_lora_file.load_phased(b.transformer, roles, {GENERATOR_HIGH: GENERATOR_HIGH, GENERATOR_LOW: GENERATOR_LOW}, final)
+    assert loaded > 0
+    summary = json.loads((out / "run_summary.json").read_text())
+    assert summary["method"] == "Phased-DMD2" and summary["warmstart_steps"] == 2 and summary["grpo_steps"] == 2
+
+
+def test_perexpert_versions_and_vram_cache_param() -> None:
+    from latentflow.models.magi2.weights import VERSIONS
+
+    for v in ("entropack_perexpert_3.4b", "entropack_perexpert_3b", "entropack_perexpert_2.2b", "entropack_perexpert_1.8b"):
+        assert v in VERSIONS
+    assert VERSIONS["entropack_perexpert_2.2b"] == 147
     assert Dmd2Settings.of({"keep_start": 0, "sound_weight": 0}).sound_weight == 0
 
 

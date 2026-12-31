@@ -10,13 +10,46 @@ training on the real weights has not been run in LatentFlow yet.
 
 | | |
 |---|---|
-| Model | an EntroPack folder of [MAGI-2-ComfyUI](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI), such as `entropack_2.3b_sharded` (149 GB) or `entropack_1.7b_sharded` (114 GB), or the W4A8 version |
+| Model | an EntroPack folder of [MAGI-2-ComfyUI](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI), such as **`entropack_perexpert_2.2b_sharded`** (147 GB / 137 GiB, recommended for 96–183 GB GPUs) or **`entropack_perexpert_3.4b_sharded`** (217 GB), or W4A8 |
 | Package | EntroPack, for EntroPack weights (see below), and an NVIDIA GPU |
-| Prompts | a few hundred different ones, typed, in a file, or already encoded |
+| Prompts | 500–4,000 diverse 3-part prompts (typed, in a file, or pre-encoded `.tar`) |
+| Teacher pairs *(optional, F1 4-step)* | 500–600 coupled teacher trajectories (`pair_*.safetensors` with `x0`, `x1`, `text`, and optional 4-step `knots_*`) for Stage 1 ODE Warm-Start, I2V mixing, and Video-Only Critic GAN |
 
-QTIP versions work too; the low end PC (ternary) version cannot be trained. The template points to the 1.7b version, the smallest
-download; a version with more bits is closer to the original model and better for a final training. The LoRA works on every
-version of MAGI-2 (not on MAGI-2 Preview).
+QTIP versions work too; the low end PC (ternary) version cannot be trained. Per-Expert EntroPack (`chunk=32`, `8.0b` trunk) gives the best quality per GB — set **VRAM for Weights (GB)** (`vram_cache_gb`) on the *Generative Backbone* to keep compressed slabs resident directly in GPU HBM. The trained LoRA works on every version of MAGI-2 (not on MAGI-2 Preview).
+
+## F1 4-Step Pipeline (3-Stage Recipe, Templates 60 & 61)
+
+For true **4-step** generation without ghosting or smoothed textures, use the 3-stage F1 distillation recipe (inspired by [`gc558/MAGI-2-preview-F1-Distill-RL-LoRAs`](https://huggingface.co/gc558/MAGI-2-preview-F1-Distill-RL-LoRAs), adapted to MAGI-2 482B):
+
+1. **Stage 1 — ODE / Reflow Warm-Start (`warmstart_steps = 300`):** trains `student_high` and `student_low` on clean teacher trajectories (using exact 4-step ODE knots when present, plus `i2v_ratio = 0.25` first-frame conditioning) so the 4-step student starts coherent before DMD2 begins.
+2. **Stage 2 — Phased-DMD2 + `AudioAnchor` + Video-Only Critic GAN (`phased = true`, `phase_split_t = 0.88`):**
+   - Two specialized student LoRA banks (`student_high` for `t >= 0.88` motion/layout; `student_low` for `t < 0.88` fine detail) plus a separate `critic` LoRA on the same frozen 482B backbone.
+   - **`AudioAnchor` (`audio_anchor_weight = 1.0`):** anchors student audio velocity to the frozen teacher to preserve voice clarity and lip-sync.
+   - **Video-Only Critic GAN (`video_gan_weight = 0.05`):** lightweight discriminator head tapping pooled middle-layer **video** features from the critic forward pass with VJP-decoupled video gradients (`adv_vjp_norm_a = 0.0` strictly — zero GAN noise on audio).
+3. **Stage 3 — Optional Flow-GRPO RL Polish (`grpo_steps = 30–50`):** stochastic flow-SDE group rollouts (`G = 4–8`, `grpo_min_sde_next_t = 0.05`) optimizing sharpness, motion, and audio vitality with KL video anchoring and `AudioAnchor` against Stage 2.
+
+Exports both a **unified 2-bank `.safetensors`** (`*.lora_A.student_high` / `*.lora_A.student_low` + `phase_split_t` metadata, natively supported by `MAGI-2-ComfyUI`) and standalone `*_high.safetensors` / `*_low.safetensors` files.
+
+### Ready-to-run GPU presets
+
+| GPU | Template | Base Model | `vram_cache_gb` | LoRA Rank |
+| --- | --- | --- | ---: | ---: |
+| **B200 (183 GB)** | `60_magi2_f1_phased_dmd2_4step.json` | `entropack_perexpert_2.2b` (137 GiB — **100% in HBM3e!**) | `145` | `128` |
+| **RTX PRO 6000 (98 GB) / H100 NVL (96 GB)** | `61_magi2_f1_phased_dmd2_96gb.json` | `entropack_perexpert_2.2b` (60 GiB VRAM + 77 GiB pinned RAM) | `60` | `64` |
+| **H200 (144 GB)** | `60` with `entropack_perexpert_1.8b` | `entropack_perexpert_1.8b` (115 GiB — **100% in HBM3e!**) | `120` | `128` |
+
+### Building the dataset (`scripts/build_magi2_f1_dataset.py`)
+
+```bash
+# 1. Curate & encode 4,000 balanced 3-part MAGI-2 prompts -> text_embeddings.tar
+python scripts/build_magi2_f1_dataset.py --mode prompts --count 4000 --out ./workspace/datasets/f1_prompts
+
+# 2. Generate 500 16-step Teacher trajectories with exact 4-step ODE knots
+python scripts/build_magi2_f1_dataset.py --mode trajectories --count 500 \
+  --prompts-tar ./workspace/datasets/f1_prompts/text_embeddings.tar \
+  --model ./workspace/models/MAGI-2/entropack_perexpert_3.4b_sharded \
+  --out ./workspace/datasets/magi2_teacher_pairs
+```
 
 ## Install EntroPack
 

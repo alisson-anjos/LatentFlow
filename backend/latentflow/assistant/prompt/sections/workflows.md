@@ -31,9 +31,12 @@
   `False` and `guide_mode` is `none`.
 - MAGI-2: template 54 (`magi2-lora`) trains a LoRA on videos, with their sound, or pictures (`read_guide MAGI2_LORA`).
   `magi2_version` on the Generative Backbone chooses the weights: w4a8 (default, 275 GB), qtip_* need no extra package,
-  entropack_* need the EntroPack package. No previews and no references. Few-step distillation from prompts: template 59
-  (`magi2-dmd2-distill`) makes a new LoRA, or continues the one in `init_from_lora_path` of the LoRA node
-  (`read_guide MAGI2_DMD2`).
+  entropack_* and entropack_perexpert_* (1.8b/2.2b/3b/3.4b) need the EntroPack package (`vram_cache_gb` keeps compressed
+  slabs resident in GPU HBM on 96-183 GB cards). No previews and no references. Few-step distillation from prompts:
+  template 59 (`magi2-dmd2-distill`) runs classic single-bank DMD2, while templates 60 (`magi2-f1-phased-dmd2-4step`,
+  B200 183 GB) and 61 (`magi2-f1-phased-dmd2-96gb`, RTX PRO 6000 / H100 96 GB) run the full 3-stage F1 4-step recipe
+  (Stage 1 ODE Warm-Start with knots + Stage 2 Phased-DMD2 2-bank student_high/student_low + AudioAnchor + Video-Only
+  Critic GAN + Stage 3 Flow-GRPO RL; `read_guide MAGI2_DMD2`).
   `text_embeddings` reads encoded prompts; for plain text use `prompt_set` -> `text_encoder` -> the model.
 - Wire every node the way the templates do: a training runs only what is cabled to its Trainer Engine (as ComfyUI
   runs only what feeds an output). An unwired Dataset Loader is ignored, and a data input left open (Target Media,

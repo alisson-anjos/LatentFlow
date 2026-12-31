@@ -782,5 +782,21 @@
   "Difference Limit": "Limite da diferença",
   "MAGI-2 Version": "Versão do MAGI-2",
   "RAM for Weights (GB)": "RAM para os pesos (GB)",
-  "Continue From LoRA (optional)": "Continuar de um LoRA (opcional)"
+  "Continue From LoRA (optional)": "Continuar de um LoRA (opcional)",
+  "VRAM for Weights (GB)": "VRAM para os pesos (GB)",
+  "Phased 2-Bank LoRA (High/Low)": "LoRA em 2 fases (Alto/Baixo ruído)",
+  "Phase Split t": "Ponto de corte de fase (t)",
+  "AudioAnchor Weight": "Peso do AudioAnchor",
+  "Video-Only Critic GAN Weight": "Peso do Critic GAN (só vídeo)",
+  "Critic GAN Head LR": "Learning rate da cabeça GAN do Critic",
+  "Real / Teacher Latents Path": "Caminho dos latents reais / do Teacher",
+  "Stage 1 Warm-Start Steps": "Passos do Estágio 1 (ODE Warm-Start)",
+  "Warm-Start Learning Rate": "Learning rate do Warm-Start",
+  "I2V Task Ratio": "Proporção de tarefas I2V",
+  "Stage 3 Flow-GRPO Steps": "Passos do Estágio 3 (Flow-GRPO RL)",
+  "GRPO Group Size (G)": "Tamanho do grupo GRPO (G)",
+  "GRPO KL Video Weight": "Peso KL de vídeo (GRPO)",
+  "GRPO Min SDE Next t": "t mínimo do próximo passo SDE (GRPO)",
+  "GRPO Learning Rate": "Learning rate do GRPO",
+  "GRPO Reward Weights": "Pesos das recompensas (GRPO)"
 }

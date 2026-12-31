@@ -1302,5 +1302,21 @@
   "The model with the LoRA to distill, from Generative Backbone.": "带有待蒸馏 LoRA 的模型，来自 Generative Backbone。",
   "Connect to Trainer Engine. It turns the training into a DMD2 distillation.": "连接到 Trainer Engine，训练随之变为 DMD2 蒸馏。",
   "To keep training a LoRA you already have, choose its .safetensors file here. Leave it empty to start a new one. @latest:<Output Filename> uses the final LoRA of the newest completed training with that name, looked up when this training starts, so queued passes can chain.": "要继续训练已有的 LoRA，请在此选择其 .safetensors 文件。留空则训练新的 LoRA。@latest:<输出文件名> 会在本次训练开始时使用同名的最新已完成训练的最终 LoRA，便于串联排队的训练。",
-  "Reads the EntroPack versions of MAGI-2. Needs an NVIDIA GPU.": "读取 MAGI-2 的 EntroPack 版本。需要 NVIDIA 显卡。"
+  "Reads the EntroPack versions of MAGI-2. Needs an NVIDIA GPU.": "读取 MAGI-2 的 EntroPack 版本。需要 NVIDIA 显卡。",
+  "MAGI-2 with EntroPack weights only: keep compressed slabs resident in GPU HBM to avoid PCIe transfers (e.g. 145 GB on a B200 holds Per-Expert 2.2b 100% in VRAM). 0 keeps slabs in host RAM.": "仅适用于 EntroPack 权重的 MAGI-2：将压缩块常驻 GPU 显存以消除 PCIe 传输（例如 B200 上设为 145 GB 可将 Per-Expert 2.2b 100% 放入显存）。0 表示保存在主机内存。",
+  "Train two specialized student LoRA banks split at 'Phase Split t': student_high handles early motion/layout steps and student_low handles late fine detail (recommended for 4-step MAGI-2 distillation).": "在 'Phase Split t' 处拆分训练两个专用学生 LoRA 库：student_high 负责早期运动与构图，student_low 负责后期精细纹理（推荐用于 MAGI-2 4步蒸馏）。",
+  "Noise threshold dividing student_high (t >= split) and student_low (t < split). 0.88 matches MAGI-2 F1.": "划分 student_high (t >= split) 与 student_low (t < split) 的噪声阈值，0.88 与 MAGI-2 F1 一致。",
+  "MSE anchor keeping student audio velocity aligned with the frozen teacher (e.g. 1.0 protects speech and lip-sync).": "MSE 锚点损失，保持学生音频速度与冻结教师对齐（例如 1.0 可保护人声与口型同步）。",
+  "Adversarial sharpness weight using a video-only discriminator head on the critic (zero GAN gradient on audio). Requires 'Real / Teacher Latents Path' (e.g. 0.05).": "基于 Critic 仅视频判别头的对抗锐度权重（对音频的 GAN 梯度严格为零）。需配置真实/教师潜变量路径（例如 0.05）。",
+  "Learning rate for the lightweight video-only discriminator head.": "轻量级仅视频判别头的学习率。",
+  "Folder or .tar of teacher/real pair_*.safetensors (x0_video, x0_audio, x1_video, x1_audio, text, optional knots_*). Used by Stage 1 ODE Warm-Start, I2V conditioning, and Video-Only Critic GAN.": "包含教师/真实 pair_*.safetensors（x0_video、x0_audio、x1_video、x1_audio、text 及可选 knots_*）的文件夹或 .tar，用于阶段1预热、I2V 条件和仅视频 Critic GAN。",
+  "Supervised ODE-knot / Reflow warm-start steps before DMD2 (e.g. 300). 0 skips Stage 1.": "DMD2 之前的监督 ODE 节点 / Reflow 预热步数（例如 300）。0 表示跳过阶段1。",
+  "Peak learning rate for Stage 1 ODE Warm-Start (linearly warmed up from 0.02x).": "阶段1 ODE 预热的峰值学习率（从 0.02x 线性升温）。",
+  "Share of warm-start and DMD2 steps conditioned on clean frame 0 from the real/teacher pairs (e.g. 0.25 for 75% T2AV / 25% I2V).": "使用真实/教师样本第0帧干净画面作为 I2V 条件的训练步占比（例如 0.25 表示 75% T2AV / 25% I2V）。",
+  "Optional online Flow-GRPO RL polish steps after DMD2 (e.g. 30-50) to boost motion and sharpness while anchored to Stage 2.": "DMD2 之后可选的在线 Flow-GRPO 强化学习精调步数（例如 30-50），在锚定阶段2的前提下提升运动幅度与清晰度。",
+  "Number of stochastic flow-SDE rollouts per prompt for group advantage normalization.": "每个提示词采样的随机 flow-SDE 轨迹数，用于组内优势归一化。",
+  "KL anchor weight keeping video velocity close to the Stage 2 DMD2 reference.": "KL 锚点权重，保持视频速度贴近阶段2 DMD2 参考模型。",
+  "Minimum next-step noise floor for stochastic SDE exploration (0.05 matches gc558 --min-sde-next-t).": "随机 SDE 探索的下一步最小噪声下限（0.05 与 gc558 --min-sde-next-t 一致）。",
+  "Learning rate for Stage 3 Flow-GRPO RL polish.": "阶段3 Flow-GRPO 强化学习精调的学习率。",
+  "Comma-separated reward weights for Stage 3 Flow-GRPO (e.g. sharpness=0.5,motion=0.5,audio_energy=0.2).": "阶段3 Flow-GRPO 逗号分隔的奖励权重（例如 sharpness=0.5,motion=0.5,audio_energy=0.2）。"
 }

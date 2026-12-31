@@ -123,10 +123,12 @@ class EntroPackSlabReader:
         model_path: str | Path,
         device: torch.device,
         ram_cache_gb: float = 0.0,
+        vram_cache_gb: float = 0.0,
     ) -> None:
         self.model_path = Path(model_path).expanduser().resolve()
         self.device = torch.device(device)
         self.ram_cache_bytes = int(max(0.0, ram_cache_gb) * (1024**3))
+        self.vram_cache_bytes = int(max(0.0, vram_cache_gb) * (1024**3)) if self.device.type == "cuda" else 0
         self.is_single_file = self.model_path.is_file()
 
         if self.is_single_file:
@@ -168,6 +170,8 @@ class EntroPackSlabReader:
         self._shard_hdr: dict[str, tuple[int, dict[str, Any]]] = {}
         self._ram_cache: OrderedDict[str, Tensor] = OrderedDict()
         self._ram_used = 0
+        self._vram_cache: dict[str, Tensor] = {}
+        self._vram_used = 0
         self._ep_meta_cache: dict[str, tuple[dict[str, Any], int, tuple[int, ...], torch.dtype]] = {}
         try:
             from entropack.compression import compressed_tensor as _ep_ct  # type: ignore
@@ -198,6 +202,8 @@ class EntroPackSlabReader:
             self._shard_hdr.clear()
             self._ram_cache.clear()
             self._ram_used = 0
+            self._vram_cache.clear()
+            self._vram_used = 0
             self._ep_meta_cache.clear()
 
     def _open_shard(self, shard_name: str) -> tuple[int, int, dict[str, Any]]:
@@ -224,6 +230,9 @@ class EntroPackSlabReader:
 
     def read_raw_cpu(self, key: str) -> Tensor:
         with self._lock:
+            cached_v = self._vram_cache.get(key)
+            if cached_v is not None:
+                return cached_v
             cached = self._ram_cache.get(key)
             if cached is not None:
                 return cached
@@ -268,14 +277,28 @@ class EntroPackSlabReader:
         return cfg
 
     def decompress_blob(self, key: str, blob_cpu: Tensor, device: torch.device, is_non_moe: bool = False) -> Tensor:
-        """Transfer one compressed uint8 slab to ``device`` and decode on GPU (zero D2H JSON stall)."""
+        """Transfer one compressed uint8 slab to ``device`` (or reuse GPU-resident slab) and decode on GPU."""
         if key not in self._ep_meta_cache and self._ct_parse_fn is not None and self._ct_parse_dtype_fn is not None:
             try:
-                meta, off = self._ct_parse_fn(blob_cpu)
+                cpu_hdr = blob_cpu if blob_cpu.device.type == "cpu" else blob_cpu[:4096].cpu()
+                meta, off = self._ct_parse_fn(cpu_hdr)
                 self._ep_meta_cache[key] = (meta, off, tuple(meta["shape"]), self._ct_parse_dtype_fn(meta["dtype"]))
             except Exception:
                 pass
-        blob_dev = blob_cpu.to(device, non_blocking=True)
+        if blob_cpu.device == torch.device(device):
+            blob_dev = blob_cpu
+        else:
+            blob_dev = blob_cpu.to(device, non_blocking=True)
+            if self.vram_cache_bytes > 0 and blob_dev.device.type == "cuda":
+                nbytes = blob_dev.numel() * blob_dev.element_size()
+                with self._lock:
+                    if key not in self._vram_cache and self._vram_used + nbytes <= self.vram_cache_bytes:
+                        self._vram_cache[key] = blob_dev
+                        self._vram_used += nbytes
+                        # Free duplicate host copy once resident in HBM
+                        old_cpu = self._ram_cache.pop(key, None)
+                        if old_cpu is not None:
+                            self._ram_used -= old_cpu.numel() * old_cpu.element_size()
         parsed = self._ep_meta_cache.get(key)
         if parsed is not None and self._ct_views_fn is not None:
             meta, off, shape, dt = parsed

@@ -273,5 +273,13 @@
     "name": "MAGI-2 LoRA（视频与声音）",
     "desc": "用你的视频训练 MAGI-2 的 LoRA，视频带声音时会一起训练，也可以使用图片。在 Generative Backbone 的“MAGI-2 版本”中选择模型版本，默认是 W4A8（275 GB）。训练出的 LoRA 适用于所有版本。预览请在 ComfyUI 中生成。",
     "badge": "MAGI-2 · LoRA"
+  },
+  "magi2-f1-phased-dmd2-4step": {
+    "name": "MAGI-2 F1 4步蒸馏 (Warm-Start + Phased-DMD2 + 视频GAN + Flow-GRPO)",
+    "desc": "面向 MAGI-2 482B 的完整三阶段 F1 蒸馏流程（受 gc558 启发）：阶段1 ODE/Reflow 预热（300步）、阶段2 分阶段 Phased-DMD2（t=0.88 划分 student_high/student_low 双库、rank=128、AudioAnchor、仅视频 Critic GAN、T2AV+I2V）、以及可选阶段3 Flow-GRPO 强化学习。默认针对 B200 183 GB 全显存常驻 Per-Expert 2.2b（137 GiB）配置。"
+  },
+  "magi2-f1-phased-dmd2-96gb": {
+    "name": "MAGI-2 F1 4步蒸馏 — 96 GB 显卡 (RTX PRO 6000 / H100 NVL)",
+    "desc": "面向 96 GB 显存显卡（RTX PRO 6000 98 GB 或 H100 NVL 96 GB，主机内存 >=192 GB）调优的完整三阶段 F1 4步蒸馏配方（ODE 预热 + 双库 Phased-DMD2 + AudioAnchor + 仅视频 Critic GAN + Flow-GRPO）。将 60 GB Per-Expert 2.2b 常驻显存，其余 77 GB 驻留锁定内存（零 SSD 读取）。"
   }
 }

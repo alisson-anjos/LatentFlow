@@ -273,5 +273,13 @@
     "name": "MAGI-2 LoRA (vídeo e som)",
     "desc": "Treina um LoRA do MAGI-2 com os seus vídeos, e com o som quando eles têm. Imagens também funcionam. Escolha a versão do modelo em 'Versão do MAGI-2', no Generative Backbone; o padrão é W4A8 (275 GB). O LoRA funciona em todas as versões. As prévias são feitas no ComfyUI.",
     "badge": "MAGI-2 · LoRA"
+  },
+  "magi2-f1-phased-dmd2-4step": {
+    "name": "MAGI-2 Destilação F1 4 passos (Warm-Start + Phased-DMD2 + Video GAN + Flow-GRPO)",
+    "desc": "Pipeline completo F1 de 3 estágios (inspirado em gc558) para o MAGI-2 482B: Estágio 1 ODE/Reflow Warm-Start (300 passos), Estágio 2 Phased-DMD2 (2 bancos student_high/student_low com split em t=0.88, rank=128, AudioAnchor, Video-Only Critic GAN, T2AV+I2V) e Estágio 3 Flow-GRPO RL opcional. Configurado para Per-Expert 2.2b (137 GiB) 100% residente na B200 183 GB."
+  },
+  "magi2-f1-phased-dmd2-96gb": {
+    "name": "MAGI-2 Destilação F1 4 passos — GPU 96 GB (RTX PRO 6000 / H100 NVL)",
+    "desc": "Receita completa F1 de 3 estágios para 4 passos (ODE Warm-Start + Phased-DMD2 2 bancos + AudioAnchor + Video-Only Critic GAN + Flow-GRPO RL) ajustada para GPUs de 96 GB (RTX PRO 6000 98 GB ou H100 NVL 96 GB com >=192 GB de RAM). Mantém 60 GB do Per-Expert 2.2b na VRAM e 77 GB na RAM fixada (zero leitura de SSD)."
   }
 }

@@ -20,8 +20,20 @@ REPO = "Alissonerdx/MAGI-2-ComfyUI"
 SLAB = ".ep_slab_"
 EXPERTS = (".W_gate_up", ".W_down")
 #: the versions that can be trained: the folders ``<name>_sharded`` of the repository, and their size in GB
-VERSIONS = {"w4a8": 275, "entropack_3.4b": 213, "entropack_3b": 190, "entropack_2.3b": 149, "qtip_2bit": 137, "entropack_2b": 131,
-            "entropack_1.7b": 114, "qtip_15_mix": 113}
+VERSIONS = {
+    "w4a8": 275,
+    "entropack_perexpert_3.4b": 217,
+    "entropack_perexpert_3b": 193,
+    "entropack_perexpert_2.2b": 147,
+    "entropack_perexpert_1.8b": 124,
+    "entropack_3.4b": 213,
+    "entropack_3b": 190,
+    "entropack_2.3b": 149,
+    "qtip_2bit": 137,
+    "entropack_2b": 131,
+    "entropack_1.7b": 114,
+    "qtip_15_mix": 113,
+}
 #: the same versions as one file
 SINGLE_FILES = {name: f"magi2_{name}.safetensors" if name.startswith("qtip") else f"{name}_unified.safetensors" for name in VERSIONS}
 SINGLE_FILES["w4a8"] = "magi2_w4a8_int.safetensors"
@@ -61,8 +73,8 @@ class _EntroPackExperts:
 class EntroPackWeights:
     kind = "entropack"
 
-    def __init__(self, path: Path, cfg: Magi2Config, device: torch.device, ram_cache_gb: float = 0.0) -> None:
-        self.cfg, self.reader = cfg, EntroPackSlabReader(path, device, ram_cache_gb=ram_cache_gb)
+    def __init__(self, path: Path, cfg: Magi2Config, device: torch.device, ram_cache_gb: float = 0.0, vram_cache_gb: float = 0.0) -> None:
+        self.cfg, self.reader = cfg, EntroPackSlabReader(path, device, ram_cache_gb=ram_cache_gb, vram_cache_gb=vram_cache_gb)
         self.pool = ThreadPoolExecutor(8, thread_name_prefix="magi2-read")
 
     def names(self) -> list[str]:
@@ -174,10 +186,11 @@ def free_ram_gb() -> float:
     return free
 
 
-def open_weights(path: Path, cfg: Magi2Config, device: torch.device, ram_cache_gb: float = 0.0) -> EntroPackWeights | PackedWeights:
+def open_weights(path: Path, cfg: Magi2Config, device: torch.device, ram_cache_gb: float = 0.0,
+                 vram_cache_gb: float = 0.0) -> EntroPackWeights | PackedWeights:
     if ram_cache_gb <= 0:
         ram_cache_gb = max(0.0, free_ram_gb() - RAM_RESERVE_GB)
-    return EntroPackWeights(path, cfg, device, ram_cache_gb) if is_entropack_path(path) else PackedWeights(path)
+    return EntroPackWeights(path, cfg, device, ram_cache_gb, vram_cache_gb) if is_entropack_path(path) else PackedWeights(path)
 
 
 class Magi2Files:

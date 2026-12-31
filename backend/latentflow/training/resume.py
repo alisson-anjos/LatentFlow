@@ -101,7 +101,7 @@ def validate_resume_adapter(weights: Path, spec) -> None:
     settings = json.loads(metadata.get("latentflow_training_config", "{}"))
     original = settings.get("lora", {}).get("adapter_type")
     markers = {
-        "LoRA": (".lora_down.weight", ".lora_A"),
+        "LoRA": (".lora_down.weight", ".lora_A", ".lora_A.student_high", ".lora_A.student_low"),
         "DoRA": (".lora_down.weight",),
         "LoHa": (".hada_w1_a",),
         "LoKr": (".lokr_w1", ".lokr_w1_a"),

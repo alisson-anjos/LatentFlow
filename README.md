@@ -74,7 +74,7 @@ LatentFlow provides **two native, single-process PyTorch multi-GPU modes** confi
 | MiniMax-H3-Image LoRA, text to image and multi reference edit (optional `ostris` V1 or `Fizgig` adapters) | Working, [verified](docs/NATIVE_MODELS.md) |
 | MiniMax-H3 Video LoRA: FL2VA, Ref2VA with N references and guide latents (optional V3 training adapters) | Working, [verified](docs/NATIVE_MODELS.md); video sampling not yet verified |
 | LTX-2.5 LoRA, text to video with audio | Working, [verified](docs/NATIVE_MODELS.md); video samples not implemented |
-| **MAGI-2** (482B MoE, video and sound): LoRA from videos with sound or pictures, and few-step distillation from prompts | Experimental (templates 54 and 59), tested on a tiny model ([LoRA guide](docs/MAGI2_LORA.md), [distillation guide](docs/MAGI2_DMD2.md)) |
+| **MAGI-2** (482B MoE, video and sound): LoRA from videos with sound or pictures, few-step DMD2 & 3-stage F1 4-step distillation (Warm-Start + Phased-DMD2 + Video Critic GAN + Flow-GRPO) | Experimental (templates 54, 59, 60 and 61), tested on a tiny model ([LoRA guide](docs/MAGI2_LORA.md), [distillation guide](docs/MAGI2_DMD2.md)) |
 | Z-Image / Z-Image-Turbo LoRA (6B single-stream DiT + Qwen3-4B + FLUX.1 16ch VAE) | Working (template 34), unit-tested ([details](docs/NATIVE_MODELS.md#z-image--z-image-turbo)) |
 | Ideogram 4 LoRA (12B 34L single-stream DiT + 13-layer Qwen3-VL-8B + FLUX.2 32ch VAE) | Working (template 35), unit-tested ([details](docs/NATIVE_MODELS.md#ideogram-4)) |
 | Ideogram 4.6 dev Edit & T2I LoRA (9.3B 34L DiT + 512ch 4×4 ref-latent editing + BF16 / INT8 ConvRot) | Working (templates 41–42), unit-tested ([details](docs/NATIVE_MODELS.md#ideogram-46-dev)) |

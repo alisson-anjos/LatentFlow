@@ -239,8 +239,20 @@ class DiTModelNode(BaseNode):
                 label="MAGI-2 Version",
                 kind="select",
                 default="w4a8",
-                options=["w4a8", "entropack_3.4b", "entropack_3b", "entropack_2.3b", "qtip_2bit", "entropack_2b", "entropack_1.7b",
-                         "qtip_15_mix"],
+                options=[
+                    "w4a8",
+                    "entropack_perexpert_3.4b",
+                    "entropack_perexpert_3b",
+                    "entropack_perexpert_2.2b",
+                    "entropack_perexpert_1.8b",
+                    "entropack_3.4b",
+                    "entropack_3b",
+                    "entropack_2.3b",
+                    "qtip_2bit",
+                    "entropack_2b",
+                    "entropack_1.7b",
+                    "qtip_15_mix",
+                ],
                 visible_when={"architecture": ["MAGI-2"], "model_source": ["huggingface_auto"]},
                 description="Which version of the frozen MAGI-2 the LoRA is trained on. Taken from ./workspace/models/MAGI-2 when it is there, "
                             "downloaded otherwise. The LoRA works on every version.",
@@ -400,6 +412,18 @@ class DiTModelNode(BaseNode):
                 visible_when={"architecture": ["MAGI-2"]},
                 description="MAGI-2 with EntroPack weights only: how much of the model stays in RAM instead of being read from "
                             "the disk at every pass. 0 chooses it from the free RAM.",
+            ),
+            ParamSpec(
+                name="vram_cache_gb",
+                label="VRAM for Weights (GB)",
+                kind="number",
+                default=0,
+                min=0,
+                max=256,
+                step=1,
+                visible_when={"architecture": ["MAGI-2"]},
+                description="MAGI-2 with EntroPack weights only: keep compressed slabs resident in GPU HBM to avoid PCIe transfers "
+                            "(e.g. 145 GB on a B200 holds Per-Expert 2.2b 100% in VRAM). 0 keeps slabs in host RAM.",
             ),
             ParamSpec(
                 name="gradient_checkpointing",

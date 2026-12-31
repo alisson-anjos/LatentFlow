@@ -1,4 +1,7 @@
-"""A DMD2 training run. One step of the Trainer Engine is one update of the generator."""
+"""A DMD2 / F1 Phased-DMD2 (+ ODE Warm-Start + Video-Only Critic GAN + Flow-GRPO RL) training run.
+
+One step of the Trainer Engine is one update of the generator (or active phase bank in Phased-DMD2).
+"""
 
 from __future__ import annotations
 
@@ -19,11 +22,25 @@ from latentflow.execution.core import in_thread
 from latentflow.models.common.adapters import AdapterSpec
 from latentflow.models.common.download_watch import listen
 from latentflow.models.common.lora import matches_block_filter
+from latentflow.models.magi2 import lora_file as magi2_lora_file
 from latentflow.training.config import unsupported_nodes, unwired_nodes
+from latentflow.training.dmd2.critic import TeacherPair, VideoCriticHead, read_teacher_pairs
+from latentflow.training.dmd2.grpo import REF_HIGH, REF_LOW, FlowGrpoPolish
 from latentflow.training.dmd2.inputs import Prompt, prompt_source, read_embeddings, read_prompts, save_embedding
-from latentflow.training.dmd2.objective import AVERAGE, FAKE, GENERATOR, Dmd2Objective, Round
+from latentflow.training.dmd2.objective import (
+    AVERAGE,
+    AVERAGE_HIGH,
+    AVERAGE_LOW,
+    FAKE,
+    GENERATOR,
+    GENERATOR_HIGH,
+    GENERATOR_LOW,
+    Dmd2Objective,
+    Round,
+)
 from latentflow.training.dmd2.roles import AdapterRoles
 from latentflow.training.dmd2.settings import Dmd2Settings, clips_of, dmd2_node, draw_clip
+from latentflow.training.dmd2.warmstart import OdeWarmStart
 from latentflow.training.resume import load_control_flow_state
 from latentflow.training.stages import StageReporter
 from latentflow.training.telemetry import SampleInfo
@@ -43,6 +60,21 @@ class Dmd2Run(TrainingRun):
         self.settings = Dmd2Settings.of(self.node.params)
         self.roles: AdapterRoles | None = None
         self.had_start = False  # the training began from a finished LoRA
+        self._critic_head: VideoCriticHead | None = None
+        self._critic_head_opt: torch.optim.Optimizer | None = None
+        self._gen_optimizers: dict[str, torch.optim.Optimizer] = {}
+
+    @property
+    def _gen_banks(self) -> tuple[str, ...]:
+        return (GENERATOR_HIGH, GENERATOR_LOW) if self.settings.phased else (GENERATOR,)
+
+    @property
+    def _avg_banks(self) -> tuple[str, ...]:
+        return (AVERAGE_HIGH, AVERAGE_LOW) if self.settings.phased else (AVERAGE,)
+
+    @property
+    def _all_banks(self) -> tuple[str, ...]:
+        return (*self._gen_banks, FAKE, *self._avg_banks)
 
     # --- before the training ------------------------------------------------------------------------------------
     def _check(self) -> None:
@@ -59,6 +91,10 @@ class Dmd2Run(TrainingRun):
             raise RuntimeError("DMD2 distillation has no gradient accumulation: set it to 1 on the Trainer Engine.")
         if not self.config.lora:
             raise RuntimeError("DMD2 distillation trains a LoRA: connect a LoRA Adapter to the Generative Backbone.")
+        if self.settings.warmstart_steps > 0 and not self.settings.real_latents_path:
+            raise RuntimeError("DMD2 ODE Warm-Start requires 'Real / Teacher Latents Path' (pair_*.safetensors folder or .tar).")
+        if self.settings.video_gan_weight > 0 and not self.settings.real_latents_path:
+            raise RuntimeError("DMD2 Video-Only Critic GAN requires 'Real / Teacher Latents Path' (pair_*.safetensors folder or .tar).")
 
     async def _prompts_ready(self, report: LivePhaseReporter) -> list[Prompt]:
         node = prompt_source(self.plan)
@@ -98,17 +134,32 @@ class Dmd2Run(TrainingRun):
             if keep:
                 save_embedding(keep, i, prompt)
 
-    def _choose_what_learns(self) -> int:
+    def _choose_what_learns(self) -> tuple[int, int]:
         """Freeze the part of the LoRA that the DMD2 node leaves out. It stays in the file as it was."""
         s = self.settings
         words = [w.strip() for w in s.learn_modules.split(",") if w.strip()]
         learning = 0
-        for key, p in self.roles.sets[GENERATOR].items():
-            p.requires_grad_(matches_block_filter(key, s.learn_blocks) and (not words or any(w in key for w in words)))
-            learning += p.requires_grad
+        total = 0
+        for bank in self._gen_banks:
+            for key, p in self.roles.sets[bank].items():
+                p.requires_grad_(matches_block_filter(key, s.learn_blocks) and (not words or any(w in key for w in words)))
+                learning += int(p.requires_grad)
+                total += 1
         if not learning:
             raise RuntimeError("DMD2: 'Blocks That Learn' and 'Modules That Learn' leave nothing to train.")
-        return learning
+        return learning, total
+
+    def _make_gen_optimizer(self, params: list[torch.nn.Parameter], choice: dict[str, Any], lr: float) -> tuple[torch.optim.Optimizer, str]:
+        if str(choice.get("optimizer_type", "AdamW")) in ("AdamW", ""):
+            opt = torch.optim.AdamW(
+                params, lr=lr, betas=(0.0, 0.999),
+                weight_decay=float(choice.get("weight_decay", 1e-3) or 0.0),
+            )
+            return opt, "AdamW without momentum"
+        opt, label = build_optimizer(choice, params, lr)
+        if getattr(opt, "fused_backward", False):
+            raise RuntimeError(f"DMD2 cannot use the optimizer {label}: it updates during the backward pass. Choose AdamW.")
+        return opt, label
 
     # --- training -----------------------------------------------------------------------------------------------
     async def _run(self) -> None:
@@ -128,6 +179,11 @@ class Dmd2Run(TrainingRun):
             "downloading", f"Downloading {repo}", 100.0 * done / total, f"{done / 1e9:.1f} / {total / 1e9:.1f} GB"))
         prompts = await self._prompts_ready(report)
 
+        real_pairs: list[TeacherPair] = []
+        if s.real_latents_path:
+            real_pairs = await in_thread(read_teacher_pairs, self._file(s.real_latents_path))
+            await self.log(f"[DMD2] Loaded {len(real_pairs)} real/teacher latent pairs from {s.real_latents_path}.")
+
         self.stages.enter("load_model")
         started = time.perf_counter()
         await in_thread(self.backend.load_transformer, True)
@@ -136,52 +192,113 @@ class Dmd2Run(TrainingRun):
         torch.manual_seed(s.seed)
         await in_thread(self.backend.add_lora, rank, alpha, str(config.lora.get("target_modules", "") or ""), spec,
                         str(config.lora.get("target_blocks") or ""))
-        roles = self.roles = AdapterRoles(self.backend.transformer, GENERATOR)
-        roles.copy(GENERATOR, FAKE)  # a LoRA that does nothing yet: the fake score starts as the teacher
+
+        first_bank = self._gen_banks[0]
+        roles = self.roles = AdapterRoles(self.backend.transformer, first_bank)
+        roles.copy(first_bank, FAKE)  # critic starts identical to frozen teacher
+        for extra_bank in self._gen_banks[1:]:
+            roles.copy(first_bank, extra_bank)
+
         source = resume.weights if resume else (self._file(warm) if warm else None)
         if source:
-            layers, _ = await in_thread(self.backend.load_lora, source)
+            if s.phased:
+                banks_map = {GENERATOR_HIGH: GENERATOR_HIGH, GENERATOR_LOW: GENERATOR_LOW}
+                layers, _ = await in_thread(magi2_lora_file.load_phased, self.backend.transformer, roles, banks_map, source)
+            else:
+                layers, _ = await in_thread(self.backend.load_lora, source)
             await self.log(f"[DMD2] Continuing from {source.name}: {layers} modules loaded.")
-        roles.copy(GENERATOR, AVERAGE)
-        learning = self._choose_what_learns()
-        total = len(roles.sets[GENERATOR])
+
+        for g_bank, a_bank in zip(self._gen_banks, self._avg_banks):
+            roles.copy(g_bank, a_bank)
+
+        learning, total = self._choose_what_learns()
         if learning < total:
             await self.log(f"[DMD2] {learning} of {total} LoRA weights learn, the others stay as they are.")
-        generator = roles.parameters(GENERATOR)
-        start = [p.detach().clone() for p in generator] if s.keep_start > 0 else []
 
         choice = dict(config.optimizer)
-        if str(choice.get("optimizer_type", "AdamW")) in ("AdamW", ""):
-            # no momentum: what the fake score says changes at every step
-            optimizer = torch.optim.AdamW(generator, lr=config.learning_rate, betas=(0.0, 0.999),
-                                          weight_decay=float(choice.get("weight_decay", 1e-3) or 0.0))
-            label = "AdamW without momentum"
-        else:
-            optimizer, label = build_optimizer(choice, generator, config.learning_rate)
-        if getattr(optimizer, "fused_backward", False):
-            raise RuntimeError(f"DMD2 cannot use the optimizer {label}: it updates during the backward pass. Choose AdamW.")
-        self.optimizer = optimizer
+        self._gen_optimizers = {}
+        label = "AdamW without momentum"
+        for bank in self._gen_banks:
+            opt, label = self._make_gen_optimizer(roles.parameters(bank), choice, config.learning_rate)
+            self._gen_optimizers[bank] = opt
+        self.optimizer = self._gen_optimizers[first_bank]
         fake_optimizer = torch.optim.AdamW(roles.parameters(FAKE), lr=s.fake_lr, betas=(0.0, 0.999), weight_decay=0.0)
+
+        if s.video_gan_weight > 0 and hasattr(self.backend, "few_step_video_feature_dim"):
+            feat_dim = int(self.backend.few_step_video_feature_dim())
+            self._critic_head = VideoCriticHead(feat_dim).to(self.device)
+            self._critic_head_opt = torch.optim.AdamW(self._critic_head.parameters(), lr=s.critic_gan_lr, betas=(0.0, 0.999))
+            await self.log(f"[DMD2] Video-Only Critic GAN enabled (feat_dim={feat_dim}, weight={s.video_gan_weight:g}, adv_audio=0.0).")
+
         rng = random.Random(s.seed)
         self.had_start = bool(source)
         first, has_fake = (resume.step if resume else 0), False
         if resume:
             has_fake = await in_thread(self._restore, resume.optimizer_state, fake_optimizer, rng)
-            await self.log("[Resume] The whole training continues where it stopped (both LoRAs, optimizers and random numbers)." if has_fake
+            await self.log("[Resume] The whole training continues where it stopped (all LoRAs, optimizers and random numbers)." if has_fake
                            else "[Resume] Only the LoRA was found, without its training state: the fake score learns again first.",
                            "info" if has_fake else "warn")
+
+        # --- Stage 1: ODE / Reflow Warm-Start (only on fresh runs before DMD2 step 1) ---
         clip_at = config.optimizer.get("grad_clip")
-        objective = Dmd2Objective(self.backend, roles, s, optimizer, fake_optimizer, rng, float(1.0 if clip_at is None else clip_at) or math.inf,
-                                  self.stages.enter)
-        base_lrs = [group["lr"] for group in optimizer.param_groups]
-        await self.log(f"[DMD2] {len(prompts)} prompts, {'/'.join(map(str, s.steps))} generation steps, {label}. One training step is "
-                       f"{s.rounds} rounds of a new clip and {s.fake_updates} fake score updates, then one update of the LoRA.")
+        grad_clip = float(1.0 if clip_at is None else clip_at) or math.inf
+        if s.warmstart_steps > 0 and first == 0 and not self.had_start and real_pairs:
+            await self.log(f"[Stage 1 · Warm-Start] Running {s.warmstart_steps} ODE/Reflow steps on {len(real_pairs)} teacher trajectories "
+                           f"({'2-phase high/low' if s.phased else 'single-bank'}, split_t={s.phase_split_t:g})...")
+            ws_opts = {
+                bank: torch.optim.AdamW(roles.parameters(bank), lr=s.warmstart_lr, betas=(0.9, 0.999), weight_decay=1e-3)
+                for bank in self._gen_banks
+            }
+            ws = OdeWarmStart(self.backend, roles, s, self._gen_banks, ws_opts, rng, grad_clip=grad_clip)
+            for wi in range(s.warmstart_steps):
+                if self.session.stop_event.is_set():
+                    break
+                pair = rng.choice(real_pairs)
+                res_ws = await in_thread(ws.step, wi, s.warmstart_steps, pair)
+                if (wi + 1) in (1, 10, 50) or (wi + 1) % 25 == 0 or wi + 1 == s.warmstart_steps:
+                    await self.log(
+                        f"[Stage 1 · Warm-Start] step {wi + 1}/{s.warmstart_steps} ({res_ws.bank}, {res_ws.task_type}, "
+                        f"t={res_ws.t:.3f}, knots={res_ws.used_knots}): loss_v={res_ws.loss_video:.4f}, "
+                        f"loss_a={res_ws.loss_audio:.4f}, gnorm={res_ws.gnorm:.3f}"
+                    )
+            for g_bank, a_bank in zip(self._gen_banks, self._avg_banks):
+                roles.copy(g_bank, a_bank)
+            self.had_start = True  # treat warm-started LoRA as initialized for DMD2 critic warmup
+            await self._checkpoint(0, final=False, tag="warmstart", control_flow_state=self._state(fake_optimizer, rng))
+
+        starts = {
+            bank: [p.detach().clone() for p in roles.parameters(bank)] if s.keep_start > 0 else []
+            for bank in self._gen_banks
+        }
+        base_lrs = {bank: [g["lr"] for g in opt.param_groups] for bank, opt in self._gen_optimizers.items()}
+
+        objective = Dmd2Objective(
+            self.backend,
+            roles,
+            s,
+            self._gen_optimizers,
+            fake_optimizer,
+            rng,
+            grad_clip,
+            self.stages.enter,
+            critic_head=self._critic_head,
+            critic_head_optimizer=self._critic_head_opt,
+            real_pairs=real_pairs,
+        )
+        mode_tag = f"Phased-DMD2 (split_t={s.phase_split_t:g})" if s.phased else "DMD2"
+        await self.log(
+            f"[{mode_tag}] {len(prompts)} prompts, {'/'.join(map(str, s.steps))} generation steps, {label}. "
+            f"One training step is {s.rounds} rounds of a new clip and {s.fake_updates} critic updates, then one student update."
+            + (f" AudioAnchor={s.audio_anchor_weight:g}." if s.audio_anchor_weight > 0 else "")
+            + (f" VideoGAN={s.video_gan_weight:g}." if s.video_gan_weight > 0 else "")
+        )
         self.stages.drain()
 
         def draw() -> tuple[Prompt, Any]:
             return rng.choice(prompts), draw_clip(clips, rng)
 
-        warmup = s.warmup_rounds(bool(source), has_fake)
+        # --- Stage 2: Critic warm-up + Phased/Classic DMD2 ---
+        warmup = s.warmup_rounds(self.had_start, has_fake)
         for i in range(warmup):
             if self.session.stop_event.is_set():
                 return
@@ -192,14 +309,16 @@ class Dmd2Run(TrainingRun):
 
         for notice in self.tracker.start():
             await self.log(notice)
-        completed = 0
+        completed = first
         for step in range(first + 1, config.steps + 1):
             if self.session.stop_event.is_set():
                 break
             began = time.perf_counter()
             lr = compute_scheduled_lr(config.learning_rate, step, config.steps, config.lr_schedule or {"schedule_type": "constant"})
-            for group, base in zip(optimizer.param_groups, base_lrs):
-                group["lr"] = base * lr / max(config.learning_rate, 1e-12)
+            for bank, opt in self._gen_optimizers.items():
+                for group, base in zip(opt.param_groups, base_lrs[bank]):
+                    group["lr"] = base * lr / max(config.learning_rate, 1e-12)
+            last = False
             for turn in range(s.rounds):
                 prompt, clip = draw()
                 last = turn == s.rounds - 1
@@ -210,17 +329,52 @@ class Dmd2Run(TrainingRun):
                 break
             if not all(map(math.isfinite, (*result.fake_loss.values(), result.generator_grad))):
                 raise RuntimeError(f"DMD2: the training reached values that are not finite at step {step}. Lower the learning rates.")
-            with torch.no_grad():
-                for p, before in zip(generator, start):
-                    p.lerp_(before, s.keep_start)
+            active_bank = result.active_bank
+            if s.keep_start > 0:
+                with torch.no_grad():
+                    for p, before in zip(roles.parameters(active_bank), starts[active_bank]):
+                        p.lerp_(before, s.keep_start)
             # a new LoRA changes fast at first, the average must not hold on to its empty start
             decay = s.ema if self.had_start else min(s.ema, (1 + step) / (10 + step))
-            roles.follow(AVERAGE, GENERATOR, decay)
+            avg_target = (AVERAGE_HIGH if active_bank == GENERATOR_HIGH else AVERAGE_LOW) if s.phased else AVERAGE
+            roles.follow(avg_target, active_bank, decay)
             completed = step
             await self._report(step, result, prompt, lr, (time.perf_counter() - began) * 1000.0, len(prompts))
             await self._checkpoint_after_step(step, control_flow_state=self._state(fake_optimizer, rng))
+
+        # --- Stage 3: Optional Flow-GRPO RL polish ---
+        if s.grpo_steps > 0 and not self.session.stop_event.is_set():
+            await self.log(
+                f"[Stage 3 · Flow-GRPO] Starting {s.grpo_steps} RL polish steps (G={s.grpo_group_size}, "
+                f"kl={s.grpo_kl_weight:g}, min_sde_next_t={s.grpo_min_sde_next_t:g})..."
+            )
+            # Start Stage 3 from the stable Stage 2 EMA weights and snapshot frozen reference banks
+            ref_banks = (REF_HIGH, REF_LOW) if s.phased else (REF_HIGH,)
+            for g_bank, a_bank, r_bank in zip(self._gen_banks, self._avg_banks, ref_banks):
+                roles.load(g_bank, roles.state(a_bank))
+                roles.copy(g_bank, r_bank)
+                for p in roles.sets[r_bank].values():
+                    p.requires_grad_(False)
+            grpo_opts = {
+                bank: torch.optim.AdamW(roles.parameters(bank), lr=s.grpo_lr, betas=(0.9, 0.999), weight_decay=0.0)
+                for bank in self._gen_banks
+            }
+            grpo = FlowGrpoPolish(self.backend, roles, s, self._gen_banks, ref_banks, grpo_opts, rng, grad_clip=grad_clip)
+            for gi in range(s.grpo_steps):
+                if self.session.stop_event.is_set():
+                    break
+                prompt, clip = draw()
+                g_res = await in_thread(grpo.step, gi, prompt.conditioning, clip)
+                avg_target = (AVERAGE_HIGH if g_res.bank == GENERATOR_HIGH else AVERAGE_LOW) if s.phased else AVERAGE
+                roles.follow(avg_target, g_res.bank, 0.9)
+                await self.log(
+                    f"[Stage 3 · Flow-GRPO] step {gi + 1}/{s.grpo_steps} ({g_res.bank}): "
+                    f"R={g_res.reward_mean:.4f}±{g_res.reward_std:.4f}, kl_v={g_res.kl_v:.5f}, "
+                    f"a_rmse={g_res.audio_anchor_rmse:.4f}, ratio={g_res.ratio_mean:.3f}, gnorm={g_res.gnorm:.4f}"
+                )
+
         self.tracker.close()
-        if completed:
+        if completed or s.warmstart_steps > 0 or s.grpo_steps > 0:
             path = await self._checkpoint(completed, final=True, control_flow_state=self._state(fake_optimizer, rng))
             self._write_summary(completed, len(prompts), rank, path)
 
@@ -228,8 +382,21 @@ class Dmd2Run(TrainingRun):
         import json
 
         (self.config.output_dir / "run_summary.json").write_text(json.dumps({
-            "run_id": self.session.run_id, "model": self.backend.name, "method": "DMD2", "steps": steps, "prompts": prompts,
-            "rank": rank, "generation_steps": list(self.settings.steps), "lora": path.name, "targets": self.backend.lora_targets,
+            "run_id": self.session.run_id,
+            "model": self.backend.name,
+            "method": "Phased-DMD2" if self.settings.phased else "DMD2",
+            "phased": self.settings.phased,
+            "phase_split_t": self.settings.phase_split_t,
+            "warmstart_steps": self.settings.warmstart_steps,
+            "grpo_steps": self.settings.grpo_steps,
+            "audio_anchor_weight": self.settings.audio_anchor_weight,
+            "video_gan_weight": self.settings.video_gan_weight,
+            "steps": steps,
+            "prompts": prompts,
+            "rank": rank,
+            "generation_steps": list(self.settings.steps),
+            "lora": path.name,
+            "targets": self.backend.lora_targets,
         }, indent=2), encoding="utf-8")
 
     async def _report(self, step: int, result: Round, prompt: Prompt, lr: float, ms: float, count: int) -> None:
@@ -239,11 +406,22 @@ class Dmd2Run(TrainingRun):
             terms[f"{self.node.id}:{name}"] = {"label": f"Difference to the teacher ({name})", "color": "#f472b6", "raw": value,
                                                "weight": 0.0, "weighted": 0.0}
         main = next(iter(result.difference.values()), 0.0)
+        details: dict[str, Any] = {
+            **{f"difference, {k}": round(v, 5) for k, v in result.difference.items()},
+            **{f"fake score loss, {k}": round(v, 5) for k, v in result.fake_loss.items()},
+            "clip": result.clip,
+            "generation steps": result.steps,
+        }
+        if self.settings.phased:
+            details["bank"] = result.active_bank
+        if self.settings.audio_anchor_weight > 0:
+            details["audio_anchor_mse"] = round(result.audio_anchor_mse, 5)
+        if self.settings.video_gan_weight > 0:
+            details["logit_real"] = round(result.logit_real, 3)
+            details["logit_fake"] = round(result.logit_fake, 3)
+            details["adv_vjp_v"] = round(result.adv_vjp_norm_v, 4)
         cards = {self.node.id: {"primary_label": "Difference to the teacher", "primary_value": f"{main:.4f}", "chart_key": "loss",
-                                "chart_value": main, "details": {
-                                    **{f"difference, {k}": round(v, 5) for k, v in result.difference.items()},
-                                    **{f"fake score loss, {k}": round(v, 5) for k, v in result.fake_loss.items()},
-                                    "clip": result.clip, "generation steps": result.steps}}}
+                                "chart_value": main, "details": details}}
         for node in self.plan.nodes_by_id.values():
             if node.type == "noise_clips":
                 cards[node.id] = {"primary_label": "Clip", "primary_value": result.clip, "chart_value": 0.0}
@@ -256,16 +434,71 @@ class Dmd2Run(TrainingRun):
 
     # --- files --------------------------------------------------------------------------------------------------
     async def _checkpoint(self, step: int, final: bool, tag: str = "", control_flow_state: dict[str, Any] | None = None) -> Path:
-        """The LoRA file holds the average, which is steadier than the last step."""
-        with self.roles.using(AVERAGE) if self.roles else nullcontext():
-            return await super()._checkpoint(step, final, tag, control_flow_state)
+        """The LoRA file holds the EMA average(s), which are steadier than the last step."""
+        if not self.settings.phased or self.roles is None:
+            with self.roles.using(AVERAGE) if self.roles else nullcontext():
+                return await super()._checkpoint(step, final, tag, control_flow_state)
+
+        # Save unified 2-bank phased LoRA (student_high + student_low) + standalone *_high / *_low files
+        out_dir = self.config.output_dir
+        out_dir.mkdir(parents=True, exist_ok=True)
+        name = self.config.output_name
+        if final:
+            path = out_dir / f"{name}.safetensors"
+        elif tag:
+            path = out_dir / f"{name}_{tag}.safetensors"
+        else:
+            path = out_dir / f"{name}_step{step:06d}.safetensors"
+        rank, alpha = self.backend.adapter_size
+        meta = {
+            "base_model": "MAGI-2",
+            "trainer": "LatentFlow",
+            "method": "phased_dmd2",
+            "ss_steps": str(step),
+            **getattr(self.backend.transformer, "_latentflow_metadata", {}),
+        }
+        banks = {GENERATOR_HIGH: AVERAGE_HIGH, GENERATOR_LOW: AVERAGE_LOW}
+        await in_thread(
+            magi2_lora_file.save_phased,
+            self.backend.transformer,
+            self.roles,
+            banks,
+            path,
+            rank,
+            alpha,
+            self.settings.phase_split_t,
+            meta,
+        )
+        if control_flow_state and self.config.save_optimizer_state:
+            state_path = out_dir / "latest_optimizer_state.pt"
+            await in_thread(
+                torch.save,
+                {
+                    "step": step,
+                    "optimizer_state_dict": self.optimizer.state_dict(),
+                    "control_flow_state": control_flow_state,
+                },
+                state_path,
+            )
+        return path
 
     def _state(self, fake_optimizer: torch.optim.Optimizer, rng: random.Random) -> dict[str, Any]:
         if not self.config.save_optimizer_state:
             return {}
-        return {"dmd2": {**{name: self.roles.state(name) for name in (GENERATOR, FAKE, AVERAGE)},
-                         "fake_optimizer": fake_optimizer.state_dict(), "had_start": self.had_start, "random": rng.getstate(), "torch_random": torch.get_rng_state(),
-                         "cuda_random": torch.cuda.get_rng_state(self.device) if self.device.type == "cuda" else None}}
+        payload: dict[str, Any] = {
+            **{name: self.roles.state(name) for name in self._all_banks},
+            "fake_optimizer": fake_optimizer.state_dict(),
+            "gen_optimizers": {bank: opt.state_dict() for bank, opt in self._gen_optimizers.items()},
+            "had_start": self.had_start,
+            "random": rng.getstate(),
+            "torch_random": torch.get_rng_state(),
+            "cuda_random": torch.cuda.get_rng_state(self.device) if self.device.type == "cuda" else None,
+        }
+        if self._critic_head is not None:
+            payload["critic_head"] = {k: v.detach().cpu() for k, v in self._critic_head.state_dict().items()}
+        if self._critic_head_opt is not None:
+            payload["critic_head_opt"] = self._critic_head_opt.state_dict()
+        return {"dmd2": payload}
 
     def _restore(self, file: Path | None, fake_optimizer: torch.optim.Optimizer, rng: random.Random) -> bool:
         from latentflow.training.resume import load_optimizer
@@ -273,10 +506,20 @@ class Dmd2Run(TrainingRun):
         state = load_control_flow_state(file).get("dmd2") if file else None
         if not state:
             return False
-        for name in (GENERATOR, FAKE, AVERAGE):
-            self.roles.load(name, state[name])
-        load_optimizer(self.optimizer, file)
+        for name in self._all_banks:
+            if name in state:
+                self.roles.load(name, state[name])
+        if "gen_optimizers" in state:
+            for bank, opt in self._gen_optimizers.items():
+                if bank in state["gen_optimizers"]:
+                    opt.load_state_dict(state["gen_optimizers"][bank])
+        else:
+            load_optimizer(self.optimizer, file)
         fake_optimizer.load_state_dict(state["fake_optimizer"])
+        if self._critic_head is not None and "critic_head" in state:
+            self._critic_head.load_state_dict(state["critic_head"])
+        if self._critic_head_opt is not None and "critic_head_opt" in state:
+            self._critic_head_opt.load_state_dict(state["critic_head_opt"])
         self.had_start = bool(state["had_start"])
         version, numbers, extra = state["random"]
         rng.setstate((version, tuple(numbers), extra))

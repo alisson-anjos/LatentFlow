@@ -395,30 +395,46 @@ class Magi2Transformer(nn.Module):
         return len(self.block.layers)
 
     def forward(self, video: Tensor, audio: Tensor, text: Tensor, video_time: float, audio_time: float,
-                fps: float = 12.5) -> tuple[Tensor, Tensor]:
+                fps: float = 12.5, return_video_features: bool = False) -> tuple[Tensor, ...]:
         """video [C, T, H, W], audio [A, 64] (A may be 0), text [L, 5120]; times in 0 to 1. Returns both velocities
-        (noise minus clean), in fp32."""
+        (noise minus clean), in fp32. When ``return_video_features=True``, also returns pooled middle-layer video
+        features ``[hidden_size * num_streams]`` (zero audio leakage) for video-only critic GAN training."""
         cfg, embed = self.cfg, self.pre_adapter
         channels, *grid = video.shape
         layout = build_layout(cfg, tuple(grid), audio.shape[0], text.shape[0], fps, video.device)
+        with torch.set_grad_enabled(video.requires_grad):
+            vid_in = embed.video_embedder(video.flatten(1).t().float())
         with torch.no_grad():
-            parts = [embed.video_embedder(video.flatten(1).t().float()), embed.audio_embedder(audio.float()),
-                     embed.text_embedder(text.float())]
-            hidden = torch.cat([part.to(torch.bfloat16) for part in parts])
+            parts = [embed.audio_embedder(audio.float()), embed.text_embedder(text.float())]
             times = torch.cat([torch.full((n,), t, device=video.device) for n, t in zip(layout.sizes, (video_time, audio_time, 0.0))])
-            hidden[:, :cfg.time_channels] = time_features(cfg.time_channels, times).to(hidden.dtype)
-        start = self.first_trainable() if torch.is_grad_enabled() else cfg.num_layers
+            t_feat = time_features(cfg.time_channels, times).to(torch.bfloat16)
+        hidden = torch.cat([vid_in.to(torch.bfloat16), *(part.to(torch.bfloat16) for part in parts)])
+        if video.requires_grad:
+            hidden = torch.cat([t_feat, hidden[:, cfg.time_channels:]], dim=1)
+        else:
+            hidden[:, :cfg.time_channels] = t_feat
+        start = 0 if video.requires_grad else (self.first_trainable() if torch.is_grad_enabled() else cfg.num_layers)
+        tap_layer = cfg.num_layers // 2
+        video_feat: Tensor | None = None
         for index in range(cfg.num_layers):
             if index < start:
                 with torch.no_grad(), self.loaded(index, experts=True):
                     hidden = self.block.layers[index](hidden, layout)[0]
             else:
-                hidden = _Streamed.apply(hidden.requires_grad_(True) if index == start else hidden, self, index, layout)
+                hidden = _Streamed.apply(hidden.requires_grad_(True) if (index == start and not hidden.requires_grad) else hidden,
+                                         self, index, layout)
+            if return_video_features and index == tap_layer:
+                video_feat = hidden[:layout.sizes[0]].float().mean(dim=0)
         rows, heard, _ = hidden.split(layout.sizes)
         post = self.post_adapter
         out = post.final_linear_video(rms_norm(rows, None, [], torch.float32))
         sound = post.final_linear_audio(rms_norm(heard, None, [], torch.float32))
-        return out.t().reshape(channels, *grid), sound
+        vid_out = out.t().reshape(channels, *grid)
+        if return_video_features:
+            if video_feat is None:
+                video_feat = rows.float().mean(dim=0)
+            return vid_out, sound, video_feat
+        return vid_out, sound
 
     def close(self) -> None:
         self.slots.clear()

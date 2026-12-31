@@ -1,0 +1,228 @@
+{
+  "id": "magi2-f1-phased-dmd2-4step",
+  "name": "MAGI-2 4-Step F1 Distillation (Warm-Start + Phased-DMD2 + Video GAN + Flow-GRPO)",
+  "model_family": "MAGI-2",
+  "modality": "video",
+  "badge": "MAGI-2 · F1 4-Step",
+  "tags": [
+    "MAGI-2",
+    "Phased-DMD2",
+    "4-Step",
+    "AudioAnchor",
+    "Video-GAN",
+    "Flow-GRPO",
+    "EntroPack",
+    "Per-Expert",
+    "B200",
+    "LoRA"
+  ],
+  "description": "Full 3-stage F1 distillation pipeline (inspired by gc558/MAGI-2-preview-F1-Distill-RL-LoRAs) adapted for MAGI-2 482B: Stage 1 ODE/Reflow Warm-Start (300 steps), Stage 2 Phased-DMD2 (2-bank student_high/student_low split at t=0.88, rank=128, AudioAnchor, Video-Only Critic GAN, T2AV+I2V), and optional Stage 3 Flow-GRPO RL polish. Configured for Per-Expert 2.2b (137 GiB) resident in B200 183 GB HBM3e.",
+  "nodes": [
+    {
+      "id": "emb",
+      "type": "text_embeddings",
+      "position": {
+        "x": 30,
+        "y": 40
+      },
+      "params": {
+        "path": "./workspace/datasets/text_embeddings",
+        "limit": 0
+      }
+    },
+    {
+      "id": "clips",
+      "type": "noise_clips",
+      "position": {
+        "x": 30,
+        "y": 330
+      },
+      "params": {
+        "clips": "640x352 3.3s 12.5fps 2\n896x512 3.3s 12.5fps 2\n1280x720 3.3s 12.5fps 1"
+      }
+    },
+    {
+      "id": "lora",
+      "type": "lora_adapter",
+      "position": {
+        "x": 30,
+        "y": 640
+      },
+      "params": {
+        "adapter_type": "LoRA",
+        "rank": 128,
+        "alpha": 128,
+        "target_modules": "attention.linear_qkv, attention.linear_proj, mlp.shared_gate_up_proj, mlp.shared_down_proj",
+        "target_blocks": "2-37",
+        "init_from_lora_path": "",
+        "export_format": "comfyui"
+      }
+    },
+    {
+      "id": "dit",
+      "type": "dit_model",
+      "position": {
+        "x": 430,
+        "y": 190
+      },
+      "params": {
+        "architecture": "MAGI-2",
+        "model_id": "Alissonerdx/MAGI-2-ComfyUI",
+        "model_source": "huggingface_auto",
+        "magi2_version": "entropack_perexpert_2.2b",
+        "quantization": "entropack",
+        "offload_strategy": "layer_offload_pinned",
+        "block_swap_layers": -1,
+        "is_edit_training": false,
+        "gradient_checkpointing": true,
+        "ram_cache_gb": 0,
+        "vram_cache_gb": 145
+      }
+    },
+    {
+      "id": "dmd2",
+      "type": "dmd2_distillation",
+      "position": {
+        "x": 830,
+        "y": 40
+      },
+      "params": {
+        "generation_steps": "4",
+        "rounds_per_step": 2,
+        "fake_updates": 2,
+        "fake_learning_rate": 0.0001,
+        "warmup_rounds": 14,
+        "ema_decay": 0.95,
+        "learn_blocks": "",
+        "learn_modules": "",
+        "keep_start": 0.0,
+        "sound_weight": 0.8,
+        "noise_min": 0.05,
+        "noise_max": 0.88,
+        "even_noise_share": 0.35,
+        "gradient_clamp": 3.0,
+        "seed": 42,
+        "phased": true,
+        "phase_split_t": 0.88,
+        "audio_anchor_weight": 1.0,
+        "video_gan_weight": 0.05,
+        "critic_gan_lr": 0.0001,
+        "real_latents_path": "./workspace/datasets/magi2_teacher_pairs",
+        "warmstart_steps": 300,
+        "warmstart_lr": 0.00003,
+        "i2v_ratio": 0.25,
+        "grpo_steps": 30,
+        "grpo_group_size": 4,
+        "grpo_kl_weight": 0.02,
+        "grpo_min_sde_next_t": 0.05,
+        "grpo_lr": 0.000005,
+        "grpo_reward_weights": "sharpness=0.5,motion=0.5,audio_energy=0.2"
+      }
+    },
+    {
+      "id": "opt",
+      "type": "optimizer",
+      "position": {
+        "x": 830,
+        "y": 560
+      },
+      "params": {
+        "optimizer_type": "AdamW",
+        "learning_rate": 2e-05,
+        "weight_decay": 0.001,
+        "grad_clip": 1.0
+      }
+    },
+    {
+      "id": "tr",
+      "type": "trainer_engine",
+      "position": {
+        "x": 1230,
+        "y": 190
+      },
+      "params": {
+        "max_steps": 400,
+        "precision": "bf16",
+        "distributed_strategy": "single_gpu",
+        "num_gpus": 1,
+        "grad_accum": 1,
+        "sample_every": 0,
+        "save_every_steps": 50,
+        "output_dir": "./workspace/runs/magi2_f1_4step",
+        "output_name": "magi2_f1_4step",
+        "save_optimizer_state": true
+      }
+    },
+    {
+      "id": "met",
+      "type": "metrics_monitor",
+      "position": {
+        "x": 1630,
+        "y": 190
+      },
+      "params": {
+        "track_psnr": false,
+        "track_grad_norm": true,
+        "log_backend": "local_ui"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "emb",
+      "sourceHandle": "conditioning",
+      "target": "dit",
+      "targetHandle": "conditioning"
+    },
+    {
+      "id": "e2",
+      "source": "clips",
+      "sourceHandle": "latent",
+      "target": "dit",
+      "targetHandle": "latent"
+    },
+    {
+      "id": "e3",
+      "source": "lora",
+      "sourceHandle": "lora",
+      "target": "dit",
+      "targetHandle": "lora"
+    },
+    {
+      "id": "e4",
+      "source": "dit",
+      "sourceHandle": "prediction",
+      "target": "dmd2",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "e5",
+      "source": "dit",
+      "sourceHandle": "model",
+      "target": "opt",
+      "targetHandle": "model"
+    },
+    {
+      "id": "e6",
+      "source": "dmd2",
+      "sourceHandle": "loss",
+      "target": "tr",
+      "targetHandle": "loss"
+    },
+    {
+      "id": "e7",
+      "source": "opt",
+      "sourceHandle": "optimizer",
+      "target": "tr",
+      "targetHandle": "optimizer"
+    },
+    {
+      "id": "e8",
+      "source": "tr",
+      "sourceHandle": "metrics",
+      "target": "met",
+      "targetHandle": "metrics"
+    }
+  ]
+}
