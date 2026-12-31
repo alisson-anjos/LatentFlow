@@ -104,6 +104,13 @@ def _import_entropack():
         import entropack as ep  # type: ignore
 
         _patch_entropack_device_caps()
+        try:
+            import cupy  # type: ignore
+
+            # Cap CuPy's separate allocator pool so it cannot silently hoard 20+ GB of VRAM away from PyTorch.
+            cupy.get_default_memory_pool().set_limit(size=2 * 1024**3)
+        except Exception:
+            pass
         return ep
     except ImportError as exc:
         cuda_ver = getattr(torch.version, "cuda", None) or ""
@@ -259,8 +266,10 @@ class EntroPackSlabReader:
         t = torch.frombuffer(buf, dtype=dtype).view(*shape)
         # Layers are read in the same order again and again: throwing out the oldest would never give a hit when the
         # model is larger than the RAM. What came first stays, the rest is read from the disk every time.
+        # Skip caching in host RAM while the GPU VRAM slab cache is still filling, so those slabs don't fragment glibc heap.
         with self._lock:
-            if key not in self._ram_cache and self._ram_used + nbytes <= self.ram_cache_bytes:
+            going_to_vram = self.vram_cache_bytes > 0 and self._vram_used + nbytes <= self.vram_cache_bytes
+            if not going_to_vram and key not in self._ram_cache and self._ram_used + nbytes <= self.ram_cache_bytes:
                 self._ram_cache[key] = t
                 self._ram_used += nbytes
         return t
