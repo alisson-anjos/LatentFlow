@@ -77,26 +77,54 @@ class Magi2TextEncoder:
         return layer
 
     @torch.inference_mode()
-    def encode(self, prompts: list[str], progress: Callable[[int, int], None] = lambda done, total: None) -> list[Tensor]:
+    def encode(self, prompts: list[str], progress: Callable[[int, int], None] = lambda done, total: None, batch_size: int | None = None) -> list[Tensor]:
         """[tokens, 5120] in bf16, on the CPU, for every prompt."""
         c, first, hidden = self.shape, [], []
         for prompt in prompts:
             ids, start = token_ids(self.tokenizer, prompt)
             first.append(start)
-            hidden.append(self._embed(ids))
+            hidden.append(self._embed(ids)[0])  # [L, D]
+        n = len(hidden)
+        if not n:
+            return []
+        bs = batch_size if batch_size is not None else (32 if self.device.type == "cuda" else 1)
+        bs = max(1, min(bs, n))
+        # Sort by sequence length so right-padding waste is minimal (every op in Qwen3.5 is strictly causal,
+        # so right-padded tokens never influence valid positions [:L_i]).
+        order = sorted(range(n), key=lambda i: hidden[i].shape[0])
+        buckets: list[tuple[list[int], list[int], Tensor]] = []
+        for start_idx in range(0, n, bs):
+            idxs = order[start_idx : start_idx + bs]
+            lens = [int(hidden[i].shape[0]) for i in idxs]
+            max_l = max(lens)
+            buf = torch.zeros((len(idxs), max_l, c.hidden_size), dtype=torch.bfloat16)
+            for bi, (orig_i, L) in enumerate(zip(idxs, lens)):
+                buf[bi, :L] = hidden[orig_i]
+            buckets.append((idxs, lens, buf))
+        hidden.clear()
+
+        max_all = max(b[2].shape[1] for b in buckets)
         inverse = 1.0 / c.rope_theta ** (torch.arange(0, c.rotary_dim, 2, dtype=torch.float32, device=self.device) / c.rotary_dim)
-        angles = torch.arange(max(h.shape[1] for h in hidden), dtype=torch.float32, device=self.device)[:, None] * inverse
+        angles = torch.arange(max_all, dtype=torch.float32, device=self.device)[:, None] * inverse
         angles = torch.cat((angles, angles), dim=-1)
         cos, sin = angles.cos(), angles.sin()
         for index in range(self.used_layers):
             layer = self._layer(index)
-            for i, h in enumerate(hidden):
-                hidden[i] = layer(h.to(self.device), cos[:h.shape[1]], sin[:h.shape[1]]).cpu()
+            for bi, (idxs, lens, buf) in enumerate(buckets):
+                L = buf.shape[1]
+                out = layer(buf.to(self.device, non_blocking=True), cos[:L], sin[:L]).cpu()
+                buckets[bi] = (idxs, lens, out)
+            del layer
             progress(index + 1, self.used_layers)
-        found = [h[0, start:].clone() for h, start in zip(hidden, first)]
-        if not all(torch.isfinite(f).all() for f in found):
+
+        found: list[Tensor | None] = [None] * n
+        for idxs, lens, buf in buckets:
+            for bi, (orig_i, L) in enumerate(zip(idxs, lens)):
+                found[orig_i] = buf[bi, first[orig_i] : L].clone()
+        result = [f for f in found if f is not None]
+        if len(result) != n or not all(torch.isfinite(f).all() for f in result):
             raise RuntimeError("The MAGI-2 text encoder returned values that are not finite.")
-        return found
+        return result
 
     def close(self) -> None:
         self.weights.close()
