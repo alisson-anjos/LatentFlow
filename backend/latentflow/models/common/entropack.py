@@ -171,6 +171,7 @@ class EntroPackSlabReader:
         self._ram_cache: OrderedDict[str, Tensor] = OrderedDict()
         self._ram_used = 0
         self._vram_cache: dict[str, Tensor] = {}
+        self._ct_vram_cache: dict[str, Any] = {}
         self._vram_used = 0
         self._ep_meta_cache: dict[str, tuple[dict[str, Any], int, tuple[int, ...], torch.dtype]] = {}
         try:
@@ -203,6 +204,7 @@ class EntroPackSlabReader:
             self._ram_cache.clear()
             self._ram_used = 0
             self._vram_cache.clear()
+            self._ct_vram_cache.clear()
             self._vram_used = 0
             self._ep_meta_cache.clear()
 
@@ -257,6 +259,18 @@ class EntroPackSlabReader:
         t = torch.frombuffer(buf, dtype=dtype).view(*shape)
         # Layers are read in the same order again and again: throwing out the oldest would never give a hit when the
         # model is larger than the RAM. What came first stays, the rest is read from the disk every time.
+        # Pin cached host slabs when running on CUDA so RAM->VRAM H2D runs at full PCIe Gen5 speed (~57 GB/s vs ~19 GB/s).
+        pin_it = False
+        with self._lock:
+            if key not in self._ram_cache and self._ram_used + nbytes <= self.ram_cache_bytes:
+                pin_it = self.device.type == "cuda" and (self.vram_cache_bytes == 0 or self._vram_used + nbytes > self.vram_cache_bytes)
+        if pin_it:
+            try:
+                pinned = torch.empty(shape, dtype=dtype, pin_memory=True)
+                pinned.copy_(t)
+                t = pinned
+            except Exception:
+                pass
         with self._lock:
             if key not in self._ram_cache and self._ram_used + nbytes <= self.ram_cache_bytes:
                 self._ram_cache[key] = t
@@ -277,7 +291,11 @@ class EntroPackSlabReader:
         return cfg
 
     def decompress_blob(self, key: str, blob_cpu: Tensor, device: torch.device, is_non_moe: bool = False) -> Tensor:
-        """Transfer one compressed uint8 slab to ``device`` (or reuse GPU-resident slab) and decode on GPU."""
+        """Transfer one compressed uint8 slab to ``device`` (or reuse GPU-resident slab + decode plan) and decode on GPU."""
+        cached_ct = self._ct_vram_cache.get(key)
+        if cached_ct is not None and cached_ct.device == torch.device(device):
+            return self._ep.decompress(cached_ct, self._cfg_for_key(key, is_non_moe=is_non_moe))
+
         if key not in self._ep_meta_cache and self._ct_parse_fn is not None and self._ct_parse_dtype_fn is not None:
             try:
                 cpu_hdr = blob_cpu if blob_cpu.device.type == "cpu" else blob_cpu[:4096].cpu()
@@ -285,8 +303,10 @@ class EntroPackSlabReader:
                 self._ep_meta_cache[key] = (meta, off, tuple(meta["shape"]), self._ct_parse_dtype_fn(meta["dtype"]))
             except Exception:
                 pass
+        resident_in_vram = False
         if blob_cpu.device == torch.device(device):
             blob_dev = blob_cpu
+            resident_in_vram = key in self._vram_cache
         else:
             blob_dev = blob_cpu.to(device, non_blocking=True)
             if self.vram_cache_bytes > 0 and blob_dev.device.type == "cuda":
@@ -295,6 +315,7 @@ class EntroPackSlabReader:
                     if key not in self._vram_cache and self._vram_used + nbytes <= self.vram_cache_bytes:
                         self._vram_cache[key] = blob_dev
                         self._vram_used += nbytes
+                        resident_in_vram = True
                         # Free duplicate host copy once resident in HBM
                         old_cpu = self._ram_cache.pop(key, None)
                         if old_cpu is not None:
@@ -312,7 +333,11 @@ class EntroPackSlabReader:
             ct.validate()
         else:
             ct = self._ep.CompressedTensor.from_state_dict({"entropack_quant_state": blob_dev})
-        return self._ep.decompress(ct, self._cfg_for_key(key, is_non_moe=is_non_moe))
+        out = self._ep.decompress(ct, self._cfg_for_key(key, is_non_moe=is_non_moe))
+        if resident_in_vram and key not in self._ct_vram_cache:
+            # Retain validated CompressedTensor + EntroPack 0.1.10 CUDA decode plan for VRAM-resident slabs
+            self._ct_vram_cache[key] = ct
+        return out
 
     def load_slab_tensor(self, slab_key: str, device: torch.device, is_non_moe: bool = False) -> Tensor:
         return self.decompress_blob(slab_key, self.read_raw_cpu(slab_key), device, is_non_moe=is_non_moe)

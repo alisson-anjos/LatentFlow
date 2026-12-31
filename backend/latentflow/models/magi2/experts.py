@@ -29,14 +29,27 @@ class ExpertBank(Protocol):
 
 
 def _run(rows: Tensor, counts: list[int], bank: ExpertBank, gate_up: Tensor, down: Tensor) -> Tensor:
-    """``rows`` are sorted by expert, ``counts`` says how many each expert has. Experts with a similar number of rows
-    share a batched product, so little is padded."""
+    """``rows`` are sorted by expert, ``counts`` says how many each expert has. Uses ``torch._grouped_mm`` on CUDA
+    BF16/FP16 for zero-sync, zero-padding routed MoE execution; falls back to grouped ``bmm`` otherwise."""
+    turn = bank.rotate or (lambda x: x)
+    source = turn(rows)
+    if (
+        source.is_cuda
+        and source.dtype in (torch.bfloat16, torch.float16)
+        and hasattr(torch, "_grouped_mm")
+        and source.shape[-1] % 16 == 0
+        and down.shape[-1] % 16 == 0
+        and gate_up.shape[0] == len(counts)
+    ):
+        offs = torch.tensor(counts, device=source.device, dtype=torch.int32).cumsum(0, dtype=torch.int32)
+        hidden = swiglu7(torch._grouped_mm(source, gate_up.transpose(1, 2), offs=offs)).to(source.dtype)
+        return torch._grouped_mm(turn(hidden), down.transpose(1, 2), offs=offs)
+
     starts, at = [], 0
     for count in counts:
         starts.append(at)
         at += count
-    turn = bank.rotate or (lambda x: x)
-    source, out = turn(rows), torch.zeros_like(rows)
+    out = torch.zeros_like(rows)
     busy = sorted((e for e, n in enumerate(counts) if n), key=lambda e: -counts[e])
     for first in range(0, len(busy), 8):
         batch = busy[first:first + 8]
