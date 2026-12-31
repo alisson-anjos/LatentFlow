@@ -249,7 +249,7 @@ class Dmd2Run(TrainingRun):
                 bank: torch.optim.AdamW(roles.parameters(bank), lr=s.warmstart_lr, betas=(0.9, 0.999), weight_decay=1e-3)
                 for bank in self._gen_banks
             }
-            ws = OdeWarmStart(self.backend, roles, s, self._gen_banks, ws_opts, rng, grad_clip=grad_clip)
+            ws = OdeWarmStart(self.backend, roles, s, self._gen_banks, ws_opts, rng, grad_clip=grad_clip, stage=self.stages.enter)
             for wi in range(s.warmstart_steps):
                 if self.session.stop_event.is_set():
                     break
@@ -271,6 +271,7 @@ class Dmd2Run(TrainingRun):
             for g_bank, a_bank in zip(self._gen_banks, self._avg_banks):
                 roles.copy(g_bank, a_bank)
             self.had_start = True  # treat warm-started LoRA as initialized for DMD2 critic warmup
+            self.stages.enter("checkpoint")
             await self._checkpoint(0, final=False, tag="warmstart", control_flow_state=self._state(fake_optimizer, rng))
 
         starts = {

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 import torch
 import torch.nn.functional as F
@@ -44,6 +44,7 @@ class OdeWarmStart:
         optimizers: dict[str, torch.optim.Optimizer],
         rng: random.Random,
         grad_clip: float = 1.0,
+        stage: Callable[[str], None] = lambda _name: None,
     ) -> None:
         self.backend = backend
         self.roles = roles
@@ -52,6 +53,7 @@ class OdeWarmStart:
         self.optimizers = optimizers
         self.rng = rng
         self.grad_clip = grad_clip
+        self.stage = stage
         self.streams = backend.few_step_streams()
 
     def _lr_for_step(self, step: int, total: int) -> float:
@@ -140,8 +142,10 @@ class OdeWarmStart:
 
         self.roles.use(bank)
         opt.zero_grad(set_to_none=True)
+        self.stage("forward")
         with torch.enable_grad():
             preds = self.backend.few_step_predict(inputs, times, cond, clip)
+            self.stage("loss")
             pred_v = preds[0].float()
             if is_i2v:
                 loss_v = F.mse_loss(pred_v[:, 1:], target_v[:, 1:])
@@ -153,8 +157,10 @@ class OdeWarmStart:
             else:
                 loss_a = torch.zeros((), device=pred_v.device)
                 total = loss_v
+            self.stage("backward")
             total.backward()
 
+        self.stage("optimize")
         gnorm = float(torch.nn.utils.clip_grad_norm_(self.roles.parameters(bank), self.grad_clip))
         opt.step()
         return WarmStartStep(
