@@ -259,18 +259,6 @@ class EntroPackSlabReader:
         t = torch.frombuffer(buf, dtype=dtype).view(*shape)
         # Layers are read in the same order again and again: throwing out the oldest would never give a hit when the
         # model is larger than the RAM. What came first stays, the rest is read from the disk every time.
-        # Pin cached host slabs when running on CUDA so RAM->VRAM H2D runs at full PCIe Gen5 speed (~57 GB/s vs ~19 GB/s).
-        pin_it = False
-        with self._lock:
-            if key not in self._ram_cache and self._ram_used + nbytes <= self.ram_cache_bytes:
-                pin_it = self.device.type == "cuda" and (self.vram_cache_bytes == 0 or self._vram_used + nbytes > self.vram_cache_bytes)
-        if pin_it:
-            try:
-                pinned = torch.empty(shape, dtype=dtype, pin_memory=True)
-                pinned.copy_(t)
-                t = pinned
-            except Exception:
-                pass
         with self._lock:
             if key not in self._ram_cache and self._ram_used + nbytes <= self.ram_cache_bytes:
                 self._ram_cache[key] = t
