@@ -7,7 +7,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+---
+
+## [1.0.58] - 2026-12-31
+
 ### Added
+- **MAGI-2 F1 3-stage 4-step distillation (`gc558`-style):**
+  - Stage 1 ODE / Reflow Warm-Start (`warmstart_steps`, `warmstart_lr`, exact 4-step ODE knot targets, multi-task I2V frame-0 pinning via `i2v_ratio`).
+  - Stage 2 Phased-DMD2 (`phased`, `phase_split_t=0.88`) with dual student banks (`student_high` + `student_low`), separate critic LoRA, dual EMA banks, **AudioAnchor** (`audio_anchor_weight`), and VJP-decoupled **Video-Only Critic GAN** (`video_gan_weight`, `critic_gan_lr`, `real_latents_path`).
+  - Stage 3 online **Flow-GRPO RL** polish (`grpo_steps`, `grpo_group_size`, `grpo_kl_weight`, `grpo_min_sde_next_t`, `grpo_lr`, `grpo_reward_weights`) against frozen Stage-2 reference banks.
+  - Templates `60` (`60_magi2_f1_phased_dmd2_4step.json`, B200 183 GB) and `61` (`61_magi2_f1_phased_dmd2_96gb.json`, RTX PRO 6000 / H100 NVL 96 GB), plus `scripts/build_magi2_f1_dataset.py` and full PT/ES/ZH/RU translations.
+- **Per-Expert EntroPack checkpoints & GPU VRAM slab cache (`vram_cache_gb`):** added `entropack_perexpert_3.4b`, `3b`, `2.2b`, and `1.8b` to `MAGI-2 Version`, and compressed `uint8` slab caching in GPU HBM.
 - **MAGI-2 LoRA from your own videos, experimental:** template 54 trains on clips with their sound, clips without sound and pictures. See `docs/MAGI2_LORA.md`.
 - **MAGI-2 Version** on the Generative Backbone chooses the weights by name: W4A8 (default), QTIP or EntroPack.
 - QTIP 2-bit and 1.5-bit weights can be used for training.
