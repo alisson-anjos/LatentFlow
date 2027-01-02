@@ -11,7 +11,7 @@ type Save = (updates: Partial<AssistantSettings> & { search_key?: string }) => P
 const PROVIDERS: Array<[AssistantSettings['provider'], string]> = [
   ['ollama', 'Ollama'], ['lmstudio', 'LM Studio'], ['openai', 'OpenAI'], ['anthropic', 'Claude (Anthropic)'], ['local_transformers', 'Qwen3.5 / Qwen4 (Transformers)'], ['local', 'Qwen3-VL (PyTorch)'],
 ];
-const ENGINES: AssistantSettings['search_engine'][] = ['none', 'searxng', 'brave', 'tavily', 'google'];
+const ENGINES: AssistantSettings['search_engine'][] = ['none', 'searxng', 'brave', 'tavily', 'google', 'keenable'];
 const FIELD = 'w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-slate-200 outline-none focus:border-indigo-400';
 
 export function SettingsForm({ settings, save }: { settings: AssistantSettings; save: Save }) {
@@ -102,7 +102,7 @@ export function SettingsForm({ settings, save }: { settings: AssistantSettings; 
           </label>
           <ProviderHelp provider={settings.search_engine} />
           {settings.search_engine === 'searxng' && <input defaultValue={settings.search_url} placeholder="http://127.0.0.1:8888" onBlur={(e) => put({ search_url: e.target.value })} className={FIELD} />}
-          {['brave', 'tavily', 'google'].includes(settings.search_engine) && <input type="password" placeholder={settings.has_search_key ? '••••••' : 'API key'} onBlur={(e) => e.target.value && put({ search_key: e.target.value })} className={FIELD} />}
+          {['brave', 'tavily', 'google', 'keenable'].includes(settings.search_engine) && <input type="password" placeholder={settings.has_search_key ? '••••••' : 'API key'} onBlur={(e) => e.target.value && put({ search_key: e.target.value })} className={FIELD} />}
           {settings.search_engine === 'google' && <input defaultValue={settings.search_cx} placeholder="Search engine ID (cx)" onBlur={(e) => put({ search_cx: e.target.value })} className={FIELD} />}
         </div>
       )}

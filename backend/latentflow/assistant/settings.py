@@ -7,7 +7,7 @@ from typing import Any
 from latentflow.core.database import db_get_config, db_set_config, init_db
 
 PROVIDERS = ("ollama", "lmstudio", "openai", "anthropic", "local", "local_transformers")
-SEARCH_ENGINES = ("none", "searxng", "brave", "tavily", "google")
+SEARCH_ENGINES = ("none", "searxng", "brave", "tavily", "google", "keenable")
 SCOPES = ("tab", "global")
 #: which actions run without asking: none, only changes on the canvas, or every one
 APPROVAL = ("ask", "canvas", "all")
