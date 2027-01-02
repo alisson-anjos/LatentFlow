@@ -1095,5 +1095,11 @@
   "list.from": "De",
   "list.to": "A",
   "list.add_range": "Añadir rango",
+  "levels.steps": "{count} pasos",
+  "levels.model": "Predeterminado del modelo",
+  "levels.shift": "Shift del vídeo",
+  "weights.sharpness": "Nitidez",
+  "weights.motion": "Movimiento",
+  "weights.audio_energy": "Energía del sonido",
   "list.other": "otro"
 }

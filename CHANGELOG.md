@@ -9,6 +9,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [1.0.59] - 2027-01-02
+
+### Added
+- **DMD2 Distillation, new fields:** `Noise Levels per Steps` (train 4 and 6 steps on the noise levels that the sampler uses, LogSNR included), `Phase That Learns` (teach only the HIGH or only the LOW half), `Critic Rounds After Resuming`, and `Finish Real Clips Ratio` (the student finishes partly noised real clips).
+- **Editors instead of typed text:** noise levels, reward weights, seeds, strengths, frame counts, fps and languages are picked from lists, with PT/ES/ZH/RU translations.
+
+### Fixed
+- **MAGI-2 distillation ran out of memory:** one graph at a time, saved layer inputs in fixed 64 MB blocks, encoded prompts read from the disk when they are used, and no second copy of the experts in the system cache.
+- **The video critic compared clips of different sizes:** it now only compares clips of one size and length.
+
+---
+
 ## [1.0.58] - 2026-12-31
 
 ### Added

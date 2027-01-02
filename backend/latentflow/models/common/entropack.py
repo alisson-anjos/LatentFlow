@@ -263,6 +263,8 @@ class EntroPackSlabReader:
                 raise EOFError(f"Short read on {shard_name}:{key}")
             mv[done : done + len(chunk)] = chunk
             done += len(chunk)
+        if hasattr(os, "posix_fadvise"):  # our own cache holds what is worth keeping: a second copy only fills the RAM
+            os.posix_fadvise(fd, dstart + s0, nbytes, os.POSIX_FADV_DONTNEED)
         t = torch.frombuffer(buf, dtype=dtype).view(*shape)
         # Layers are read in the same order again and again: throwing out the oldest would never give a hit when the
         # model is larger than the RAM. What came first stays, the rest is read from the disk every time.

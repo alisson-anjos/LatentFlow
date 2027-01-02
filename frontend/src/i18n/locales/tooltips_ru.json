@@ -1318,5 +1318,10 @@
   "KL anchor weight keeping video velocity close to the Stage 2 DMD2 reference.": "Вес KL-якоря, удерживающего видео-скорость рядом с эталоном DMD2 из Этапа 2.",
   "Minimum next-step noise floor for stochastic SDE exploration (0.05 matches gc558 --min-sde-next-t).": "Минимальный порог шума следующего шага для стохастического SDE (0.05 соответствует --min-sde-next-t из gc558).",
   "Learning rate for Stage 3 Flow-GRPO RL polish.": "Learning rate для RL-доводки Flow-GRPO на Этапе 3.",
-  "Comma-separated reward weights for Stage 3 Flow-GRPO (e.g. sharpness=0.5,motion=0.5,audio_energy=0.2).": "Веса наград через запятую для Этапа 3 Flow-GRPO (например, sharpness=0.5,motion=0.5,audio_energy=0.2)."
+  "Comma-separated reward weights for Stage 3 Flow-GRPO (e.g. sharpness=0.5,motion=0.5,audio_energy=0.2).": "Веса наград через запятую для Этапа 3 Flow-GRPO (например, sharpness=0.5,motion=0.5,audio_energy=0.2).",
+  "Noise levels the LoRA trains on, for each of the 'Generation Steps'. Model default: the model's own shift. LogSNR: the levels of the sampler unipc2_bh2_logsnr, for 6 steps or more. Video shift: another shift. Use the same levels when you generate.": "Уровни шума, на которых обучается LoRA, для каждого числа шагов генерации. По умолчанию для модели: собственный shift модели. LogSNR: уровни сэмплера unipc2_bh2_logsnr, для 6 шагов и более. Shift видео: другой shift. Используйте те же уровни при генерации.",
+  "Share of steps where the student finishes a partly noised clip from the latents path instead of starting from pure noise. It trains the late steps on real detail (e.g. 0.25 with encoded real videos). The sound does not learn in these steps.": "Доля шагов, на которых ученик завершает частично зашумлённый клип из папки латентов вместо старта с чистого шума. Обучает последние шаги на реальных деталях (например, 0.25 с закодированными реальными видео). Звук на этих шагах не обучается.",
+  "How much each reward counts in Stage 3 Flow-GRPO. 0 turns a reward off.": "Вес каждой награды на этапе 3 (Flow-GRPO). 0 отключает награду.",
+  "LoRA weights to compare. Zero shows the base model.": "Веса LoRA для сравнения. Ноль показывает базовую модель.",
+  "Seeds to compare. Up to 64 samples in total.": "Seeds для сравнения. Всего до 64 образцов."
 }

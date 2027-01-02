@@ -18,9 +18,9 @@ from typing import Any, Callable
 import torch
 import torch.nn.functional as F
 
-from latentflow.training.dmd2.critic import TeacherPair, VideoCriticHead, extract_pair_tensors
+from latentflow.training.dmd2.critic import TeacherPair, VideoCriticHead, extract_pair_tensors, video_shape
 from latentflow.training.dmd2.roles import AdapterRoles
-from latentflow.training.dmd2.settings import Clip, Dmd2Settings
+from latentflow.training.dmd2.settings import Clip, Dmd2Settings, step_levels
 
 GENERATOR, FAKE, AVERAGE = "generator", "fake", "average"
 GENERATOR_HIGH, GENERATOR_LOW = "student_high", "student_low"
@@ -75,6 +75,7 @@ class Dmd2Objective:
         self.critic_head = critic_head
         self.critic_head_optimizer = critic_head_optimizer
         self.real_pairs = real_pairs or []
+        self._pair_shapes: dict[tuple[int, ...], list] | None = None
         self.streams = backend.few_step_streams()
 
     def _bank_for_time(self, t_video: float) -> str:
@@ -97,31 +98,46 @@ class Dmd2Objective:
         steps: int,
         learn_at: int | None,
         first_frame: torch.Tensor | None = None,
+        start: tuple[int, list[torch.Tensor]] | None = None,
     ):
-        """The generator's clip, prediction at ``learn_at``, bank used there, and inputs/times at ``learn_at``."""
+        """The generator's clip, and the bank, inputs and times of the step ``learn_at``. No graph is kept: that prediction
+        runs again in the generator update, because a graph takes tens of GB of RAM and the critic needs its own.
+
+        ``start``: (step, clean clip). The generator then only finishes that clip, from its noise at that step."""
         parts = self.backend.few_step_noise(clip)
         if first_frame is not None and parts[0].ndim >= 4 and parts[0].shape[1] > 1:
             parts[0] = parts[0].clone()
             parts[0][:, :1] = first_frame.to(parts[0].device, dtype=parts[0].dtype)
-        times = [[stream.level(1.0 - i / steps) for stream in self.streams] for i in range(steps + 1)]
-        kept = None
+        times = step_levels(steps, self.streams, self.settings.levels)
+        begin = 0
+        if start is not None:
+            begin, known = start
+            if [x.shape for x in known] != [x.shape for x in parts]:
+                raise ValueError(f"DMD2: a real clip of {clip} needs latents of {[tuple(x.shape) for x in parts]}, "
+                                 f"its file has {[tuple(x.shape) for x in known]}.")
+            parts = [(1.0 - t) * x.float() + t * noise for x, noise, t in zip(known, parts, times[begin])]
         learn_bank = GENERATOR_HIGH if self.settings.phased else GENERATOR
         learn_inputs = None
         learn_times = None
-        for i in range(steps):
+        for i in range(begin, steps):
             bank = self._bank_for_time(times[i][0])
             self.roles.use(bank)
-            with torch.set_grad_enabled(i == learn_at):
+            with torch.no_grad():
                 velocity = self.backend.few_step_predict(parts, times[i], conditioning, clip)
             if i == learn_at:
-                kept = velocity
                 learn_bank = bank
                 learn_inputs = [p.detach() for p in parts]
                 learn_times = times[i]
             parts = [x + (after - now) * v.detach().float() for x, v, now, after in zip(parts, velocity, times[i], times[i + 1])]
             if first_frame is not None and parts[0].ndim >= 4 and parts[0].shape[1] > 1:
                 parts[0][:, :1] = first_frame.to(parts[0].device, dtype=parts[0].dtype)
-        return parts, kept, learn_bank, learn_inputs, learn_times
+        return parts, learn_bank, learn_inputs, learn_times
+
+    def _video_features(self, noisy: list[torch.Tensor], levels: list[float], conditioning: dict, clip: Clip) -> torch.Tensor:
+        alone = getattr(self.backend, "few_step_video_features", None)
+        if alone is not None:
+            return alone(noisy, levels, conditioning, clip)
+        return self.backend.few_step_predict_with_video_features(noisy, levels, conditioning, clip)[1]
 
     def _can_use_video_gan(self) -> bool:
         return (
@@ -129,6 +145,38 @@ class Dmd2Objective:
             and self.critic_head is not None
             and hasattr(self.backend, "few_step_predict_with_video_features")
         )
+
+    def _learn_step(self, steps: int, begin: int) -> int:
+        """The step of the clip that teaches the student, only from the phase that learns."""
+        phase = self.settings.learn_phase
+        if not self.settings.phased or phase == "both":
+            return self.rng.randrange(begin, steps)
+        wanted = GENERATOR_HIGH if phase == "high" else GENERATOR_LOW
+        times = step_levels(steps, self.streams, self.settings.levels)
+        found = [i for i in range(begin, steps) if self._bank_for_time(times[i][0]) == wanted]
+        if not found:
+            raise ValueError(f"DMD2: a clip of {steps} steps has no step for the '{phase}' phase.")
+        return self.rng.choice(found)
+
+    def _real_start_step(self, steps: int) -> int | None:
+        """A late step, where the noise still shows the clip: below the phase split, and never the first one."""
+        times = step_levels(steps, self.streams, self.settings.levels)
+        late = [i for i in range(1, steps) if times[i][0] < self.settings.phase_split_t]
+        return self.rng.choice(late) if late else None
+
+    def _pairs_by_shape(self) -> dict[tuple[int, ...], list]:
+        """The examples of each size and length, so that every clip format can have its own."""
+        if self._pair_shapes is None:
+            self._pair_shapes = {}
+            for pair in self.real_pairs:
+                self._pair_shapes.setdefault(video_shape(pair), []).append(pair)
+        return self._pair_shapes
+
+    @staticmethod
+    def _same_format(clean: list[torch.Tensor], real_sample: dict[str, Any] | None) -> bool:
+        """The critic head may only compare clips of one size and length: otherwise it tells them apart by the format
+        and its gradient says nothing about quality."""
+        return real_sample is not None and real_sample["x0_v"].shape == clean[0].shape
 
     def _fake_update(
         self,
@@ -143,7 +191,7 @@ class Dmd2Objective:
         noisy = [(1.0 - t) * x + t * e for x, e, t in zip(clean, noise, levels)]
         self.roles.use(FAKE)
         self.fake_optimizer.zero_grad(set_to_none=True)
-        use_gan = self._can_use_video_gan() and real_sample is not None
+        use_gan = self._can_use_video_gan() and self._same_format(clean, real_sample)
         if use_gan and self.critic_head_optimizer is not None:
             self.critic_head_optimizer.zero_grad(set_to_none=True)
             for p in self.critic_head.parameters():
@@ -161,6 +209,8 @@ class Dmd2Objective:
             if use_gan and fake_feat is not None and real_sample is not None:
                 logit_fake = self.critic_head(fake_feat)
                 disc_fake = F.softplus(logit_fake).mean()
+                # its graph is freed before the one of the real clip is built: the gradients add up to the same
+                (total_loss + 0.5 * disc_fake).backward()
                 # Also score real/teacher x0 through the video-only discriminator head
                 r_x0_v, r_x0_a = real_sample["x0_v"], real_sample["x0_a"]
                 r_clean = [r_x0_v, r_x0_a] if len(self.streams) > 1 else [r_x0_v]
@@ -168,19 +218,17 @@ class Dmd2Objective:
                 r_noisy = [(1.0 - t) * x + t * e for x, e, t in zip(r_clean, r_noise, levels)]
                 _, r_t, r_h, r_w = r_x0_v.shape
                 r_clip = Clip(r_w * 16, r_h * 16, max(0.1, (4 * r_t - 3) / max(real_sample["fps"], 1.0)), real_sample["fps"])
-                _, real_feat = self.backend.few_step_predict_with_video_features(
-                    r_noisy, levels, {"embeds": real_sample["text"]}, r_clip,
-                )
+                real_feat = self._video_features(r_noisy, levels, {"embeds": real_sample["text"]}, r_clip)
                 logit_real = self.critic_head(real_feat)
                 disc_real = F.softplus(-logit_real).mean()
-                total_loss = total_loss + 0.5 * (disc_fake + disc_real)
+                (0.5 * disc_real).backward()
                 n_u = float(self.settings.fake_updates)
                 result.disc_loss_fake += float(disc_fake.detach()) / n_u
                 result.disc_loss_real += float(disc_real.detach()) / n_u
                 result.logit_fake += float(logit_fake.detach().mean()) / n_u
                 result.logit_real += float(logit_real.detach().mean()) / n_u
-
-            total_loss.backward()
+            else:
+                total_loss.backward()
 
         result.fake_grad += float(torch.nn.utils.clip_grad_norm_(self.roles.parameters(FAKE), 1.0)) / self.settings.fake_updates
         self.fake_optimizer.step()
@@ -199,9 +247,10 @@ class Dmd2Objective:
         conditioning: dict,
         clip: Clip,
         result: Round,
+        real_sample: dict[str, Any] | None = None,
     ) -> torch.Tensor | None:
         """Compute exact VJP ``d(gen_adv_loss)/d(clean_video)`` with zero nested autograd VRAM & zero audio grad."""
-        if not self._can_use_video_gan():
+        if not self._can_use_video_gan() or not self._same_format(clean, real_sample):
             return None
         assert self.critic_head is not None
         for p in self.critic_head.parameters():
@@ -215,7 +264,7 @@ class Dmd2Objective:
             eps_a = torch.randn_like(clean[1])
             noisy_list.append(((1.0 - levels[1]) * clean[1].detach() + levels[1] * eps_a).detach())
         with torch.enable_grad():
-            _, fake_feat = self.backend.few_step_predict_with_video_features(noisy_list, levels, conditioning, clip)
+            fake_feat = self._video_features(noisy_list, levels, conditioning, clip)
             gen_adv = F.softplus(-self.critic_head(fake_feat)).mean()
             adv_grad_v = torch.autograd.grad(gen_adv, x0_v_var, retain_graph=False, create_graph=False)[0]
         result.gen_adv_loss = float(gen_adv.detach())
@@ -226,10 +275,9 @@ class Dmd2Objective:
     def _generator_update(
         self,
         clean: list[torch.Tensor],
-        kept: list[torch.Tensor],
         learn_bank: str,
-        learn_inputs: list[torch.Tensor] | None,
-        learn_times: list[float] | None,
+        learn_inputs: list[torch.Tensor],
+        learn_times: list[float],
         noisy: list[torch.Tensor],
         levels: list[float],
         fake: list[torch.Tensor],
@@ -237,6 +285,7 @@ class Dmd2Objective:
         clip: Clip,
         steps: int,
         result: Round,
+        real_sample: dict[str, Any] | None = None,
     ) -> None:
         self.roles.use(None)
         with torch.no_grad():
@@ -245,14 +294,16 @@ class Dmd2Objective:
             if (
                 self.settings.audio_anchor_weight > 0.0
                 and len(self.streams) > 1
-                and learn_inputs is not None
-                and learn_times is not None
                 and clean[1].numel() > 0
             ):
                 anchor_pred = self.backend.few_step_predict(learn_inputs, learn_times, conditioning, clip)
                 anchor_audio_teacher = anchor_pred[1].detach().float()
 
-        adv_grad_v = self._video_gan_vjp(clean, levels, conditioning, clip, result)
+        adv_grad_v = self._video_gan_vjp(clean, levels, conditioning, clip, result, real_sample)
+
+        self.roles.use(learn_bank)  # also for the backward pass, which runs the layers again
+        with torch.enable_grad():
+            kept = self.backend.few_step_predict(learn_inputs, learn_times, conditioning, clip)
 
         total: torch.Tensor | float = 0.0
         for idx, (stream, x0, v, x, t, seen_fake, seen_real) in enumerate(zip(self.streams, clean, kept, noisy, levels, fake, teacher)):
@@ -265,6 +316,8 @@ class Dmd2Objective:
             # A step moves the clip by a negative multiple of the velocity. Its real size differs 20 times between the
             # steps, and the early ones would learn nothing: every step counts the same instead.
             weight = self.settings.sound_weight if stream.is_sound else 1.0
+            if stream.is_sound and result.task_type == "real_start":
+                continue  # the sound of stock footage teaches nothing about speech
             total = total + weight * (-1.0 / steps) * (v.float() * push).mean()
 
             # Video-only adversarial VJP (never applied to audio!)
@@ -279,7 +332,6 @@ class Dmd2Objective:
                 result.audio_anchor_mse = float(a_mse.detach())
                 total = total + self.settings.audio_anchor_weight * a_mse
 
-        self.roles.use(learn_bank)  # the backward pass runs the layers again with the exact active bank
         opt = self.generator_optimizers[learn_bank]
         opt.zero_grad(set_to_none=True)
         total.backward()
@@ -305,16 +357,33 @@ class Dmd2Objective:
                     result.clip = str(clip)
                     result.task_type = "i2v"
 
+        start = None
+        if update_generator and first_frame is None and self.real_pairs and self.settings.real_start_ratio > 0:
+            if self.rng.random() < self.settings.real_start_ratio:
+                sample = extract_pair_tensors(self.rng.choice(self.real_pairs), getattr(self.backend, "device", torch.device("cpu")))
+                begin = self._real_start_step(steps)
+                if begin is not None and sample["x0_a"].numel():
+                    real_sample, conditioning = sample, {"embeds": sample["text"]}
+                    _, r_t, r_h, r_w = sample["x0_v"].shape
+                    clip = Clip(r_w * 16, r_h * 16, max(0.1, (4 * r_t - 3) / max(sample["fps"], 1.0)), sample["fps"])
+                    start = (begin, [sample["x0_v"], sample["x0_a"]][: len(self.streams)])
+                    result.clip, result.task_type = str(clip), "real_start"
+
         self.stage("sample")
-        learn_at = self.rng.randrange(steps) if update_generator else None
-        clean, kept, learn_bank, learn_inputs, learn_times = self._rollout(conditioning, clip, steps, learn_at, first_frame=first_frame)
+        learn_at = self._learn_step(steps, start[0] if start else 0) if update_generator else None
+        clean, learn_bank, learn_inputs, learn_times = self._rollout(conditioning, clip, steps, learn_at, first_frame=first_frame, start=start)
         result.active_bank = learn_bank
+        if real_sample is not None and first_frame is None and not self._same_format(clean, real_sample):
+            matching = self._pairs_by_shape().get(tuple(clean[0].shape))
+            if matching:
+                real_sample = extract_pair_tensors(self.rng.choice(matching), clean[0].device)
         self.stage("forward")
         for _ in range(self.settings.fake_updates):
             noisy, levels, fake = self._fake_update(clean, conditioning, clip, result, real_sample=real_sample)
         if update_generator:
             self.stage("loss")
             self._generator_update(
-                clean, kept, learn_bank, learn_inputs, learn_times, noisy, levels, fake, conditioning, clip, steps, result,
+                clean, learn_bank, learn_inputs, learn_times, noisy, levels, fake, conditioning, clip, steps, result,
+                real_sample,
             )
         return result

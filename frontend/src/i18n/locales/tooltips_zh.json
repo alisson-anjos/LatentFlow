@@ -1318,5 +1318,10 @@
   "KL anchor weight keeping video velocity close to the Stage 2 DMD2 reference.": "KL 锚点权重，保持视频速度贴近阶段2 DMD2 参考模型。",
   "Minimum next-step noise floor for stochastic SDE exploration (0.05 matches gc558 --min-sde-next-t).": "随机 SDE 探索的下一步最小噪声下限（0.05 与 gc558 --min-sde-next-t 一致）。",
   "Learning rate for Stage 3 Flow-GRPO RL polish.": "阶段3 Flow-GRPO 强化学习精调的学习率。",
-  "Comma-separated reward weights for Stage 3 Flow-GRPO (e.g. sharpness=0.5,motion=0.5,audio_energy=0.2).": "阶段3 Flow-GRPO 逗号分隔的奖励权重（例如 sharpness=0.5,motion=0.5,audio_energy=0.2）。"
+  "Comma-separated reward weights for Stage 3 Flow-GRPO (e.g. sharpness=0.5,motion=0.5,audio_energy=0.2).": "阶段3 Flow-GRPO 逗号分隔的奖励权重（例如 sharpness=0.5,motion=0.5,audio_energy=0.2）。",
+  "Noise levels the LoRA trains on, for each of the 'Generation Steps'. Model default: the model's own shift. LogSNR: the levels of the sampler unipc2_bh2_logsnr, for 6 steps or more. Video shift: another shift. Use the same levels when you generate.": "LoRA 训练所用的噪声水平，按每个生成步数设置。模型默认：模型自身的 shift。LogSNR：采样器 unipc2_bh2_logsnr 的水平，适合 6 步及以上。视频 shift：使用其他 shift。生成时请使用相同的水平。",
+  "Share of steps where the student finishes a partly noised clip from the latents path instead of starting from pure noise. It trains the late steps on real detail (e.g. 0.25 with encoded real videos). The sound does not learn in these steps.": "学生模型从潜变量文件夹中部分加噪的片段继续完成，而不是从纯噪声开始的步数比例。用真实细节训练后期步骤（例如使用已编码的真实视频时设为 0.25）。这些步骤不训练声音。",
+  "How much each reward counts in Stage 3 Flow-GRPO. 0 turns a reward off.": "各奖励在第 3 阶段（Flow-GRPO）中的权重。0 表示关闭该奖励。",
+  "LoRA weights to compare. Zero shows the base model.": "用于比较的 LoRA 权重。零表示基础模型。",
+  "Seeds to compare. Up to 64 samples in total.": "用于比较的种子。总共最多 64 个样本。"
 }

@@ -90,6 +90,9 @@ class Dmd2DistillationNode(BaseNode):
                       editor="numbers", suggestions=["2", "4", "6", "8", "10", "12"],
                       description="With how many steps the LoRA will be used. With several numbers, one is drawn for every clip. "
                                   "Fewer steps are harder to learn and cost quality."),
+            ParamSpec(name="step_noise_levels", label="Noise Levels per Steps", kind="string", default="", editor="levels",
+                      description="Noise levels the LoRA trains on, for each of the 'Generation Steps'. Model default: the model's own shift. LogSNR: the levels of the "
+                                  "sampler unipc2_bh2_logsnr, for 6 steps or more. Video shift: another shift. Use the same levels when you generate."),
             ParamSpec(name="rounds_per_step", label="Rounds per Training Step", kind="integer", default=2, min=1, max=20,
                       description="New clips the fake score sees before every update of the LoRA. More is steadier and slower."),
             ParamSpec(name="fake_updates", label="Fake Score Updates per Clip", kind="integer", default=2, min=1, max=20,
@@ -129,6 +132,10 @@ class Dmd2DistillationNode(BaseNode):
                                   "steps and student_low handles late fine detail (recommended for 4-step MAGI-2 distillation)."),
             ParamSpec(name="phase_split_t", label="Phase Split t", kind="number", default=0.88, min=0.05, max=0.99, step=0.01, group="F1 Phased & Audio",
                       description="Noise threshold dividing student_high (t >= split) and student_low (t < split). 0.88 matches MAGI-2 F1."),
+            ParamSpec(name="learn_phase", label="Phase That Learns", kind="select", default="both", options=["both", "high", "low"], group="F1 Phased & Audio",
+                      description="both: each step teaches student_high or student_low by chance. high or low: only that one learns, the other stays as it is."),
+            ParamSpec(name="resume_warmup_rounds", label="Critic Rounds After Resuming", kind="integer", default=0, min=0, max=200, group="F1 Phased & Audio",
+                      description="Rounds that teach only the critic when a training continues, before the student learns again. Use it after you changed a part of the LoRA."),
             ParamSpec(name="audio_anchor_weight", label="AudioAnchor Weight", kind="number", default=0.0, min=0.0, max=10.0, step=0.1, group="F1 Phased & Audio",
                       description="MSE anchor keeping student audio velocity aligned with the frozen teacher (e.g. 1.0 protects speech and lip-sync)."),
             ParamSpec(name="video_gan_weight", label="Video-Only Critic GAN Weight", kind="number", default=0.0, min=0.0, max=2.0, step=0.01, group="F1 Phased & Audio",
@@ -146,6 +153,9 @@ class Dmd2DistillationNode(BaseNode):
                       description="Peak learning rate for Stage 1 ODE Warm-Start (linearly warmed up from 0.02x)."),
             ParamSpec(name="i2v_ratio", label="I2V Task Ratio", kind="number", default=0.0, min=0.0, max=1.0, step=0.05, group="Stage 1: Warm-Start & GAN",
                       description="Share of warm-start and DMD2 steps conditioned on clean frame 0 from the real/teacher pairs (e.g. 0.25 for 75% T2AV / 25% I2V)."),
+            ParamSpec(name="real_start_ratio", label="Finish Real Clips Ratio", kind="number", default=0.0, min=0.0, max=1.0, step=0.05, group="Stage 1: Warm-Start & GAN",
+                      description="Share of steps where the student finishes a partly noised clip from the latents path instead of starting from pure noise. "
+                                  "It trains the late steps on real detail (e.g. 0.25 with encoded real videos). The sound does not learn in these steps."),
             ParamSpec(name="grpo_steps", label="Stage 3 Flow-GRPO Steps", kind="integer", default=0, min=0, max=2000, group="Stage 3: Flow-GRPO RL",
                       description="Optional online Flow-GRPO RL polish steps after DMD2 (e.g. 30-50) to boost motion and sharpness while anchored to Stage 2."),
             ParamSpec(name="grpo_group_size", label="GRPO Group Size (G)", kind="integer", default=4, min=2, max=16, group="Stage 3: Flow-GRPO RL",
@@ -156,7 +166,8 @@ class Dmd2DistillationNode(BaseNode):
                       description="Minimum next-step noise floor for stochastic SDE exploration (0.05 matches gc558 --min-sde-next-t)."),
             ParamSpec(name="grpo_lr", label="GRPO Learning Rate", kind="number", default=0.000005, min=1e-7, max=0.001, step=0.000001, group="Stage 3: Flow-GRPO RL",
                       description="Learning rate for Stage 3 Flow-GRPO RL polish."),
-            ParamSpec(name="grpo_reward_weights", label="GRPO Reward Weights", kind="string", default="sharpness=0.5,motion=0.5,audio_energy=0.2", group="Stage 3: Flow-GRPO RL",
-                      description="Comma-separated reward weights for Stage 3 Flow-GRPO (e.g. sharpness=0.5,motion=0.5,audio_energy=0.2)."),
+            ParamSpec(name="grpo_reward_weights", label="GRPO Reward Weights", kind="string", default="sharpness=0.5,motion=0.5,audio_energy=0.2",
+                      editor="weights", suggestions=["sharpness", "motion", "audio_energy"], max=1.0, step=0.05, group="Stage 3: Flow-GRPO RL",
+                      description="How much each reward counts in Stage 3 Flow-GRPO. 0 turns a reward off."),
         ],
     )

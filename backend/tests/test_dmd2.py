@@ -346,6 +346,46 @@ def test_f1_full_3stage_pipeline_warmstart_phased_dmd2_gan_grpo(tiny, embeddings
     assert summary["method"] == "Phased-DMD2" and summary["warmstart_steps"] == 2 and summary["grpo_steps"] == 2
 
 
+def test_finishing_real_clips_trains_only_the_late_bank(tiny, embeddings, teacher_pairs, tmp_path, monkeypatch) -> None:
+    out = tmp_path / "real_start"
+    rows = backend(tiny).few_step_noise(Clip(64, 48, 9 / 12.5, 12.5))[1].shape[0]
+    for file in teacher_pairs.glob("*.safetensors"):  # the sound of a real clip is as long as its picture
+        tensors = {k: v for k, v in load_file(str(file)).items() if k in ("x0_video", "text")}
+        save_file({**tensors, "x0_audio": torch.randn(rows, 4)}, str(file), metadata={"fps": "12.5"})
+    payload = graph(
+        tiny, embeddings, out,
+        dmd2_distillation={"generation_steps": "4, 6", "step_noise_levels": "4: shift 5, 6: logsnr", "fake_updates": 1, "phased": True, "phase_split_t": 0.88, "video_gan_weight": 0.05,
+                           "real_latents_path": str(teacher_pairs), "real_start_ratio": 1.0},
+        trainer_engine={"max_steps": 3, "save_every_steps": 0},
+    )
+    _, steps = train(payload, monkeypatch)
+    assert [e["step"] for e in steps] == [1, 2, 3]
+    state = load_file(str(out / "magi2_dmd2.safetensors"))
+    assert all(torch.isfinite(t).all() for t in state.values())
+    ups = [k for k in state if ".lora_B." in k]
+    assert all(state[k].abs().max() == 0 for k in ups if k.endswith("student_high"))
+    assert any(state[k].abs().max() > 0 for k in ups if k.endswith("student_low"))
+
+
+@pytest.mark.parametrize("learns, stays", [("high", "low"), ("low", "high")])
+def test_only_one_phase_learns_and_the_other_stays(tiny, embeddings, tmp_path, monkeypatch, learns, stays) -> None:
+    out = tmp_path / learns
+    change = {"generation_steps": "4, 6", "step_noise_levels": "6: logsnr", "fake_updates": 1, "phased": True, "phase_split_t": 0.88, "learn_phase": learns}
+    _, steps = train(graph(tiny, embeddings, out, dmd2_distillation=change, trainer_engine={"max_steps": 4, "save_every_steps": 0}), monkeypatch)
+    assert [e["step"] for e in steps] == [1, 2, 3, 4]
+    state = load_file(str(out / "magi2_dmd2.safetensors"))
+    ups = [k for k in state if ".lora_B." in k]
+    assert all(state[k].abs().max() == 0 for k in ups if k.endswith(f"student_{stays}"))
+    assert any(state[k].abs().max() > 0 for k in ups if k.endswith(f"student_{learns}"))
+
+
+def test_learn_phase_and_resume_warmup_settings() -> None:
+    assert Dmd2Settings.of({}).warmup_rounds(True, True) == 0
+    assert Dmd2Settings.of({"resume_warmup_rounds": 8}).warmup_rounds(True, True) == 8
+    with pytest.raises(ValueError, match="Phase That Learns"):
+        Dmd2Settings.of({"learn_phase": "middle"})
+
+
 def test_perexpert_versions_and_vram_cache_param() -> None:
     from latentflow.models.magi2.weights import VERSIONS
 
@@ -393,11 +433,13 @@ def test_list_fields_write_text_that_the_training_reads() -> None:
     """The interface writes these texts from its fields (frontend/src/components/ListFields.tsx)."""
     from latentflow.models.common.lora import parse_block_filter
     from latentflow.nodes.distillation import Dmd2DistillationNode, NoiseClipsNode
-    from latentflow.training.dmd2.settings import parse_clips, parse_steps
+    from latentflow.training.dmd2.settings import parse_clips, parse_levels, parse_steps
 
     editors = {p.name: p.editor for node in (NoiseClipsNode, Dmd2DistillationNode) for p in node.spec.params if p.editor}
-    assert editors == {"clips": "clips", "generation_steps": "numbers", "learn_blocks": "ranges", "learn_modules": "words"}
+    assert editors == {"clips": "clips", "generation_steps": "numbers", "step_noise_levels": "levels", "learn_blocks": "ranges", "learn_modules": "words",
+                       "grpo_reward_weights": "weights"}
     clips = parse_clips("256x448 5s 25fps 0.5\n1280x720 1.4s 12.5fps 3")
     assert [(c.width, c.height, c.seconds, c.fps, c.weight) for c in clips] == [(256, 448, 5, 25, 0.5), (1280, 720, 1.4, 12.5, 3)]
     assert parse_steps("4, 6, 8") == (4, 6, 8)
+    assert parse_levels("4: shift 5.5, 6: logsnr") == {4: "shift 5.5", 6: "logsnr"}
     assert parse_block_filter("3,10-25") == [(None, 3, 3), (None, 10, 25)]

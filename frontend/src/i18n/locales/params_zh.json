@@ -798,5 +798,7 @@
   "GRPO KL Video Weight": "GRPO 视频 KL 权重",
   "GRPO Min SDE Next t": "GRPO 最小 SDE 下一步 t",
   "GRPO Learning Rate": "GRPO 学习率",
-  "GRPO Reward Weights": "GRPO 奖励权重"
+  "GRPO Reward Weights": "GRPO 奖励权重",
+  "Noise Levels per Steps": "各步数的噪声水平",
+  "Finish Real Clips Ratio": "补全真实片段的比例"
 }

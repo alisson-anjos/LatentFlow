@@ -18,7 +18,7 @@ import torch.nn.functional as F
 from torch import Tensor
 
 from latentflow.training.dmd2.roles import AdapterRoles
-from latentflow.training.dmd2.settings import Clip, Dmd2Settings
+from latentflow.training.dmd2.settings import Clip, Dmd2Settings, step_levels
 
 REF_HIGH = "ref_high"
 REF_LOW = "ref_low"
@@ -129,7 +129,7 @@ class FlowGrpoPolish:
     def step(self, step_idx: int, conditioning: dict, clip: Clip) -> GrpoStep:
         s = self.settings
         steps = self.rng.choice(s.steps)
-        times = [[stream.level(1.0 - i / steps) for stream in self.streams] for i in range(steps + 1)]
+        times = step_levels(steps, self.streams, s.levels)
         # Pick a shared k_sel whose next step stays above min_sde_next_t (matches gc558 shared k_sel)
         valid_k = [k for k in range(steps) if times[k + 1][0] >= s.grpo_min_sde_next_t] or [max(0, steps - 2)]
         k_sel = self.rng.choice(valid_k)

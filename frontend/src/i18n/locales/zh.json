@@ -1095,5 +1095,11 @@
   "list.from": "从",
   "list.to": "到",
   "list.add_range": "添加范围",
+  "levels.steps": "{count} 步",
+  "levels.model": "模型默认",
+  "levels.shift": "视频 shift",
+  "weights.sharpness": "清晰度",
+  "weights.motion": "运动",
+  "weights.audio_energy": "声音能量",
   "list.other": "其他"
 }

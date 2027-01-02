@@ -240,6 +240,12 @@ class Magi2Backend(TrainingBackend):
         )
         return [vid, aud], feat
 
+    def few_step_video_features(self, noisy: list[torch.Tensor], times: list[float], conditioning: dict[str, torch.Tensor],
+                                clip: Clip) -> torch.Tensor:
+        """The features alone: the second half of the model does not run."""
+        return self.transformer(noisy[0], noisy[1], conditioning["embeds"].to(self.device), times[0], times[1], clip.fps,
+                                features_only=True)
+
     # --- one prediction ---
     def predict(self, noisy: torch.Tensor, sigma: torch.Tensor, conditioning: dict[str, Any], references: list | None = None) -> torch.Tensor:
         """Velocity of the picture at noise level ``sigma``. The sound is at the same step of its own noise schedule."""

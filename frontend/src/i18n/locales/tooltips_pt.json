@@ -1318,5 +1318,10 @@
   "KL anchor weight keeping video velocity close to the Stage 2 DMD2 reference.": "Peso de âncora KL mantendo a velocidade de vídeo próxima da referência DMD2 do Estágio 2.",
   "Minimum next-step noise floor for stochastic SDE exploration (0.05 matches gc558 --min-sde-next-t).": "Piso mínimo de ruído do próximo passo para exploração SDE estocástica (0.05 corresponde ao --min-sde-next-t do gc558).",
   "Learning rate for Stage 3 Flow-GRPO RL polish.": "Learning rate para o polimento Flow-GRPO RL do Estágio 3.",
-  "Comma-separated reward weights for Stage 3 Flow-GRPO (e.g. sharpness=0.5,motion=0.5,audio_energy=0.2).": "Pesos das recompensas separados por vírgula para o Estágio 3 Flow-GRPO (ex.: sharpness=0.5,motion=0.5,audio_energy=0.2)."
+  "Comma-separated reward weights for Stage 3 Flow-GRPO (e.g. sharpness=0.5,motion=0.5,audio_energy=0.2).": "Pesos das recompensas separados por vírgula para o Estágio 3 Flow-GRPO (ex.: sharpness=0.5,motion=0.5,audio_energy=0.2).",
+  "Noise levels the LoRA trains on, for each of the 'Generation Steps'. Model default: the model's own shift. LogSNR: the levels of the sampler unipc2_bh2_logsnr, for 6 steps or more. Video shift: another shift. Use the same levels when you generate.": "Níveis de ruído em que o LoRA treina, para cada um dos 'Passos de geração'. Padrão do modelo: o shift do próprio modelo. LogSNR: os níveis do sampler unipc2_bh2_logsnr, para 6 passos ou mais. Shift do vídeo: outro shift. Use os mesmos níveis ao gerar.",
+  "Share of steps where the student finishes a partly noised clip from the latents path instead of starting from pure noise. It trains the late steps on real detail (e.g. 0.25 with encoded real videos). The sound does not learn in these steps.": "Proporção de steps em que o aluno termina um clipe da pasta de latents com parte do ruído, em vez de começar do ruído puro. Treina os últimos passos com detalhe real (ex.: 0.25 com vídeos reais codificados). O som não aprende nesses steps.",
+  "How much each reward counts in Stage 3 Flow-GRPO. 0 turns a reward off.": "Quanto cada recompensa conta no Estágio 3 (Flow-GRPO). 0 desliga a recompensa.",
+  "LoRA weights to compare. Zero shows the base model.": "Pesos do LoRA para comparar. Zero mostra o modelo base.",
+  "Seeds to compare. Up to 64 samples in total.": "Seeds para comparar. Até 64 amostras no total."
 }

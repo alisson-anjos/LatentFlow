@@ -13,6 +13,15 @@ HELP = {
             },
         },
     },
+    "dmd2_distillation": {
+        "options": {
+            "learn_phase": {
+                "both": "Each step teaches the high or the low half, by chance.",
+                "high": "Only the half of the early, noisy steps learns: layout and motion.",
+                "low": "Only the half of the late steps learns: texture and detail.",
+            },
+        },
+    },
     "trainer_engine": {
         "params": {
             "stop_mode": "How the length of the run is counted.",

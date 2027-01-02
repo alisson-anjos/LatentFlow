@@ -1095,5 +1095,11 @@
   "list.from": "From",
   "list.to": "To",
   "list.add_range": "Add range",
+  "levels.steps": "{count} steps",
+  "levels.model": "Model default",
+  "levels.shift": "Video shift",
+  "weights.sharpness": "Sharpness",
+  "weights.motion": "Motion",
+  "weights.audio_energy": "Sound energy",
   "list.other": "other"
 }

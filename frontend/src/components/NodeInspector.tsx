@@ -1173,7 +1173,7 @@ export function NodeInspector({
                     )}
 
                     {p.editor && (
-                      <ListField param={p} value={String(val ?? '')} onChange={(next) => onParamChange(nodeId, p.name, next)} />
+                      <ListField param={p} params={params} value={String(val ?? '')} onChange={(next) => onParamChange(nodeId, p.name, next)} />
                     )}
 
                     {!p.editor && p.kind === 'string' && (() => {

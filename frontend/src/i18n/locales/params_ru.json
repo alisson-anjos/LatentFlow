@@ -798,5 +798,7 @@
   "GRPO KL Video Weight": "Вес KL для видео (GRPO)",
   "GRPO Min SDE Next t": "Мин. следующий t для SDE (GRPO)",
   "GRPO Learning Rate": "Learning rate для GRPO",
-  "GRPO Reward Weights": "Веса наград (GRPO)"
+  "GRPO Reward Weights": "Веса наград (GRPO)",
+  "Noise Levels per Steps": "Уровни шума для числа шагов",
+  "Finish Real Clips Ratio": "Доля реальных клипов для завершения"
 }

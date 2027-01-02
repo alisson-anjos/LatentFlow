@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import random
+import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from latentflow.core.types import CompiledPlan, GraphNode
@@ -71,6 +72,30 @@ def parse_steps(text: str) -> tuple[int, ...]:
     return steps
 
 
+def parse_levels(text: str) -> dict[int, str]:
+    """``4: shift 5, 6: logsnr``: the noise levels for a number of steps. Steps without an entry use the model's own shift."""
+    found: dict[int, str] = {}
+    for part in filter(None, (raw.strip().lower() for raw in re.split(r"[,;\n]", str(text or "")))):
+        match = re.match(r"^(\d+)\s*:\s*(model|logsnr|shift\s*\d+(?:\.\d+)?)$", part)
+        if not match or (match[2].startswith("shift") and float(match[2][5:]) <= 0) or (match[2] == "logsnr" and int(match[1]) < 3):
+            raise ValueError(f"DMD2: cannot read '{part}' in 'Noise Levels per Steps'. Write for example '4: shift 5, 6: logsnr'.")
+        found[int(match[1])] = match[2]
+    return found
+
+
+def step_levels(steps: int, streams: tuple[Stream, ...], levels: str = "") -> list[list[float]]:
+    """The noise of every stream before each step, and 0 at the end. ``shift`` changes the first stream only, as the
+    video shift of the sampler does; ``logsnr`` is the grid of the sampler ``unipc2_bh2_logsnr``."""
+    kind = parse_levels(levels).get(steps, "model")
+    u = [1.0 - i / steps for i in range(steps + 1)]
+    if kind == "logsnr":
+        bound = math.log(15)
+        u = [1.0, *(1 / (1 + math.exp(2 * bound * i / (steps - 2) - bound)) for i in range(steps - 1)), 0.0]
+    if kind.startswith("shift"):
+        streams = (replace(streams[0], shift=float(kind[5:])), *streams[1:])
+    return [[stream.level(x) for stream in streams] for x in u]
+
+
 @dataclass(frozen=True)
 class Dmd2Settings:
     steps: tuple[int, ...] = (6, 8)
@@ -92,6 +117,8 @@ class Dmd2Settings:
     # --- F1 / gc558 extensions (all off by default for 100% backward compatibility) ---
     phased: bool = False                    # 2 student banks: student_high (t >= phase_split_t) + student_low (t < split)
     phase_split_t: float = 0.88             # exact noise threshold splitting high-motion vs low-detail banks
+    learn_phase: str = "both"               # which student bank learns: "both", "high" or "low"; the other one stays as it is
+    resume_warmup: int = 0                  # critic rounds before the first student step of a resumed run
     audio_anchor_weight: float = 0.0        # AudioAnchor MSE weight against frozen teacher audio prediction
     video_gan_weight: float = 0.0           # Video-only critic GAN weight (adv_vjp_norm_a is strictly 0.0)
     critic_gan_lr: float = 1e-4             # learning rate for VideoCriticHead
@@ -99,6 +126,8 @@ class Dmd2Settings:
     warmstart_steps: int = 0                # Stage 1 ODE / Reflow warm-start steps before DMD2
     warmstart_lr: float = 3e-5              # Stage 1 peak learning rate (linearly warmed up from 0.02x)
     i2v_ratio: float = 0.0                  # fraction of steps conditioned on clean frame 0 from real pairs
+    real_start_ratio: float = 0.0           # fraction of steps where the student finishes a partly noised real clip
+    levels: str = ""                        # noise levels per number of steps, such as "4: shift 5, 6: logsnr"
     grpo_steps: int = 0                     # Stage 3 Flow-GRPO RL polish steps after DMD2
     grpo_group_size: int = 4                # G stochastic rollouts per prompt
     grpo_kl_weight: float = 0.02            # KL video anchor against Stage 2 DMD2 reference
@@ -110,7 +139,7 @@ class Dmd2Settings:
         """The fake score first has to learn what the generator makes. A LoRA that is already good makes something
         far from the base model, so it takes longer."""
         if has_fake:
-            return 0
+            return self.resume_warmup
         return self.warmup or (20 if continues else 6)
 
     @classmethod
@@ -137,6 +166,8 @@ class Dmd2Settings:
             keep_start=number("keep_start", 0.0), fake_lora=str(p.get("fake_lora_path") or "").strip(), seed=int(number("seed", d.seed)),
             phased=flag("phased", d.phased),
             phase_split_t=number("phase_split_t", d.phase_split_t),
+            learn_phase=str(p.get("learn_phase") or d.learn_phase).strip().lower(),
+            resume_warmup=max(0, int(number("resume_warmup_rounds", d.resume_warmup))),
             audio_anchor_weight=max(0.0, number("audio_anchor_weight", d.audio_anchor_weight)),
             video_gan_weight=max(0.0, number("video_gan_weight", d.video_gan_weight)),
             critic_gan_lr=number("critic_gan_lr", d.critic_gan_lr),
@@ -144,6 +175,8 @@ class Dmd2Settings:
             warmstart_steps=max(0, int(number("warmstart_steps", d.warmstart_steps))),
             warmstart_lr=number("warmstart_lr", d.warmstart_lr),
             i2v_ratio=min(1.0, max(0.0, number("i2v_ratio", d.i2v_ratio))),
+            real_start_ratio=min(1.0, max(0.0, number("real_start_ratio", d.real_start_ratio))),
+            levels=str(p.get("step_noise_levels") or "").strip(),
             grpo_steps=max(0, int(number("grpo_steps", d.grpo_steps))),
             grpo_group_size=max(2, int(number("grpo_group_size", d.grpo_group_size))),
             grpo_kl_weight=max(0.0, number("grpo_kl_weight", d.grpo_kl_weight)),
@@ -151,8 +184,11 @@ class Dmd2Settings:
             grpo_lr=number("grpo_lr", d.grpo_lr),
             grpo_reward_weights=str(p.get("grpo_reward_weights") or d.grpo_reward_weights).strip(),
         )
+        parse_levels(found.levels)
         if not 0 <= found.noise_min < found.noise_max <= 1:
             raise ValueError("DMD2: 'Lowest Noise' must be below 'Highest Noise', both between 0 and 1.")
+        if found.learn_phase not in ("both", "high", "low"):
+            raise ValueError("DMD2: 'Phase That Learns' must be both, high or low.")
         if not 0.05 <= found.phase_split_t <= 0.99:
             raise ValueError("DMD2: 'Phase Split t' must be between 0.05 and 0.99.")
         return found

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import mmap
 import tarfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +12,7 @@ from typing import Any, Callable
 import torch
 
 from latentflow.core.types import CompiledPlan
+from latentflow.models.common.entropack import _SAFETENSORS_DTYPES
 
 Resolve = Callable[[str], Path]
 
@@ -76,9 +78,23 @@ def _embedding(name: str, tensors: dict[str, torch.Tensor], metadata: dict[str, 
     return Prompt(Path(name).stem, metadata.get("prompt", ""), {"embeds": embeds.contiguous()})
 
 
-def _metadata(raw: bytes) -> dict[str, str]:
-    size = int.from_bytes(raw[:8], "little")
-    return json.loads(raw[8:8 + size]).get("__metadata__") or {}
+def _map(path: Path) -> mmap.mmap:
+    with path.open("rb") as file:
+        return mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_COPY)
+
+
+def _mapped(data: mmap.mmap, start: int = 0) -> tuple[dict[str, torch.Tensor], dict[str, str]]:
+    """The tensors of a .safetensors inside a mapped file. They stay on the disk until they are used, and the system can
+    take their RAM back: thousands of encoded prompts are many GB."""
+    size = int.from_bytes(data[start:start + 8], "little")
+    header = json.loads(data[start + 8:start + 8 + size])
+    metadata, tensors, body = header.pop("__metadata__", None) or {}, {}, start + 8 + size
+    for name, info in header.items():
+        dtype, (first, last) = _SAFETENSORS_DTYPES[info["dtype"]], info["data_offsets"]
+        flat = (torch.frombuffer(data, dtype=dtype, count=(last - first) // dtype.itemsize, offset=body + first) if last > first
+                else torch.empty(0, dtype=dtype))
+        tensors[name] = flat.view(info["shape"])
+    return tensors, metadata
 
 
 def embedding_files(path: Path) -> int:
@@ -92,8 +108,6 @@ def embedding_files(path: Path) -> int:
 
 def read_embeddings(params: dict[str, Any], resolve: Resolve) -> list[Prompt]:
     """The encoded prompts of a Text Embeddings node: a folder or .tar of .safetensors, one prompt per file."""
-    from safetensors.torch import load
-
     raw = str(params.get("path") or "").strip()
     path = resolve(raw) if raw else None
     if path is None or not path.exists():
@@ -101,16 +115,13 @@ def read_embeddings(params: dict[str, Any], resolve: Resolve) -> list[Prompt]:
     limit = int(params.get("limit") or 0) or None
     found = []
     if path.suffix.lower() == ".tar":
-        with tarfile.open(path) as archive:  # read in place: nothing is unpacked
+        with tarfile.open(path) as archive:  # mapped in place: nothing is unpacked
             members = sorted((m for m in archive if m.isfile() and m.name.endswith(".safetensors")), key=lambda m: m.name)
-            for member in members[:limit]:
-                data = archive.extractfile(member).read()
-                found.append(_embedding(member.name, load(data), _metadata(data)))
+        whole = _map(path)
+        found = [_embedding(member.name, *_mapped(whole, member.offset_data)) for member in members[:limit]]
     else:
         files = sorted(path.glob("*.safetensors")) if path.is_dir() else [path]
-        for file in files[:limit]:
-            data = file.read_bytes()
-            found.append(_embedding(file.name, load(data), _metadata(data)))
+        found = [_embedding(file.name, *_mapped(_map(file))) for file in files[:limit]]
     if not found:
         raise ValueError(f"Text Embeddings: no .safetensors files in '{raw}'.")
     return found

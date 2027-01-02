@@ -70,6 +70,19 @@ class TeacherPair:
         return tensors, meta
 
 
+def video_shape(pair: TeacherPair) -> tuple[int, ...]:
+    """Shape of the clip's video latents, [C, T, H, W]. A file is not read whole for it."""
+    if pair.member is None:
+        from safetensors import safe_open
+
+        with safe_open(str(pair.source), framework="pt") as f:
+            shape = tuple(f.get_slice("x0_video" if "x0_video" in f.keys() else "video").get_shape())
+    else:
+        tensors, _ = pair.load()
+        shape = tuple(tensors["x0_video" if "x0_video" in tensors else "video"].shape)
+    return shape[-4:]
+
+
 def read_teacher_pairs(path: Path, limit: int = 0) -> list[TeacherPair]:
     """Index ``pair_*.safetensors`` from a folder, single file, or ``.tar`` archive."""
     if not path.exists():

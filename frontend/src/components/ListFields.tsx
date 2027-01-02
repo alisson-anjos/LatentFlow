@@ -151,25 +151,67 @@ function ClipsField({ value, onChange }: FieldProps) {
   );
 }
 
-// --- whole numbers to pick: "6, 8" ---
+// --- numbers to pick: "6, 8". With a step below 1 in the parameter, decimals too: "0, 0.5, 1" ---
 
-function NumbersField({ value, onChange, choices }: FieldProps & { choices: string[] }) {
+function NumbersField({ value, onChange, param }: FieldProps & { param: ParamSpec }) {
   const { t } = useI18n();
+  const [other, setOther] = useState('');
+  const min = param.min ?? 1;
+  const valid = (s: string) => (param.step != null && param.step < 1 ? /^-?\d*\.?\d+$/ : /^-?\d+$/).test(s) && Number(s) >= min && (param.max == null || Number(s) <= param.max);
   const parts = value.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
-  const picked = parts.filter((s) => /^[1-9]\d*$/.test(s)).map(Number);
-  const all = [...new Set([...choices.map(Number), ...picked])].sort((a, b) => a - b);
-  const toggle = (n: number) => {
-    const next = picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n];
-    if (next.length) onChange([...new Set(next)].sort((a, b) => a - b).join(', '));
+  const picked = [...new Set(parts.filter(valid).map(Number))];
+  const all = [...new Set([...(param.suggestions ?? []).map(Number), ...picked])].sort((a, b) => a - b);
+  const save = (next: number[]) => { if (next.length) onChange([...new Set(next)].sort((a, b) => a - b).join(', ')); };
+  const add = () => {
+    if (valid(other.trim())) save([...picked, Number(other)]);
+    setOther('');
   };
   return (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {all.map((n) => (
-          <button key={n} type="button" aria-pressed={picked.includes(n)} onClick={() => toggle(n)} className={chip(picked.includes(n))}>{n}</button>
+          <button key={n} type="button" aria-pressed={picked.includes(n)} className={chip(picked.includes(n))}
+            onClick={() => save(picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n])}>{n}</button>
         ))}
+        <input type="text" inputMode="decimal" value={other} placeholder={t('list.other')} aria-label={t('list.other')} onChange={(e) => setOther(e.target.value)}
+          onBlur={add} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} className={`${BOX} w-20`} />
       </div>
-      {(!picked.length || picked.length < parts.length) && <p className="text-[10px] text-amber-300">{t('list.unread')} {value}</p>}
+      {parts.some((s) => !valid(s)) && <p className="text-[10px] text-amber-300">{t('list.unread')} {value}</p>}
+    </div>
+  );
+}
+
+// --- a weight for each name: "sharpness=0.5,motion=0.5", 0 is off ---
+
+function WeightsField({ value, onChange, param }: FieldProps & { param: ParamSpec }) {
+  const { t } = useI18n();
+  const weights = new Map<string, number>((param.suggestions ?? []).map((name) => [name, 0]));
+  const unread: string[] = [];
+  for (const part of value.split(/[,;]/).map((s) => s.trim()).filter(Boolean)) {
+    const found = /^([\w.-]+)\s*=\s*(\d*\.?\d+)$/.exec(part);
+    if (found) weights.set(found[1].toLowerCase(), Number(found[2]));
+    else unread.push(part);
+  }
+  const save = (next: Map<string, number>, rest: string[]) => onChange([...[...next].map(([name, w]) => `${name}=${w}`), ...rest].join(','));
+  const max = param.max ?? 1;
+  return (
+    <div className="space-y-1.5" data-testid="weights-field">
+      {[...weights].map(([name, weight]) => {
+        const label = t(`weights.${name}`) === `weights.${name}` ? name : t(`weights.${name}`);
+        const set = (n: number) => save(new Map(weights).set(name, n), unread);
+        return (
+          <div key={name} className="flex items-center gap-2">
+            <span className={`w-24 shrink-0 truncate text-[11px] ${weight ? 'text-slate-200' : 'text-slate-500'}`} title={name}>{label}</span>
+            <input type="range" aria-label={label} min={0} max={Math.max(max, weight)} step={param.step ?? 0.05} value={weight}
+              onChange={(e) => set(Number(e.target.value))} className="flex-1 min-w-0 accent-indigo-400 cursor-pointer" />
+            <NumberBox label={label} value={weight} min={0} step={param.step ?? 0.05} className="w-20" onChange={set} />
+          </div>
+        );
+      })}
+      {unread.map((text, i) => (
+        <UnreadLine key={`unread-${i}`} text={text} onChange={(s) => save(weights, unread.map((u, k) => (k === i ? s : u)))}
+          onRemove={() => save(weights, unread.filter((_, k) => k !== i))} />
+      ))}
     </div>
   );
 }
@@ -215,7 +257,7 @@ function RangesField({ value, onChange }: FieldProps) {
 
 // --- words to pick: "attention, shared", empty for all ---
 
-function WordsField({ value, onChange, choices }: FieldProps & { choices: string[] }) {
+function WordsField({ value, onChange, choices, emptyIsAll }: FieldProps & { choices: string[]; emptyIsAll: boolean }) {
   const { t } = useI18n();
   const [other, setOther] = useState('');
   const picked = value.split(',').map((s) => s.trim()).filter(Boolean);
@@ -226,7 +268,7 @@ function WordsField({ value, onChange, choices }: FieldProps & { choices: string
   };
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <button type="button" aria-pressed={!picked.length} onClick={() => onChange('')} className={chip(!picked.length)}>{t('list.all')}</button>
+      {emptyIsAll && <button type="button" aria-pressed={!picked.length} onClick={() => onChange('')} className={chip(!picked.length)}>{t('list.all')}</button>}
       {[...new Set([...choices, ...picked])].map((word) => (
         <button key={word} type="button" aria-pressed={picked.includes(word)} className={chip(picked.includes(word))}
           onClick={() => onChange((picked.includes(word) ? picked.filter((w) => w !== word) : [...picked, word]).join(', '))}>{word}</button>
@@ -237,11 +279,64 @@ function WordsField({ value, onChange, choices }: FieldProps & { choices: string
   );
 }
 
-/** The editor that a parameter asks for with ``editor``. */
-export function ListField({ param, value, onChange }: FieldProps & { param: ParamSpec }) {
+// --- noise levels for each number of steps: "4: shift 5, 6: logsnr", without the ones that keep the model's own ---
+
+const LEVEL = /^(\d+)\s*:\s*(?:(model|logsnr)|shift\s*(\d+(?:\.\d+)?))$/i;
+
+interface Level { kind: 'model' | 'logsnr' | 'shift'; shift: number }
+
+function LevelsField({ value, onChange, steps }: FieldProps & { steps: string }) {
+  const { t } = useI18n();
+  const parts = value.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
+  const saved = new Map<number, Level>();
+  const unread: string[] = [];
+  for (const part of parts) {
+    const found = LEVEL.exec(part);
+    if (found) saved.set(Number(found[1]), { kind: (found[2]?.toLowerCase() ?? 'shift') as Level['kind'], shift: Number(found[3] ?? 5) });
+    else unread.push(part);
+  }
+  const counts = [...new Set(steps.split(/[,;]/).map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);
+  const save = (levels: Map<number, Level>, rest: string[]) => onChange([
+    ...[...levels].filter(([, l]) => l.kind !== 'model').sort(([a], [b]) => a - b).map(([n, l]) => `${n}: ${l.kind === 'shift' ? `shift ${l.shift}` : l.kind}`),
+    ...rest,
+  ].join(', '));
+  const replace = (n: number, level: Level) => save(new Map(saved).set(n, level), unread);
+  return (
+    <div className="space-y-1.5" data-testid="levels-field">
+      {counts.map((n) => {
+        const level = saved.get(n) ?? { kind: 'model', shift: 5 };
+        const name = t('levels.steps', { count: n });
+        return (
+          <div key={n} className="flex items-center gap-2">
+            <span className="w-16 shrink-0 text-[11px] text-slate-300">{name}</span>
+            <select aria-label={name} value={level.kind} onChange={(e) => replace(n, { ...level, kind: e.target.value as Level['kind'] })}
+              className={`${BOX} flex-1 min-w-0`}>
+              <option value="model">{t('levels.model')}</option>
+              {(n >= 3 || level.kind === 'logsnr') && <option value="logsnr">LogSNR</option>}
+              <option value="shift">{t('levels.shift')}</option>
+            </select>
+            {level.kind === 'shift' && (
+              <NumberBox label={t('levels.shift')} value={level.shift} min={0.1} max={30} step={0.5} className="w-20"
+                onChange={(shift) => replace(n, { kind: 'shift', shift })} />
+            )}
+          </div>
+        );
+      })}
+      {unread.map((text, i) => (
+        <UnreadLine key={`unread-${i}`} text={text} onChange={(s) => save(saved, unread.map((u, k) => (k === i ? s : u)))}
+          onRemove={() => save(saved, unread.filter((_, k) => k !== i))} />
+      ))}
+    </div>
+  );
+}
+
+/** The editor that a parameter asks for with ``editor``. ``params`` are all the values of the node. */
+export function ListField({ param, params, value, onChange }: FieldProps & { param: ParamSpec; params: Record<string, unknown> }) {
   const choices = param.suggestions ?? [];
   if (param.editor === 'clips') return <ClipsField value={value} onChange={onChange} />;
-  if (param.editor === 'numbers') return <NumbersField value={value} onChange={onChange} choices={choices} />;
+  if (param.editor === 'numbers') return <NumbersField value={value} onChange={onChange} param={param} />;
+  if (param.editor === 'weights') return <WeightsField value={value} onChange={onChange} param={param} />;
+  if (param.editor === 'levels') return <LevelsField value={value} onChange={onChange} steps={String(params.generation_steps ?? '')} />;
   if (param.editor === 'ranges') return <RangesField value={value} onChange={onChange} />;
-  return <WordsField value={value} onChange={onChange} choices={choices} />;
+  return <WordsField value={value} onChange={onChange} choices={choices} emptyIsAll={!param.default} />;
 }

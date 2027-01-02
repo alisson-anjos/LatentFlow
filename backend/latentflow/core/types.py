@@ -104,7 +104,7 @@ class ParamSpec(BaseModel):
     #: option -> model family, lets the UI filter long preset lists
     option_groups: dict[str, str] | None = None
     #: draws a text value as a list to pick from or fill in; the value itself stays text
-    editor: Literal["", "clips", "numbers", "ranges", "words"] = ""
+    editor: Literal["", "clips", "numbers", "ranges", "words", "levels", "weights"] = ""
     #: values that the editor offers; others are allowed too
     suggestions: list[str] | None = None
     min: float | None = None

@@ -1095,5 +1095,11 @@
   "list.from": "От",
   "list.to": "До",
   "list.add_range": "Добавить диапазон",
+  "levels.steps": "Шагов: {count}",
+  "levels.model": "По умолчанию для модели",
+  "levels.shift": "Shift видео",
+  "weights.sharpness": "Резкость",
+  "weights.motion": "Движение",
+  "weights.audio_energy": "Энергия звука",
   "list.other": "другое"
 }

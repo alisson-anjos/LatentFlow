@@ -18,6 +18,7 @@ from typing import Any
 import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
+from torch.utils.checkpoint import checkpoint
 
 from latentflow.models.common.adapters import AdapterLinear
 from latentflow.models.magi2.config import Magi2Config
@@ -223,10 +224,14 @@ class Magi2Layer(nn.Module):
         self.mhc_attn = HyperConnection(cfg, modalities)
         self.mhc_mlp = HyperConnection(cfg, modalities)
 
-    def forward(self, x: Tensor, layout: Layout, routed: Tensor | None = None) -> tuple[Tensor, Tensor | None]:
+    def _attend(self, x: Tensor, layout: Layout) -> Tensor:
         s = x.view(x.shape[0], self.mhc_attn.n, -1)
         spread, mix, inputs = self.mhc_attn.pre(s, layout.sizes)
-        s = HyperConnection.post(s, self.attention(inputs, layout), spread, mix)
+        return HyperConnection.post(s, self.attention(inputs, layout), spread, mix)
+
+    def forward(self, x: Tensor, layout: Layout, routed: Tensor | None = None, in_halves: bool = False) -> tuple[Tensor, Tensor | None]:
+        """``in_halves``: the backward pass runs the attention half again, so the graphs of both are never there together."""
+        s = checkpoint(self._attend, x, layout, use_reentrant=False, preserve_rng_state=False) if in_halves else self._attend(x, layout)
         spread, mix, inputs = self.mhc_mlp.pre(s, layout.sizes)
         out, routed = self.mlp(inputs, layout, routed)
         return HyperConnection.post(s, out, spread, mix).flatten(1), routed
@@ -249,28 +254,50 @@ class PostAdapter(nn.Module):
         self.final_linear_audio = nn.Linear(width, cfg.audio_channels, bias=False, dtype=torch.float32)
 
 
+class SavedInput:
+    """A tensor kept in host blocks."""
+
+    def __init__(self, blocks: list[Tensor], shape: torch.Size, dtype: torch.dtype) -> None:
+        self.blocks, self.shape, self.dtype = blocks, shape, dtype
+
+    def to(self, device: torch.device) -> Tensor:
+        out = torch.empty(self.shape, dtype=self.dtype, device=device)
+        for block, part in zip(self.blocks, out.view(-1).view(torch.uint8).split(HostSlots.BLOCK)):
+            part.copy_(block[:part.numel()])
+        return out
+
+
 class HostSlots:
-    """Pinned host buffers for the saved layer inputs. They are used again, because pinning memory is slow."""
+    """Pinned host memory for the saved layer inputs. It is used again, because pinning is slow.
+
+    Every prompt gives another number of rows, and one backward pass needs tens of GB. PyTorch takes pinned memory in
+    powers of two, so a tensor just above 1 GB would cost 2 GB: blocks of one size serve every length without waste."""
+
+    BLOCK = 64 * 2**20
 
     def __init__(self) -> None:
-        self.free: dict[tuple, list[Tensor]] = {}
+        self.free: list[Tensor] = []
 
-    def put(self, x: Tensor) -> Tensor:
-        if not x.is_cuda:
-            return x.detach().clone()
-        same = self.free.setdefault((x.shape, x.dtype), [])
-        host = same.pop() if same else torch.empty(x.shape, dtype=x.dtype, pin_memory=True)
-        return host.copy_(x.detach())
+    def put(self, x: Tensor) -> SavedInput:
+        blocks = []
+        for part in x.detach().contiguous().view(-1).view(torch.uint8).split(self.BLOCK):
+            if x.is_cuda:
+                block = self.free.pop() if self.free else torch.empty(self.BLOCK, dtype=torch.uint8, pin_memory=True)
+                block[:part.numel()].copy_(part)
+            else:
+                block = part.clone()
+            blocks.append(block)
+        return SavedInput(blocks, x.shape, x.dtype)
 
-    def give_back(self, host: Tensor) -> None:
-        if host.is_pinned():
-            # clips have many lengths: keep the buffers of the last few only
-            while len(self.free) > 4:
-                self.free.pop(next(iter(self.free)))
-            self.free.setdefault((host.shape, host.dtype), []).append(host)
+    def give_back(self, saved: SavedInput) -> None:
+        self.free += [block for block in saved.blocks if block.is_pinned()]
+        saved.blocks = []
 
     def clear(self) -> None:
         self.free.clear()
+        empty = getattr(torch._C, "_host_emptyCache", None)
+        if empty is not None:
+            empty()
 
 
 class _Streamed(torch.autograd.Function):
@@ -294,7 +321,7 @@ class _Streamed(torch.autograd.Function):
         x = ctx.x.to(grad.device).requires_grad_(True)
         routed = None if ctx.routed is None else ctx.routed.to(grad.device)
         with torch.enable_grad(), model.loaded(index, experts=routed is None):
-            out, _ = model.block.layers[index](x, layout, routed)
+            out, _ = model.block.layers[index](x, layout, routed, in_halves=True)
             torch.autograd.backward(out, grad)
         for host in (ctx.x, ctx.routed):
             if host is not None:
@@ -395,10 +422,11 @@ class Magi2Transformer(nn.Module):
         return len(self.block.layers)
 
     def forward(self, video: Tensor, audio: Tensor, text: Tensor, video_time: float, audio_time: float,
-                fps: float = 12.5, return_video_features: bool = False) -> tuple[Tensor, ...]:
+                fps: float = 12.5, return_video_features: bool = False, features_only: bool = False) -> tuple[Tensor, ...] | Tensor:
         """video [C, T, H, W], audio [A, 64] (A may be 0), text [L, 5120]; times in 0 to 1. Returns both velocities
         (noise minus clean), in fp32. When ``return_video_features=True``, also returns pooled middle-layer video
-        features ``[hidden_size * num_streams]`` (zero audio leakage) for video-only critic GAN training."""
+        features ``[hidden_size * num_streams]`` (zero audio leakage) for video-only critic GAN training.
+        ``features_only=True`` returns just those features and does not run the layers after them."""
         cfg, embed = self.cfg, self.pre_adapter
         channels, *grid = video.shape
         layout = build_layout(cfg, tuple(grid), audio.shape[0], text.shape[0], fps, video.device)
@@ -423,8 +451,10 @@ class Magi2Transformer(nn.Module):
             else:
                 hidden = _Streamed.apply(hidden.requires_grad_(True) if (index == start and not hidden.requires_grad) else hidden,
                                          self, index, layout)
-            if return_video_features and index == tap_layer:
+            if (return_video_features or features_only) and index == tap_layer:
                 video_feat = hidden[:layout.sizes[0]].float().mean(dim=0)
+                if features_only:
+                    return video_feat
         rows, heard, _ = hidden.split(layout.sizes)
         post = self.post_adapter
         out = post.final_linear_video(rms_norm(rows, None, [], torch.float32))
